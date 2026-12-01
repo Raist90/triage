@@ -55,6 +55,7 @@ export function DiffStrip({
   const [open, setOpen] = useState(false);
   const lastOpenRequest = useRef(openRequest);
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (openRequest === lastOpenRequest.current) return;
@@ -71,8 +72,30 @@ export function DiffStrip({
     return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, [open]);
 
+  // Escape belongs to the popover while it is open: without this it bubbles to
+  // the detail's window handler and closes Context, fullscreen or the PR. The
+  // filter input handles its own Escape first (clear, then close) and stops
+  // propagation, so this listener only sees the other controls.
+  useEffect(() => {
+    if (!open) return;
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      triggerRef.current?.focus();
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [open]);
+
   const checks = pr.checkStatus as CheckState;
   const showChecks = checks !== "none";
+
+  function closePopover() {
+    setOpen(false);
+    triggerRef.current?.focus();
+  }
 
   return (
     <div className="flex h-11 shrink-0 items-center gap-2 border-y border-line bg-surface/50 px-6">
@@ -162,6 +185,7 @@ export function DiffStrip({
         </IconButton>
         <div ref={wrapRef} className="relative">
           <Button
+            ref={triggerRef}
             variant="ghost"
             aria-haspopup="dialog"
             aria-expanded={open}
@@ -173,7 +197,7 @@ export function DiffStrip({
               {stepPager ? stepPager.count : selection.visible.length}
             </span>
           </Button>
-          {open ? renderFilesPopover(() => setOpen(false)) : null}
+          {open ? renderFilesPopover(closePopover) : null}
         </div>
       </div>
     </div>
