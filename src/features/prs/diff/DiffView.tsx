@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cx } from "../../../lib/cx";
-import type { DiffFile, PR, Walkthrough } from "../../../lib/types";
+import type {
+  DiffFile,
+  PR,
+  Walkthrough,
+  WalkthroughStep,
+} from "../../../lib/types";
 import { scrollEdgeClass, useScrollEdges } from "../../../lib/useScrollEdges";
 import { useUIStore } from "../../../stores/ui";
 import { DiffCommentsContext } from "./DiffCommentsContext";
-import { isCosmeticFile } from "./diffFile";
+import { findHunkIndex, isCosmeticFile } from "./diffFile";
 import { DiffFileSection } from "./DiffFileSection";
 import { DiffFilesPopover } from "./DiffFilesPopover";
 import {
@@ -184,25 +189,38 @@ export function DiffView({
     focusTarget,
   });
 
-  // A finding in the review bar can cite a file another step owns. The jump
-  // resolves against the active step's file list, so follow the finding's step
-  // once per click. Adjusting during render (not in an effect) commits the step
-  // switch and the jump together and is the pattern PRDetail uses for intents.
+  // A finding in the review bar can cite a file another step owns, and one
+  // path can span two steps with different hunks (a move group, then the rest
+  // of the file's changes). Follow the step that owns the finding's hunk once
+  // per click: matching only the path can select a step whose body does not
+  // render that hunk, so the jump lands with no thread on screen.
   const focusToken = focusTarget?.token;
   const focusPath = focusTarget?.path;
+  const focusHunkIndex =
+    focusTargetFile !== undefined
+      ? findHunkIndex(focusTargetFile, focusTarget?.line)
+      : undefined;
+  const stepOwnsFocus = (step: WalkthroughStep) =>
+    step.files.some((reference) => {
+      const ownsPath =
+        focusTargetFile !== undefined
+          ? reference.path === focusTargetFile.path ||
+            reference.path === focusTargetFile.oldPath
+          : reference.path === focusPath;
+      if (!ownsPath) return false;
+      return (
+        focusHunkIndex === undefined || reference.hunks.includes(focusHunkIndex)
+      );
+    });
+
   if (
     focusToken !== undefined &&
     focusPath !== undefined &&
     focusToken !== appliedFocusToken
   ) {
     setAppliedFocusToken(focusToken);
-    const activeOwns =
-      activeStep?.files.some((reference) => reference.path === focusPath) ??
-      false;
-    if (pathMode && activeStep !== undefined && !activeOwns) {
-      const owner = walkthrough?.steps.find((step) =>
-        step.files.some((reference) => reference.path === focusPath),
-      );
+    if (pathMode && activeStep !== undefined && !stepOwnsFocus(activeStep)) {
+      const owner = walkthrough?.steps.find(stepOwnsFocus);
       if (owner) setActiveStepID(owner.id);
     }
   }

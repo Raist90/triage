@@ -4,6 +4,7 @@ import type { DiffFile, DiffHunk, SemanticChange } from "../../../lib/types";
 import { ChangeAnnotation } from "./DiffAnnotation";
 import { groupCommentsByAnchor } from "./diffAnchors";
 import { anchorSemanticChanges, type SemanticAnchors } from "./diffFile";
+import { newSideLines } from "./findingAnchors";
 import { HunkRows } from "./DiffHunkRows";
 import { RawPatch } from "./DiffRawPatch";
 import { useDiffCommentsContext } from "./DiffCommentsContext";
@@ -66,6 +67,9 @@ export function FilePatch({
     }
     return ids;
   }, [comments.comments]);
+  // Findings resolve their side against the whole file, not against one hunk:
+  // computed once here so every hunk below agrees with the backend.
+  const newLines = useMemo(() => newSideLines(allHunks), [allHunks]);
   const changes = file.semantic ?? EMPTY_CHANGES;
   const { byHunk, unanchored } = useMemo(
     () =>
@@ -143,6 +147,7 @@ export function FilePatch({
               path={file.path}
               byAnchor={byAnchor}
               publishedFindingIDs={publishedFindingIDs}
+              newLines={newLines}
               draft={draft}
               onDraftChange={onDraftChange}
             />

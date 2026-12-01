@@ -146,11 +146,13 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
   // A published finding is rendered by its GitHub comment, so the index jump
   // targets that comment instead of a finding thread that no longer exists.
   // The comment's commit does not matter: only an anchor GitHub can still place
-  // (not outdated) keeps the finding hidden.
+  // (not outdated) keeps the finding hidden. Comments can be hidden, so a
+  // published target turns them on, exactly as focusComment does.
   function focusFinding(finding: ReviewFinding) {
     const published = diffComments.comments.find(
       (comment) => comment.findingID === finding.id && !comment.outdated,
     );
+    if (published) setShowDiffComments(true);
     setDiffTarget({
       path: finding.file,
       line: finding.line,

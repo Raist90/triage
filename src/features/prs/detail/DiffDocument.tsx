@@ -1,4 +1,5 @@
 import type { UseQueryResult } from "@tanstack/react-query";
+import { RefreshCw } from "lucide-react";
 import { Button } from "../../../components/ui";
 import { describeError } from "../../../lib/api";
 import type { PR, PRDiffResponse } from "../../../lib/types";
@@ -57,6 +58,16 @@ export function DiffDocument({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {/* A background refresh keeps the rendered diff on screen; the cue is the
+          only sign it is in flight. */}
+      {diffQuery.isFetching && !diffQuery.isPending ? (
+        <div className="flex justify-end px-3 py-1">
+          <RefreshCw
+            className="size-3 animate-spin text-fg-faint"
+            aria-label="Refreshing diff"
+          />
+        </div>
+      ) : null}
       <DiffView
         key={prKey}
         pr={pr}
