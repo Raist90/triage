@@ -69,8 +69,9 @@ diff, and returns structured findings. Answers stream back over SSE.
   repository.
 - **HTTP.** `POST/GET /pr/{owner}/{repo}/{n}/actions/{id}`,
   `GET .../actions/{id}/stream` (SSE over `fetch`, bearer header — never a query
-  token), `POST .../actions/{id}/cancel`, `POST /artifacts/clear`,
-  `POST /worktrees/clear`.
+  token), `POST .../actions/{id}/cancel`, `POST .../review/draft` (publish the
+  findings as one pending review), `DELETE .../review/draft` (discard it),
+  `POST /artifacts/clear`, `POST /worktrees/clear`.
 - **Config.** Action model, budget, tools, timeout and prompt live in
   `internal/config` and never reach the webview. Adding an action is a config
   entry, not a new route or component.
@@ -84,8 +85,9 @@ development checkouts.
 - Root is `~/.triage/worktrees/<owner>/<repo>/<number>`. `internal/worktree`
   creates it with `git worktree add --detach` from the configured local clone,
   after fetching `refs/pull/N/head` and the base branch into `refs/triage/*`.
-- A run reuses the directory when `HEAD` already equals the artifact SHA and
-  recreates it otherwise. Jobs for the same PR are serialised by a per-PR lock.
+- A leftover directory is reused when `HEAD` equals the fetched head and
+  recreated otherwise; a completed run never leaves one behind. Jobs for the
+  same PR are serialised by a per-PR lock.
 - The worktree is removed when the run ends, on success, failure and cancel.
   `Settings → Clear worktrees` removes the whole tree and prunes registrations;
   it never touches artifacts, the cache or source clones.

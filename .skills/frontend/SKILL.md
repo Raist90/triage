@@ -15,8 +15,8 @@ stay side by side; reviewing is the only flow that matters.
 
 - **Type: Geist Sans + Geist Mono** (`src/index.css`, bundled woff2, OFL). Use the
   six-size scale only: `text-micro` 10, `text-meta` 12, `text-ui` 13,
-  `text-prose` 14, `text-lead` 16, `text-title` 20, plus `text-code` 12/20 and
-  the briefing-only `text-display` 23/31. Weights are 400 and 500 only.
+  `text-prose` 14, `text-lead` 16, `text-title` 20, plus `text-code` 12/20 for
+  code. Weights are 400 and 500 only.
   `text-sm`/`text-xs`/`text-2xs` are gone.
   `text-micro` is for labels and state tags only: 0.08em tracking for labels,
   0.06em for tags. Actions and values use `text-meta`, except dense metadata
@@ -56,8 +56,8 @@ stay side by side; reviewing is the only flow that matters.
   Row-like hovers use `surface/60`; controls fill with `surface`.
 - **Fullscreen:** toggled only by the icon button in the 44px detail bar, no key
   binding. It hides the rail, repo panel and PR list; the list is hidden, not
-  unmounted, so leaving fullscreen restores its cursor and scroll. The context
-  rail keeps its normal rules and the main pane gets the full width.
+  unmounted, so leaving fullscreen restores its cursor and scroll. The review
+  bar keeps its normal rules and the main pane gets the full width.
 - **No card soup.** Prose, comments and metadata use one surface plus 1px
   `border-line` rules. Only the diff and dialogs get a box.
 - **PR rows:** one strong title line and one quiet identity line. Repo appears
@@ -144,9 +144,12 @@ stay side by side; reviewing is the only flow that matters.
   three or more levels inside one pane (`DiffCommentsContext`), or when several
   direct children read the same loaded object plus its controllers
   (`PRDetailContext`: the PR and its mutation and review controllers). One or
-  two scalars stay props: the detail bar and the review tab take `repo` and
-  `number` directly. Mount the loaded kind only where the data exists, so the
-  value is non-optional and consumers never re-check it. Memoize the value and
+  two scalars stay props: the detail bar takes `repo` and `number` directly.
+  The review bar is a direct child, so it takes the loaded `pr`, both action
+  controllers (`review`, `explain`) and its availability flags
+  (`reviewAvailable`, `reviewConfigured`, `stale`, `open`). Mount the loaded
+  kind only where the data exists, so the value is non-optional and consumers
+  never re-check it. Memoize the value and
   keep its controllers referentially stable; a context change re-renders
   consumers through `memo`. Split contexts by change frequency and keep
   per-interaction values (`draft`, `flash`, `open`) as props. The provider owns
