@@ -2,7 +2,12 @@ import { CircleSlash, FolderGit } from "lucide-react";
 import { StatusIcon } from "../../../components/StatusBadge";
 import { cx } from "../../../lib/cx";
 import { formatRelative } from "../../../lib/time";
-import type { PR, ReviewFinding, ReviewSeverity } from "../../../lib/types";
+import type {
+  InlineComment,
+  PR,
+  ReviewFinding,
+  ReviewSeverity,
+} from "../../../lib/types";
 import type { ClaudeActionController } from "../action/useClaudeAction";
 import { PublishDraft } from "../review/PublishDraft";
 import { ReviewStages } from "../review/ReviewStages";
@@ -26,6 +31,7 @@ export function ReviewSection({
   stale: staleOverride,
   unavailableReason,
   configPath,
+  comments,
   onFocusFinding,
 }: {
   pr: PR;
@@ -36,6 +42,8 @@ export function ReviewSection({
   stale?: boolean;
   unavailableReason?: string;
   configPath?: string;
+  /** Submitted and pending review comments. */
+  comments: InlineComment[];
   onFocusFinding: (finding: ReviewFinding) => void;
 }) {
   const { artifact, error, phase, review, running } = controller;
@@ -157,6 +165,7 @@ export function ReviewSection({
               number={pr.number}
               actionID={controller.action.id}
               findings={current.findings}
+              comments={comments}
               pending={pr.pendingReview === true}
             />
           ) : null}

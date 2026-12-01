@@ -5,7 +5,7 @@ import {
   discardReviewDraft,
   publishReviewDraft,
 } from "../../../lib/api";
-import type { ReviewFinding } from "../../../lib/types";
+import type { InlineComment, ReviewFinding } from "../../../lib/types";
 
 /**
  * Publishes the review's findings into one pending review on GitHub. Nothing is
@@ -18,19 +18,33 @@ export function PublishDraft({
   number,
   actionID,
   findings,
+  comments,
   pending,
 }: {
   repo: string;
   number: number;
   actionID: string;
   findings: ReviewFinding[];
+  /** Submitted and pending comments, used to find findings already published. */
+  comments: InlineComment[];
   /** True when GitHub holds an unsubmitted review from the viewer. */
   pending: boolean;
 }) {
   const queryClient = useQueryClient();
   const publishable = findings.filter(
     (finding) => finding.severity !== "praise",
-  ).length;
+  );
+  // A finding whose comment GitHub still anchors is already on the PR; the
+  // server skips it too, so the button counts only what would be added.
+  const published = new Set<string>();
+  for (const comment of comments) {
+    if (comment.findingID && !comment.outdated) {
+      published.add(comment.findingID);
+    }
+  }
+  const unpublished = publishable.filter(
+    (finding) => !published.has(finding.id),
+  );
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["pr", repo, number] });
@@ -40,10 +54,8 @@ export function PublishDraft({
   };
 
   const publish = useMutation({
-    mutationFn: async (replace: boolean) => {
-      if (replace) await discardReviewDraft({ repo, number });
-      return publishReviewDraft({ repo, number, actionID });
-    },
+    mutationFn: (replace: boolean) =>
+      publishReviewDraft({ repo, number, actionID, replace }),
     onSuccess: invalidate,
   });
 
@@ -52,7 +64,13 @@ export function PublishDraft({
     onSuccess: invalidate,
   });
 
-  if (publishable === 0) return null;
+  // After the review is submitted every finding carries a live comment, so
+  // there is nothing left to publish. A pending draft still offers replace and
+  // discard.
+  if (pending ? publishable.length === 0 : unpublished.length === 0) {
+    return null;
+  }
+  const count = pending ? publishable.length : unpublished.length;
 
   const busy = publish.isPending || discard.isPending;
   const failure = publish.error ?? discard.error;
@@ -70,9 +88,7 @@ export function PublishDraft({
               disabled={busy}
               onClick={() => publish.mutate(true)}
             >
-              {publish.isPending
-                ? "Publishing…"
-                : `Replace draft (${publishable})`}
+              {publish.isPending ? "Publishing…" : `Replace draft (${count})`}
             </Button>
             <Button
               variant="ghost"
@@ -92,7 +108,7 @@ export function PublishDraft({
           >
             {publish.isPending
               ? "Publishing…"
-              : `Publish ${publishable} finding${publishable === 1 ? "" : "s"}`}
+              : `Publish ${count} finding${count === 1 ? "" : "s"}`}
           </Button>
           <p className="text-micro leading-4 text-fg-faint">
             Adds one inline comment per finding to a draft review on GitHub.

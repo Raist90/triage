@@ -115,6 +115,7 @@ export function ReviewBar({
           stale={stale}
           unavailableReason={unavailableReason}
           configPath={configPath}
+          comments={inlineComments}
           onFocusFinding={onFocusFinding}
         />
         <div className="mt-3 border-t border-line" />

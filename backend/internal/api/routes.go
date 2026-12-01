@@ -125,7 +125,7 @@ func (s *Server) registerRoutes(api huma.API) {
 		Method:       http.MethodPost,
 		Path:         "/pr/{owner}/{repo}/{number}/review/draft",
 		Summary:      "Publish review findings as one pending review on GitHub",
-		Description:  "Creates a draft review with one inline comment per finding. Nothing is public until the review is submitted.",
+		Description:  "Creates a draft review with one inline comment per finding. Nothing is public until the review is submitted. With replace, an existing Triage-authored draft is discarded and recreated.",
 		MaxBodyBytes: maxPRStateBody,
 		Tags:         []string{"prs"},
 	}, s.publishReviewDraft)
