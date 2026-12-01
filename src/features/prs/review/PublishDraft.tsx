@@ -34,11 +34,13 @@ export function PublishDraft({
   const publishable = findings.filter(
     (finding) => finding.severity !== "praise",
   );
-  // A finding whose comment GitHub still anchors is already on the PR; the
-  // server skips it too, so the button counts only what would be added.
+  // The server builds its published set from the PR-wide comment list, which
+  // excludes an unsubmitted draft, and skips a finding with any marker,
+  // outdated or not. Match that: a pending draft's own comments are not
+  // published, while an outdated submitted marker still is.
   const published = new Set<string>();
   for (const comment of comments) {
-    if (comment.findingID && !comment.outdated) {
+    if (comment.findingID && !comment.pending) {
       published.add(comment.findingID);
     }
   }
@@ -65,12 +67,13 @@ export function PublishDraft({
   });
 
   // After the review is submitted every finding carries a live comment, so
-  // there is nothing left to publish. A pending draft still offers replace and
-  // discard.
-  if (pending ? publishable.length === 0 : unpublished.length === 0) {
+  // there is nothing left to publish. A pending draft still offers discard.
+  if (!pending && unpublished.length === 0) {
     return null;
   }
-  const count = pending ? publishable.length : unpublished.length;
+  // Replace rebuilds the draft from every finding the server will publish, so
+  // it counts the same unpublished set as a plain publish.
+  const count = unpublished.length;
 
   const busy = publish.isPending || discard.isPending;
   const failure = publish.error ?? discard.error;
@@ -83,13 +86,15 @@ export function PublishDraft({
             A draft review on GitHub already carries these findings.
           </p>
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => publish.mutate(true)}
-            >
-              {publish.isPending ? "Publishing…" : `Replace draft (${count})`}
-            </Button>
+            {count > 0 ? (
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => publish.mutate(true)}
+              >
+                {publish.isPending ? "Publishing…" : `Replace draft (${count})`}
+              </Button>
+            ) : null}
             <Button
               variant="ghost"
               disabled={busy}
