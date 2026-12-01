@@ -108,15 +108,57 @@ func TestCommentBodyDropsEmptyFindings(t *testing.T) {
 }
 
 func TestCommentBodyDefusesSuggestionFences(t *testing.T) {
-	body := CommentBody(Finding{
-		Title:      "Tighten the guard",
-		Claim:      "```Suggestion\nnot applyable\n```",
-		Suggestion: "```suggestion\nif item == nil {\n\treturn\n}\n```",
-	})
-	if strings.Contains(strings.ToLower(body), "```suggestion") {
-		t.Fatalf("body carries an applyable suggestion fence: %q", body)
+	cases := []struct {
+		name       string
+		claim      string
+		suggestion string
+		// downgraded is the fence token expected on the opener line, exactly.
+		downgraded string
+	}{
+		{
+			name:       "triple backticks",
+			claim:      "```Suggestion\nnot applyable\n```",
+			suggestion: "```suggestion\nif item == nil {\n\treturn\n}\n```",
+			downgraded: "```",
+		},
+		{
+			name:       "four backticks",
+			suggestion: "````suggestion\nif item == nil {\n\treturn\n}\n````",
+			downgraded: "```",
+		},
+		{
+			name:       "tilde fence",
+			suggestion: "~~~suggestion\nif item == nil {\n\treturn\n}\n~~~",
+			downgraded: "~~~",
+		},
 	}
-	if !strings.Contains(body, "```\nif item == nil {\n\treturn\n}\n```") {
-		t.Fatalf("suggestion text was lost: %q", body)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			body := CommentBody(Finding{
+				Title:      "Tighten the guard",
+				Claim:      tc.claim,
+				Suggestion: tc.suggestion,
+			})
+			lower := strings.ToLower(body)
+			for _, opener := range []string{"```suggestion", "~~~suggestion"} {
+				if strings.Contains(lower, opener) {
+					t.Fatalf("body carries an applyable suggestion fence %q: %q", opener, body)
+				}
+			}
+			lines := strings.Split(body, "\n")
+			opener := -1
+			for i := 0; i+3 < len(lines); i++ {
+				if lines[i+1] == "if item == nil {" && lines[i+2] == "\treturn" && lines[i+3] == "}" {
+					opener = i
+					break
+				}
+			}
+			if opener < 0 {
+				t.Fatalf("suggestion text was lost: %q", body)
+			}
+			if lines[opener] != tc.downgraded {
+				t.Fatalf("opener = %q, want %q: %q", lines[opener], tc.downgraded, body)
+			}
+		})
 	}
 }

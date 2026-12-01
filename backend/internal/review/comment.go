@@ -76,19 +76,28 @@ func CommentBody(finding Finding) string {
 }
 
 // defuseSuggestionFence turns every GitHub suggestion fence in body into a
-// plain code fence. GitHub only treats a fenced block as an applyable
-// suggestion when the info string is exactly "suggestion".
+// plain code fence. GitHub treats a fenced block as an applyable suggestion
+// when the info string after the whole fence run is exactly "suggestion",
+// whatever the fence length and whether it uses backticks or tildes.
 func defuseSuggestionFence(body string) string {
 	lines := strings.Split(body, "\n")
 	for index, line := range lines {
 		trimmed := strings.TrimSpace(line)
-		if !strings.HasPrefix(trimmed, "```") {
+		if trimmed == "" || (trimmed[0] != '`' && trimmed[0] != '~') {
 			continue
 		}
-		if !strings.EqualFold(strings.TrimSpace(strings.TrimPrefix(trimmed, "```")), "suggestion") {
+		fence := trimmed[0]
+		run := 0
+		for run < len(trimmed) && trimmed[run] == fence {
+			run++
+		}
+		if run < 3 {
 			continue
 		}
-		lines[index] = strings.Replace(line, trimmed, "```", 1)
+		if !strings.EqualFold(strings.TrimSpace(trimmed[run:]), "suggestion") {
+			continue
+		}
+		lines[index] = strings.Replace(line, trimmed, strings.Repeat(string(fence), 3), 1)
 	}
 	return strings.Join(lines, "\n")
 }
