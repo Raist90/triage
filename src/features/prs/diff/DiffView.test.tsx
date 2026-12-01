@@ -838,6 +838,66 @@ describe("DiffView", () => {
     expect(screen.queryByText("alpha added")).toBeNull();
   });
 
+  test("a file filter does not carry into Steps mode", () => {
+    const walkthrough: Walkthrough = {
+      steps: [
+        {
+          id: "step-1",
+          title: "Change a",
+          additions: 1,
+          deletions: 0,
+          files: [{ path: "src/a.ts", hunks: [0] }],
+        },
+        {
+          id: "step-2",
+          title: "Change b",
+          additions: 1,
+          deletions: 0,
+          files: [{ path: "src/b.ts", hunks: [0] }],
+        },
+      ],
+    };
+    renderDiff({ walkthrough });
+    const dialog = openFiles();
+
+    fireEvent.change(within(dialog).getByLabelText("Filter files"), {
+      target: { value: "b.ts" },
+    });
+    expect(within(dialog).getByText("1 of 2 files")).toBeDefined();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Steps" }));
+
+    expect(
+      (within(dialog).getByLabelText("Filter steps") as HTMLInputElement).value,
+    ).toBe("");
+    expect(within(dialog).getByText("Change a")).toBeDefined();
+    expect(within(dialog).getByText("Change b")).toBeDefined();
+    expect(within(dialog).getByText("2 steps")).toBeDefined();
+  });
+
+  test("the filter input takes two Escapes: clear the query, then close", () => {
+    renderDiff();
+    const dialog = openFiles();
+    const input = within(dialog).getByLabelText("Filter files");
+    fireEvent.change(input, { target: { value: "b.ts" } });
+
+    const onWindowKeyDown = mock(() => {});
+    window.addEventListener("keydown", onWindowKeyDown);
+    fireEvent.keyDown(input, { key: "Escape" });
+
+    expect(screen.getByRole("dialog", { name: "Diff files" })).toBeDefined();
+    expect((input as HTMLInputElement).value).toBe("");
+    expect(onWindowKeyDown).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: "Escape" });
+    window.removeEventListener("keydown", onWindowKeyDown);
+
+    expect(screen.queryByRole("dialog", { name: "Diff files" })).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: /^Files/ }),
+    );
+  });
+
   test("path mode renders only the hunks a step owns", () => {
     const file = makeFile({
       path: "src/a.ts",

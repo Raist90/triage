@@ -89,12 +89,20 @@ export function DiffStrip({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [open]);
 
+  // Closing hands focus back to the trigger for every close path (Escape,
+  // outside pointerdown, selecting an entry), including keyboards.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    const becameClosed = wasOpen.current && !open;
+    wasOpen.current = open;
+    if (becameClosed) triggerRef.current?.focus();
+  }, [open]);
+
   const checks = pr.checkStatus as CheckState;
   const showChecks = checks !== "none";
 
   function closePopover() {
     setOpen(false);
-    triggerRef.current?.focus();
   }
 
   return (
