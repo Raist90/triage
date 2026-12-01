@@ -1,7 +1,5 @@
 package github
 
-import "time"
-
 const (
 	graphqlEndpoint = "https://api.github.com/graphql"
 
@@ -71,9 +69,6 @@ type PR struct {
 	// ReviewRequested is true when the viewer is a requested user reviewer.
 	// List responses only; team requests are not detected.
 	ReviewRequested bool `json:"reviewRequested,omitempty" doc:"The viewer is a requested user reviewer; list responses only"`
-	// ReviewSummary is the latest automatic review for this PR. List responses
-	// only; artifact changes are attached after the cached GitHub read.
-	ReviewSummary *ReviewSummary `json:"reviewSummary,omitempty" doc:"Latest automatic review summary; list responses only"`
 	// UnresolvedThreads counts unresolved review threads. Detail responses only,
 	// over the first 50 threads.
 	UnresolvedThreads int `json:"unresolvedThreads,omitempty" doc:"Unresolved review threads; detail responses only"`
@@ -84,19 +79,6 @@ type PR struct {
 	MergeStateStatus   string    `json:"mergeStateStatus,omitempty" doc:"GitHub's detailed merge state, e.g. clean or blocked"`
 	SquashMergeAllowed bool      `json:"squashMergeAllowed" doc:"False when the repo disables squash merges"`
 	Comments           []Comment `json:"comments,omitempty" doc:"Conversation timeline, detail responses only"`
-}
-
-// ReviewSummary is the shape the list needs to show review facts without
-// reading one artifact per row. Stale means the artifact was produced for a
-// different head than the pull request currently has.
-type ReviewSummary struct {
-	Blocking  int       `json:"blocking"`
-	Warning   int       `json:"warning"`
-	Nitpick   int       `json:"nitpick"`
-	Praise    int       `json:"praise"`
-	CreatedAt time.Time `json:"createdAt"`
-	SHA       string    `json:"sha"`
-	Stale     bool      `json:"stale"`
 }
 
 // Comment is one entry in a PR's conversation: an issue comment, a review

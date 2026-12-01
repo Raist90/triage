@@ -39,8 +39,16 @@ const findingMarkerSuffix = " -->"
 // title, the claim, and the suggestion. The first line is a hidden marker that
 // ties the comment back to the finding, so the diff can render the comment
 // instead of the finding once it is published. It never posts a suggestion
-// block.
+// block: a ```suggestion fence would be a one-click change on GitHub, so any
+// such fence is downgraded to a plain code fence.
 func CommentBody(finding Finding) string {
+	title := strings.TrimSpace(finding.Title)
+	claim := strings.TrimSpace(finding.Claim)
+	suggestion := strings.TrimSpace(finding.Suggestion)
+	if title == "" && claim == "" && suggestion == "" {
+		return ""
+	}
+
 	var body strings.Builder
 	if finding.ID != "" {
 		body.WriteString(findingMarkerPrefix)
@@ -48,22 +56,41 @@ func CommentBody(finding Finding) string {
 		body.WriteString(findingMarkerSuffix)
 		body.WriteString("\n\n")
 	}
-	title := strings.TrimSpace(finding.Title)
 	switch {
 	case title != "" && finding.Severity != "":
 		body.WriteString("**[" + string(finding.Severity) + "] " + title + "**\n\n")
 	case title != "":
 		body.WriteString("**" + title + "**\n\n")
+	case finding.Severity != "":
+		body.WriteString("**[" + string(finding.Severity) + "]**\n\n")
 	}
-	if claim := strings.TrimSpace(finding.Claim); claim != "" {
+	if claim != "" {
 		body.WriteString(claim)
 		body.WriteString("\n\n")
 	}
-	if suggestion := strings.TrimSpace(finding.Suggestion); suggestion != "" {
+	if suggestion != "" {
 		body.WriteString(suggestion)
 		body.WriteString("\n\n")
 	}
-	return strings.TrimSpace(body.String())
+	return strings.TrimSpace(defuseSuggestionFence(body.String()))
+}
+
+// defuseSuggestionFence turns every GitHub suggestion fence in body into a
+// plain code fence. GitHub only treats a fenced block as an applyable
+// suggestion when the info string is exactly "suggestion".
+func defuseSuggestionFence(body string) string {
+	lines := strings.Split(body, "\n")
+	for index, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if !strings.HasPrefix(trimmed, "```") {
+			continue
+		}
+		if !strings.EqualFold(strings.TrimSpace(strings.TrimPrefix(trimmed, "```")), "suggestion") {
+			continue
+		}
+		lines[index] = strings.Replace(line, trimmed, "```", 1)
+	}
+	return strings.Join(lines, "\n")
 }
 
 // ParseFindingMarker splits the hidden finding marker off a published comment.

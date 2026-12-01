@@ -90,3 +90,33 @@ func TestCommentTargetPicksTheChangedSide(t *testing.T) {
 		t.Fatal("a file the diff does not change must not be a comment target")
 	}
 }
+
+func TestCommentBodyWithoutTitleKeepsSeverity(t *testing.T) {
+	body := CommentBody(Finding{ID: "F4", Severity: SeverityWarning, Claim: "Handle the error."})
+	if !strings.HasPrefix(body, "<!-- triage:finding:F4 -->\n\n**[warning]**\n\nHandle the error.") {
+		t.Fatalf("body = %q", body)
+	}
+}
+
+func TestCommentBodyDropsEmptyFindings(t *testing.T) {
+	if body := CommentBody(Finding{ID: "F5", Severity: SeverityBlocking}); body != "" {
+		t.Fatalf("body = %q, want empty so publishing skips it", body)
+	}
+	if body := CommentBody(Finding{ID: "F6"}); body != "" {
+		t.Fatalf("body = %q, want empty", body)
+	}
+}
+
+func TestCommentBodyDefusesSuggestionFences(t *testing.T) {
+	body := CommentBody(Finding{
+		Title:      "Tighten the guard",
+		Claim:      "```Suggestion\nnot applyable\n```",
+		Suggestion: "```suggestion\nif item == nil {\n\treturn\n}\n```",
+	})
+	if strings.Contains(strings.ToLower(body), "```suggestion") {
+		t.Fatalf("body carries an applyable suggestion fence: %q", body)
+	}
+	if !strings.Contains(body, "```\nif item == nil {\n\treturn\n}\n```") {
+		t.Fatalf("suggestion text was lost: %q", body)
+	}
+}

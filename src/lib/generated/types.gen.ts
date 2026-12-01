@@ -354,10 +354,6 @@ export type Pr = {
    */
   reviewState: "approved" | "changes_requested" | "review_required" | "none";
   /**
-   * Latest automatic review summary; list responses only
-   */
-  reviewSummary?: ReviewSummary;
-  /**
    * False when the repo disables squash merges
    */
   squashMergeAllowed: boolean;
@@ -461,16 +457,6 @@ export type ReviewSignals = {
   noTests?: boolean;
   renameRipples?: number;
   rewrites?: number;
-};
-
-export type ReviewSummary = {
-  blocking: number;
-  createdAt: string;
-  nitpick: number;
-  praise: number;
-  sha: string;
-  stale: boolean;
-  warning: number;
 };
 
 export type SemanticChange = {

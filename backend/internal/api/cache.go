@@ -24,6 +24,11 @@ const prDetailRoute = "pr-detail-v7"
 // list row shape changes so old cache entries are not decoded into it.
 const prListRoute = "prs-v2"
 
+// prCommentsRoute is the stable cache route for one PR's inline comments. Bump
+// it when the comment shape changes so old cache entries are not decoded into
+// it.
+const prCommentsRoute = "pr-comments-v2"
+
 // listVars is the cache-key shape for one tab request.
 type listVars struct {
 	Tab   string   `json:"tab"`
@@ -90,7 +95,7 @@ func (s *Server) invalidatePR(owner, repo string, number int) {
 // invalidateComments drops the cached inline-comment list for one PR.
 func (s *Server) invalidateComments(owner, repo string, number int) {
 	vars := prVars{Owner: owner, Repo: repo, Number: number}
-	if key, err := cache.Key("github", "pr-comments", vars); err == nil {
+	if key, err := cache.Key("github", prCommentsRoute, vars); err == nil {
 		s.invalidateKey(key)
 	}
 }

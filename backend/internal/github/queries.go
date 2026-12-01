@@ -92,15 +92,11 @@ const detailQuery = `query PRDetail($owner: String!, $name: String!, $number: In
           createdAt
         }
       }
+      pendingReviews: reviews(first: 1, states: [PENDING]) {
+        nodes { state }
+      }
       reviewThreads(first: 50) {
-        nodes {
-          path
-          line
-          isResolved
-          comments(first: 20) {
-            nodes { author { login } body createdAt }
-          }
-        }
+        nodes { isResolved }
       }
     }
   }
