@@ -7,6 +7,8 @@ type DraftRowProps = {
   optionId: string;
   cursor: boolean;
   selected: boolean;
+  /** Show the repo name only when the list spans repositories. */
+  showRepo: boolean;
   onPick: () => void;
 };
 
@@ -16,6 +18,7 @@ export function DraftRow({
   optionId,
   cursor,
   selected,
+  showRepo,
   onPick,
 }: DraftRowProps) {
   return (
@@ -41,6 +44,11 @@ export function DraftRow({
       <span className="min-w-0 flex-1 truncate text-ui transition-colors duration-120 group-hover:text-fg">
         {pr.title}
       </span>
+      {showRepo ? (
+        <span className="max-w-30 shrink-0 truncate font-mono text-micro text-fg-faint">
+          {pr.repo}
+        </span>
+      ) : null}
       <span className="shrink-0 font-mono text-micro text-fg-faint tabular-nums">
         #{pr.number}
       </span>

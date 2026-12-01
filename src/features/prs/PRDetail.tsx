@@ -301,6 +301,7 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
         fullscreen={fullscreen}
         barOpen={barOpen}
         onToggleBar={toggleBar}
+        showBarToggle={isOpen}
         onClose={closeDetail}
         onToggleFullscreen={toggleFullscreen}
         url={pr?.url}

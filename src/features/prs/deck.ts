@@ -190,8 +190,9 @@ function compareRows(a: PR, b: PR, tab: string, viewer: string): number {
 }
 
 /**
- * The list's current order. Bucket assignment is viewer-dependent only where
- * the tab uses `reviewRequested`; the comparator itself never needs the viewer.
+ * The list's current order. Bucket rank depends on the viewer in the `all` tab,
+ * where `bucketFor` uses `isMine` to tell `needs` from `yours`; the `mine` and
+ * `review` tabs ignore the viewer.
  */
 export function deckOrder(prs: PR[], tab: string, viewer: string): PR[] {
   return [...prs].sort((a, b) => compareRows(a, b, tab, viewer));

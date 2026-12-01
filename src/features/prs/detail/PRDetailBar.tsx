@@ -19,6 +19,8 @@ type PRDetailBarProps = {
   /** Below the wide breakpoint the bar is toggled from this control. */
   barOpen: boolean;
   onToggleBar: () => void;
+  /** Only receipts that can mount a review bar offer the toggle. */
+  showBarToggle: boolean;
   /** Branch identity; present once the pull request has loaded. */
   branch?: string;
   /** Target branch, shown after an arrow. */
@@ -41,6 +43,7 @@ export function PRDetailBar({
   onToggleFullscreen,
   barOpen,
   onToggleBar,
+  showBarToggle,
   branch,
   baseBranch,
   url,
@@ -71,7 +74,7 @@ export function PRDetailBar({
         <>
           <span
             aria-hidden="true"
-            className="size-0.5 shrink-0 rounded-full bg-line-strong"
+            className="hidden size-0.5 shrink-0 rounded-full bg-line-strong min-[1280px]:block"
           />
           <span className="hidden min-w-0 truncate font-mono text-meta text-fg-faint min-[1280px]:inline">
             {branch}
@@ -80,14 +83,16 @@ export function PRDetailBar({
         </>
       ) : null}
       <div className="ml-auto flex shrink-0 items-center gap-1">
-        <IconButton
-          label={barOpen ? "Hide review bar" : "Show review bar"}
-          active={barOpen}
-          onClick={onToggleBar}
-          className="wide:hidden"
-        >
-          <PanelRight className="size-4" aria-hidden />
-        </IconButton>
+        {showBarToggle ? (
+          <IconButton
+            label={barOpen ? "Hide review bar" : "Show review bar"}
+            active={barOpen}
+            onClick={onToggleBar}
+            className="wide:hidden"
+          >
+            <PanelRight className="size-4" aria-hidden />
+          </IconButton>
+        ) : null}
         <IconButton
           label={
             fullscreen
