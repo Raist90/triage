@@ -176,11 +176,12 @@ func emphasized(spans []Span) string {
 	return text
 }
 
-func TestHunkTailLineResolvesTheLastContentLine(t *testing.T) {
+func TestHunkTailResolvesTheLastContentLine(t *testing.T) {
 	cases := []struct {
 		name string
 		hunk string
 		kind string
+		text string
 		old  int
 		new  int
 		ok   bool
@@ -189,6 +190,7 @@ func TestHunkTailLineResolvesTheLastContentLine(t *testing.T) {
 			name: "added tail",
 			hunk: "@@ -10,3 +10,4 @@\n context\n-removed\n+added one\n+added two",
 			kind: "add",
+			text: "added two",
 			new:  12,
 			ok:   true,
 		},
@@ -196,6 +198,7 @@ func TestHunkTailLineResolvesTheLastContentLine(t *testing.T) {
 			name: "removed tail",
 			hunk: "@@ -10,3 +10,2 @@\n context\n+added\n-removed",
 			kind: "del",
+			text: "removed",
 			old:  11,
 			ok:   true,
 		},
@@ -203,6 +206,7 @@ func TestHunkTailLineResolvesTheLastContentLine(t *testing.T) {
 			name: "context tail",
 			hunk: "@@ -5,2 +5,2 @@\n context\n unchanged",
 			kind: "context",
+			text: "unchanged",
 			old:  6,
 			new:  6,
 			ok:   true,
@@ -211,6 +215,7 @@ func TestHunkTailLineResolvesTheLastContentLine(t *testing.T) {
 			name: "last hunk wins",
 			hunk: "@@ -1,1 +1,1 @@\n-a\n+b\n@@ -20,1 +20,2 @@\n context\n+tail",
 			kind: "add",
+			text: "tail",
 			new:  21,
 			ok:   true,
 		},
@@ -220,9 +225,10 @@ func TestHunkTailLineResolvesTheLastContentLine(t *testing.T) {
 		},
 	}
 	for _, tc := range cases {
-		kind, oldNumber, newNumber, ok := HunkTailLine(tc.hunk)
-		if kind != tc.kind || oldNumber != tc.old || newNumber != tc.new || ok != tc.ok {
-			t.Errorf("%s: got %q/%d/%d/%v", tc.name, kind, oldNumber, newNumber, ok)
+		kind, text, oldNumber, newNumber, ok := HunkTail(tc.hunk)
+		if kind != tc.kind || text != tc.text || oldNumber != tc.old ||
+			newNumber != tc.new || ok != tc.ok {
+			t.Errorf("%s: got %q/%q/%d/%d/%v", tc.name, kind, text, oldNumber, newNumber, ok)
 		}
 	}
 }

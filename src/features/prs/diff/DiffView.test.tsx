@@ -417,6 +417,7 @@ describe("DiffView", () => {
           body: "Existing thread",
           // Written before a rebase and push: the head moved, the line did not.
           commitID: "old-head-before-rebase",
+          anchorText: "alpha added",
           createdAt: "2026-06-15T11:50:00Z",
           path: "src/a.ts",
           side: "RIGHT",
@@ -427,6 +428,36 @@ describe("DiffView", () => {
     renderDiff({ comments });
 
     expect(screen.getByText("Existing thread")).toBeDefined();
+    expect(screen.queryByText("Outdated")).toBeNull();
+  });
+
+  test("a comment whose line changed is marked outdated without its old code", () => {
+    const comments = makeCommentsController({
+      comments: [
+        makeInlineComment({
+          id: 7,
+          author: "octocat",
+          body: "Still applies.",
+          path: "src/a.ts",
+          line: 2,
+          commitID: "old-head-before-rebase",
+          anchorText: "alpha added",
+        }),
+        makeInlineComment({
+          id: 8,
+          author: "octocat",
+          body: "Check this.",
+          path: "src/a.ts",
+          line: 2,
+          commitID: "old-head-before-rebase",
+          anchorText: "alpha before the fix",
+        }),
+      ],
+    });
+    renderDiff({ comments });
+
+    expect(screen.getByText("Outdated")).toBeDefined();
+    expect(screen.queryByText("alpha before the fix")).toBeNull();
   });
 
   test("the inline-comment toggle hides threads without hiding code", () => {

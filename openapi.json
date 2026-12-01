@@ -607,6 +607,10 @@
       "InlineComment": {
         "additionalProperties": false,
         "properties": {
+          "anchorText": {
+            "description": "Text of the line the comment was written on",
+            "type": "string"
+          },
           "author": {
             "type": "string"
           },

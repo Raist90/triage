@@ -81,6 +81,16 @@ func mergeComments(comments []github.InlineComment) []github.InlineComment {
 		comment.FindingID, comment.Body = review.ParseFindingMarker(comment.Body)
 		merged = append(merged, comment)
 	}
+	// The line a comment was written on is derived, not stored: diff_hunk ends
+	// on it, and the webview compares that text with the line at head to tell
+	// whether the comment still applies.
+	for index := range merged {
+		_, text, _, _, ok := diff.HunkTail(merged[index].DiffHunk)
+		if !ok {
+			continue
+		}
+		merged[index].AnchorText = &text
+	}
 	return merged
 }
 

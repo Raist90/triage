@@ -79,6 +79,7 @@ export function LineRow({
                 <InlineCommentRow
                   key={comment.id}
                   comment={comment}
+                  currentText={line.text}
                   canDelete={
                     viewerLogin !== undefined &&
                     viewerLogin !== "" &&

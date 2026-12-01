@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { makeInlineComment, makeLine } from "../../../test/fixtures";
 import {
   anchorKey,
+  commentAnchorState,
   groupCommentsByAnchor,
   lineAnchor,
   lineAnchors,
@@ -101,5 +102,44 @@ describe("comment grouping", () => {
     );
 
     expect(bucket?.map((comment) => comment.id)).toEqual([1, 2]);
+  });
+});
+
+describe("comment anchor state", () => {
+  test("an unchanged line keeps the comment current", () => {
+    expect(
+      commentAnchorState(
+        makeInlineComment({ anchorText: "alpha added" }),
+        "alpha added",
+        "headsha",
+      ),
+    ).toBe("current");
+  });
+
+  test("a rewritten line marks the comment as changed", () => {
+    expect(
+      commentAnchorState(
+        makeInlineComment({ anchorText: "old alpha" }),
+        "alpha added",
+        "headsha",
+      ),
+    ).toBe("changed");
+  });
+
+  test("without an anchor text, a moved head is the fallback warning", () => {
+    expect(
+      commentAnchorState(
+        makeInlineComment({ commitID: "old-head" }),
+        "alpha added",
+        "new-head",
+      ),
+    ).toBe("old");
+    expect(
+      commentAnchorState(
+        makeInlineComment({ commitID: "head" }),
+        "alpha added",
+        "head",
+      ),
+    ).toBe("current");
   });
 });

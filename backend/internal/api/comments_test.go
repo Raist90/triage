@@ -3,7 +3,31 @@ package api
 import (
 	"net/http"
 	"testing"
+
+	"github.com/Raist90/triage/backend/internal/github"
 )
+
+func TestMergeCommentsDerivesTheAnchorLine(t *testing.T) {
+	merged := mergeComments([]github.InlineComment{
+		{
+			ID:       1,
+			Body:     "<!-- triage:finding:F12 -->\n\nClaim",
+			Path:     "main.go",
+			DiffHunk: "@@ -1,1 +1,2 @@\n context\n+new line",
+		},
+		{ID: 2, Body: "written by hand", Path: "main.go"},
+	})
+
+	if merged[0].FindingID != "F12" || merged[0].Body != "Claim" {
+		t.Fatalf("finding marker = %q/%q", merged[0].FindingID, merged[0].Body)
+	}
+	if merged[0].AnchorText == nil || *merged[0].AnchorText != "new line" {
+		t.Fatalf("anchor text = %v", merged[0].AnchorText)
+	}
+	if merged[1].AnchorText != nil {
+		t.Fatalf("comment without a hunk got anchor text %q", *merged[1].AnchorText)
+	}
+}
 
 func TestCommentsRejectInvalidPayloads(t *testing.T) {
 	handler := testHandler(t)

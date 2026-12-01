@@ -207,6 +207,10 @@ export type Hunk = {
 };
 
 export type InlineComment = {
+  /**
+   * Text of the line the comment was written on
+   */
+  anchorText?: string;
   author: string;
   avatarURL?: string;
   body: string;

@@ -6,9 +6,12 @@ import type { InlineComment } from "../../../lib/types";
 import { formatRelative } from "../../../lib/time";
 import { Avatar } from "../detail/Avatar";
 import { useDiffCommentsContext } from "./DiffCommentsContext";
+import { commentAnchorState } from "./diffAnchors";
 
 type InlineCommentRowProps = {
   comment: InlineComment;
+  /** Text of the diff line the comment is rendered under, at this head. */
+  currentText: string;
   canDelete: boolean;
 };
 
@@ -19,13 +22,15 @@ type InlineCommentRowProps = {
  */
 export function InlineCommentRow({
   comment,
+  currentText,
   canDelete,
 }: InlineCommentRowProps) {
-  const { comments } = useDiffCommentsContext();
+  const { comments, headSHA } = useDiffCommentsContext();
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const reply = comment.inReplyToID !== undefined;
   const deleting = comments.deletingID === comment.id;
+  const anchorState = commentAnchorState(comment, currentText, headSHA);
 
   async function remove() {
     setError(null);
@@ -52,6 +57,18 @@ export function InlineCommentRow({
         {comment.pending ? (
           <span className="inline-flex h-4.5 shrink-0 items-center rounded-sm border border-accent/28 px-1 font-mono text-micro text-accent">
             Pending
+          </span>
+        ) : null}
+        {anchorState !== "current" ? (
+          <span
+            title={
+              anchorState === "changed"
+                ? "The line this comment was written on has changed since."
+                : `Written on ${comment.commitID.slice(0, 7)}; head is ${headSHA.slice(0, 7)}`
+            }
+            className="inline-flex h-4.5 shrink-0 items-center rounded-sm border border-line px-1 font-mono text-micro text-fg-faint"
+          >
+            Outdated
           </span>
         ) : null}
         {reply ? (

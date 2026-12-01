@@ -49,8 +49,10 @@ diff, and returns structured findings. Answers stream back over SSE.
   comment bodies start with a hidden `<!-- triage:finding:F1 -->` marker. The
   comments route merges submitted comments with the pending review's own
   comments (`GET /pulls/{n}/reviews/{id}/comments`), strips the marker into
-  `findingID`, and marks the draft comments `pending`. The diff renders the
-  published comment instead of the finding that produced it.
+  `findingID`, marks the draft comments `pending`, and derives each comment's
+  `anchorText` from the last line of its `diff_hunk` so the diff can tell when
+  the commented code changed. The diff renders the published comment instead of
+  the finding that produced it.
 - **Streamed, bounded.** `--output-format stream-json` → NDJSON parser → SSE
   events `status`, `delta`, `done`, `error`. One job per PR+action; Explain
   times out at 5 minutes, Review at 8 minutes; child process group killed on

@@ -54,8 +54,9 @@ export function FilePatch({
   );
   // A finding whose comment Triage published is now the comment's job to
   // render: hide the finding thread on the line instead of stacking two copies.
-  // The comment's commit is irrelevant; only an outdated anchor (GitHub no
-  // longer places it on the diff) hands the line back to the finding.
+  // For ownership the comment's commit is irrelevant; only an outdated anchor
+  // (GitHub no longer places it on the diff) hands the line back to the
+  // finding. A changed line is still marked on the comment, not the finding.
   const publishedFindingIDs = useMemo(() => {
     const ids = new Set<string>();
     for (const comment of comments.comments) {

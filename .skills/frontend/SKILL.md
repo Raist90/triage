@@ -81,7 +81,12 @@ stay side by side; reviewing is the only flow that matters.
   have no diff anchor. A review comment anchors by `path`/`side`/`line`, never
   by the commit it was written at: after a rebase or push the head SHA moves but
   GitHub still resolves the line, and only a null line (`outdated`) takes a
-  comment out of the diff while it stays in the conversation. One control under
+  comment out of the diff while it stays in the conversation. Whether the code
+  under it changed is shown, not used for placement: the row compares the line
+  the comment was written on (`anchorText`, from its `diff_hunk`) with the line
+  at head and marks it `Outdated` (the old line is not rendered); without an
+  anchor text, a comment written on a different commit than the head is marked
+  the same way. One control under
   the index publishes the
   findings as a single draft review on GitHub (praise excluded, nothing public
   until the review is submitted); an existing draft is only replaced when the

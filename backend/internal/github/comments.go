@@ -40,6 +40,11 @@ type InlineComment struct {
 	Pending      bool   `json:"pending,omitempty" doc:"Comment belongs to an unsubmitted review"`
 	FindingID    string `json:"findingID,omitempty" doc:"Review finding this comment was published from"`
 
+	// AnchorText is the text of the line the comment was written on, resolved
+	// from DiffHunk by the API layer. The webview compares it with the line at
+	// head to tell a still-relevant comment from one whose code has changed.
+	AnchorText *string `json:"anchorText,omitempty" doc:"Text of the line the comment was written on"`
+
 	// GitHub returns line and side as null for comments on an unsubmitted
 	// review. DiffHunk still ends on the commented line, so the API layer
 	// resolves the anchor from it. Neither field is part of the client contract.
