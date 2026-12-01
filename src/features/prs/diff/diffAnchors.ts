@@ -32,20 +32,58 @@ export function lineAnchors(path: string, line: DiffLine): CommentAnchor[] {
 }
 
 /**
- * Comments for one file at the current head, grouped by anchor and ordered
- * oldest first. Comments on other files, other commits or without a line are
- * ignored because they cannot be placed on this patch.
+ * Whether a comment still sits on the code it was written against.
+ *
+ * GitHub only reports a comment outdated when its line can no longer be placed
+ * in the diff, which never happens to a pending review's comments: they come
+ * back with a null line and an anchor reconstructed from their hunk. The text
+ * of the commented line is therefore the reliable signal.
+ *
+ * `anchorText` is the line the comment was written on; `currentText` is the
+ * line it is rendered under now. Without an anchor text (older data), a comment
+ * written on a different commit than the head is the best available warning.
+ */
+export type CommentAnchorState = "current" | "changed" | "old";
+
+export function commentAnchorState(
+  comment: Pick<InlineComment, "anchorText" | "commitID">,
+  currentText: string,
+  headSHA: string,
+): CommentAnchorState {
+  if (comment.anchorText !== undefined) {
+    return comment.anchorText === currentText ? "current" : "changed";
+  }
+  if (
+    comment.commitID !== "" &&
+    headSHA !== "" &&
+    comment.commitID !== headSHA
+  ) {
+    return "old";
+  }
+  return "current";
+}
+
+/**
+ * Comments for one file grouped by anchor and ordered oldest first. Comments on
+ * other files, without a resolvable line, or that GitHub has already marked
+ * outdated are ignored because they cannot be placed on this patch.
+ *
+ * The commit they were written at is deliberately not checked for placement:
+ * GitHub anchors a comment to the commit it was made against, so every comment
+ * carries the old SHA after a rebase or any push. The line it returns is still
+ * resolved against the current diff, and a line GitHub can no longer place
+ * comes back null, which is exactly `outdated`. Whether the code on that line
+ * changed is a separate question, answered by `commentAnchorState`.
  */
 export function groupCommentsByAnchor(
   comments: InlineComment[],
   filePath: string,
-  headSHA: string,
 ): Map<string, InlineComment[]> {
   const byAnchor = new Map<string, InlineComment[]>();
   for (const comment of comments) {
     if (
       comment.path !== filePath ||
-      comment.commitID !== headSHA ||
+      comment.outdated ||
       comment.line === undefined ||
       (comment.side !== "RIGHT" && comment.side !== "LEFT")
     ) {

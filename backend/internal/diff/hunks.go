@@ -37,6 +37,59 @@ type Hunk struct {
 
 var hunkHeader = regexp.MustCompile(`^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$`)
 
+// HunkTail resolves the last content line of a GitHub diff_hunk: the line a
+// review comment points at. Pending-review comments come back with line and
+// side null, but their diff_hunk still ends on the commented line. The returned
+// kind is "context", "add" or "del"; text is the line without its diff marker;
+// only the side that exists is numbered.
+func HunkTail(diffHunk string) (kind, text string, oldNumber, newNumber int, ok bool) {
+	lines := strings.Split(strings.ReplaceAll(diffHunk, "\r\n", "\n"), "\n")
+	header := -1
+	oldStart, newStart := 0, 0
+	for index, raw := range lines {
+		match := hunkHeader.FindStringSubmatch(raw)
+		if match == nil {
+			continue
+		}
+		header = index
+		oldStart, newStart = atoi(match[1]), atoi(match[3])
+	}
+	if header < 0 {
+		return "", "", 0, 0, false
+	}
+
+	oldLine, newLine := oldStart, newStart
+	for _, raw := range lines[header+1:] {
+		if raw == "" {
+			continue
+		}
+		switch raw[0] {
+		case ' ':
+			kind, text, oldNumber, newNumber = "context", raw[1:], oldLine, newLine
+			oldLine++
+			newLine++
+		case '-':
+			kind, text, oldNumber, newNumber = "del", raw[1:], oldLine, 0
+			oldLine++
+		case '+':
+			kind, text, oldNumber, newNumber = "add", raw[1:], 0, newLine
+			newLine++
+		case '\\':
+			continue
+		default:
+			continue
+		}
+		ok = true
+	}
+	return kind, text, oldNumber, newNumber, ok
+}
+
+// HunkTailLine is the numbering-only form of HunkTail.
+func HunkTailLine(diffHunk string) (kind string, oldNumber, newNumber int, ok bool) {
+	kind, _, oldNumber, newNumber, ok = HunkTail(diffHunk)
+	return kind, oldNumber, newNumber, ok
+}
+
 // BuildHunksFor builds hunks with an emphasis strategy suited to the file.
 // It returns nil when the patch has no parseable hunk, so callers fall back to
 // the raw text. Markup reformats one removed line into several added ones, so
