@@ -112,6 +112,9 @@ export function ManageMenu({
                   icon={<Check className="size-3.5" />}
                   disabled={review.pending}
                   onClick={() => {
+                    // Below the wide breakpoint the review bar is hidden by
+                    // default; approval errors only render inside it.
+                    setReviewBarOpen(true);
                     review.submit("APPROVE", "");
                     close();
                   }}

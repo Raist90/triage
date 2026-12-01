@@ -40,7 +40,8 @@ export function usePRListCursor({
     index: 0,
   });
   // Resolve the cursor against the current rows. If its row disappeared, clamp
-  // to the row now at its old index, then the previous row, then the first.
+  // the old index to the last row (so a list that shrank past it lands on the
+  // row nearest the old position), then fall back to the first row.
   let cursorKey: string | null = state.key;
   if (keys.length === 0) {
     cursorKey = null;
@@ -48,7 +49,7 @@ export function usePRListCursor({
     const selectedIndex = selectedKey ? keys.indexOf(selectedKey) : -1;
     cursorKey = selectedIndex >= 0 ? keys[selectedIndex] : keys[0];
   } else if (!keys.includes(cursorKey)) {
-    cursorKey = keys[state.index] ?? keys[state.index - 1] ?? keys[0] ?? null;
+    cursorKey = keys[Math.min(state.index, keys.length - 1)] ?? keys[0] ?? null;
   }
   const cursorIndex = cursorKey ? keys.indexOf(cursorKey) : -1;
 
