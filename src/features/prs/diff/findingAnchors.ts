@@ -3,11 +3,12 @@ import type { DiffHunk, ReviewFinding } from "../../../lib/types";
 /**
  * New-side line numbers present anywhere in the file.
  *
- * The backend resolves a finding's comment side file-wide (`CommentTarget`):
- * the new side wins when the head has the line, and only a file with no new
- * side falls back to the old side. The diff must decide the same way, before
- * it looks at a single hunk, or a finding filed on the head can also match an
- * unrelated deletion elsewhere that happens to carry the same number.
+ * The backend resolves a finding's comment side per line (`CommentTarget`):
+ * the new side wins when that line exists in the head, and only a line absent
+ * from the new side falls back to the old side. The diff must decide the same
+ * way, before it looks at a single hunk, or a finding filed on the head can
+ * also match an unrelated deletion elsewhere that happens to carry the same
+ * number.
  */
 export function newSideLines(hunks: DiffHunk[]): ReadonlySet<number> {
   const lines = new Set<number>();
