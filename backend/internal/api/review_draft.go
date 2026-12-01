@@ -116,10 +116,13 @@ func (s *Server) publishReviewDraft(ctx context.Context, in *publishDraftInput) 
 		return nil, errorf(http.StatusUnprocessableEntity, codeBadRequest, "This review has no findings that can be published.")
 	}
 
-	// GitHub allows one pending review per pull request. A plain publish
-	// refuses rather than deleting a draft at all. A replace is allowed to
-	// discard the draft, but only when Triage created every pending review:
-	// a draft carrying hand-written comments is the user's work.
+	// GitHub allows one pending review per pull request, so a replacement
+	// cannot be created alongside the old draft. The draft is therefore
+	// discarded before the new review exists, not atomically: if
+	// CreatePendingReview then fails, the previous draft is already gone and
+	// the error below says so. A plain publish refuses rather than deleting a
+	// draft at all; a replace may discard pending drafts only when Triage
+	// created them, since one carrying hand-written comments is the user's work.
 	pending, err := s.github.ListPendingReviews(ctx, in.Owner, in.Repo, in.Number)
 	if err != nil {
 		return nil, s.providerError(err)
@@ -146,7 +149,13 @@ func (s *Server) publishReviewDraft(ctx context.Context, in *publishDraftInput) 
 
 	reviewID, err := s.github.CreatePendingReview(ctx, in.Owner, in.Repo, in.Number, pr.HeadSHA, comments)
 	if err != nil {
-		return nil, s.reviewError(err)
+		mapped := s.reviewError(err)
+		if len(pending) > 0 {
+			if apiErr, ok := mapped.(*apiError); ok {
+				return nil, errorf(apiErr.status, apiErr.ErrorEnvelope.Error.Code, "The previous draft was discarded; publish again to recreate it. "+apiErr.Error())
+			}
+		}
+		return nil, mapped
 	}
 
 	s.invalidateComments(in.Owner, in.Repo, in.Number)
