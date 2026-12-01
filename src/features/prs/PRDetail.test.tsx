@@ -7,13 +7,14 @@ import {
   within,
 } from "@testing-library/react";
 import * as actualApi from "../../lib/api";
-import type { ActionResponse } from "../../lib/types";
+import type { ActionResponse, PRCommentsResponse } from "../../lib/types";
 import { useUIStore } from "../../stores/ui";
 import {
   makeConfig,
   makeDiffResponse,
   makeFile,
   makeHunk,
+  makeInlineComment,
   makeLine,
   makePR,
 } from "../../test/fixtures";
@@ -110,6 +111,9 @@ const getConfig = mock(async () => makeConfig());
 const getPR = mock(async () => ({ pr }));
 const getPRDiff = mock(async () => diff);
 const getAction = mock(async (): Promise<ActionResponse | null> => null);
+const getPRComments = mock(async (): Promise<PRCommentsResponse> => ({
+  comments: [],
+}));
 const mergePR = mock(async () => ({ ok: true }));
 
 mock.module("../../lib/api", () => ({
@@ -118,6 +122,7 @@ mock.module("../../lib/api", () => ({
   getPR,
   getPRDiff,
   getAction,
+  getPRComments,
   mergePR,
 }));
 
@@ -140,11 +145,13 @@ beforeEach(() => {
   getPR.mockClear();
   getPRDiff.mockClear();
   getAction.mockClear();
+  getPRComments.mockClear();
   mergePR.mockClear();
   getConfig.mockImplementation(async () => makeConfig());
   getPR.mockImplementation(async () => ({ pr }));
   getPRDiff.mockImplementation(async () => diff);
   getAction.mockImplementation(async () => null);
+  getPRComments.mockImplementation(async () => ({ comments: [] }));
 });
 
 afterAll(() => {
@@ -155,6 +162,27 @@ async function renderDetail() {
   const result = renderWithQuery(<PRDetail repo="acme/web" number={42} />);
   await screen.findByText("added line");
   return result;
+}
+
+/** Replace `scrollIntoView` and record the element each jump centres. */
+function spyScrollIntoView() {
+  const calls: { options?: ScrollIntoViewOptions; target: Element }[] = [];
+  const original = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function (
+    this: Element,
+    options?: boolean | ScrollIntoViewOptions,
+  ) {
+    calls.push({
+      options: typeof options === "object" ? options : undefined,
+      target: this,
+    });
+  };
+  return {
+    calls,
+    restore: () => {
+      Element.prototype.scrollIntoView = original;
+    },
+  };
 }
 
 describe("PRDetail document", () => {
@@ -192,17 +220,77 @@ describe("PRDetail document", () => {
     expect(useUIStore.getState().detailOpen).toBe(false);
   });
 
-  test("a finding index row jumps into the diff", async () => {
+  test("a finding index row jumps to that finding's thread in the diff", async () => {
     getConfig.mockImplementation(async () =>
       makeConfig({ actions: [reviewAction] }),
     );
     getAction.mockImplementation(async () => reviewArtifact);
-    await renderDetail();
+    const scroll = spyScrollIntoView();
+    try {
+      await renderDetail();
 
-    const index = await screen.findByText("src/app.ts:2");
-    expect(index).toBeDefined();
-    fireEvent.click(index);
-    expect(await screen.findByText("added line")).toBeDefined();
+      fireEvent.click(
+        await screen.findByTitle("src/app.ts:2 · Skipped commit"),
+      );
+
+      await waitFor(() => {
+        const jump = scroll.calls.find(
+          (call) => call.target.getAttribute("data-finding-id") === "finding-1",
+        );
+        expect(jump?.options).toEqual({ block: "center" });
+      });
+    } finally {
+      scroll.restore();
+    }
+  });
+
+  test("a published finding's jump reveals hidden inline comments", async () => {
+    getConfig.mockImplementation(async () =>
+      makeConfig({ actions: [reviewAction] }),
+    );
+    getAction.mockImplementation(async () => reviewArtifact);
+    getPRComments.mockImplementation(async () => ({
+      comments: [
+        makeInlineComment({
+          id: 77,
+          body: "Published finding body.",
+          commitID: pr.headSHA,
+          findingID: "finding-1",
+          line: 2,
+          path: "src/app.ts",
+          pending: true,
+        }),
+      ],
+    }));
+    useUIStore.setState({ showDiffComments: false });
+    const scroll = spyScrollIntoView();
+    try {
+      await renderDetail();
+
+      // The comment owns the line, so only the review bar still names the
+      // finding until the comments load.
+      await waitFor(() =>
+        expect(screen.getAllByText("Skipped commit")).toHaveLength(1),
+      );
+      expect(document.querySelector("[data-comment-id='77']")).toBeNull();
+
+      fireEvent.click(
+        await screen.findByTitle("src/app.ts:2 · Skipped commit"),
+      );
+
+      await waitFor(() =>
+        expect(document.querySelector("[data-comment-id='77']")).not.toBeNull(),
+      );
+      expect(useUIStore.getState().showDiffComments).toBe(true);
+      await waitFor(() => {
+        const jump = scroll.calls.find(
+          (call) => call.target.getAttribute("data-comment-id") === "77",
+        );
+        expect(jump?.options).toEqual({ block: "center" });
+      });
+    } finally {
+      scroll.restore();
+    }
   });
 
   test("findings render as threads on their line as well as in the bar", async () => {

@@ -29,6 +29,8 @@ type HunkRowsProps = {
   byAnchor: Map<string, InlineComment[]>;
   /** Findings whose published comment now owns the line. */
   publishedFindingIDs: ReadonlySet<string>;
+  /** New-side line numbers present anywhere in the file. */
+  newLines: ReadonlySet<number>;
   draft: string | null;
   onDraftChange: (key: string | null) => void;
 };
@@ -47,6 +49,7 @@ export const HunkRows = memo(function HunkRows({
   path,
   byAnchor,
   publishedFindingIDs,
+  newLines,
   draft,
   onDraftChange,
 }: HunkRowsProps) {
@@ -56,8 +59,8 @@ export const HunkRows = memo(function HunkRows({
     const findings = findingsForFile(review?.findings ?? [], path).filter(
       (finding) => !publishedFindingIDs.has(finding.id),
     );
-    return anchorFindings(hunk, findings);
-  }, [hunk, path, review, publishedFindingIDs]);
+    return anchorFindings(hunk, findings, newLines);
+  }, [hunk, path, review, publishedFindingIDs, newLines]);
   const tally = changes.length > 0 ? tallyChanges(changes) : null;
   const dominant = tally?.dominant;
 
