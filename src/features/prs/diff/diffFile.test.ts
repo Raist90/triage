@@ -56,6 +56,27 @@ describe("findHunkIndex", () => {
     expect(findHunkIndex(file, 11)).toBe(1);
   });
 
+  test("follows the new side when an earlier hunk deletes the line", () => {
+    // The head adds new line 5 later in the file, but an earlier hunk deletes
+    // old line 5. The side is new for the whole file, so the deletion must not
+    // claim the jump: that is the hunk the finding renders in.
+    const deletion = makeHunk({
+      oldStart: 5,
+      oldCount: 1,
+      newStart: 4,
+      newCount: 0,
+      lines: [makeLine({ kind: "del", oldNumber: 5, text: "gone" })],
+    });
+    const addition = makeHunk({
+      oldStart: 6,
+      oldCount: 1,
+      newStart: 5,
+      newCount: 1,
+      lines: [makeLine({ kind: "add", newNumber: 5, text: "added" })],
+    });
+    expect(findHunkIndex(makeFile({ hunks: [deletion, addition] }), 5)).toBe(1);
+  });
+
   test("falls back to the nearest hunk", () => {
     expect(findHunkIndex(file, 7)).toBe(1);
     expect(findHunkIndex(file, 1)).toBe(0);
