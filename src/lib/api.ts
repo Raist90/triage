@@ -213,16 +213,21 @@ export type ReviewDraftResponse = {
 
 /**
  * Turn a review's findings into one pending review on GitHub. GitHub keeps the
- * draft private until the review is submitted.
+ * draft private until the review is submitted. `replace` discards a draft
+ * Triage created before recreating it, as one server-side operation.
  */
 export function publishReviewDraft({
   repo,
   number,
   actionID,
-}: PROptions & { actionID: string }): Promise<ReviewDraftResponse> {
+  replace = false,
+}: PROptions & {
+  actionID: string;
+  replace?: boolean;
+}): Promise<ReviewDraftResponse> {
   return request<ReviewDraftResponse>(`${prPath(repo, number)}/review/draft`, {
     method: "POST",
-    body: { actionID },
+    body: { actionID, replace },
   });
 }
 

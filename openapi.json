@@ -1013,6 +1013,10 @@
           "actionID": {
             "description": "Review action whose findings to publish",
             "type": "string"
+          },
+          "replace": {
+            "description": "Replace the viewer's Triage-authored pending review, if one exists",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2790,7 +2794,7 @@
         ]
       },
       "post": {
-        "description": "Creates a draft review with one inline comment per finding. Nothing is public until the review is submitted.",
+        "description": "Creates a draft review with one inline comment per finding. Nothing is public until the review is submitted. With replace, an existing Triage-authored draft is discarded and recreated.",
         "operationId": "publish-review-draft",
         "parameters": [
           {

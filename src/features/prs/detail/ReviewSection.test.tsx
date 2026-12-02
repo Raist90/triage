@@ -71,6 +71,7 @@ function renderSection(
       reviewAvailable={!options.unavailable}
       unavailableReason={options.unavailable ? "No local clone." : undefined}
       configPath="/Users/test/.triage/config.json"
+      comments={[]}
       onFocusFinding={options.onFocusFinding ?? (() => {})}
     />,
   );

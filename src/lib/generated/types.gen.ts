@@ -389,6 +389,10 @@ export type PublishDraftRequest = {
    * Review action whose findings to publish
    */
   actionID: string;
+  /**
+   * Replace the viewer's Triage-authored pending review, if one exists
+   */
+  replace?: boolean;
 };
 
 export type PublishDraftResponse = {
