@@ -78,28 +78,77 @@ func CommentBody(finding Finding) string {
 // defuseSuggestionFence turns every GitHub suggestion fence in body into a
 // plain code fence. GitHub treats a fenced block as an applyable suggestion
 // when the info string after the whole fence run is exactly "suggestion",
-// whatever the fence length and whether it uses backticks or tildes.
+// whatever the fence length and whether it uses backticks or tildes. A fence
+// can open after container markers (a blockquote or a list item), so those are
+// skipped before the fence run is measured.
 func defuseSuggestionFence(body string) string {
 	lines := strings.Split(body, "\n")
 	for index, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "" || (trimmed[0] != '`' && trimmed[0] != '~') {
+		start := fenceContentStart(line)
+		if start >= len(line) {
 			continue
 		}
-		fence := trimmed[0]
+		fence := line[start]
+		if fence != '`' && fence != '~' {
+			continue
+		}
 		run := 0
-		for run < len(trimmed) && trimmed[run] == fence {
+		for start+run < len(line) && line[start+run] == fence {
 			run++
 		}
 		if run < 3 {
 			continue
 		}
-		if !strings.EqualFold(strings.TrimSpace(trimmed[run:]), "suggestion") {
+		if !strings.EqualFold(strings.TrimSpace(line[start+run:]), "suggestion") {
 			continue
 		}
-		lines[index] = strings.Replace(line, trimmed, strings.Repeat(string(fence), 3), 1)
+		lines[index] = line[:start] + strings.Repeat(string(fence), 3)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// fenceContentStart returns the index of the first byte of a line's Markdown
+// content, skipping leading whitespace and the blockquote and list markers that
+// wrap a fenced block. It never scans past the end of the line.
+func fenceContentStart(line string) int {
+	start := 0
+	for start < len(line) {
+		switch line[start] {
+		case ' ', '\t':
+			start++
+			continue
+		case '>':
+			start++
+			if start < len(line) && line[start] == ' ' {
+				start++
+			}
+			continue
+		}
+		if marker := listMarkerLen(line[start:]); marker > 0 {
+			start += marker
+			continue
+		}
+		return start
+	}
+	return start
+}
+
+// listMarkerLen returns the length of a list marker at the start of s ("- ",
+// "* ", "+ ", "12. " or "12) "), or zero when s does not start with one.
+func listMarkerLen(s string) int {
+	if len(s) >= 2 && (s[0] == '-' || s[0] == '*' || s[0] == '+') && (s[1] == ' ' || s[1] == '\t') {
+		return 2
+	}
+	digits := 0
+	for digits < len(s) && digits < 9 && s[digits] >= '0' && s[digits] <= '9' {
+		digits++
+	}
+	if digits > 0 && digits+1 < len(s) &&
+		(s[digits] == '.' || s[digits] == ')') &&
+		(s[digits+1] == ' ' || s[digits+1] == '\t') {
+		return digits + 2
+	}
+	return 0
 }
 
 // ParseFindingMarker splits the hidden finding marker off a published comment.

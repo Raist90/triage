@@ -131,6 +131,21 @@ func TestCommentBodyDefusesSuggestionFences(t *testing.T) {
 			suggestion: "~~~suggestion\nif item == nil {\n\treturn\n}\n~~~",
 			downgraded: "~~~",
 		},
+		{
+			name:       "blockquoted fence",
+			suggestion: "> ```suggestion\nif item == nil {\n\treturn\n}\n> ```",
+			downgraded: "> ```",
+		},
+		{
+			name:       "unordered list fence",
+			suggestion: "- ```suggestion\nif item == nil {\n\treturn\n}\n- ```",
+			downgraded: "- ```",
+		},
+		{
+			name:       "ordered list fence",
+			suggestion: "1. ```suggestion\nif item == nil {\n\treturn\n}\n1. ```",
+			downgraded: "1. ```",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
