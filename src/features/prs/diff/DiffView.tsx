@@ -409,6 +409,9 @@ export function DiffView({
               }}
               onTogglePathMode={() => {
                 resetMounts();
+                // The search string is shared, but a file query must not
+                // silently filter walkthrough steps (or vice versa).
+                setFilter("");
                 if (pathMode) {
                   setDiffMode("files");
                   return;

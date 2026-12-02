@@ -607,6 +607,26 @@ describe("DiffView", () => {
     ).toBe("true");
   });
 
+  test("arrow keys move focus with the sort selection", () => {
+    const a = fileA();
+    a.review = { band: "low", score: 10, changes: {}, signals: {} };
+    renderDiff({ files: [a, fileB()] });
+    const dialog = openFiles();
+    const group = within(dialog).getByRole("radiogroup", {
+      name: "Sort diff files",
+    });
+    const priority = within(group).getByRole("radio", { name: "Priority" });
+    const path = within(group).getByRole("radio", { name: "Path" });
+
+    priority.focus();
+    fireEvent.keyDown(priority, { key: "ArrowRight" });
+
+    expect(path.getAttribute("aria-checked")).toBe("true");
+    expect(path.getAttribute("tabindex")).toBe("0");
+    expect(priority.getAttribute("tabindex")).toBe("-1");
+    expect(document.activeElement).toBe(path);
+  });
+
   test("binary files and empty patches have their own copy", () => {
     const binary = makeFile({
       path: "src/logo.png",
@@ -728,6 +748,24 @@ describe("DiffView", () => {
     expect(screen.queryByText("beta added")).toBeNull();
   });
 
+  test("Escape closes only the Files popover and restores the trigger", () => {
+    renderDiff();
+    const dialog = openFiles();
+    const chip = within(dialog).getByRole("button", { name: "One at a time" });
+    chip.focus();
+
+    const onWindowKeyDown = mock(() => {});
+    window.addEventListener("keydown", onWindowKeyDown);
+    fireEvent.keyDown(chip, { key: "Escape" });
+    window.removeEventListener("keydown", onWindowKeyDown);
+
+    expect(screen.queryByRole("dialog", { name: "Diff files" })).toBeNull();
+    expect(onWindowKeyDown).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: /^Files/ }),
+    );
+  });
+
   test("path mode shows the active step and switches steps from the popover", () => {
     const walkthrough: Walkthrough = {
       steps: [
@@ -759,6 +797,131 @@ describe("DiffView", () => {
 
     expect(screen.getByText("beta added")).toBeDefined();
     expect(screen.queryByText("alpha added")).toBeNull();
+  });
+
+  test("Steps mode filters step titles, Enter opens the match and the footer counts steps", () => {
+    const walkthrough: Walkthrough = {
+      steps: [
+        {
+          id: "step-1",
+          title: "Change a",
+          additions: 1,
+          deletions: 0,
+          files: [{ path: "src/a.ts", hunks: [0] }],
+        },
+        {
+          id: "step-2",
+          title: "Change b",
+          additions: 1,
+          deletions: 0,
+          files: [{ path: "src/b.ts", hunks: [0] }],
+        },
+      ],
+    };
+    renderDiff({ walkthrough });
+    const dialog = openFiles();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Steps" }));
+
+    expect(within(dialog).getByText("2 steps")).toBeDefined();
+    expect(within(dialog).queryByText("2 of 2 files")).toBeNull();
+
+    const input = within(dialog).getByLabelText("Filter steps");
+    fireEvent.change(input, { target: { value: "Change b" } });
+
+    expect(within(dialog).queryByText("Change a")).toBeNull();
+    expect(within(dialog).getByText("1 of 2 steps")).toBeDefined();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(screen.queryByRole("dialog", { name: "Diff files" })).toBeNull();
+    expect(screen.getByText("beta added")).toBeDefined();
+    expect(screen.queryByText("alpha added")).toBeNull();
+  });
+
+  test("Enter with no matching step keeps the popover open", () => {
+    const walkthrough: Walkthrough = {
+      steps: [
+        {
+          id: "step-1",
+          title: "Change a",
+          additions: 1,
+          deletions: 0,
+          files: [{ path: "src/a.ts", hunks: [0] }],
+        },
+      ],
+    };
+    renderDiff({ walkthrough });
+    const dialog = openFiles();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Steps" }));
+
+    const input = within(dialog).getByLabelText("Filter steps");
+    fireEvent.change(input, { target: { value: "zzz" } });
+    expect(within(dialog).getByText("No steps match.")).toBeDefined();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(screen.getByRole("dialog", { name: "Diff files" })).toBeDefined();
+    expect(screen.getByText("alpha added")).toBeDefined();
+  });
+
+  test("a file filter does not carry into Steps mode", () => {
+    const walkthrough: Walkthrough = {
+      steps: [
+        {
+          id: "step-1",
+          title: "Change a",
+          additions: 1,
+          deletions: 0,
+          files: [{ path: "src/a.ts", hunks: [0] }],
+        },
+        {
+          id: "step-2",
+          title: "Change b",
+          additions: 1,
+          deletions: 0,
+          files: [{ path: "src/b.ts", hunks: [0] }],
+        },
+      ],
+    };
+    renderDiff({ walkthrough });
+    const dialog = openFiles();
+
+    fireEvent.change(within(dialog).getByLabelText("Filter files"), {
+      target: { value: "b.ts" },
+    });
+    expect(within(dialog).getByText("1 of 2 files")).toBeDefined();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Steps" }));
+
+    expect(
+      (within(dialog).getByLabelText("Filter steps") as HTMLInputElement).value,
+    ).toBe("");
+    expect(within(dialog).getByText("Change a")).toBeDefined();
+    expect(within(dialog).getByText("Change b")).toBeDefined();
+    expect(within(dialog).getByText("2 steps")).toBeDefined();
+  });
+
+  test("the filter input takes two Escapes: clear the query, then close", () => {
+    renderDiff();
+    const dialog = openFiles();
+    const input = within(dialog).getByLabelText("Filter files");
+    fireEvent.change(input, { target: { value: "b.ts" } });
+
+    const onWindowKeyDown = mock(() => {});
+    window.addEventListener("keydown", onWindowKeyDown);
+    fireEvent.keyDown(input, { key: "Escape" });
+
+    expect(screen.getByRole("dialog", { name: "Diff files" })).toBeDefined();
+    expect((input as HTMLInputElement).value).toBe("");
+    expect(onWindowKeyDown).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: "Escape" });
+    window.removeEventListener("keydown", onWindowKeyDown);
+
+    expect(screen.queryByRole("dialog", { name: "Diff files" })).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: /^Files/ }),
+    );
   });
 
   test("path mode renders only the hunks a step owns", () => {
