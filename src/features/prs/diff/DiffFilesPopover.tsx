@@ -117,8 +117,10 @@ export function DiffFilesPopover({
             if (event.key === "Enter") {
               event.preventDefault();
               if (pathMode) {
-                if (firstStep) onSelectStep(firstStep.id);
-              } else if (first) {
+                if (!firstStep) return;
+                onSelectStep(firstStep.id);
+              } else {
+                if (!first) return;
                 onSelectFile(first.key);
               }
               onClose();

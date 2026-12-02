@@ -838,6 +838,32 @@ describe("DiffView", () => {
     expect(screen.queryByText("alpha added")).toBeNull();
   });
 
+  test("Enter with no matching step keeps the popover open", () => {
+    const walkthrough: Walkthrough = {
+      steps: [
+        {
+          id: "step-1",
+          title: "Change a",
+          additions: 1,
+          deletions: 0,
+          files: [{ path: "src/a.ts", hunks: [0] }],
+        },
+      ],
+    };
+    renderDiff({ walkthrough });
+    const dialog = openFiles();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Steps" }));
+
+    const input = within(dialog).getByLabelText("Filter steps");
+    fireEvent.change(input, { target: { value: "zzz" } });
+    expect(within(dialog).getByText("No steps match.")).toBeDefined();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(screen.getByRole("dialog", { name: "Diff files" })).toBeDefined();
+    expect(screen.getByText("alpha added")).toBeDefined();
+  });
+
   test("a file filter does not carry into Steps mode", () => {
     const walkthrough: Walkthrough = {
       steps: [
