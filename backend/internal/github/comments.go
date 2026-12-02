@@ -49,7 +49,6 @@ type InlineComment struct {
 	// review. DiffHunk still ends on the commented line, so the API layer
 	// resolves the anchor from it. Neither field is part of the client contract.
 	DiffHunk string `json:"-"`
-	Position int    `json:"-"`
 }
 
 // NewInlineComment is the POST body for one review comment. Side is RIGHT for
@@ -162,7 +161,6 @@ type commentPayload struct {
 	InReplyToID  int64  `json:"in_reply_to_id"`
 	CreatedAt    string `json:"created_at"`
 	DiffHunk     string `json:"diff_hunk"`
-	Position     *int   `json:"position"`
 	User         struct {
 		Login     string `json:"login"`
 		AvatarURL string `json:"avatar_url"`
@@ -182,9 +180,6 @@ func (p commentPayload) toInlineComment() InlineComment {
 		InReplyToID: p.InReplyToID,
 		Outdated:    p.Line == nil,
 		DiffHunk:    p.DiffHunk,
-	}
-	if p.Position != nil {
-		comment.Position = *p.Position
 	}
 	if p.Line != nil {
 		comment.Line = *p.Line

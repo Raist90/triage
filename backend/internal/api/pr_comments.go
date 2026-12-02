@@ -32,7 +32,7 @@ func (s *Server) listComments(ctx context.Context, in *commentsInput) (*comments
 	vars := prVars{Owner: in.Owner, Repo: in.Repo, Number: in.Number}
 
 	var result commentsResponse
-	err := s.loadCached("pr-comments", vars, s.cfg.Cache.REST, in.Refresh, &result, func() error {
+	err := s.loadCached(prCommentsRoute, vars, s.cfg.Cache.REST, in.Refresh, &result, func() error {
 		comments, err := s.github.ListReviewComments(ctx, in.Owner, in.Repo, in.Number)
 		if err != nil {
 			return err

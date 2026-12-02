@@ -108,16 +108,25 @@ type prNode struct {
 	Reviews struct {
 		Nodes []reviewNode `json:"nodes"`
 	} `json:"reviews"`
+	// PendingReviews is a dedicated states:[PENDING] page, separate from the
+	// unfiltered reviews page above: a busy PR can push its newest draft review
+	// past that page's limit.
+	PendingReviews struct {
+		Nodes []reviewStateNode `json:"nodes"`
+	} `json:"pendingReviews"`
 	ReviewThreads struct {
-		Nodes []struct {
-			Path       string `json:"path"`
-			Line       int    `json:"line"`
-			IsResolved bool   `json:"isResolved"`
-			Comments   struct {
-				Nodes []commentNode `json:"nodes"`
-			} `json:"comments"`
-		} `json:"nodes"`
+		Nodes []reviewThread `json:"nodes"`
 	} `json:"reviewThreads"`
+}
+
+// reviewThread is the only review-thread field the detail header consumes.
+type reviewThread struct {
+	IsResolved bool `json:"isResolved"`
+}
+
+// reviewStateNode is the single field the pending-review selection decodes.
+type reviewStateNode struct {
+	State string `json:"state"`
 }
 
 type commentNode struct {
@@ -155,13 +164,13 @@ func (n prNode) toPR() PR {
 	for _, comment := range n.Comments.Nodes {
 		comments = append(comments, comment.toComment("comment"))
 	}
-	pending := false
+	pending := len(n.PendingReviews.Nodes) > 0
 	for _, review := range n.Reviews.Nodes {
 		state := strings.ToLower(review.State)
-		// Pending reviews are private drafts; empty COMMENTED reviews are just
-		// the batch that carries inline comments, which arrive on their own.
+		// Pending reviews are private drafts that arrive from the dedicated
+		// pendingReviews selection; empty COMMENTED reviews are just the batch
+		// that carries inline comments, which arrive on their own.
 		if review.State == "PENDING" {
-			pending = true
 			continue
 		}
 		if review.State == "COMMENTED" && review.Body == "" {

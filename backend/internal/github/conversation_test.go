@@ -19,16 +19,7 @@ func TestToPRConversationEntries(t *testing.T) {
 		node.Reviews.Nodes[i].Author.Login = "bo"
 	}
 
-	thread := struct {
-		Path       string `json:"path"`
-		Line       int    `json:"line"`
-		IsResolved bool   `json:"isResolved"`
-		Comments   struct {
-			Nodes []commentNode `json:"nodes"`
-		} `json:"comments"`
-	}{Path: "src/main.go", Line: 42}
-	thread.Comments.Nodes = []commentNode{{Body: "nit", CreatedAt: "2026-11-02T11:00:00Z"}}
-	thread.Comments.Nodes[0].Author.Login = "cy"
+	thread := reviewThread{}
 	node.ReviewThreads.Nodes = append(node.ReviewThreads.Nodes, thread)
 
 	pr := node.toPR()
@@ -54,5 +45,19 @@ func TestToPRConversationEntries(t *testing.T) {
 		if comment.Kind == "review" {
 			t.Fatalf("inline review threads must arrive on the comment route: %+v", comment)
 		}
+	}
+}
+
+func TestToPRPendingReviewUsesDedicatedSelection(t *testing.T) {
+	var node prNode
+	if node.toPR().PendingReview {
+		t.Fatal("PendingReview default = true, want false")
+	}
+
+	// The unfiltered reviews page can omit a busy PR's draft; only the
+	// states:[PENDING] selection decides the flag.
+	node.PendingReviews.Nodes = []reviewStateNode{{State: "PENDING"}}
+	if !node.toPR().PendingReview {
+		t.Fatal("PendingReview = false, want true from reviews(states: [PENDING])")
 	}
 }
