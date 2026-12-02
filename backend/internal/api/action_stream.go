@@ -30,7 +30,7 @@ func (s *Server) handleActionStream(w http.ResponseWriter, r *http.Request) {
 		ActionID: r.PathValue("actionID"),
 	}
 
-	action, tracked, err := s.resolveAction(in)
+	action, tracked, err := s.resolveAction(in.Owner, in.Repo, in.ActionID)
 	if err != nil {
 		s.writeActionStreamError(w, err)
 		return

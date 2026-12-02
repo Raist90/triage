@@ -20,6 +20,10 @@
       "ActionView": {
         "additionalProperties": false,
         "properties": {
+          "defaultModel": {
+            "description": "Model id used when the request omits one",
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -32,6 +36,13 @@
           },
           "label": {
             "type": "string"
+          },
+          "models": {
+            "description": "Selectable models, all runnable on this machine",
+            "items": {
+              "$ref": "#/components/schemas/ModelView"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -812,6 +823,23 @@
         ],
         "type": "object"
       },
+      "ModelView": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Model id sent back in the run request",
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "type": "object"
+      },
       "OkResponse": {
         "additionalProperties": false,
         "properties": {
@@ -1195,6 +1223,16 @@
           "rewrites": {
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "RunActionBody": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "description": "Model id from the action's models list",
+            "type": "string"
           }
         },
         "type": "object"
@@ -1870,6 +1908,15 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunActionBody"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {

@@ -28,7 +28,7 @@ export function ClaudeActionButton({
   return (
     <button
       type="button"
-      onClick={controller.run}
+      onClick={() => controller.run()}
       className="flex shrink-0 items-center gap-2 rounded-sm px-2 py-1 text-meta text-fg-muted transition-colors hover:bg-surface hover:text-fg"
     >
       <Sparkles className="size-4" aria-hidden />

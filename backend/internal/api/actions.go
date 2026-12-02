@@ -15,12 +15,35 @@ type actionInput struct {
 	ActionID string `path:"actionID" doc:"Action id from GET /config"`
 }
 
+// runActionInput carries the optional model for one run. A missing body keeps
+// the action's default.
+type runActionInput struct {
+	PRPath
+	ActionID string `path:"actionID" doc:"Action id from GET /config"`
+	Body     *runActionBody
+}
+
+type runActionBody struct {
+	Model string `json:"model,omitempty" doc:"Model id from the action's models list"`
+}
+
 // runAction serves POST /pr/{owner}/{repo}/{n}/actions/{actionID}. It returns
 // the current artifact when there is one, otherwise 202 with the started job.
-func (s *Server) runAction(ctx context.Context, in *actionInput) (*actionRunOutput, error) {
-	action, tracked, err := s.resolveAction(in)
+func (s *Server) runAction(ctx context.Context, in *runActionInput) (*actionRunOutput, error) {
+	action, tracked, err := s.resolveAction(in.Owner, in.Repo, in.ActionID)
 	if err != nil {
 		return nil, err
+	}
+	if in.Body != nil && in.Body.Model != "" {
+		option, ok := action.ModelOption(in.Body.Model)
+		if !ok {
+			return nil, errorf(http.StatusBadRequest, codeBadRequest, "unknown model")
+		}
+		if !s.runner.AvailableFor(option.Backend) {
+			return nil, errorf(http.StatusServiceUnavailable, actions.CodeActionsUnavailable, "Model backend is not available")
+		}
+		action.Model = option.ID
+		action.Backend = option.Backend
 	}
 
 	// A run is user-initiated: bypass the TTLs so the artifact is keyed by the
@@ -55,6 +78,8 @@ func (s *Server) runAction(ctx context.Context, in *actionInput) (*actionRunOutp
 		PRDescription: pr.Description,
 		Branch:        pr.Branch,
 		Diff:          unified,
+		Model:         action.Model,
+		Backend:       action.Backend,
 	}
 	if action.Kind == actions.KindReview {
 		request.Kind = action.Kind
@@ -85,7 +110,7 @@ func (s *Server) runAction(ctx context.Context, in *actionInput) (*actionRunOutp
 
 // getAction serves GET /pr/{owner}/{repo}/{n}/actions/{actionID}.
 func (s *Server) getAction(ctx context.Context, in *actionInput) (*actionOutput, error) {
-	action, tracked, err := s.resolveAction(in)
+	action, tracked, err := s.resolveAction(in.Owner, in.Repo, in.ActionID)
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +157,7 @@ func (s *Server) getAction(ctx context.Context, in *actionInput) (*actionOutput,
 
 // cancelAction serves POST .../actions/{actionID}/cancel.
 func (s *Server) cancelAction(_ context.Context, in *actionInput) (*actionOutput, error) {
-	action, tracked, err := s.resolveAction(in)
+	action, tracked, err := s.resolveAction(in.Owner, in.Repo, in.ActionID)
 	if err != nil {
 		return nil, err
 	}
@@ -147,18 +172,21 @@ func (s *Server) cancelAction(_ context.Context, in *actionInput) (*actionOutput
 
 // resolveAction validates the action id and returns the action plus the tracked
 // repo.
-func (s *Server) resolveAction(in *actionInput) (config.Action, config.Repo, error) {
-	if !actions.ValidActionID(in.ActionID) {
+func (s *Server) resolveAction(owner, repo, actionID string) (config.Action, config.Repo, error) {
+	if !actions.ValidActionID(actionID) {
 		return config.Action{}, config.Repo{}, errorf(http.StatusBadRequest, codeBadRequest, "invalid action")
 	}
-	if s.runner == nil || !s.runner.Available() {
-		return config.Action{}, config.Repo{}, errorf(http.StatusServiceUnavailable, actions.CodeClaudeUnavailable, "Claude Code CLI not found")
+	if s.runner == nil {
+		return config.Action{}, config.Repo{}, errorf(http.StatusServiceUnavailable, actions.CodeActionsUnavailable, "No action CLI is configured")
 	}
-	action, ok := s.findAction(in.ActionID)
+	action, ok := s.findAction(actionID)
 	if !ok {
 		return config.Action{}, config.Repo{}, errorf(http.StatusNotFound, codeNotFound, "unknown action")
 	}
-	tracked, ok := s.findRepo(in.Owner, in.Repo)
+	if !s.actionAvailable(action) {
+		return config.Action{}, config.Repo{}, errorf(http.StatusServiceUnavailable, actions.CodeActionsUnavailable, "Action CLI not found")
+	}
+	tracked, ok := s.findRepo(owner, repo)
 	if !ok {
 		return config.Action{}, config.Repo{}, errorf(http.StatusBadRequest, actions.CodeRepoNotConfigured, "repository is not tracked")
 	}
@@ -169,7 +197,7 @@ func (s *Server) actionError(err error) error {
 	code, message := actions.CodeOf(err)
 	status := http.StatusInternalServerError
 	switch code {
-	case actions.CodeClaudeUnavailable:
+	case actions.CodeActionsUnavailable, actions.CodeClaudeUnavailable, actions.CodeOpencodeUnavailable:
 		status = http.StatusServiceUnavailable
 	case actions.CodeRepoNotConfigured:
 		status = http.StatusBadRequest

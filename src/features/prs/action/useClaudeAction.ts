@@ -31,7 +31,8 @@ export type ClaudeActionController = {
   running: boolean;
   liveText: string;
   error: string | null;
-  run: () => void;
+  /** `model` is one id from the action's model list; omit for the default. */
+  run: (model?: string) => void;
   cancel: () => void;
 };
 
@@ -96,74 +97,82 @@ export function useClaudeAction(
     void queryClient.invalidateQueries({ queryKey });
   }, [queryClient, queryKey]);
 
-  const run = useCallback(() => {
-    if (!action) return;
-    abortRef.current?.abort();
-    setError(null);
-    setLiveText("");
-    setFinished(null);
-    setStatus(null);
-    setStarting(true);
+  const run = useCallback(
+    (model?: string) => {
+      if (!action) return;
+      abortRef.current?.abort();
+      setError(null);
+      setLiveText("");
+      setFinished(null);
+      setStatus(null);
+      setStarting(true);
 
-    void (async () => {
-      let response: ActionResponse;
-      try {
-        response = await runAction({ repo, number, actionID: action.id });
-      } catch (caught) {
+      void (async () => {
+        let response: ActionResponse;
+        try {
+          response = await runAction({
+            repo,
+            number,
+            actionID: action.id,
+            model,
+          });
+        } catch (caught) {
+          setStarting(false);
+          setError(describeError(caught));
+          return;
+        }
+        if (response.artifact) {
+          setFinished(response.artifact);
+          setStatus("done");
+          setStarting(false);
+          invalidate();
+          return;
+        }
+        setStreaming(true);
         setStarting(false);
-        setError(describeError(caught));
-        return;
-      }
-      if (response.artifact) {
-        setFinished(response.artifact);
-        setStatus("done");
-        setStarting(false);
-        invalidate();
-        return;
-      }
-      setStreaming(true);
-      setStarting(false);
-      const controller = new AbortController();
-      abortRef.current = controller;
-      try {
-        await streamAction({
-          repo,
-          number,
-          actionID: action.id,
-          signal: controller.signal,
-          onEvent: (event) => {
-            switch (event.type) {
-              case "status":
-                setStatus(event.status);
-                break;
-              case "delta":
-                if (action.kind === "review") break;
-                setLiveText((previous) => previous + event.text);
-                break;
-              case "done":
-                setFinished(event.artifact);
-                setStatus("done");
-                setStreaming(false);
-                invalidate();
-                break;
-              case "error":
-                setError(event.message);
-                setStatus("failed");
-                setStreaming(false);
-                break;
-              default:
-                break;
-            }
-          },
-        });
-      } catch (caught) {
-        if (controller.signal.aborted) return;
-        setError(describeError(caught));
-      } finally {
-        setStreaming(false);
-      }
-    })();
-  }, [action, invalidate, number, repo]);
+        const controller = new AbortController();
+        abortRef.current = controller;
+        try {
+          await streamAction({
+            repo,
+            number,
+            actionID: action.id,
+            signal: controller.signal,
+            onEvent: (event) => {
+              switch (event.type) {
+                case "status":
+                  setStatus(event.status);
+                  break;
+                case "delta":
+                  if (action.kind === "review") break;
+                  setLiveText((previous) => previous + event.text);
+                  break;
+                case "done":
+                  setFinished(event.artifact);
+                  setStatus("done");
+                  setStreaming(false);
+                  invalidate();
+                  break;
+                case "error":
+                  setError(event.message);
+                  setStatus("failed");
+                  setStreaming(false);
+                  break;
+                default:
+                  break;
+              }
+            },
+          });
+        } catch (caught) {
+          if (controller.signal.aborted) return;
+          setError(describeError(caught));
+        } finally {
+          setStreaming(false);
+        }
+      })();
+    },
+    [action, invalidate, number, repo],
+  );
 
   const cancel = useCallback(() => {
     if (!action) return;

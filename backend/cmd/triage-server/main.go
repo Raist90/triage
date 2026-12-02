@@ -71,6 +71,7 @@ func run(logger *slog.Logger) error {
 	tokens := config.LoadTokens()
 
 	claudePath, _ := exec.LookPath("claude")
+	opencodePath, opencodeConfigDir := setupOpencode(logger)
 
 	cacheDir, err := cache.DefaultDir()
 	if err != nil {
@@ -85,7 +86,7 @@ func run(logger *slog.Logger) error {
 	}
 	artifacts := actions.NewStore(artifactDir)
 
-	runner := actions.New(cfg.Actions, artifacts, claudePath, logger)
+	runner := actions.New(cfg.Actions, artifacts, claudePath, opencodePath, opencodeConfigDir, logger)
 	defer runner.Shutdown()
 
 	worktreeRoot, err := worktree.DefaultRoot()
@@ -133,6 +134,7 @@ func run(logger *slog.Logger) error {
 		"github_configured", tokens.GitHub != "",
 		"linear_configured", tokens.Linear != "",
 		"claude_available", claudePath != "",
+		"opencode_available", opencodePath != "",
 		"worktree_root", worktreeRoot,
 	)
 
@@ -189,6 +191,32 @@ func newToken() (string, error) {
 		return "", fmt.Errorf("generate auth token: %w", err)
 	}
 	return hex.EncodeToString(buf), nil
+}
+
+// setupOpencode makes the app-owned review agent available. The CLI silently
+// falls back to its default, unrestricted agent when the id is unknown, so a
+// failed or unverifiable config disables the backend instead.
+func setupOpencode(logger *slog.Logger) (string, string) {
+	path, err := exec.LookPath("opencode")
+	if err != nil {
+		return "", ""
+	}
+	dir, err := actions.DefaultOpencodeDir()
+	if err != nil {
+		logger.Warn("opencode config dir unavailable", "err", err)
+		return "", ""
+	}
+	if err := actions.EnsureOpencodeConfig(dir); err != nil {
+		logger.Warn("opencode config write failed", "err", err)
+		return "", ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	if err := actions.VerifyOpencodeAgent(ctx, path, dir); err != nil {
+		logger.Warn("opencode review agent unavailable", "err", err)
+		return "", ""
+	}
+	return path, dir
 }
 
 // writeHandshakeFile replaces path with a 0600 file containing line.

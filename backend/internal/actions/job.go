@@ -44,6 +44,10 @@ type Request struct {
 	Branch        string
 	Diff          []byte
 	Kind          string
+	// Model and Backend override the registry entry for one run. The API
+	// validates Model against the action's allowlist before setting them.
+	Model   string
+	Backend string
 	// Prepare runs inside the job goroutine after the preparing status, never
 	// in Start. Explain has none: its diff is already in Diff.
 	Prepare func(ctx context.Context) (Prepared, error)

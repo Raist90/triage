@@ -27,6 +27,9 @@ const SEVERITY_RAIL: Record<ReviewSeverity, string> = {
 export function ReviewSection({
   pr,
   controller,
+  models,
+  model,
+  onModelChange,
   reviewAvailable,
   stale: staleOverride,
   unavailableReason,
@@ -36,6 +39,10 @@ export function ReviewSection({
 }: {
   pr: PR;
   controller: ClaudeActionController;
+  /** Selectable models; one entry means no picker. */
+  models?: { id: string; label: string }[];
+  model?: string;
+  onModelChange?: (model: string) => void;
   /** True when the repository has a local clone the action can use. */
   reviewAvailable: boolean;
   /** Includes the artifact/head comparison owned by PRDetail. */
@@ -51,6 +58,8 @@ export function ReviewSection({
   const current = stale ? undefined : review;
   const canceled = !running && phase === "canceled";
   const configFile = configPath ?? "~/.triage/config.json";
+  const showPicker = (models?.length ?? 0) > 1 && onModelChange !== undefined;
+  const activeModel = model ?? models?.[0]?.id ?? "";
 
   return (
     <section aria-label="Review">
@@ -58,15 +67,31 @@ export function ReviewSection({
         <span className="text-micro font-medium tracking-[0.08em] text-fg-faint uppercase">
           Review
         </span>
-        {artifact ? (
-          <span className="ml-auto shrink-0 font-mono text-micro text-fg-faint">
-            {artifact.model} · {formatRelative(artifact.createdAt)}
-          </span>
-        ) : (
-          <span className="ml-auto shrink-0 font-mono text-micro text-fg-faint">
-            on demand
-          </span>
-        )}
+        <span className="ml-auto flex min-w-0 shrink-0 items-center gap-1 font-mono text-micro text-fg-faint">
+          {showPicker ? (
+            <select
+              aria-label="Review model"
+              value={activeModel}
+              onChange={(event) => onModelChange?.(event.target.value)}
+              disabled={running}
+              title={activeModel}
+              className="max-w-40 truncate rounded-sm border border-line bg-surface px-1 py-0.5 font-mono text-micro text-fg-faint disabled:opacity-60"
+            >
+              {(models ?? []).map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          ) : artifact ? (
+            <span>{artifact.model}</span>
+          ) : (
+            <span>on demand</span>
+          )}
+          {artifact ? (
+            <span>· {formatRelative(artifact.createdAt)}</span>
+          ) : null}
+        </span>
       </div>
 
       {pr.reviewState !== "none" ? (

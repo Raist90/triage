@@ -7,13 +7,15 @@ import (
 
 const (
 	// Error codes shared with the HTTP envelope and the webview.
-	CodeClaudeUnavailable = "claude_unavailable"
-	CodeRepoNotConfigured = "repo_not_configured"
-	CodeDiffUnavailable   = "diff_unavailable"
-	CodeActionFailed      = "action_failed"
-	CodeActionTimeout     = "action_timeout"
-	CodeActionCanceled    = "action_canceled"
-	CodeReviewInvalid     = "review_invalid"
+	CodeActionsUnavailable  = "actions_unavailable"
+	CodeClaudeUnavailable   = "claude_unavailable"
+	CodeOpencodeUnavailable = "opencode_unavailable"
+	CodeRepoNotConfigured   = "repo_not_configured"
+	CodeDiffUnavailable     = "diff_unavailable"
+	CodeActionFailed        = "action_failed"
+	CodeActionTimeout       = "action_timeout"
+	CodeActionCanceled      = "action_canceled"
+	CodeReviewInvalid       = "review_invalid"
 )
 
 // Action kinds. The registry sets these; an empty kind means explain, the

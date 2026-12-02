@@ -22,17 +22,47 @@ type Repo struct {
 	Path  string `json:"-"`
 }
 
-// Action is one Claude action. Model, budget, timeout, tools and prompt are
-// server-side only.
+// Action backends. The zero value means Claude.
+const (
+	BackendClaude   = "claude"
+	BackendOpencode = "opencode"
+)
+
+// ModelOption is one selectable model for an action. Backend decides which CLI
+// runs it; ID is passed through unchanged (opencode uses provider/model).
+type ModelOption struct {
+	ID      string
+	Label   string
+	Backend string
+}
+
+// Action is one model action. Model, budget, timeout, tools and prompt are
+// server-side only; the webview only learns the labels from Models.
 type Action struct {
 	ID           string        `json:"id"`
 	Label        string        `json:"label"`
 	Kind         string        `json:"-"`
+	Backend      string        `json:"-"`
 	Model        string        `json:"-"`
+	Models       []ModelOption `json:"-"`
 	MaxBudgetUSD float64       `json:"-"`
 	Timeout      time.Duration `json:"-"`
 	Tools        []string      `json:"-"`
 	Prompt       string        `json:"-"` // Go text/template; see actions.PromptData
+}
+
+// ModelOption resolves an optional requested model against the action's
+// allowlist. Empty means the action's default.
+func (a Action) ModelOption(id string) (ModelOption, bool) {
+	if id == "" {
+		return ModelOption{ID: a.Model, Label: a.Label, Backend: a.Backend}, true
+	}
+	for _, option := range a.Models {
+		if option.ID == id {
+			return option, true
+		}
+	}
+	return ModelOption{}, false
 }
 
 // ActionsConfig is the Claude actions registry. Nothing here is serialized.
@@ -154,16 +184,22 @@ func Default() Config {
 					ID:           "explain",
 					Label:        "Explain",
 					Kind:         "explain",
+					Backend:      BackendClaude,
 					Model:        "claude-haiku-5-5",
 					MaxBudgetUSD: 0.50,
 					Timeout:      5 * time.Minute,
 					Prompt:       actionExplainPrompt,
 				},
 				{
-					ID:           "review",
-					Label:        "Automatic review",
-					Kind:         "review",
-					Model:        "claude-haiku-5-5",
+					ID:      "review",
+					Label:   "Automatic review",
+					Kind:    "review",
+					Backend: BackendClaude,
+					Model:   "claude-haiku-5-5",
+					Models: []ModelOption{
+						{ID: "claude-haiku-5-5", Label: "Claude Haiku 5.5", Backend: BackendClaude},
+						{ID: "opencode-go/deepseek-v4.1-flash", Label: "DeepSeek V4.1 Flash", Backend: BackendOpencode},
+					},
 					MaxBudgetUSD: 1.00,
 					Timeout:      8 * time.Minute,
 					Tools:        []string{"Read", "Grep", "Glob"},

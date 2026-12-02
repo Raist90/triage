@@ -40,7 +40,7 @@ export function ExplainSection({
           </span>
           <button
             type="button"
-            onClick={controller.run}
+            onClick={() => controller.run()}
             className="self-start text-fg-muted underline decoration-line-strong underline-offset-2 hover:text-fg"
           >
             Retry
@@ -75,7 +75,7 @@ export function ExplainSection({
           <Markdown>{artifact.markdown}</Markdown>
           <button
             type="button"
-            onClick={controller.run}
+            onClick={() => controller.run()}
             className="mt-2 inline-flex items-center gap-1 text-fg-muted transition-colors hover:text-fg"
           >
             <Sparkles className="size-3" aria-hidden />
@@ -90,7 +90,7 @@ export function ExplainSection({
           </p>
           <button
             type="button"
-            onClick={controller.run}
+            onClick={() => controller.run()}
             className="inline-flex items-center gap-1 self-start text-meta text-fg-muted transition-colors hover:text-fg"
           >
             <Sparkles className="size-3" aria-hidden />

@@ -249,9 +249,11 @@ export function runAction({
   repo,
   number,
   actionID,
-}: ActionOptions): Promise<ActionResponse> {
+  model,
+}: ActionOptions & { model?: string }): Promise<ActionResponse> {
   return request<ActionResponse>(actionPath(repo, number, actionID), {
     method: "POST",
+    body: model === undefined ? undefined : { model },
   });
 }
 

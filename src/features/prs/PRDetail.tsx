@@ -129,6 +129,17 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
     reviewAction,
     reviewAction !== null && isOpen,
   );
+  const reviewModels = reviewAction?.models ?? [];
+  const [selectedReviewModel, setSelectedReviewModel] = useState<string | null>(
+    null,
+  );
+  const reviewArtifactModel = reviewController.artifact?.model;
+  const reviewModel =
+    selectedReviewModel ??
+    (reviewArtifactModel &&
+    reviewModels.some((model) => model.id === reviewArtifactModel)
+      ? reviewArtifactModel
+      : reviewAction?.defaultModel);
   const review = useReview(repo, number);
   const mutations = usePRMutations(repo, number);
 
@@ -350,6 +361,9 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
                   pr={detail.pr}
                   review={reviewController}
                   explain={explain}
+                  reviewModels={reviewModels}
+                  reviewModel={reviewModel}
+                  onReviewModelChange={setSelectedReviewModel}
                   reviewAvailable={reviewAvailable}
                   reviewConfigured={reviewConfigured}
                   stale={reviewStale}

@@ -130,7 +130,7 @@ func TestRunnerStartDedupeAndArtifact(t *testing.T) {
 		Prompt:       "Repo {{.Repo}} PR {{.Number}}\n\n{{.FileList}}\n\n{{.Diff}}",
 	}}}
 	store := NewStore(filepath.Join(root, "artifacts"))
-	runner := New(cfg, store, stub, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	runner := New(cfg, store, stub, "", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	defer runner.Shutdown()
 
 	unified := []byte("diff --git a/main.go b/main.go\nindex 1111111..2222222 100644\n--- a/main.go\n+++ b/main.go\n@@ -1,2 +1,3 @@\n package main\n+// new line\n")
@@ -327,7 +327,7 @@ cat <<'EOF'
 EOF
 `)
 	store := NewStore(filepath.Join(t.TempDir(), "artifacts"))
-	runner := New(config.ActionsConfig{Items: []config.Action{reviewAction()}}, store, stub, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	runner := New(config.ActionsConfig{Items: []config.Action{reviewAction()}}, store, stub, "", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	defer runner.Shutdown()
 
 	prepared := preparedFixture(t)
@@ -380,7 +380,7 @@ func TestReviewRunnerResultTextFallback(t *testing.T) {
 	stub := reviewStub(t, "cat <<'EOF'\n"+string(encoded)+"\nEOF\n")
 
 	store := NewStore(filepath.Join(t.TempDir(), "artifacts"))
-	runner := New(config.ActionsConfig{Items: []config.Action{reviewAction()}}, store, stub, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	runner := New(config.ActionsConfig{Items: []config.Action{reviewAction()}}, store, stub, "", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	defer runner.Shutdown()
 
 	prepared := preparedFixture(t)
@@ -407,7 +407,7 @@ func TestReviewRunnerInvalidJSON(t *testing.T) {
 EOF
 `)
 	store := NewStore(filepath.Join(t.TempDir(), "artifacts"))
-	runner := New(config.ActionsConfig{Items: []config.Action{reviewAction()}}, store, stub, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	runner := New(config.ActionsConfig{Items: []config.Action{reviewAction()}}, store, stub, "", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	defer runner.Shutdown()
 
 	cleaned := make(chan struct{}, 1)
@@ -440,7 +440,7 @@ EOF
 func TestReviewRunnerPrepareErrorKeepsCode(t *testing.T) {
 	stub := reviewStub(t, `echo '{}'`)
 	store := NewStore(filepath.Join(t.TempDir(), "artifacts"))
-	runner := New(config.ActionsConfig{Items: []config.Action{reviewAction()}}, store, stub, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	runner := New(config.ActionsConfig{Items: []config.Action{reviewAction()}}, store, stub, "", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	defer runner.Shutdown()
 
 	cleaned := make(chan struct{}, 1)
@@ -476,7 +476,7 @@ func TestExplainRunnerUsesActionTimeout(t *testing.T) {
 		Timeout: 200 * time.Millisecond,
 		Prompt:  "Repo {{.Repo}} {{.Diff}}",
 	}
-	runner := New(config.ActionsConfig{Items: []config.Action{action}}, store, stub, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	runner := New(config.ActionsConfig{Items: []config.Action{action}}, store, stub, "", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	defer runner.Shutdown()
 
 	unified := []byte("diff --git a/main.go b/main.go\n--- a/main.go\n+++ b/main.go\n@@ -1 +1 @@\n-old\n+new\n")
@@ -505,7 +505,7 @@ func TestReviewRunnerMissingTools(t *testing.T) {
 	store := NewStore(filepath.Join(t.TempDir(), "artifacts"))
 	action := reviewAction()
 	action.Tools = nil
-	runner := New(config.ActionsConfig{Items: []config.Action{action}}, store, stub, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	runner := New(config.ActionsConfig{Items: []config.Action{action}}, store, stub, "", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	defer runner.Shutdown()
 
 	prepared := preparedFixture(t)
@@ -523,7 +523,7 @@ func TestReviewRunnerMissingTools(t *testing.T) {
 func TestReviewRunnerCancelRemovesWorktree(t *testing.T) {
 	stub := reviewStub(t, "sleep 5\n")
 	store := NewStore(filepath.Join(t.TempDir(), "artifacts"))
-	runner := New(config.ActionsConfig{Items: []config.Action{reviewAction()}}, store, stub, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	runner := New(config.ActionsConfig{Items: []config.Action{reviewAction()}}, store, stub, "", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	defer runner.Shutdown()
 
 	cleaned := make(chan struct{}, 1)
