@@ -79,12 +79,7 @@ func (s *Server) publishReviewDraft(ctx context.Context, in *publishDraftInput) 
 	if err != nil {
 		return nil, s.providerError(err)
 	}
-	publishedFindings := make(map[string]struct{}, len(published))
-	for _, comment := range published {
-		if findingID, _ := review.ParseFindingMarker(comment.Body); findingID != "" {
-			publishedFindings[findingID] = struct{}{}
-		}
-	}
+	publishedFindings := publishedFindingIDs(published)
 
 	comments := make([]github.DraftComment, 0, len(artifact.Review.Findings))
 	for _, finding := range artifact.Review.Findings {
@@ -161,6 +156,22 @@ func (s *Server) publishReviewDraft(ctx context.Context, in *publishDraftInput) 
 	s.invalidateComments(in.Owner, in.Repo, in.Number)
 	s.invalidatePR(in.Owner, in.Repo, in.Number)
 	return &publishDraftOutput{Body: publishDraftResponse{OK: true, ReviewID: reviewID, Comments: len(comments)}}, nil
+}
+
+// publishedFindingIDs collects the findings already published as inline
+// comments. An outdated comment no longer anchors on the current diff, so it
+// does not count: the finding is publishable again at its current line.
+func publishedFindingIDs(comments []github.InlineComment) map[string]struct{} {
+	ids := make(map[string]struct{}, len(comments))
+	for _, comment := range comments {
+		if comment.Outdated {
+			continue
+		}
+		if findingID, _ := review.ParseFindingMarker(comment.Body); findingID != "" {
+			ids[findingID] = struct{}{}
+		}
+	}
+	return ids
 }
 
 // triageDraft reports whether a pending review was created by Triage: it

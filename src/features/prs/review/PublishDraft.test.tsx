@@ -40,22 +40,24 @@ function renderDraft({
 }
 
 describe("PublishDraft", () => {
-  test("an outdated submitted comment still counts as published", () => {
-    // The server skips a finding with any marker comment, so the client must
-    // not offer a publish the server would refuse.
-    const { container } = renderDraft({
+  test("an outdated submitted comment does not count as published", () => {
+    // The server skips a finding only while its marker is anchored on the
+    // current diff, so an outdated comment hands the finding back.
+    renderDraft({
       findings: [finding("f1")],
       comments: [makeInlineComment({ findingID: "f1", outdated: true })],
       pending: false,
     });
 
-    expect(container.textContent).toBe("");
+    expect(
+      screen.getByRole("button", { name: "Publish 1 finding" }),
+    ).toBeDefined();
   });
 
   test("a pending draft's comment is not published and the count matches the server", () => {
-    // Replace rebuilds the draft from findings without a submitted marker:
-    // the pending draft's own comment is recreated, the outdated submitted
-    // one is skipped.
+    // Replace rebuilds the draft from findings without an anchored submitted
+    // marker: the pending draft's own comment is recreated, while the outdated
+    // submitted one is published again at its current line.
     renderDraft({
       findings: [finding("f1"), finding("f2")],
       comments: [
@@ -66,7 +68,7 @@ describe("PublishDraft", () => {
     });
 
     expect(
-      screen.getByRole("button", { name: "Replace draft (1)" }),
+      screen.getByRole("button", { name: "Replace draft (2)" }),
     ).toBeDefined();
   });
 

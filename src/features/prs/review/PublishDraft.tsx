@@ -35,12 +35,13 @@ export function PublishDraft({
     (finding) => finding.severity !== "praise",
   );
   // The server builds its published set from the PR-wide comment list, which
-  // excludes an unsubmitted draft, and skips a finding with any marker,
-  // outdated or not. Match that: a pending draft's own comments are not
-  // published, while an outdated submitted marker still is.
+  // excludes an unsubmitted draft, and skips a finding with a marker anchored
+  // on the current diff. Match that: a pending draft's own comments are not
+  // published, and an outdated submitted marker no longer owns its line, so
+  // the finding can be published again.
   const published = new Set<string>();
   for (const comment of comments) {
-    if (comment.findingID && !comment.pending) {
+    if (comment.findingID && !comment.pending && !comment.outdated) {
       published.add(comment.findingID);
     }
   }
