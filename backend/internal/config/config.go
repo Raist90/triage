@@ -64,6 +64,13 @@ func (a Action) ModelOption(id string) (ModelOption, bool) {
 			return option, true
 		}
 	}
+	// The action's own default may not be in Models: Explain has no list, and a
+	// config can name a default outside it. The default is server-owned, so
+	// accepting it keeps the default path working without allowing arbitrary
+	// ids.
+	if id == a.Model {
+		return ModelOption{ID: a.Model, Label: a.Label, Backend: a.Backend}, true
+	}
 	return ModelOption{}, false
 }
 

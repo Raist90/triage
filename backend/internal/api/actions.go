@@ -34,16 +34,18 @@ func (s *Server) runAction(ctx context.Context, in *runActionInput) (*actionRunO
 	if err != nil {
 		return nil, err
 	}
-	if in.Body != nil && in.Body.Model != "" {
-		option, ok := action.ModelOption(in.Body.Model)
-		if !ok {
-			return nil, errorf(http.StatusBadRequest, codeBadRequest, "unknown model")
-		}
-		if !s.runner.AvailableFor(option.Backend) {
-			return nil, errorf(http.StatusServiceUnavailable, actions.CodeActionsUnavailable, "Model backend is not available")
-		}
-		action.Model = option.ID
-		action.Backend = option.Backend
+	requested := ""
+	if in.Body != nil {
+		requested = in.Body.Model
+	}
+	option, err := s.selectModel(action, requested)
+	if err != nil {
+		return nil, err
+	}
+	action.Model = option.ID
+	action.Backend = option.Backend
+	if option.Prompt != "" {
+		action.Prompt = option.Prompt
 	}
 
 	// A run is user-initiated: bypass the TTLs so the artifact is keyed by the
@@ -106,6 +108,40 @@ func (s *Server) runAction(ctx context.Context, in *runActionInput) (*actionRunO
 		return &actionRunOutput{Status: http.StatusOK, Body: response}, nil
 	}
 	return &actionRunOutput{Status: http.StatusAccepted, Body: response}, nil
+}
+
+// selectModel resolves the model for one run. A requested id must be in the
+// action's list and its backend must be installed. Without a request, the
+// action's configured default is used when its backend is present, otherwise
+// the first listed model whose backend is present. An action with no list
+// keeps its single server-owned default.
+func (s *Server) selectModel(action config.Action, requested string) (config.ModelOption, error) {
+	if requested != "" {
+		option, ok := action.ModelOption(requested)
+		if !ok {
+			return config.ModelOption{}, errorf(http.StatusBadRequest, codeBadRequest, "unknown model")
+		}
+		if !s.runner.AvailableFor(option.Backend) {
+			return config.ModelOption{}, errorf(http.StatusServiceUnavailable, actions.CodeActionsUnavailable, "Model backend is not available")
+		}
+		return option, nil
+	}
+	if len(action.Models) == 0 {
+		option, _ := action.ModelOption("")
+		if !s.runner.AvailableFor(option.Backend) {
+			return config.ModelOption{}, errorf(http.StatusServiceUnavailable, actions.CodeActionsUnavailable, "Action CLI not found")
+		}
+		return option, nil
+	}
+	if option, ok := action.ModelOption(action.Model); ok && s.runner.AvailableFor(option.Backend) {
+		return option, nil
+	}
+	for _, model := range action.Models {
+		if s.runner.AvailableFor(model.Backend) {
+			return model, nil
+		}
+	}
+	return config.ModelOption{}, errorf(http.StatusServiceUnavailable, actions.CodeActionsUnavailable, "Action CLI not found")
 }
 
 // getAction serves GET /pr/{owner}/{repo}/{n}/actions/{actionID}.

@@ -81,6 +81,37 @@ func TestRunnerRejectsUnknownModel(t *testing.T) {
 	}
 }
 
+func TestRunnerAcceptsConfiguredDefaultWithoutModelList(t *testing.T) {
+	// Explain has no model allowlist; the API forwards its configured default
+	// and the runner must accept that server-owned id.
+	cfg := config.ActionsConfig{Items: []config.Action{{
+		ID:      "explain",
+		Kind:    KindExplain,
+		Backend: config.BackendClaude,
+		Model:   "claude-haiku-5-5",
+		Prompt:  "Repo {{.Repo}}",
+	}}}
+	runner := New(cfg, NewStore(t.TempDir()), "/bin/true", "", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	defer runner.Shutdown()
+
+	result, err := runner.Start(Request{
+		Owner:    "owner",
+		Name:     "name",
+		Number:   1,
+		ActionID: "explain",
+		SHA:      "aaaaaaa",
+		Diff:     []byte("diff --git a/a b/a\n"),
+		Model:    "claude-haiku-5-5",
+		Backend:  config.BackendClaude,
+	})
+	if err != nil {
+		t.Fatalf("Start err = %v, want nil", err)
+	}
+	if result.Job.ActionID != "explain" {
+		t.Fatalf("job = %+v", result.Job)
+	}
+}
+
 func TestArtifactStore(t *testing.T) {
 	dir := t.TempDir()
 	store := NewStore(dir)

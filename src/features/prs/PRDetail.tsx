@@ -134,12 +134,12 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
     null,
   );
   const reviewArtifactModel = reviewController.artifact?.model;
+  const availableModel = (id: string | null | undefined) =>
+    id && reviewModels.some((model) => model.id === id) ? id : undefined;
   const reviewModel =
-    selectedReviewModel ??
-    (reviewArtifactModel &&
-    reviewModels.some((model) => model.id === reviewArtifactModel)
-      ? reviewArtifactModel
-      : reviewAction?.defaultModel);
+    availableModel(selectedReviewModel) ??
+    availableModel(reviewArtifactModel) ??
+    reviewAction?.defaultModel;
   const review = useReview(repo, number);
   const mutations = usePRMutations(repo, number);
 

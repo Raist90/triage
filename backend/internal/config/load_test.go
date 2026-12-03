@@ -381,3 +381,30 @@ func TestDefaultPathIsUnderHome(t *testing.T) {
 		t.Fatalf("path = %q, want it to end with %s/%s", path, appDirName, fileName)
 	}
 }
+
+func TestModelOptionAcceptsConfiguredDefault(t *testing.T) {
+	explain := Action{ID: "explain", Model: "claude-haiku-5-5", Backend: BackendClaude}
+	option, ok := explain.ModelOption("claude-haiku-5-5")
+	if !ok {
+		t.Fatal("configured default rejected when the action has no model list")
+	}
+	if option.ID != "claude-haiku-5-5" || option.Backend != BackendClaude {
+		t.Fatalf("option = %+v", option)
+	}
+
+	review := Action{
+		ID:      "review",
+		Model:   "claude-haiku-5-5",
+		Backend: BackendClaude,
+		Models: []ModelOption{
+			{ID: "claude-haiku-5-5", Label: "Claude Haiku 5.5", Backend: BackendClaude},
+		},
+	}
+	option, ok = review.ModelOption("claude-haiku-5-5")
+	if !ok || option.Label != "Claude Haiku 5.5" {
+		t.Fatalf("listed model should win over the default fallback: %+v %v", option, ok)
+	}
+	if _, ok := review.ModelOption("not-listed"); ok {
+		t.Fatal("unknown model accepted")
+	}
+}
