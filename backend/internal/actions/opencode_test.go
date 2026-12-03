@@ -137,11 +137,52 @@ func envValue(env []string, key string) string {
 }
 
 func TestVerifyReviewPermissions(t *testing.T) {
-	if err := verifyReviewPermissions(reviewPermissions); err != nil {
-		t.Fatalf("review permissions rejected: %v", err)
+	denyAll := opencodePermission{Action: "*", Resource: "*", Effect: "deny"}
+	allowAll := opencodePermission{Action: "*", Resource: "*", Effect: "allow"}
+	allow := func(action, resource string) opencodePermission {
+		return opencodePermission{Action: action, Resource: resource, Effect: "allow"}
 	}
-	allowAll := []opencodePermission{{Action: "*", Resource: "*", Effect: "allow"}}
-	if err := verifyReviewPermissions(allowAll); err == nil {
-		t.Fatal("allow-all permissions must be rejected")
+	tests := []struct {
+		name        string
+		permissions []opencodePermission
+		wantErr     bool
+	}{
+		{name: "deny all", permissions: reviewPermissions},
+		{name: "allow all", permissions: []opencodePermission{allowAll}, wantErr: true},
+		{
+			// A single action re-allowed after the wildcard deny leaves that
+			// tool open; the gate must reject it.
+			name:        "allow after wildcard deny",
+			permissions: []opencodePermission{denyAll, allow("edit", "*")},
+			wantErr:     true,
+		},
+		{
+			name:        "shell allowed after wildcard deny",
+			permissions: []opencodePermission{denyAll, allow("shell", "*")},
+			wantErr:     true,
+		},
+		{
+			// effectFor matches on action only, so a resource-scoped allow is
+			// still a hole and must fail the check.
+			name:        "resource scoped allow after wildcard deny",
+			permissions: []opencodePermission{denyAll, allow("read", "src/*")},
+			wantErr:     true,
+		},
+		{
+			// Last match wins: a later wildcard deny overrides an earlier allow.
+			name:        "wildcard deny after allow",
+			permissions: []opencodePermission{allow("edit", "*"), denyAll},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			err := verifyReviewPermissions(test.permissions)
+			if test.wantErr && err == nil {
+				t.Fatal("permissions must be rejected")
+			}
+			if !test.wantErr && err != nil {
+				t.Fatalf("permissions rejected: %v", err)
+			}
+		})
 	}
 }
