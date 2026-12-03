@@ -41,7 +41,11 @@ from `/config.actions[].models`. Answers stream back over SSE.
   `--json-schema`. OpenCode has no equivalent flag, so the schema is appended
   to the agent's system prompt. `review.Parse` also requires both `verdict` and
   `findings` and rejects a document missing either, so an unknown reply shape
-  can never be sanitized into a clean review.
+  can never be sanitized into a clean review. OpenCode model ids may pin a
+  variant (`provider/model#none`). Both DeepSeek review models use `#none`, and
+  the app config defines that variant with
+  `body.thinking.type = disabled`: the CLI has no reasoning flag, and the
+  catalog does not expose a reasoning-off variant for every provider.
 - **Untrusted output.** PR title, body, diff, guidelines and every repository
   file are untrusted prompt input. The system prompt says so, and the server
   never trusts the reply: the model output is untrusted JSON, validated against

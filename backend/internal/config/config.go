@@ -198,8 +198,8 @@ func Default() Config {
 					Model:   "claude-haiku-5-5",
 					Models: []ModelOption{
 						{ID: "claude-haiku-5-5", Label: "Claude Haiku 5.5", Backend: BackendClaude},
-						{ID: "opencode-go/deepseek-v4.1-flash", Label: "DeepSeek V4.1 Flash (OpenCode Go)", Backend: BackendOpencode},
-						{ID: "deepseek/deepseek-flash", Label: "DeepSeek V4.1 Flash (DeepSeek direct)", Backend: BackendOpencode},
+						{ID: "opencode-go/deepseek-v4.1-flash#none", Label: "DeepSeek V4.1 Flash (OpenCode Go, no thinking)", Backend: BackendOpencode},
+						{ID: "deepseek/deepseek-flash#none", Label: "DeepSeek V4.1 Flash (DeepSeek direct, no thinking)", Backend: BackendOpencode},
 					},
 					MaxBudgetUSD: 1.00,
 					Timeout:      8 * time.Minute,

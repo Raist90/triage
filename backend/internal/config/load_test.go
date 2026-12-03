@@ -72,6 +72,31 @@ func TestLoadEmptyObjectKeepsDefaults(t *testing.T) {
 	}
 }
 
+func TestDefaultOpencodeReviewModelsDisableThinking(t *testing.T) {
+	var review Action
+	for _, action := range Default().Actions.Items {
+		if action.Kind == "review" {
+			review = action
+		}
+	}
+	if review.ID == "" {
+		t.Fatal("no default review action")
+	}
+	found := 0
+	for _, model := range review.Models {
+		if model.Backend != BackendOpencode {
+			continue
+		}
+		found++
+		if !strings.HasSuffix(model.ID, "#none") {
+			t.Fatalf("opencode model %q does not turn thinking off", model.ID)
+		}
+	}
+	if found == 0 {
+		t.Fatal("no default opencode review models")
+	}
+}
+
 func TestLoadRepos(t *testing.T) {
 	cfg := Load(writeConfig(t, `{
 		"repos": ["Acme/Web", "acme/api"]

@@ -1,6 +1,9 @@
 package actions
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -77,6 +80,35 @@ func TestOpencodeSystemPromptCarriesSchema(t *testing.T) {
 	for _, want := range []string{`"safeToMerge"`, `"findings"`, `"evidence"`} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("system prompt does not contain %s", want)
+		}
+	}
+}
+
+func TestEnsureOpencodeConfigDefinesNoThinkingVariant(t *testing.T) {
+	dir := t.TempDir()
+	if err := EnsureOpencodeConfig(dir); err != nil {
+		t.Fatalf("EnsureOpencodeConfig: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "opencode.json"))
+	if err != nil {
+		t.Fatalf("read config: %v", err)
+	}
+	var cfg opencodeConfig
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		t.Fatalf("decode config: %v", err)
+	}
+	want := map[string]string{
+		"deepseek":    "deepseek-flash",
+		"opencode-go": "deepseek-v4.1-flash",
+	}
+	for provider, model := range want {
+		variants := cfg.Providers[provider].Models[model].Variants
+		if len(variants) != 1 || variants[0].ID != "none" {
+			t.Fatalf("%s/%s variants = %+v, want one none variant", provider, model, variants)
+		}
+		thinking, ok := variants[0].Body["thinking"].(map[string]any)
+		if !ok || thinking["type"] != "disabled" {
+			t.Fatalf("%s/%s thinking body = %+v, want type disabled", provider, model, variants[0].Body)
 		}
 	}
 }

@@ -31,10 +31,36 @@ type opencodeAgent struct {
 	Permissions []opencodePermission `json:"permissions"`
 }
 
+type opencodeVariant struct {
+	ID   string         `json:"id"`
+	Body map[string]any `json:"body,omitempty"`
+}
+
+type opencodeProviderModel struct {
+	Variants []opencodeVariant `json:"variants,omitempty"`
+}
+
+type opencodeProvider struct {
+	Models map[string]opencodeProviderModel `json:"models,omitempty"`
+}
+
 type opencodeConfig struct {
-	Schema    string                   `json:"$schema"`
-	Snapshots bool                     `json:"snapshots"`
-	Agents    map[string]opencodeAgent `json:"agents"`
+	Schema    string                      `json:"$schema"`
+	Snapshots bool                        `json:"snapshots"`
+	Agents    map[string]opencodeAgent    `json:"agents"`
+	Providers map[string]opencodeProvider `json:"providers,omitempty"`
+}
+
+// noThinkingVariants returns the variant that turns DeepSeek reasoning off.
+// OpenCode has no reasoning flag; the model selector's #variant suffix is the
+// only switch. The catalog ships a `none` variant for some providers but not
+// all, so the app config defines it. DeepSeek reads the disable flag from the
+// request body.
+func noThinkingVariants() []opencodeVariant {
+	return []opencodeVariant{{
+		ID:   "none",
+		Body: map[string]any{"thinking": map[string]any{"type": "disabled"}},
+	}}
 }
 
 // reviewPermissions is deny-by-default. Later rules win, so read, grep and glob
@@ -105,6 +131,18 @@ func EnsureOpencodeConfig(dir string) error {
 				Description: "Triage automatic review. Read-only.",
 				System:      opencodeSystemPrompt(),
 				Permissions: reviewPermissions,
+			},
+		},
+		Providers: map[string]opencodeProvider{
+			"deepseek": {
+				Models: map[string]opencodeProviderModel{
+					"deepseek-flash": {Variants: noThinkingVariants()},
+				},
+			},
+			"opencode-go": {
+				Models: map[string]opencodeProviderModel{
+					"deepseek-v4.1-flash": {Variants: noThinkingVariants()},
+				},
 			},
 		},
 	}
