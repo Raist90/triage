@@ -37,7 +37,9 @@ from `/config.actions[].models`. Answers stream back over SSE.
   child gets `OPENCODE_DISABLE_PROJECT_CONFIG=1`, because OpenCode merges a
   project config from the reviewed worktree after the app config and a pull
   request could otherwise grant edit, shell or network access. Startup verifies
-  the resolved agent permissions before enabling the backend.
+  the resolved agent permissions before enabling the backend. The OpenCode CLI
+  has no budget flag, so `MaxBudgetUSD` applies only to Claude and an OpenCode
+  run is bounded by its timeout alone.
 - **Model prompt.** Claude gets the review JSON schema through
   `--json-schema`. OpenCode has no equivalent flag, so the schema is appended
   to the agent's system prompt. `review.Parse` also requires both `verdict` and

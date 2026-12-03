@@ -100,7 +100,8 @@ func (r *Runner) run(j *job, key string, action config.Action, prompt string, re
 	switch backend {
 	case config.BackendOpencode:
 		// The agent carries the system prompt and the read-only permission
-		// rules; the CLI has no flag for either.
+		// rules; the CLI has no flag for either. It has no budget flag either,
+		// so MaxBudgetUSD does not apply here: the timeout is the only ceiling.
 		args = []string{
 			"run",
 			"--format", "json",
