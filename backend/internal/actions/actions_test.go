@@ -50,6 +50,37 @@ func TestPromptVersionForSplitsBackends(t *testing.T) {
 	}
 }
 
+func TestRunnerRejectsUnknownModel(t *testing.T) {
+	cfg := config.ActionsConfig{Items: []config.Action{{
+		ID:      "review",
+		Kind:    KindReview,
+		Backend: config.BackendClaude,
+		Model:   "model-a",
+		Prompt:  "Review {{.Repo}}",
+		Models: []config.ModelOption{
+			{ID: "model-b", Backend: config.BackendOpencode, Prompt: "Other"},
+		},
+	}}}
+	runner := New(cfg, NewStore(t.TempDir()), "", "", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	defer runner.Shutdown()
+
+	_, err := runner.Start(Request{
+		Owner:    "owner",
+		Name:     "name",
+		Number:   1,
+		ActionID: "review",
+		SHA:      "aaaaaaa",
+		Diff:     []byte("diff --git a/a b/a\n"),
+		Model:    "not-allowed",
+	})
+	if code, _ := CodeOf(err); code != CodeActionFailed {
+		t.Fatalf("Start err = %v, want %s", err, CodeActionFailed)
+	}
+	if _, ok := runner.Status(JobKey("owner", "name", 1, "review")); ok {
+		t.Fatal("rejected model must not register a job")
+	}
+}
+
 func TestArtifactStore(t *testing.T) {
 	dir := t.TempDir()
 	store := NewStore(dir)

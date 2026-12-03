@@ -75,8 +75,13 @@ func (r *Runner) Start(req Request) (StartResult, error) {
 		return StartResult{}, errorf(CodeActionFailed, "Unknown action")
 	}
 	if req.Model != "" {
-		action.Model = req.Model
-		if option, ok := action.ModelOption(req.Model); ok && option.Prompt != "" {
+		option, ok := action.ModelOption(req.Model)
+		if !ok {
+			return StartResult{}, errorf(CodeActionFailed, "Unknown model")
+		}
+		action.Model = option.ID
+		action.Backend = option.Backend
+		if option.Prompt != "" {
 			action.Prompt = option.Prompt
 		}
 	}
