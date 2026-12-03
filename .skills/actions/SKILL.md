@@ -1,5 +1,5 @@
 ---
-name: claude-actions
+name: actions
 description: Use when working on Explain/Review actions, model selection, SSE streaming, prompt budgets and PromptVersion, review finding validation against the diff, disposable review worktrees, artifact storage, or model CLI gating. Covers internal/actions, internal/review and internal/worktree.
 ---
 

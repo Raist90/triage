@@ -8,7 +8,7 @@ import type {
   ReviewFinding,
   ReviewSeverity,
 } from "../../../lib/types";
-import type { ClaudeActionController } from "../action/useClaudeAction";
+import type { ActionController } from "../action/useAction";
 import { PublishDraft } from "../review/PublishDraft";
 import { ReviewStages } from "../review/ReviewStages";
 import { ReviewVerdict } from "../review/ReviewVerdict";
@@ -38,7 +38,7 @@ export function ReviewSection({
   onFocusFinding,
 }: {
   pr: PR;
-  controller: ClaudeActionController;
+  controller: ActionController;
   /** Selectable models; one entry means no picker. */
   models?: { id: string; label: string }[];
   model?: string;

@@ -2,7 +2,7 @@ import { Play, RefreshCw, X } from "lucide-react";
 import { Button } from "../../../components/ui";
 import { cx } from "../../../lib/cx";
 import type { InlineComment, PR, ReviewFinding } from "../../../lib/types";
-import type { ClaudeActionController } from "../action/useClaudeAction";
+import type { ActionController } from "../action/useAction";
 import { ConversationSection } from "./ConversationSection";
 import { ExplainSection } from "./ExplainSection";
 import { ReviewPanel } from "./ReviewPanel";
@@ -31,8 +31,8 @@ export function ReviewBar({
   open,
 }: {
   pr: PR;
-  review: ClaudeActionController;
-  explain: ClaudeActionController;
+  review: ActionController;
+  explain: ActionController;
   /** Selectable review models; one entry means no picker. */
   reviewModels: { id: string; label: string }[];
   reviewModel?: string;

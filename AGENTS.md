@@ -64,7 +64,7 @@ Go sidecar  ──►  GitHub GraphQL / REST
 | `backend/internal/api/`                                           | Huma routes, request/response types, error envelope, SSE route | `backend`                 |
 | `backend/internal/gql/`, `github/`, `linear/`, `diff/`, `plugin/` | providers and domain logic                                     | `backend`                 |
 | `backend/internal/config/`, `cache/`                              | settings, tokens, TTLs, invalidation                           | `config-cache`            |
-| `backend/internal/actions/`, `review/`, `worktree/`               | Explain/Review, SSE, artifacts, review worktrees               | `claude-actions`          |
+| `backend/internal/actions/`, `review/`, `worktree/`               | Explain/Review, SSE, artifacts, review worktrees               | `actions`                 |
 | `src-tauri/`                                                      | Tauri shell, plugin permissions                                | — (thin glue)             |
 | `openapi.json`                                                    | generated from the Go routes; committed                        | `backend`                 |
 

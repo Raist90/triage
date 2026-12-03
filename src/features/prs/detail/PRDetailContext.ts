@@ -9,7 +9,7 @@ import type { ReviewController } from "./useReview";
  * it. Scoped to `PRDetailBody`, which remounts per PR, so nothing here can
  * leak from one pull request into the next.
  *
- * Deliberately not part of this value: action run state (`useClaudeAction`)
+ * Deliberately not part of this value: action run state (`useAction`)
  * and the diff. Those belong to the place that runs or renders them.
  */
 export type PRDetailValue = {

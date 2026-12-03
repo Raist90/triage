@@ -19,9 +19,9 @@ package; `internal/api` orchestrates and never talks to HTTP providers inline.
 | `internal/linear/`   | Linear queries, issue linking                                                               |
 | `internal/diff/`     | unified-diff splitting + `sem` annotations                                                  |
 | `internal/plugin/`   | plugin interface + registry                                                                 |
-| `internal/actions/`  | Claude runner, prompt builder, stream parser, artifact store — see `skill://claude-actions` |
-| `internal/review/`   | review types, schema, sem, guidelines, prompt, parse — see `skill://claude-actions`         |
-| `internal/worktree/` | disposable git worktrees — see `skill://claude-actions`                                     |
+| `internal/actions/`  | model CLI runner, prompt builder, stream parser, artifact store — see `skill://actions` |
+| `internal/review/`   | review types, schema, sem, guidelines, prompt, parse — see `skill://actions`         |
+| `internal/worktree/` | disposable git worktrees — see `skill://actions`                                     |
 | `internal/cache/`    | on-disk cache, TTL, invalidation — see `skill://config-cache`                               |
 | `internal/config/`   | the single source of truth for app settings — see `skill://config-cache`                    |
 

@@ -17,7 +17,7 @@ import type {
   ReviewDocument,
 } from "../../../lib/types";
 
-export type ClaudeActionController = {
+export type ActionController = {
   kind: ActionKind;
   enabled: boolean;
   action: ActionView | null;
@@ -50,12 +50,12 @@ const ACTIVE_STATUSES: ReadonlySet<ActionStatus> = new Set<ActionStatus>([
  * Review jobs stream JSON, so `delta` events are ignored and the answer arrives
  * only through the artifact. Explain keeps its live markdown.
  */
-export function useClaudeAction(
+export function useAction(
   repo: string,
   number: number,
   action: ActionView | null,
   enabled: boolean,
-): ClaudeActionController {
+): ActionController {
   const queryClient = useQueryClient();
   const queryKey = useMemo(
     () => ["pr-action", repo, number, action?.id ?? ""] as const,
