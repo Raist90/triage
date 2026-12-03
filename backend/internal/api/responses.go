@@ -71,7 +71,7 @@ type actionView struct {
 	ID           string      `json:"id"`
 	Label        string      `json:"label"`
 	Kind         string      `json:"kind" enum:"explain,review"`
-	Models       []modelView `json:"models,omitempty" doc:"Selectable models, all runnable on this machine"`
+	Models       []modelView `json:"models,omitempty" doc:"Selectable models whose backend CLI is installed"`
 	DefaultModel string      `json:"defaultModel,omitempty" doc:"Model id used when the request omits one"`
 }
 

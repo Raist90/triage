@@ -62,12 +62,18 @@ function renderSection(
   options: {
     unavailable?: boolean;
     onFocusFinding?: (finding: ReviewFinding) => void;
+    models?: { id: string; label: string }[];
+    model?: string;
+    onModelChange?: (model: string) => void;
   } = {},
 ) {
   return renderWithQuery(
     <ReviewSection
       pr={makePR({ reviewState: "changes_requested" })}
       controller={controller(overrides)}
+      models={options.models}
+      model={options.model}
+      onModelChange={options.onModelChange}
       reviewAvailable={!options.unavailable}
       unavailableReason={options.unavailable ? "No local clone." : undefined}
       configPath="/Users/test/.triage/config.json"
@@ -82,6 +88,21 @@ describe("ReviewSection", () => {
     renderSection({ artifact, review });
     expect(screen.getByText("Changes requested")).toBeDefined();
     expect(screen.getByText(/haiku/)).toBeDefined();
+  });
+
+  test("labels a review that came from another model", () => {
+    renderSection(
+      { artifact, review },
+      {
+        models: [
+          { id: "haiku", label: "Claude Haiku" },
+          { id: "deepseek", label: "DeepSeek" },
+        ],
+        model: "deepseek",
+        onModelChange: () => {},
+      },
+    );
+    expect(screen.getByText(/last: Claude Haiku/)).toBeDefined();
   });
 
   test("renders the verdict, counts and one index row per finding", () => {

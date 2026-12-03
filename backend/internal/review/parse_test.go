@@ -103,6 +103,40 @@ func TestParseRejectsInvalidOutput(t *testing.T) {
 	}
 }
 
+func TestParseRequiresVerdictAndFindings(t *testing.T) {
+	cases := []struct {
+		name string
+		text string
+	}{
+		{
+			name: "no verdict",
+			text: `{"findings":[{"severity":"blocking","evidence":"return a - b;","message":"subtracts"}]}`,
+		},
+		{
+			name: "no findings",
+			text: `{"verdict":{"safeToMerge":true,"summary":"ok"}}`,
+		},
+		{
+			name: "no safeToMerge",
+			text: `{"verdict":{"summary":"ok"},"findings":[]}`,
+		},
+		{
+			name: "findings not an array",
+			text: `{"verdict":{"safeToMerge":true,"summary":"ok"},"findings":{}}`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := Parse(nil, tc.text); err == nil {
+				t.Fatal("expected an error")
+			}
+			if _, err := Parse(json.RawMessage(tc.text), ""); err == nil {
+				t.Fatal("expected an error for structured output too")
+			}
+		})
+	}
+}
+
 func TestSanitizeResolvesLineFromEvidence(t *testing.T) {
 	item := finding(SeverityWarning, "retry comment", checkoutEvidence)
 	item.Line = 999

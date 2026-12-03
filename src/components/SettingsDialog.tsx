@@ -91,7 +91,7 @@ export function SettingsDialog({ open, config, onClose }: SettingsDialogProps) {
     }
   }
 
-  const claudeReady = (config?.actions.length ?? 0) > 0;
+  const actionsReady = (config?.actions.length ?? 0) > 0;
   const repos = config?.repos ?? [];
   const readyCount = repos.filter((repo) => repo.review.available).length;
   const blockedRepos = repos.filter((repo) => !repo.review.available);
@@ -138,13 +138,14 @@ export function SettingsDialog({ open, config, onClose }: SettingsDialogProps) {
           </section>
 
           <section className="mt-6">
-            <MicroLabel>Claude actions</MicroLabel>
+            <MicroLabel>Actions</MicroLabel>
             <p className="mt-2 text-meta text-fg-muted">
-              {claudeReady ? (
-                <span className="text-accent">Claude Code CLI found.</span>
+              {actionsReady ? (
+                <span className="text-accent">Action CLI found.</span>
               ) : (
                 <span>
-                  {config?.actionsReason ?? "Claude Code CLI not found."}
+                  {config?.actionsReason ??
+                    "Claude Code or OpenCode CLI not found."}
                 </span>
               )}
             </p>

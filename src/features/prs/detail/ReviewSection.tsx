@@ -60,6 +60,11 @@ export function ReviewSection({
   const configFile = configPath ?? "~/.triage/config.json";
   const showPicker = (models?.length ?? 0) > 1 && onModelChange !== undefined;
   const activeModel = model ?? models?.[0]?.id ?? "";
+  const artifactLabel =
+    models?.find((option) => option.id === artifact?.model)?.label ??
+    artifact?.model;
+  const artifactFromOtherModel =
+    showPicker && artifact !== undefined && artifact.model !== activeModel;
 
   return (
     <section aria-label="Review">
@@ -84,12 +89,15 @@ export function ReviewSection({
               ))}
             </select>
           ) : artifact ? (
-            <span>{artifact.model}</span>
+            <span title={artifact.model}>{artifactLabel}</span>
           ) : (
             <span>on demand</span>
           )}
           {artifact ? (
-            <span>· {formatRelative(artifact.createdAt)}</span>
+            <span title={artifact.model}>
+              {artifactFromOtherModel ? `last: ${artifactLabel} · ` : "· "}
+              {formatRelative(artifact.createdAt)}
+            </span>
           ) : null}
         </span>
       </div>

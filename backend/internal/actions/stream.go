@@ -102,6 +102,11 @@ func (p *opencodeParser) parse(line []byte) (streamUpdate, error) {
 }
 
 func (p *opencodeParser) final() *finalResult {
+	if p.failure == "" && strings.TrimSpace(p.text.String()) == "" {
+		// No terminal answer. Returning nil lets the runner use stderr and the
+		// exit status, instead of failing later with "no valid JSON".
+		return nil
+	}
 	if p.failure == "" {
 		return &finalResult{markdown: p.text.String(), usage: p.usage}
 	}

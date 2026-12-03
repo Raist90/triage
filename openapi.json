@@ -38,7 +38,7 @@
             "type": "string"
           },
           "models": {
-            "description": "Selectable models, all runnable on this machine",
+            "description": "Selectable models whose backend CLI is installed",
             "items": {
               "$ref": "#/components/schemas/ModelView"
             },

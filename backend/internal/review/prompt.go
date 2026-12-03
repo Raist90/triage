@@ -13,7 +13,7 @@ import (
 // PromptVersion is bumped whenever the template, the system prompt, the schema,
 // the budgets or the finding validation rules change. It is part of the artifact
 // identity, so an edit invalidates answers produced under the old contract.
-const PromptVersion = "5"
+const PromptVersion = "6"
 
 const (
 	maxDescriptionBytes = 8 << 10

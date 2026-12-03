@@ -22,7 +22,7 @@ export type ActionView = {
   kind: "explain" | "review";
   label: string;
   /**
-   * Selectable models, all runnable on this machine
+   * Selectable models whose backend CLI is installed
    */
   models?: Array<ModelView>;
 };

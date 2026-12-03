@@ -1,6 +1,9 @@
 package actions
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestOpencodeParserAccumulatesTextAndUsage(t *testing.T) {
 	parser := newStreamParser(true)
@@ -41,6 +44,51 @@ func TestOpencodeParserAccumulatesTextAndUsage(t *testing.T) {
 	if errFinal == nil || !errFinal.isError || errFinal.errorMessage != "model unavailable" {
 		t.Fatalf("error final = %+v", errFinal)
 	}
+}
+
+func TestOpencodeParserEmptyFinalIsNil(t *testing.T) {
+	parser := newStreamParser(true)
+	if _, err := parser.parse([]byte(`{"type":"step_start"}`)); err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if final := parser.final(); final != nil {
+		t.Fatalf("empty run final = %+v, want nil", final)
+	}
+}
+
+func TestOpencodeEnvIsolatesProjectConfig(t *testing.T) {
+	t.Setenv("OPENCODE_DISABLE_PROJECT_CONFIG", "0")
+	t.Setenv("OPENCODE_CONFIG_DIR", "/tmp/user-config")
+	t.Setenv("OPENCODE_CONFIG", "/tmp/user-config.json")
+	env := opencodeEnv("/tmp/triage-opencode")
+	if got := envValue(env, "OPENCODE_CONFIG_DIR"); got != "/tmp/triage-opencode" {
+		t.Fatalf("config dir = %q, want the app config dir", got)
+	}
+	if got := envValue(env, "OPENCODE_DISABLE_PROJECT_CONFIG"); got != "1" {
+		t.Fatalf("project config disable = %q, want 1", got)
+	}
+	if got := envValue(env, "OPENCODE_CONFIG"); got != "" {
+		t.Fatalf("inherited config file = %q, want it removed", got)
+	}
+}
+
+func TestOpencodeSystemPromptCarriesSchema(t *testing.T) {
+	prompt := opencodeSystemPrompt()
+	for _, want := range []string{`"safeToMerge"`, `"findings"`, `"evidence"`} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("system prompt does not contain %s", want)
+		}
+	}
+}
+
+func envValue(env []string, key string) string {
+	prefix := key + "="
+	for _, value := range env {
+		if strings.HasPrefix(value, prefix) {
+			return strings.TrimPrefix(value, prefix)
+		}
+	}
+	return ""
 }
 
 func TestVerifyReviewPermissions(t *testing.T) {

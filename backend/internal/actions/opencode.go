@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/Raist90/triage/backend/internal/review"
@@ -56,6 +57,41 @@ func DefaultOpencodeDir() (string, error) {
 	return filepath.Join(home, ".triage", "opencode"), nil
 }
 
+// opencodeEnv returns the process environment for the app-owned CLI. A project
+// config inside the reviewed worktree is untrusted: OpenCode merges it after
+// the app config, so a pull request could grant the review agent edit, shell
+// or network access. Disabling project config keeps the verified permissions
+// authoritative.
+func opencodeEnv(configDir string) []string {
+	blocked := map[string]bool{
+		"OPENCODE_CONFIG":                 true,
+		"OPENCODE_CONFIG_CONTENT":         true,
+		"OPENCODE_CONFIG_DIR":             true,
+		"OPENCODE_CONFIG_PROJECT_DISABLE": true,
+		"OPENCODE_DISABLE_PROJECT_CONFIG": true,
+	}
+	env := make([]string, 0, len(os.Environ())+2)
+	for _, value := range os.Environ() {
+		key, _, _ := strings.Cut(value, "=")
+		if blocked[key] {
+			continue
+		}
+		env = append(env, value)
+	}
+	return append(env,
+		"OPENCODE_CONFIG_DIR="+configDir,
+		"OPENCODE_DISABLE_PROJECT_CONFIG=1",
+	)
+}
+
+// opencodeSystemPrompt adds the review schema to the agent prompt. Claude gets
+// the schema through --json-schema, which OpenCode does not have; without this
+// the model has to guess the field names and the server silently discards the
+// answer.
+func opencodeSystemPrompt() string {
+	return review.SystemPrompt + "\n\nReturn exactly one JSON object that validates against this JSON Schema. Do not wrap it in markdown fences.\n\n" + review.JSONSchema()
+}
+
 // EnsureOpencodeConfig writes the review agent config. The directory is
 // app-owned and passed to the child as OPENCODE_CONFIG_DIR, so the user's own
 // global config and agents are not involved.
@@ -67,7 +103,7 @@ func EnsureOpencodeConfig(dir string) error {
 			OpencodeAgentID: {
 				Mode:        "primary",
 				Description: "Triage automatic review. Read-only.",
-				System:      review.SystemPrompt,
+				System:      opencodeSystemPrompt(),
 				Permissions: reviewPermissions,
 			},
 		},
@@ -103,7 +139,7 @@ func VerifyOpencodeAgent(ctx context.Context, path, dir string) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, "debug", "agents", "--standalone")
-	cmd.Env = append(os.Environ(), "OPENCODE_CONFIG_DIR="+dir)
+	cmd.Env = opencodeEnv(dir)
 	output, err := cmd.Output()
 	if err != nil {
 		return fmt.Errorf("actions: list opencode agents: %w", err)

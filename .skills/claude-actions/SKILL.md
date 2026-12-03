@@ -1,14 +1,16 @@
 ---
 name: claude-actions
-description: Use when working on Explain/Review actions, SSE streaming, prompt budgets and PromptVersion, review finding validation against the diff, disposable review worktrees, artifact storage, or claude CLI gating. Covers internal/actions, internal/review and internal/worktree.
+description: Use when working on Explain/Review actions, model selection, SSE streaming, prompt budgets and PromptVersion, review finding validation against the diff, disposable review worktrees, artifact storage, or model CLI gating. Covers internal/actions, internal/review and internal/worktree.
 ---
 
-# Claude actions
+# Model actions
 
 Two PR-scoped actions, both run by the Go sidecar (never Rust, never the
-webview) against the local `claude` CLI. **Explain** reads only the unified diff.
-**Review** checks out the PR head in a disposable worktree, reads the semantic
-diff, and returns structured findings. Answers stream back over SSE.
+webview) against a local model CLI. **Explain** reads only the unified diff and
+runs through `claude`. **Review** checks out the PR head in a disposable
+worktree, reads the semantic diff, and returns structured findings. Review can
+run through `claude` or `opencode`, and the webview can pick a model for one run
+from `/config.actions[].models`. Answers stream back over SSE.
 
 - **Diff-only context for Explain.** `internal/api` loads the diff from GitHub
   REST through the same ETag cache as the diff route, and
@@ -26,9 +28,20 @@ diff, and returns structured findings. Answers stream back over SSE.
   `PromptVersion` is part of the artifact identity; bump it on any prompt,
   budget, schema or finding-validation edit so old answers go stale.
 - **Tools.** Explain runs with `--tools ""`: no filesystem, shell or network
-  access. Review runs read-only with `Read`, `Grep`, `Glob`, restricted and
-  `--permission-mode dontAsk`, cwd at the worktree. Never fall back to
-  `--dangerously-skip-permissions`.
+  access. Claude review runs read-only with `Read`, `Grep`, `Glob`, restricted
+  and `--permission-mode dontAsk`, cwd at the worktree. Never fall back to
+  `--dangerously-skip-permissions`. OpenCode review uses the app-owned
+  `~/.triage/opencode/opencode.json` agent `triage-review`, whose permissions
+  are deny-by-default with only `read`, `grep` and `glob` allowed. The child
+  gets `OPENCODE_DISABLE_PROJECT_CONFIG=1`, because OpenCode merges a project
+  config from the reviewed worktree after the app config and a pull request
+  could otherwise grant edit, shell or network access. Startup verifies the
+  resolved agent permissions before enabling the backend.
+- **Model prompt.** Claude gets the review JSON schema through
+  `--json-schema`. OpenCode has no equivalent flag, so the schema is appended
+  to the agent's system prompt. `review.Parse` also requires both `verdict` and
+  `findings` and rejects a document missing either, so an unknown reply shape
+  can never be sanitized into a clean review.
 - **Untrusted output.** PR title, body, diff, guidelines and every repository
   file are untrusted prompt input. The system prompt says so, and the server
   never trusts the reply: the model output is untrusted JSON, validated against
@@ -53,28 +66,33 @@ diff, and returns structured findings. Answers stream back over SSE.
   `anchorText` from the last line of its `diff_hunk` so the diff can tell when
   the commented code changed. The diff renders the published comment instead of
   the finding that produced it.
-- **Streamed, bounded.** `--output-format stream-json` → NDJSON parser → SSE
-  events `status`, `delta`, `done`, `error`. One job per PR+action; Explain
-  times out at 5 minutes, Review at 8 minutes; child process group killed on
-  cancel and on app shutdown.
-- **Artifacts.** `~/.triage/artifacts/<owner>/<repo>/<number>/<sha>/<action>.json`,
-  keyed by SHA + model + prompt version. One store, one shape: an Explain
-  artifact carries markdown and a nil `review`, a Review artifact carries the
-  structured `review`. A SHA change makes the old answer stale: served with
-  `stale: true` and a Re-run button, never as current.
+- **Streamed, bounded.** Claude uses `--output-format stream-json`; OpenCode
+  uses `--format json`. Both feed an NDJSON parser and SSE events `status`,
+  `delta`, `done`, `error`. One job per PR+action; Explain times out at 5
+  minutes, Review at 8 minutes; child process group killed on cancel and on app
+  shutdown.
+- **Artifacts.** `~/.triage/artifacts/<owner>/<repo>/<number>/<sha>/<action>.json`.
+  The file records the model and prompt version, and the run request only
+  reuses an artifact whose model and prompt version match. One artifact per SHA
+  and action is kept, so running another model replaces the previous answer.
+  An Explain artifact carries markdown and a nil `review`, a Review artifact
+  carries the structured `review`. A SHA change makes the old answer stale:
+  served with `stale: true` and a Re-run button, never as current.
   `Settings → Clear artifacts` removes the tree.
-- **Gating.** One gate: `exec.LookPath("claude")` succeeded at startup.
-  `/config.actions` is empty when the CLI is missing; `actionsReason` explains
-  why. Review additionally needs a `repoPaths` entry whose path is a git
-  repository.
+- **Gating.** A backend is enabled only when its CLI is found at startup:
+  `exec.LookPath("claude")`, or `exec.LookPath("opencode")` plus a successful
+  app config write and agent permission check. `/config.actions` lists only
+  actions with at least one runnable backend, and each action's `models` lists
+  only models whose CLI is present. `actionsReason` explains an empty list.
+  Review additionally needs a `repoPaths` entry whose path is a git repository.
 - **HTTP.** `POST/GET /pr/{owner}/{repo}/{n}/actions/{id}`,
   `GET .../actions/{id}/stream` (SSE over `fetch`, bearer header — never a query
   token), `POST .../actions/{id}/cancel`, `POST .../review/draft` (publish the
   findings as one pending review), `DELETE .../review/draft` (discard it),
   `POST /artifacts/clear`, `POST /worktrees/clear`.
-- **Config.** Action model, budget, tools, timeout and prompt live in
-  `internal/config` and never reach the webview. Adding an action is a config
-  entry, not a new route or component.
+- **Config.** Action model, model allowlist, budget, tools, timeout and prompt
+  live in `internal/config`; the webview only sees labels and default ids from
+  `Models`. Adding an action is a config entry, not a new route or component.
 
 ## Worktrees
 

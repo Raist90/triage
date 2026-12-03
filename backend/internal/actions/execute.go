@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -149,7 +148,7 @@ func (r *Runner) run(j *job, key string, action config.Action, prompt string, re
 	cmd.Cancel = func() error { return killProcessGroup(cmd) }
 	cmd.WaitDelay = 2 * time.Second
 	if backend == config.BackendOpencode {
-		cmd.Env = append(os.Environ(), "OPENCODE_CONFIG_DIR="+r.opencodeConfigDir)
+		cmd.Env = opencodeEnv(r.opencodeConfigDir)
 	}
 	if kind == KindReview {
 		cmd.Dir = prepared.WorkDir
