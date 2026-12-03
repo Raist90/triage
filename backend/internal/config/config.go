@@ -29,11 +29,13 @@ const (
 )
 
 // ModelOption is one selectable model for an action. Backend decides which CLI
-// runs it; ID is passed through unchanged (opencode uses provider/model).
+// runs it; ID is passed through unchanged (opencode uses provider/model). Prompt
+// overrides the action's template for this model; empty uses the action default.
 type ModelOption struct {
 	ID      string
 	Label   string
 	Backend string
+	Prompt  string
 }
 
 // Action is one model action. Model, budget, timeout, tools and prompt are
@@ -127,11 +129,10 @@ Diff ({{.DiffNote}}):
 Explain what this PR does.
 `
 
-// actionReviewPrompt is the user message for the automatic review. The model
-// runs inside the PR worktree and returns the object validated by
-// review.JSONSchema. The semantic report, the diff and the guidelines are
-// fenced because all three are untrusted input.
-const actionReviewPrompt = `Repository: {{.Repo}}
+// actionReviewPromptData is the context every review prompt sends. The semantic
+// report, the diff and the guidelines are fenced because all three are
+// untrusted input.
+const actionReviewPromptData = `Repository: {{.Repo}}
 PR #{{.Number}}: {{.Title}}
 Branch: {{.Branch}} -> base {{.BaseBranch}} ({{.BaseSHA}})
 
@@ -158,8 +159,21 @@ Changes sem did not cover ({{.DiffNote}}):
 <diff>
 {{.RawDiff}}
 </diff>
+`
 
+// actionReviewPrompt is the user message for the automatic review. The model
+// runs inside the PR worktree and returns the object validated by
+// review.JSONSchema.
+const actionReviewPrompt = actionReviewPromptData + `
 Review the changes. Return only the JSON object described in the system prompt.
+`
+
+// actionReviewPromptDeepSeek is the user message for the tool-free OpenCode
+// review. OpenCode gets no filesystem tools, so the report is the whole input
+// and the model must answer in one pass.
+const actionReviewPromptDeepSeek = actionReviewPromptData + `
+The report above is your only input. You have no tools. Review the changed code
+in one pass, return at most five findings, and return the JSON object immediately.
 `
 
 // Default returns the fallback configuration, used for everything the config
@@ -198,8 +212,8 @@ func Default() Config {
 					Model:   "claude-haiku-5-5",
 					Models: []ModelOption{
 						{ID: "claude-haiku-5-5", Label: "Claude Haiku 5.5", Backend: BackendClaude},
-						{ID: "opencode-go/deepseek-v4.1-flash#none", Label: "DeepSeek V4.1 Flash (OpenCode Go, no thinking)", Backend: BackendOpencode},
-						{ID: "deepseek/deepseek-flash#none", Label: "DeepSeek V4.1 Flash (DeepSeek direct, no thinking)", Backend: BackendOpencode},
+						{ID: "opencode-go/deepseek-v4.1-flash#none", Label: "DeepSeek V4.1 Flash (OpenCode Go, no thinking)", Backend: BackendOpencode, Prompt: actionReviewPromptDeepSeek},
+						{ID: "deepseek/deepseek-flash#none", Label: "DeepSeek V4.1 Flash (DeepSeek direct, no thinking)", Backend: BackendOpencode, Prompt: actionReviewPromptDeepSeek},
 					},
 					MaxBudgetUSD: 1.00,
 					Timeout:      8 * time.Minute,

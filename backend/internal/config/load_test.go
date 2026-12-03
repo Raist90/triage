@@ -91,10 +91,31 @@ func TestDefaultOpencodeReviewModelsDisableThinking(t *testing.T) {
 		if !strings.HasSuffix(model.ID, "#none") {
 			t.Fatalf("opencode model %q does not turn thinking off", model.ID)
 		}
+		if model.Prompt == "" {
+			t.Fatalf("opencode model %q has no dedicated prompt", model.ID)
+		}
 	}
 	if found == 0 {
 		t.Fatal("no default opencode review models")
 	}
+}
+
+func TestDefaultClaudeReviewModelKeepsActionPrompt(t *testing.T) {
+	for _, action := range Default().Actions.Items {
+		if action.Kind != "review" {
+			continue
+		}
+		for _, model := range action.Models {
+			if model.Backend != BackendClaude {
+				continue
+			}
+			if model.Prompt != "" {
+				t.Fatalf("Claude model %q overrides the shared review prompt", model.ID)
+			}
+			return
+		}
+	}
+	t.Fatal("no default Claude review model")
 }
 
 func TestLoadRepos(t *testing.T) {

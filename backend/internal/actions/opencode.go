@@ -63,15 +63,10 @@ func noThinkingVariants() []opencodeVariant {
 	}}
 }
 
-// reviewPermissions is deny-by-default. Later rules win, so read, grep and glob
-// are the entire filesystem surface, and external paths stay out of it.
+// reviewPermissions denies every tool. DeepSeek loops on Read and Grep and never
+// returns the review, so the OpenCode backend reviews the change report only.
 var reviewPermissions = []opencodePermission{
 	{Action: "*", Resource: "*", Effect: "deny"},
-	{Action: "read", Resource: "*", Effect: "allow"},
-	{Action: "grep", Resource: "*", Effect: "allow"},
-	{Action: "glob", Resource: "*", Effect: "allow"},
-	{Action: "external_directory", Resource: "*", Effect: "deny"},
-	{Action: "question", Resource: "*", Effect: "deny"},
 }
 
 // DefaultOpencodeDir is the app-owned OpenCode config directory.
@@ -115,7 +110,7 @@ func opencodeEnv(configDir string) []string {
 // the model has to guess the field names and the server silently discards the
 // answer.
 func opencodeSystemPrompt() string {
-	return review.SystemPrompt + "\n\nReturn exactly one JSON object that validates against this JSON Schema. Do not wrap it in markdown fences.\n\n" + review.JSONSchema()
+	return review.OpencodeSystemPrompt + "\n\nReturn exactly one JSON object that validates against this JSON Schema. Do not wrap it in markdown fences.\n\n" + review.JSONSchema()
 }
 
 // EnsureOpencodeConfig writes the review agent config. The directory is
@@ -202,20 +197,12 @@ func VerifyOpencodeAgent(ctx context.Context, path, dir string) error {
 }
 
 func verifyReviewPermissions(permissions []opencodePermission) error {
-	checks := map[string]string{
-		"edit":               "deny",
-		"shell":              "deny",
-		"webfetch":           "deny",
-		"websearch":          "deny",
-		"read":               "allow",
-		"grep":               "allow",
-		"glob":               "allow",
-		"external_directory": "deny",
-		"question":           "deny",
-	}
-	for action, want := range checks {
-		if got := effectFor(permissions, action); got != want {
-			return fmt.Errorf("actions: opencode agent permission %s = %q, want %q", action, got, want)
+	for _, action := range []string{
+		"edit", "shell", "webfetch", "websearch",
+		"read", "grep", "glob", "external_directory", "question",
+	} {
+		if got := effectFor(permissions, action); got != "deny" {
+			return fmt.Errorf("actions: opencode agent permission %s = %q, want %q", action, got, "deny")
 		}
 	}
 	return nil

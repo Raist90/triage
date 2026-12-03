@@ -76,6 +76,9 @@ func (r *Runner) Start(req Request) (StartResult, error) {
 	}
 	if req.Model != "" {
 		action.Model = req.Model
+		if option, ok := action.ModelOption(req.Model); ok && option.Prompt != "" {
+			action.Prompt = option.Prompt
+		}
 	}
 	if req.Backend != "" {
 		action.Backend = req.Backend
@@ -261,12 +264,16 @@ func (r *Runner) lookup(key string) (*job, bool) {
 
 // PromptVersionFor is the artifact prompt version for one action's kind. A
 // review prompt edit must invalidate old reviews without invalidating explain.
+// OpenCode has its own review prompt, so its version is separate too.
 func PromptVersionFor(action config.Action) string {
 	kind := action.Kind
 	if kind == "" {
 		kind = KindExplain
 	}
 	if kind == KindReview {
+		if action.Backend == config.BackendOpencode {
+			return review.OpencodePromptVersion
+		}
 		return review.PromptVersion
 	}
 	return PromptVersion

@@ -32,20 +32,23 @@ from `/config.actions[].models`. Answers stream back over SSE.
   and `--permission-mode dontAsk`, cwd at the worktree. Never fall back to
   `--dangerously-skip-permissions`. OpenCode review uses the app-owned
   `~/.triage/opencode/opencode.json` agent `triage-review`, whose permissions
-  are deny-by-default with only `read`, `grep` and `glob` allowed. The child
-  gets `OPENCODE_DISABLE_PROJECT_CONFIG=1`, because OpenCode merges a project
-  config from the reviewed worktree after the app config and a pull request
-  could otherwise grant edit, shell or network access. Startup verifies the
-  resolved agent permissions before enabling the backend.
+  deny every tool. DeepSeek loops on `Read` and `Grep` and never returns the
+  review, so the OpenCode backend reviews the change report without tools. The
+  child gets `OPENCODE_DISABLE_PROJECT_CONFIG=1`, because OpenCode merges a
+  project config from the reviewed worktree after the app config and a pull
+  request could otherwise grant edit, shell or network access. Startup verifies
+  the resolved agent permissions before enabling the backend.
 - **Model prompt.** Claude gets the review JSON schema through
   `--json-schema`. OpenCode has no equivalent flag, so the schema is appended
   to the agent's system prompt. `review.Parse` also requires both `verdict` and
   `findings` and rejects a document missing either, so an unknown reply shape
   can never be sanitized into a clean review. OpenCode model ids may pin a
-  variant (`provider/model#none`). Both DeepSeek review models use `#none`, and
-  the app config defines that variant with
-  `body.thinking.type = disabled`: the CLI has no reasoning flag, and the
+  variant (`provider/model#none`). Both DeepSeek review models use `#none` and
+  a dedicated one-pass prompt; the app config defines that variant with
+  `body.thinking.type = disabled`. The CLI has no reasoning flag, and the
   catalog does not expose a reasoning-off variant for every provider.
+  `OpencodePromptVersion` is separate from `PromptVersion`, so editing the
+  DeepSeek path does not invalidate Claude Haiku artifacts.
 - **Untrusted output.** PR title, body, diff, guidelines and every repository
   file are untrusted prompt input. The system prompt says so, and the server
   never trusts the reply: the model output is untrusted JSON, validated against

@@ -35,6 +35,21 @@ func TestRenderPrompt(t *testing.T) {
 	}
 }
 
+func TestPromptVersionForSplitsBackends(t *testing.T) {
+	claude := config.Action{Kind: KindReview, Backend: config.BackendClaude}
+	if got := PromptVersionFor(claude); got != review.PromptVersion {
+		t.Fatalf("claude review version = %q", got)
+	}
+	opencode := config.Action{Kind: KindReview, Backend: config.BackendOpencode}
+	if got := PromptVersionFor(opencode); got != review.OpencodePromptVersion {
+		t.Fatalf("opencode review version = %q", got)
+	}
+	explain := config.Action{Kind: KindExplain, Backend: config.BackendOpencode}
+	if got := PromptVersionFor(explain); got != PromptVersion {
+		t.Fatalf("explain version = %q", got)
+	}
+}
+
 func TestArtifactStore(t *testing.T) {
 	dir := t.TempDir()
 	store := NewStore(dir)

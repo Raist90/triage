@@ -84,6 +84,19 @@ func TestOpencodeSystemPromptCarriesSchema(t *testing.T) {
 	}
 }
 
+func TestOpencodeSystemPromptIsToolFree(t *testing.T) {
+	prompt := opencodeSystemPrompt()
+	for _, want := range []string{
+		"no filesystem, shell or network tools",
+		"Work in one pass",
+		"at most five findings",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("system prompt is missing %q", want)
+		}
+	}
+}
+
 func TestEnsureOpencodeConfigDefinesNoThinkingVariant(t *testing.T) {
 	dir := t.TempDir()
 	if err := EnsureOpencodeConfig(dir); err != nil {
