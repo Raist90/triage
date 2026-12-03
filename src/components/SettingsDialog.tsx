@@ -145,7 +145,7 @@ export function SettingsDialog({ open, config, onClose }: SettingsDialogProps) {
               ) : (
                 <span>
                   {config?.actionsReason ??
-                    "Claude Code or OpenCode CLI not found."}
+                    "Claude Code or a supported OpenCode CLI not found."}
                 </span>
               )}
             </p>

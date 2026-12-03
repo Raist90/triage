@@ -1,6 +1,7 @@
 package actions
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -134,6 +135,61 @@ func envValue(env []string, key string) string {
 		}
 	}
 	return ""
+}
+
+func TestParseOpencodeVersion(t *testing.T) {
+	minimum, err := parseOpencodeVersion(MinOpencodeVersion)
+	if err != nil || minimum != minOpencodeVersion {
+		t.Fatalf("MinOpencodeVersion %q parses to %v (%v), want %v",
+			MinOpencodeVersion, minimum, err, minOpencodeVersion)
+	}
+	tests := []struct {
+		output string
+		want   [3]int
+		bad    bool
+	}{
+		{output: "opencode v2.4.4\n", want: [3]int{2, 4, 4}},
+		{output: "2.10.0", want: [3]int{2, 10, 0}},
+		{output: "opencode v2.4", want: [3]int{2, 4, 0}},
+		{output: "opencode v2.4.4-dev+abc", want: [3]int{2, 4, 4}},
+		{output: "opencode\n", bad: true},
+	}
+	for _, test := range tests {
+		got, err := parseOpencodeVersion(test.output)
+		if test.bad {
+			if err == nil {
+				t.Fatalf("parseOpencodeVersion(%q) = %v, want an error", test.output, got)
+			}
+			continue
+		}
+		if err != nil || got != test.want {
+			t.Fatalf("parseOpencodeVersion(%q) = %v (%v), want %v", test.output, got, err, test.want)
+		}
+	}
+}
+
+func TestVerifyOpencodeVersionGatesOlderCLIs(t *testing.T) {
+	cli := func(t *testing.T, output string) string {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "opencode")
+		if err := os.WriteFile(path, []byte("#!/bin/sh\necho '"+output+"'\n"), 0o755); err != nil {
+			t.Fatalf("write stub: %v", err)
+		}
+		return path
+	}
+
+	if err := VerifyOpencodeVersion(context.Background(), cli(t, "opencode v2.4.3")); err == nil {
+		t.Fatal("an older CLI must be rejected")
+	}
+	if err := VerifyOpencodeVersion(context.Background(), cli(t, "opencode v2.4.4")); err != nil {
+		t.Fatalf("minimum version rejected: %v", err)
+	}
+	if err := VerifyOpencodeVersion(context.Background(), cli(t, "opencode v2.5.0")); err != nil {
+		t.Fatalf("newer version rejected: %v", err)
+	}
+	if err := VerifyOpencodeVersion(context.Background(), cli(t, "opencode")); err == nil {
+		t.Fatal("an unparseable version must be rejected")
+	}
 }
 
 func TestVerifyReviewPermissions(t *testing.T) {

@@ -212,6 +212,10 @@ func setupOpencode(logger *slog.Logger) (string, string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
+	if err := actions.VerifyOpencodeVersion(ctx, path); err != nil {
+		logger.Warn("opencode version unsupported", "err", err)
+		return "", ""
+	}
 	if err := actions.VerifyOpencodeAgent(ctx, path, dir); err != nil {
 		logger.Warn("opencode review agent unavailable", "err", err)
 		return "", ""

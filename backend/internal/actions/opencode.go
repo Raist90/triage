@@ -18,6 +18,75 @@ import (
 // the runner verifies the config before enabling the backend.
 const OpencodeAgentID = "triage-review"
 
+// MinOpencodeVersion is the oldest CLI whose config and flags Triage was
+// validated against: the `agents`/`providers` config keys, the resolved
+// permission shape and `run --archived`. An older CLI can still pass the agent
+// check and then fail every run, or silently drop the no-thinking variant, so
+// startup gates on the version instead of discovering that at review time.
+const MinOpencodeVersion = "2.4.4"
+
+// minOpencodeVersion is MinOpencodeVersion split for comparison; the test keeps
+// the two in sync.
+var minOpencodeVersion = [3]int{2, 4, 4}
+
+// VerifyOpencodeVersion fails when the installed CLI predates
+// MinOpencodeVersion. `opencode --version` prints "opencode v2.4.4"; any prefix
+// and a pre-release or build suffix are ignored.
+func VerifyOpencodeVersion(ctx context.Context, path string) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	output, err := exec.CommandContext(ctx, path, "--version").Output()
+	if err != nil {
+		return fmt.Errorf("actions: read opencode version: %w", err)
+	}
+	version, err := parseOpencodeVersion(string(output))
+	if err != nil {
+		return err
+	}
+	if compareVersions(version, minOpencodeVersion) < 0 {
+		return fmt.Errorf("actions: opencode %d.%d.%d is older than the supported %s",
+			version[0], version[1], version[2], MinOpencodeVersion)
+	}
+	return nil
+}
+
+// parseOpencodeVersion reads the first dotted numeric version in the output.
+// Missing components count as zero, so "v2.4" is 2.4.0.
+func parseOpencodeVersion(value string) ([3]int, error) {
+	var version [3]int
+	start := strings.IndexFunc(value, func(r rune) bool { return r >= '0' && r <= '9' })
+	if start < 0 {
+		return version, fmt.Errorf("actions: no opencode version in %q", strings.TrimSpace(value))
+	}
+	field := value[start:]
+	for index := range version {
+		digits := 0
+		for digits < len(field) && field[digits] >= '0' && field[digits] <= '9' {
+			digits++
+		}
+		for _, digit := range field[:digits] {
+			version[index] = version[index]*10 + int(digit-'0')
+		}
+		if digits == len(field) || field[digits] != '.' {
+			break
+		}
+		field = field[digits+1:]
+	}
+	return version, nil
+}
+
+func compareVersions(a, b [3]int) int {
+	for index := range a {
+		if a[index] != b[index] {
+			if a[index] < b[index] {
+				return -1
+			}
+			return 1
+		}
+	}
+	return 0
+}
+
 type opencodePermission struct {
 	Action   string `json:"action"`
 	Resource string `json:"resource"`

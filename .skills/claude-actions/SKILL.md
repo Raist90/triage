@@ -89,7 +89,8 @@ from `/config.actions[].models`. Answers stream back over SSE.
   served with `stale: true` and a Re-run button, never as current.
   `Settings → Clear artifacts` removes the tree.
 - **Gating.** A backend is enabled only when its CLI is found at startup:
-  `exec.LookPath("claude")`, or `exec.LookPath("opencode")` plus a successful
+  `exec.LookPath("claude")`, or `exec.LookPath("opencode")` plus a CLI at least
+  `actions.MinOpencodeVersion` (checked with `opencode --version`), a successful
   app config write and agent permission check. `/config.actions` lists only
   actions with at least one runnable backend, and each action's `models` lists
   only models whose CLI is present. `actionsReason` explains an empty list.

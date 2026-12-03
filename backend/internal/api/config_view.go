@@ -34,7 +34,7 @@ func (s *Server) configView(ctx context.Context) configResponse {
 	}
 	available := len(view.Actions) > 0
 	if !available {
-		view.ActionsReason = "Claude Code or OpenCode CLI not found"
+		view.ActionsReason = "Claude Code or a supported OpenCode CLI not found"
 	}
 
 	// Explain needs only a tracked repo and a CLI. Review also needs a local
