@@ -41,8 +41,8 @@ Two optional CLIs:
 2. Create the token file. Copy the keys from `.env.example`, then fill them in.
 
    ```sh
-   mkdir -p ~/.triage
-   cp .env.example ~/.triage/.env
+   mkdir -p ~/.triage && chmod 700 ~/.triage
+   install -m 600 .env.example ~/.triage/.env
    ```
 
    The Go sidecar reads `~/.triage/.env` first, so a Finder-launched app finds

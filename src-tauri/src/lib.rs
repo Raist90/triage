@@ -185,15 +185,23 @@ impl Sidecar {
             self.stopping.store(true, Ordering::SeqCst);
             slot.take()
         };
+        // A stopped sidecar will never report a handshake, so wake any waiter
+        // now instead of leaving it blocked for the full timeout.
+        self.resolve(Err("triage-server was stopped".to_string()));
         if let Some(mut child) = child {
             terminate(&mut child);
         }
     }
 }
 
+/// Runs on the async runtime's blocking pool: `wait_for_handshake` may block
+/// for the full timeout, which must never happen on the main event-loop thread.
 #[tauri::command]
-fn handshake(state: tauri::State<'_, Arc<Sidecar>>) -> Result<Handshake, String> {
-    state.wait_for_handshake()
+async fn handshake(state: tauri::State<'_, Arc<Sidecar>>) -> Result<Handshake, String> {
+    let sidecar = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || sidecar.wait_for_handshake())
+        .await
+        .map_err(|error| format!("handshake task failed: {error}"))?
 }
 
 fn read_handshake(sidecar: Arc<Sidecar>, stdout: ChildStdout) {
@@ -352,13 +360,15 @@ fn parse_login_path(output: &str) -> Option<&str> {
         .filter(|path| !path.is_empty())
 }
 
-/// Asks for SIGTERM, waits briefly for the Go graceful shutdown, then kills.
+/// Asks for SIGTERM, waits for the Go graceful shutdown (its own budget is 5s),
+/// then kills.
 fn terminate(child: &mut Child) {
     // Send the signal directly: the app process may have a stripped PATH, which
     // hides the `kill` binary and leaves the sidecar running until the fallback.
     let _ = unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGTERM) };
 
-    let deadline = Instant::now() + Duration::from_secs(2);
+    // One second of slack over `shutdownTimeout` in backend/cmd/triage-server.
+    let deadline = Instant::now() + Duration::from_secs(6);
     loop {
         match child.try_wait() {
             Ok(Some(_)) | Err(_) => return,
@@ -447,6 +457,24 @@ mod tests {
             Err("triage-server is missing".to_string())
         );
         assert!(started.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn stop_wakes_a_handshake_waiter() {
+        let sidecar = Arc::new(Sidecar::default());
+        let waiter = {
+            let sidecar = Arc::clone(&sidecar);
+            thread::spawn(move || sidecar.wait_for_handshake())
+        };
+
+        // Whether the waiter reaches the Condvar before or after this, stop()
+        // must leave an error in the slot that resolves it immediately.
+        sidecar.stop();
+
+        assert_eq!(
+            waiter.join().unwrap(),
+            Err("triage-server was stopped".to_string())
+        );
     }
 
     #[cfg(debug_assertions)]

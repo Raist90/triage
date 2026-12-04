@@ -81,13 +81,21 @@ sidecar: ## build the Go sidecar for the host triple and stage it for Tauri
 	cp backend/triage-server "$(SIDECAR)"
 
 bundle: ## build a release Triage.app with the bundled sidecar
-	$(BUN) run build
 	$(MAKE) sidecar
 	$(BUN) run tauri build --bundles app
 
 install-app: bundle ## replace /Applications/Triage.app with a fresh build and relaunch
+	@test -d "$(APP_BUNDLE)" || { echo "missing $(APP_BUNDLE); run make bundle first" >&2; exit 1; }
+	@test -w /Applications || { echo "/Applications is not writable; use an admin account" >&2; exit 1; }
 	-osascript -e 'tell application "Triage" to quit' >/dev/null 2>&1
-	@sleep 1
+	@i=0; while pgrep -f "/Applications/Triage.app/Contents/MacOS/" >/dev/null; do \
+		i=$$((i+1)); \
+		if [ $$i -ge 100 ]; then \
+			echo "Triage is still running; quit it and rerun make install-app" >&2; \
+			exit 1; \
+		fi; \
+		sleep 0.1; \
+	done
 	rm -rf /Applications/Triage.app
 	ditto "$(APP_BUNDLE)" /Applications/Triage.app
 	open /Applications/Triage.app

@@ -45,6 +45,7 @@ func loadTokens(home string, ghAuth func() string) Tokens {
 	if home != "" {
 		path := filepath.Join(home, appDirName, dotEnvFile)
 		if env, err := readDotEnv(path); err == nil {
+			restrictEnvMode(path)
 			tokens.GitHub = env[envGitHubToken]
 			tokens.Linear = env[envLinearKey]
 			// Only claim the home file as the source when it supplied a token;
@@ -76,6 +77,19 @@ func loadTokens(home string, ghAuth func() string) Tokens {
 		tokens.GitHub = ghAuth()
 	}
 	return tokens
+}
+
+// restrictEnvMode tightens a token file that group or other users can read.
+// The values are local secrets and every file this repo writes itself is 0600;
+// a failed chmod is not fatal, the read still proceeds.
+func restrictEnvMode(path string) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return
+	}
+	if info.Mode().Perm()&0o077 != 0 {
+		_ = os.Chmod(path, 0o600)
+	}
 }
 
 // repoRoot walks up from start looking for the committed .env.example. An empty

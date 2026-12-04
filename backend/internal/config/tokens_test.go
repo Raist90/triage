@@ -156,6 +156,29 @@ func TestLoadTokensPrefersHomeOverRepo(t *testing.T) {
 	}
 }
 
+func TestLoadTokensTightensHomeEnvMode(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, appDirName, dotEnvFile)
+	writeFile(t, path, "GITHUB_TOKEN=home-gh\n")
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatalf("chmod: %v", err)
+	}
+	t.Chdir(t.TempDir())
+
+	tokens := loadTokens(home, func() string { return "" })
+
+	if tokens.GitHub != "home-gh" {
+		t.Fatalf("github = %q, want the home value", tokens.GitHub)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat: %v", err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o600 {
+		t.Fatalf("mode = %o, want 600", perm)
+	}
+}
+
 func TestLoadTokensRepoFileFillsHomeGaps(t *testing.T) {
 	home := t.TempDir()
 	writeFile(t, filepath.Join(home, appDirName, dotEnvFile), "GITHUB_TOKEN=home-gh\n")
@@ -169,6 +192,9 @@ func TestLoadTokensRepoFileFillsHomeGaps(t *testing.T) {
 
 	if tokens.GitHub != "home-gh" || tokens.Linear != "repo-lin" {
 		t.Fatalf("tokens = %+v, want home GitHub and repo Linear", tokens)
+	}
+	if want := filepath.Join(home, appDirName, dotEnvFile); tokens.Source != want {
+		t.Fatalf("source = %q, want %q", tokens.Source, want)
 	}
 }
 
