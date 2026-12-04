@@ -3,6 +3,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Child, ChildStderr, ChildStdout, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -25,6 +26,7 @@ pub struct Handshake {
 /// Owns the bundled `triage-server` child and the handshake it reported.
 struct Sidecar {
     child: Mutex<Option<Child>>,
+    stopping: AtomicBool,
     handshake: Mutex<Option<Result<Handshake, String>>>,
     ready: Condvar,
     stderr: Mutex<VecDeque<String>>,
@@ -34,6 +36,7 @@ impl Default for Sidecar {
     fn default() -> Self {
         Self {
             child: Mutex::new(None),
+            stopping: AtomicBool::new(false),
             handshake: Mutex::new(None),
             ready: Condvar::new(),
             stderr: Mutex::new(VecDeque::new()),
@@ -80,20 +83,29 @@ impl Sidecar {
             command.env("TMPDIR", tmp);
         }
 
-        let mut child = match command.spawn() {
-            Ok(child) => child,
-            Err(error) => {
-                self.resolve(Err(format!(
-                    "failed to start triage-server at {}: {error}",
-                    path.display()
-                )));
+        // Hold the child slot across spawn and store so stop() cannot run in the
+        // window where the process exists but nothing owns it.
+        let (stdout, stderr) = {
+            let mut slot = self.child.lock().unwrap();
+            if self.stopping.load(Ordering::SeqCst) {
                 return;
             }
+            let mut child = match command.spawn() {
+                Ok(child) => child,
+                Err(error) => {
+                    drop(slot);
+                    self.resolve(Err(format!(
+                        "failed to start triage-server at {}: {error}",
+                        path.display()
+                    )));
+                    return;
+                }
+            };
+            let stdout = child.stdout.take();
+            let stderr = child.stderr.take();
+            *slot = Some(child);
+            (stdout, stderr)
         };
-
-        let stdout = child.stdout.take();
-        let stderr = child.stderr.take();
-        *self.child.lock().unwrap() = Some(child);
 
         if let Some(stderr) = stderr {
             let sidecar = Arc::clone(&self);
@@ -148,7 +160,11 @@ impl Sidecar {
     }
 
     fn stop(&self) {
-        let child = self.child.lock().unwrap().take();
+        let child = {
+            let mut slot = self.child.lock().unwrap();
+            self.stopping.store(true, Ordering::SeqCst);
+            slot.take()
+        };
         if let Some(mut child) = child {
             terminate(&mut child);
         }
@@ -292,12 +308,9 @@ fn login_path() -> String {
 
 /// Asks for SIGTERM, waits briefly for the Go graceful shutdown, then kills.
 fn terminate(child: &mut Child) {
-    let _ = Command::new("kill")
-        .arg("-TERM")
-        .arg(child.id().to_string())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+    // Send the signal directly: the app process may have a stripped PATH, which
+    // hides the `kill` binary and leaves the sidecar running until the fallback.
+    let _ = unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGTERM) };
 
     let deadline = Instant::now() + Duration::from_secs(2);
     loop {
