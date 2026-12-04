@@ -1,10 +1,11 @@
 use std::collections::VecDeque;
-use std::io::{BufRead, BufReader, Read};
+use std::fs::File;
+use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Child, ChildStderr, ChildStdout, Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
@@ -229,43 +230,61 @@ fn sidecar_path() -> Option<PathBuf> {
 /// sidecar.
 fn login_path() -> String {
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
+
+    // Capture to a file, not a pipe. An interactive rc file can leave stdout
+    // open in a background process, which would block a pipe read forever.
+    let output_path = std::env::temp_dir().join(format!(
+        "triage-path-{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |since| since.as_nanos())
+    ));
+    let output_file = match File::create(&output_path) {
+        Ok(file) => file,
+        Err(_) => return FALLBACK_PATH.to_string(),
+    };
+
     let mut child = match Command::new(&shell)
         .args(["-ilc", "printf %s \"$PATH\""])
-        .stdout(Stdio::piped())
+        .stdout(Stdio::from(output_file))
         .stderr(Stdio::null())
         .spawn()
     {
         Ok(child) => child,
-        Err(_) => return FALLBACK_PATH.to_string(),
+        Err(_) => {
+            let _ = std::fs::remove_file(&output_path);
+            return FALLBACK_PATH.to_string();
+        }
     };
 
     let deadline = Instant::now() + PATH_TIMEOUT;
-    loop {
+    let exited_cleanly = loop {
         match child.try_wait() {
-            Ok(Some(status)) if status.success() => break,
-            Ok(Some(_)) | Err(_) => return FALLBACK_PATH.to_string(),
+            Ok(Some(status)) => break status.success(),
             Ok(None) if Instant::now() < deadline => {
                 thread::sleep(Duration::from_millis(50));
             }
             Ok(None) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return FALLBACK_PATH.to_string();
+                break false;
             }
+            Err(_) => break false,
         }
-    }
+    };
 
-    let mut output = String::new();
-    if child
-        .stdout
-        .take()
-        .is_some_and(|mut stdout| stdout.read_to_string(&mut output).is_ok())
-    {
-        if let Some(path) = output.lines().rev().find(|line| line.contains('/')) {
-            let path = path.trim();
-            if !path.is_empty() {
-                return path.to_string();
-            }
+    let output = if exited_cleanly {
+        std::fs::read_to_string(&output_path).unwrap_or_default()
+    } else {
+        String::new()
+    };
+    let _ = std::fs::remove_file(&output_path);
+
+    if let Some(path) = output.lines().rev().find(|line| line.contains('/')) {
+        let path = path.trim();
+        if !path.is_empty() {
+            return path.to_string();
         }
     }
     FALLBACK_PATH.to_string()
