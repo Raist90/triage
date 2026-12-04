@@ -29,22 +29,40 @@ const (
 	ghAuthExecName = "gh"
 )
 
-// LoadTokens reads provider credentials from the repo-root .env, then falls back
-// to `gh auth token` for GitHub when GITHUB_TOKEN is empty. Linear has no
-// fallback. Failures are silent by design.
+// LoadTokens reads provider credentials from ~/.triage/.env, then the repo-root
+// .env, then falls back to `gh auth token` for GitHub when GITHUB_TOKEN is still
+// empty. The home file is what a Finder-launched app can see; the repo walk only
+// works in dev. Linear has no fallback. Failures are silent by design.
 func LoadTokens() Tokens {
-	return loadTokens(ghAuthToken)
+	home, _ := os.UserHomeDir()
+	return loadTokens(home, ghAuthToken)
 }
 
-// loadTokens takes the GitHub fallback as an argument so tests never shell out.
-func loadTokens(ghAuth func() string) Tokens {
+// loadTokens takes the home directory and the GitHub fallback as arguments so
+// tests never read the user's real home or shell out.
+func loadTokens(home string, ghAuth func() string) Tokens {
 	tokens := Tokens{}
-	if root, ok := repoRoot(""); ok {
-		path := filepath.Join(root, dotEnvFile)
+	if home != "" {
+		path := filepath.Join(home, appDirName, dotEnvFile)
 		if env, err := readDotEnv(path); err == nil {
 			tokens.GitHub = env[envGitHubToken]
 			tokens.Linear = env[envLinearKey]
 			tokens.Source = path
+		}
+	}
+	if root, ok := repoRoot(""); ok {
+		path := filepath.Join(root, dotEnvFile)
+		if env, err := readDotEnv(path); err == nil {
+			// The home file wins per key; the repo file only fills gaps.
+			if tokens.GitHub == "" {
+				tokens.GitHub = env[envGitHubToken]
+			}
+			if tokens.Linear == "" {
+				tokens.Linear = env[envLinearKey]
+			}
+			if tokens.Source == "" {
+				tokens.Source = path
+			}
 		}
 	}
 	if tokens.GitHub == "" {

@@ -72,6 +72,8 @@ func run(logger *slog.Logger) error {
 
 	claudePath, _ := exec.LookPath("claude")
 	opencodePath, opencodeConfigDir := setupOpencode(logger)
+	gitPath, _ := exec.LookPath("git")
+	semPath, _ := exec.LookPath("sem")
 
 	cacheDir, err := cache.DefaultDir()
 	if err != nil {
@@ -133,6 +135,8 @@ func run(logger *slog.Logger) error {
 		"repos", len(cfg.Repos),
 		"github_configured", tokens.GitHub != "",
 		"linear_configured", tokens.Linear != "",
+		"git_available", gitPath != "",
+		"sem_available", semPath != "",
 		"claude_available", claudePath != "",
 		"opencode_available", opencodePath != "",
 		"worktree_root", worktreeRoot,
