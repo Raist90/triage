@@ -81,7 +81,11 @@ impl Sidecar {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            .env("PATH", login_path());
+            .env("PATH", login_path())
+            // The sidecar polls this pid so it cannot outlive an app killed
+            // without running its exit handler. It must be set before spawn so
+            // a death during sidecar startup is caught too.
+            .env("TRIAGE_PARENT_PID", std::process::id().to_string());
         if let Ok(shell) = std::env::var("SHELL") {
             command.env("SHELL", shell);
         }
