@@ -70,6 +70,8 @@ type UIState = {
   showSemanticRail: boolean;
   /** Whether inline comment threads render in the diff. */
   showDiffComments: boolean;
+  /** Whether whole-line code comments render in the diff. Display only. */
+  stripCodeComments: boolean;
   /** Whether the 300px review bar is toggled open below the wide breakpoint. */
   reviewBarOpen: boolean;
   /** PR list facets and search, session-wide. */
@@ -92,6 +94,7 @@ type UIState = {
   toggleSemanticRail: () => void;
   toggleDiffComments: () => void;
   setShowDiffComments: (show: boolean) => void;
+  toggleStripCodeComments: () => void;
   setReviewBarOpen: (open: boolean) => void;
   toggleReviewBar: () => void;
   setFilterQuery: (query: string) => void;
@@ -120,6 +123,7 @@ export const useUIStore = create<UIState>((set) => ({
   hideLowPriority: false,
   showSemanticRail: false,
   showDiffComments: true,
+  stripCodeComments: false,
   reviewBarOpen: false,
   prFilters: EMPTY_PR_FILTERS,
   detailIntent: null,
@@ -174,6 +178,8 @@ export const useUIStore = create<UIState>((set) => ({
   toggleDiffComments: () =>
     set((state) => ({ showDiffComments: !state.showDiffComments })),
   setShowDiffComments: (show) => set({ showDiffComments: show }),
+  toggleStripCodeComments: () =>
+    set((state) => ({ stripCodeComments: !state.stripCodeComments })),
   setReviewBarOpen: (open) => set({ reviewBarOpen: open }),
   toggleReviewBar: () =>
     set((state) => ({ reviewBarOpen: !state.reviewBarOpen })),

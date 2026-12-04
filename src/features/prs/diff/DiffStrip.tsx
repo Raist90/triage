@@ -1,4 +1,10 @@
-import { ChevronLeft, ChevronRight, EyeOff, MessageSquare } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Eraser,
+  EyeOff,
+  MessageSquare,
+} from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { StatusIcon } from "../../../components/StatusBadge";
 import { Button, IconButton } from "../../../components/ui";
@@ -11,6 +17,8 @@ type DiffStripProps = {
   selection: DiffSelection;
   showComments: boolean;
   onToggleComments: () => void;
+  stripComments: boolean;
+  onToggleStripComments: () => void;
   hideCosmetic: boolean;
   /** Bumped by `/`; opens the popover without owning its state here. */
   openRequest: number;
@@ -46,6 +54,8 @@ export function DiffStrip({
   selection,
   showComments,
   onToggleComments,
+  stripComments,
+  onToggleStripComments,
   hideCosmetic,
   openRequest,
   onToggleHideCosmetic,
@@ -183,6 +193,13 @@ export function DiffStrip({
             <EyeOff className="size-4" aria-hidden />
           </IconButton>
         ) : null}
+        <IconButton
+          label={stripComments ? "Show code comments" : "Strip code comments"}
+          active={stripComments}
+          onClick={onToggleStripComments}
+        >
+          <Eraser className="size-4" aria-hidden />
+        </IconButton>
         <IconButton
           label={showComments ? "Hide inline comments" : "Show inline comments"}
           active={showComments}
