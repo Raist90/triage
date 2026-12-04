@@ -1,4 +1,4 @@
-import { MessageSquarePlus } from "lucide-react";
+import { EyeOff, MessageSquarePlus } from "lucide-react";
 import { cx } from "../../../lib/cx";
 import type { DiffLine, InlineComment } from "../../../lib/types";
 import { anchorKey, type CommentAnchor } from "./diffAnchors";
@@ -14,6 +14,8 @@ type LineRowProps = {
   line: DiffLine;
   anchor: CommentAnchor | null;
   anchorComments: InlineComment[];
+  /** True when this is a whole-line comment the user chose to mask. */
+  hiddenComment?: boolean;
   draft: string | null;
   onDraftChange: (key: string | null) => void;
 };
@@ -22,6 +24,7 @@ export function LineRow({
   line,
   anchor,
   anchorComments,
+  hiddenComment = false,
   draft,
   onDraftChange,
 }: LineRowProps) {
@@ -34,7 +37,10 @@ export function LineRow({
 
   return (
     <>
-      <div className={`group ${ROW_GRID} ${rowTint(line.kind)}`}>
+      <div
+        className={`group ${ROW_GRID} ${rowTint(line.kind)}`}
+        data-comment-hidden={hiddenComment ? "true" : undefined}
+      >
         <span className="flex items-center justify-center border-r border-line select-none">
           {showComments && anchor && canComment ? (
             <button
@@ -51,16 +57,26 @@ export function LineRow({
         <span className={gutter}>{line.oldNumber || ""}</span>
         <span className={gutter}>{line.newNumber || ""}</span>
         <span className={`${codeClasses(line.kind)} px-3 whitespace-pre`}>
-          {line.spans && line.spans.length > 0
-            ? line.spans.map((span, index) => (
-                <span
-                  key={index}
-                  className={spanClasses(line.kind, span) || undefined}
-                >
-                  {span.text}
-                </span>
-              ))
-            : line.text || " "}
+          {hiddenComment ? (
+            <span
+              className="text-fg-faint"
+              title="Comment line hidden"
+              aria-hidden
+            >
+              <EyeOff className="inline size-3 align-[-2px]" />
+            </span>
+          ) : line.spans && line.spans.length > 0 ? (
+            line.spans.map((span, index) => (
+              <span
+                key={index}
+                className={spanClasses(line.kind, span) || undefined}
+              >
+                {span.text}
+              </span>
+            ))
+          ) : (
+            line.text || " "
+          )}
         </span>
       </div>
 

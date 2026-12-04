@@ -1,0 +1,196 @@
+import type { DiffHunk, DiffLine } from "../../../lib/types";
+
+/**
+ * Presentation-only classification of whole-line code comments. A `true` entry
+ * means the line's code cell may be masked; the line itself, its numbers and
+ * its text stay untouched so findings, comments and scroll height keep working.
+ *
+ * The span path does the real language work whenever Chroma highlighted the
+ * file. The path fallback is a small, conservative table for files that arrived
+ * without spans: it only recognizes a marker at the start of the trimmed line.
+ */
+
+type CommentSyntax = {
+  /** Line-comment markers, matched only at the start of a trimmed line. */
+  line: string[];
+  /** Block delimiters, matched only at the start of a trimmed line. */
+  block?: readonly [open: string, close: string];
+};
+
+const SLASH: CommentSyntax = { line: ["//"], block: ["/*", "*/"] };
+const HASH: CommentSyntax = { line: ["#"] };
+const DASH: CommentSyntax = { line: ["--"] };
+const MARKUP: CommentSyntax = { line: [], block: ["<!--", "-->"] };
+const CSS: CommentSyntax = { line: [], block: ["/*", "*/"] };
+
+const SLASH_EXTENSIONS = new Set([
+  "go",
+  "js",
+  "jsx",
+  "ts",
+  "tsx",
+  "rs",
+  "c",
+  "h",
+  "cc",
+  "cpp",
+  "cxx",
+  "hpp",
+  "hh",
+  "cs",
+  "java",
+  "kt",
+  "kts",
+  "swift",
+  "php",
+  "proto",
+  "scss",
+  "less",
+]);
+
+const HASH_EXTENSIONS = new Set([
+  "py",
+  "rb",
+  "sh",
+  "bash",
+  "zsh",
+  "fish",
+  "yml",
+  "yaml",
+  "toml",
+  "mk",
+  "just",
+  "graphql",
+  "gql",
+  "tf",
+  "tfvars",
+]);
+
+const DASH_EXTENSIONS = new Set(["sql", "lua", "hs", "lhs"]);
+
+const MARKUP_EXTENSIONS = new Set([
+  "html",
+  "htm",
+  "vue",
+  "svelte",
+  "md",
+  "mdx",
+  "xml",
+  "svg",
+  "astro",
+]);
+
+const CSS_EXTENSIONS = new Set(["css"]);
+
+/** Maps a path to the fallback comment syntax, or null when it masks nothing. */
+export function commentSyntax(path: string): CommentSyntax | null {
+  const base = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+  if (base === "dockerfile" || base === "makefile" || base === "justfile") {
+    return HASH;
+  }
+  const dot = base.lastIndexOf(".");
+  if (dot < 0) return null;
+  const extension = base.slice(dot + 1);
+  if (SLASH_EXTENSIONS.has(extension)) return SLASH;
+  if (HASH_EXTENSIONS.has(extension)) return HASH;
+  if (DASH_EXTENSIONS.has(extension)) return DASH;
+  if (MARKUP_EXTENSIONS.has(extension)) return MARKUP;
+  if (CSS_EXTENSIONS.has(extension)) return CSS;
+  return null;
+}
+
+function isDockerfile(path: string): boolean {
+  return path.slice(path.lastIndexOf("/") + 1).toLowerCase() === "dockerfile";
+}
+
+/** Comments that are semantically directives; hiding them can mislead. */
+function isDirective(path: string, line: DiffLine): boolean {
+  const text = line.text.trim();
+  const number = line.newNumber ?? line.oldNumber;
+  if (number === 1 && text.startsWith("#!")) return true;
+  if (text.startsWith("//go:build")) return true;
+  if (text.startsWith("// +build")) return true;
+  if (text.startsWith("//go:generate")) return true;
+  if (isDockerfile(path)) {
+    const lower = text.toLowerCase();
+    if (lower.startsWith("# syntax=") || lower.startsWith("# escape=")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** True when every non-blank highlighted span is a comment. */
+function spansAreComment(line: DiffLine): boolean {
+  if (!line.spans || line.spans.length === 0) return false;
+  const meaningful = line.spans.filter((span) => span.text.trim() !== "");
+  if (meaningful.length === 0) return false;
+  return meaningful.every((span) => span.kind === "comment");
+}
+
+function startsWithLineMarker(text: string, markers: string[]): boolean {
+  return markers.some((marker) => text.startsWith(marker));
+}
+
+type TextClassification = {
+  comment: boolean;
+  /** Block delimiter still open after this line, or null. */
+  open: string | null;
+};
+
+/** Classifies one line for the fallback path, carrying block state forward. */
+function classifyText(
+  text: string,
+  syntax: CommentSyntax,
+  blockClose: string | null,
+): TextClassification {
+  const trimmed = text.trim();
+  if (trimmed === "") return { comment: false, open: blockClose };
+
+  if (blockClose !== null) {
+    const closeAt = trimmed.indexOf(blockClose);
+    if (closeAt < 0) return { comment: true, open: blockClose };
+    const rest = trimmed.slice(closeAt + blockClose.length).trim();
+    return { comment: rest === "", open: null };
+  }
+
+  if (startsWithLineMarker(trimmed, syntax.line)) {
+    return { comment: true, open: null };
+  }
+
+  if (syntax.block) {
+    const [open, close] = syntax.block;
+    if (trimmed.startsWith(open)) {
+      const closeAt = trimmed.indexOf(close, open.length);
+      if (closeAt < 0) return { comment: true, open: close };
+      const rest = trimmed.slice(closeAt + close.length).trim();
+      return { comment: rest === "", open: null };
+    }
+  }
+
+  return { comment: false, open: null };
+}
+
+function maskHunk(path: string, hunk: DiffHunk, syntax: CommentSyntax | null) {
+  let blockClose: string | null = null;
+  return hunk.lines.map((line) => {
+    let candidate: boolean;
+    if (line.spans && line.spans.length > 0) {
+      candidate = spansAreComment(line);
+    } else if (syntax) {
+      const result = classifyText(line.text, syntax, blockClose);
+      blockClose = result.open;
+      candidate = result.comment;
+    } else {
+      candidate = false;
+    }
+    if (!candidate) return false;
+    return !isDirective(path, line);
+  });
+}
+
+/** One boolean per hunk line: true when the line's code cell may be masked. */
+export function buildCommentMask(path: string, hunks: DiffHunk[]): boolean[][] {
+  const syntax = commentSyntax(path);
+  return hunks.map((hunk) => maskHunk(path, hunk, syntax));
+}

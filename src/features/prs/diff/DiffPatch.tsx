@@ -1,6 +1,8 @@
 import { ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { DiffFile, DiffHunk, SemanticChange } from "../../../lib/types";
+import { useUIStore } from "../../../stores/ui";
+import { buildCommentMask } from "./commentMask";
 import { ChangeAnnotation } from "./DiffAnnotation";
 import { groupCommentsByAnchor } from "./diffAnchors";
 import { anchorSemanticChanges, type SemanticAnchors } from "./diffFile";
@@ -33,9 +35,14 @@ export function FilePatch({
   flash,
 }: FilePatchProps) {
   const { comments } = useDiffCommentsContext();
+  const stripCodeComments = useUIStore((state) => state.stripCodeComments);
   const [showUnanchored, setShowUnanchored] = useState(false);
 
   const allHunks = file.hunks ?? EMPTY_HUNKS;
+  const commentMask = useMemo(
+    () => (stripCodeComments ? buildCommentMask(file.path, allHunks) : null),
+    [stripCodeComments, file.path, allHunks],
+  );
   const visible = useMemo(
     () =>
       scopedHunks === undefined
@@ -148,6 +155,7 @@ export function FilePatch({
               byAnchor={byAnchor}
               publishedFindingIDs={publishedFindingIDs}
               newLines={newLines}
+              commentMask={commentMask?.[index]}
               draft={draft}
               onDraftChange={onDraftChange}
             />

@@ -484,6 +484,117 @@ describe("DiffView", () => {
     expect(screen.getByText("alpha added")).toBeDefined();
   });
 
+  test("the strip masks whole-line comments and restores them", () => {
+    const file = makeFile({
+      path: "src/comment.ts",
+      hunks: [
+        makeHunk({
+          header: "@@ -1,2 +1,2 @@",
+          lines: [
+            makeLine({
+              kind: "add",
+              newNumber: 1,
+              text: "// hidden note",
+              spans: [{ text: "// hidden note", kind: "comment" }],
+            }),
+            makeLine({
+              kind: "add",
+              newNumber: 2,
+              text: "const kept = 1;",
+              spans: [{ text: "const kept = 1;", kind: "keyword" }],
+            }),
+          ],
+        }),
+      ],
+    });
+    renderDiff({ files: [file] });
+
+    expect(screen.getByText("// hidden note")).toBeDefined();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Strip code comments" }),
+    );
+
+    expect(screen.queryByText("// hidden note")).toBeNull();
+    expect(screen.getByText("const kept = 1;")).toBeDefined();
+    const row = document.querySelector('[data-comment-hidden="true"]');
+    expect(row).not.toBeNull();
+    expect(row!.textContent).toContain("1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Show code comments" }));
+
+    expect(screen.getByText("// hidden note")).toBeDefined();
+  });
+
+  test("a finding anchored to a masked comment line still renders", () => {
+    act(() => useUIStore.setState({ stripCodeComments: true }));
+    const file = makeFile({
+      path: "src/comment.ts",
+      hunks: [
+        makeHunk({
+          header: "@@ -1,1 +1,1 @@",
+          lines: [
+            makeLine({
+              kind: "add",
+              newNumber: 1,
+              text: "// hidden note",
+              spans: [{ text: "// hidden note", kind: "comment" }],
+            }),
+          ],
+        }),
+      ],
+    });
+    render(
+      <ReviewFindingsContext
+        value={{
+          review: {
+            findings: [
+              {
+                id: "finding-comment",
+                file: "src/comment.ts",
+                line: 1,
+                severity: "warning",
+                category: "risk",
+                anchored: true,
+                claim: "The claim.",
+                title: "The comment finding",
+              },
+            ],
+            verdict: { safeToMerge: true, summary: "Safe" },
+          },
+          stale: false,
+        }}
+      >
+        <DiffView
+          pr={makePR({ headSHA })}
+          files={[file]}
+          semanticAvailable={false}
+          comments={makeCommentsController()}
+          headSHA={headSHA}
+          canComment={false}
+          viewerLogin="viewer"
+        />
+      </ReviewFindingsContext>,
+    );
+
+    expect(screen.getByText("The comment finding")).toBeDefined();
+    expect(
+      document.querySelector('[data-comment-hidden="true"]'),
+    ).not.toBeNull();
+  });
+
+  test("the raw patch fallback is unchanged while stripping is on", () => {
+    act(() => useUIStore.setState({ stripCodeComments: true }));
+    const raw = makeFile({
+      path: "src/raw.txt",
+      hunks: [],
+      patch: "@@ -1 +1 @@\n-old line\n+// raw comment",
+    });
+    renderDiff({ files: [raw] });
+
+    expect(screen.getByText("+// raw comment")).toBeDefined();
+  });
+
   test("semantic changes appear in a hunk chip on demand", () => {
     const file = fileA();
     file.semantic = [
