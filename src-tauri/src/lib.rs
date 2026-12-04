@@ -15,6 +15,8 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const PATH_TIMEOUT: Duration = Duration::from_secs(2);
 const STDERR_TAIL: usize = 20;
 const FALLBACK_PATH: &str = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
+/// Marks the PATH line in the login shell output so rc-file chatter is ignored.
+const PATH_SENTINEL: &str = "__TRIAGE_PATH__";
 
 /// The one line the Go sidecar prints on stdout before it serves requests.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -88,6 +90,12 @@ impl Sidecar {
         let (stdout, stderr) = {
             let mut slot = self.child.lock().unwrap();
             if self.stopping.load(Ordering::SeqCst) {
+                drop(slot);
+                // Nothing was spawned, so resolve now. Otherwise a handshake
+                // waiter blocks the full timeout for a child that never starts.
+                self.resolve(Err(
+                    "triage-server was stopped before it started".to_string()
+                ));
                 return;
             }
             let mut child = match command.spawn() {
@@ -270,7 +278,7 @@ fn login_path() -> String {
     };
 
     let mut child = match Command::new(&shell)
-        .args(["-ilc", "printf %s \"$PATH\""])
+        .args(["-ilc", "printf '__TRIAGE_PATH__%s\\n' \"$PATH\""])
         .stdout(Stdio::from(output_file))
         .stderr(Stdio::null())
         .spawn()
@@ -308,11 +316,11 @@ fn login_path() -> String {
     };
     let _ = std::fs::remove_file(&output_path);
 
-    if let Some(path) = output.lines().rev().find(|line| line.contains('/')) {
-        let path = path.trim();
-        if !path.is_empty() {
-            return path.to_string();
-        }
+    // Take the text after the sentinel, not the last line with a slash: an rc
+    // file can print a directory or a warning that would otherwise be read as
+    // PATH.
+    if let Some(path) = parse_login_path(&output) {
+        return path.to_string();
     }
     match fallback_reason {
         Some(reason) => eprintln!("triage: {reason}; using the fallback PATH"),
@@ -321,6 +329,18 @@ fn login_path() -> String {
         }
     }
     FALLBACK_PATH.to_string()
+}
+
+/// Extracts PATH from the login shell output. Takes the text after the last
+/// sentinel, so rc-file chatter and a line written without a trailing newline
+/// are both ignored.
+fn parse_login_path(output: &str) -> Option<&str> {
+    output
+        .lines()
+        .rev()
+        .find_map(|line| line.rsplit_once(PATH_SENTINEL).map(|(_, path)| path))
+        .map(str::trim)
+        .filter(|path| !path.is_empty())
 }
 
 /// Asks for SIGTERM, waits briefly for the Go graceful shutdown, then kills.
@@ -394,5 +414,22 @@ mod tests {
     fn rejects_a_missing_port() {
         assert!(parse_handshake(r#"{"token":"abc"}"#).is_err());
         assert!(parse_handshake(r#"{"port":0,"token":"abc"}"#).is_err());
+    }
+
+    #[test]
+    fn reads_path_after_the_sentinel() {
+        assert_eq!(parse_login_path("__TRIAGE_PATH__/a:/b\n"), Some("/a:/b"));
+    }
+
+    #[test]
+    fn ignores_chatter_that_looks_like_a_path() {
+        let output = "/some/dir\nwarning: something\n__TRIAGE_PATH__/opt/homebrew/bin:/usr/bin\n";
+        assert_eq!(parse_login_path(output), Some("/opt/homebrew/bin:/usr/bin"));
+    }
+
+    #[test]
+    fn rejects_output_without_a_usable_path() {
+        assert_eq!(parse_login_path("Last login: /Users/x\n"), None);
+        assert_eq!(parse_login_path("__TRIAGE_PATH__\n"), None);
     }
 }
