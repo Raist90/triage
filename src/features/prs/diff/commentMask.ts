@@ -7,13 +7,14 @@ import type { DiffHunk, DiffLine } from "../../../lib/types";
  *
  * The span path does the real language work whenever Chroma highlighted the
  * file. The path fallback is a small, conservative table for files that arrived
- * without spans: it only recognizes a marker at the start of the trimmed line.
+ * without spans. It only masks lines that start with a comment marker, but it
+ * still tracks a block that opens after code so the block body is masked.
  */
 
 type CommentSyntax = {
   /** Line-comment markers, matched only at the start of a trimmed line. */
   line: string[];
-  /** Block delimiters, matched only at the start of a trimmed line. */
+  /** Block delimiters; an opener may appear after code on the same line. */
   block?: readonly [open: string, close: string];
 };
 
@@ -134,6 +135,51 @@ function startsWithLineMarker(text: string, markers: string[]): boolean {
   return markers.some((marker) => text.startsWith(marker));
 }
 
+/**
+ * Cuts the line at the first line-comment marker outside simple quoted strings,
+ * so a `/*` inside a trailing `// note` cannot open a block. Fallback-only:
+ * single, double and backtick quotes cover the languages in the table.
+ */
+function codeBeforeLineComment(text: string, markers: string[]): string {
+  if (markers.length === 0) return text;
+  let quote: string | null = null;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (quote !== null) {
+      if (char === "\\") index += 1;
+      else if (char === quote) quote = null;
+      continue;
+    }
+    if (char === '"' || char === "'" || char === "`") {
+      quote = char;
+      continue;
+    }
+    if (markers.some((marker) => text.startsWith(marker, index))) {
+      return text.slice(0, index);
+    }
+  }
+  return text;
+}
+
+/** Index of the first `needle` outside a quoted string, or -1. */
+function indexOutsideQuotes(text: string, needle: string): number {
+  let quote: string | null = null;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (quote !== null) {
+      if (char === "\\") index += 1;
+      else if (char === quote) quote = null;
+      continue;
+    }
+    if (char === '"' || char === "'" || char === "`") {
+      quote = char;
+      continue;
+    }
+    if (text.startsWith(needle, index)) return index;
+  }
+  return -1;
+}
+
 type TextClassification = {
   comment: boolean;
   /** Block delimiter still open after this line, or null. */
@@ -162,11 +208,14 @@ function classifyText(
 
   if (syntax.block) {
     const [open, close] = syntax.block;
-    if (trimmed.startsWith(open)) {
-      const closeAt = trimmed.indexOf(close, open.length);
-      if (closeAt < 0) return { comment: true, open: close };
+    const code = codeBeforeLineComment(trimmed, syntax.line);
+    const openAt = indexOutsideQuotes(code, open);
+    if (openAt >= 0) {
+      const closeAt = trimmed.indexOf(close, openAt + open.length);
+      const onlyCommentBefore = code.slice(0, openAt).trim() === "";
+      if (closeAt < 0) return { comment: onlyCommentBefore, open: close };
       const rest = trimmed.slice(closeAt + close.length).trim();
-      return { comment: rest === "", open: null };
+      return { comment: onlyCommentBefore && rest === "", open: null };
     }
   }
 

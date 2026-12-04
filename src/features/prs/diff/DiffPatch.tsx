@@ -144,18 +144,18 @@ export function FilePatch({
           </div>
         ) : null}
 
-        {visible.map(({ hunk, index }) => (
-          <div key={`${hunk.header}:${index}`}>
+        {visible.map(({ hunk, index: hunkIndex }) => (
+          <div key={`${hunk.header}:${hunkIndex}`}>
             <HunkRows
               hunk={hunk}
-              hunkKey={`${fileKey}:${index}`}
-              changes={byHunk[index] ?? EMPTY_CHANGES}
-              flash={flash === `${fileKey}:${index}`}
+              hunkKey={`${fileKey}:${hunkIndex}`}
+              changes={byHunk[hunkIndex] ?? EMPTY_CHANGES}
+              flash={flash === `${fileKey}:${hunkIndex}`}
               path={file.path}
               byAnchor={byAnchor}
               publishedFindingIDs={publishedFindingIDs}
               newLines={newLines}
-              commentMask={commentMask?.[index]}
+              commentMask={commentMask?.[hunkIndex]}
               draft={draft}
               onDraftChange={onDraftChange}
             />
