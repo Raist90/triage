@@ -256,7 +256,9 @@ fn sidecar_path() -> Option<PathBuf> {
 
 /// Resolves the user's interactive PATH once. A GUI launch inherits a minimal
 /// PATH, which hides `git`, `gh`, `sem`, `claude` and `opencode` from the Go
-/// sidecar.
+/// sidecar. The bound is deliberate: a slow rc file can delay the sidecar start
+/// by up to `PATH_TIMEOUT`, well inside `HANDSHAKE_TIMEOUT`, and the alternative
+/// (caching PATH across launches) hides tools installed since the last launch.
 fn login_path() -> String {
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
 
@@ -425,6 +427,19 @@ mod tests {
     fn ignores_chatter_that_looks_like_a_path() {
         let output = "/some/dir\nwarning: something\n__TRIAGE_PATH__/opt/homebrew/bin:/usr/bin\n";
         assert_eq!(parse_login_path(output), Some("/opt/homebrew/bin:/usr/bin"));
+    }
+
+    #[test]
+    fn returns_a_stored_error_without_waiting_for_the_timeout() {
+        let sidecar = Sidecar::default();
+        sidecar.resolve(Err("triage-server is missing".to_string()));
+
+        let started = Instant::now();
+        assert_eq!(
+            sidecar.wait_for_handshake(),
+            Err("triage-server is missing".to_string())
+        );
+        assert!(started.elapsed() < Duration::from_secs(1));
     }
 
     #[test]
