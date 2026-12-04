@@ -36,15 +36,6 @@ type DiffStripProps = {
   renderFilesPopover: (close: () => void) => ReactNode;
 };
 
-function Dot() {
-  return (
-    <span
-      aria-hidden="true"
-      className="size-0.5 shrink-0 rounded-full bg-line-strong"
-    />
-  );
-}
-
 /**
  * The one band between Context and code. It owns every PR-level diff fact and
  * the view controls; no second toolbar exists below it.
@@ -225,5 +216,14 @@ export function DiffStrip({
         </div>
       </div>
     </div>
+  );
+}
+
+function Dot() {
+  return (
+    <span
+      aria-hidden="true"
+      className="size-0.5 shrink-0 rounded-full bg-line-strong"
+    />
   );
 }
