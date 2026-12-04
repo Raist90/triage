@@ -91,6 +91,10 @@ export function DiffView({
   const toggleSemanticRail = useUIStore((state) => state.toggleSemanticRail);
   const showDiffComments = useUIStore((state) => state.showDiffComments);
   const toggleDiffComments = useUIStore((state) => state.toggleDiffComments);
+  const stripCodeComments = useUIStore((state) => state.stripCodeComments);
+  const toggleStripCodeComments = useUIStore(
+    (state) => state.toggleStripCodeComments,
+  );
   const diffMode = useUIStore((state) => state.diffMode);
   const setDiffMode = useUIStore((state) => state.setDiffMode);
 
@@ -371,6 +375,8 @@ export function DiffView({
           selection={selection}
           showComments={showDiffComments}
           onToggleComments={toggleDiffComments}
+          stripComments={stripCodeComments}
+          onToggleStripComments={toggleStripCodeComments}
           hideCosmetic={hideCosmetic}
           openRequest={openFilesRequest}
           onToggleHideCosmetic={() => setShowCosmetic(hideCosmetic)}

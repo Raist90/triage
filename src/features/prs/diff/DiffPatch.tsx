@@ -1,6 +1,8 @@
 import { ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { DiffFile, DiffHunk, SemanticChange } from "../../../lib/types";
+import { useUIStore } from "../../../stores/ui";
+import { buildCommentMask } from "./commentMask";
 import { ChangeAnnotation } from "./DiffAnnotation";
 import { groupCommentsByAnchor } from "./diffAnchors";
 import { anchorSemanticChanges, type SemanticAnchors } from "./diffFile";
@@ -33,9 +35,14 @@ export function FilePatch({
   flash,
 }: FilePatchProps) {
   const { comments } = useDiffCommentsContext();
+  const stripCodeComments = useUIStore((state) => state.stripCodeComments);
   const [showUnanchored, setShowUnanchored] = useState(false);
 
   const allHunks = file.hunks ?? EMPTY_HUNKS;
+  const commentMask = useMemo(
+    () => (stripCodeComments ? buildCommentMask(file.path, allHunks) : null),
+    [stripCodeComments, file.path, allHunks],
+  );
   const visible = useMemo(
     () =>
       scopedHunks === undefined
@@ -137,17 +144,18 @@ export function FilePatch({
           </div>
         ) : null}
 
-        {visible.map(({ hunk, index }) => (
-          <div key={`${hunk.header}:${index}`}>
+        {visible.map(({ hunk, index: hunkIndex }) => (
+          <div key={`${hunk.header}:${hunkIndex}`}>
             <HunkRows
               hunk={hunk}
-              hunkKey={`${fileKey}:${index}`}
-              changes={byHunk[index] ?? EMPTY_CHANGES}
-              flash={flash === `${fileKey}:${index}`}
+              hunkKey={`${fileKey}:${hunkIndex}`}
+              changes={byHunk[hunkIndex] ?? EMPTY_CHANGES}
+              flash={flash === `${fileKey}:${hunkIndex}`}
               path={file.path}
               byAnchor={byAnchor}
               publishedFindingIDs={publishedFindingIDs}
               newLines={newLines}
+              commentMask={commentMask?.[hunkIndex]}
               draft={draft}
               onDraftChange={onDraftChange}
             />

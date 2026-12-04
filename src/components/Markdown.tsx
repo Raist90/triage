@@ -14,20 +14,22 @@ type MarkdownProps = {
   dense?: boolean;
 };
 
-function MarkdownLink({ href, children }: ComponentProps<"a">) {
+export function Markdown({ children, dense = false }: MarkdownProps) {
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      onClick={(event) => {
-        event.preventDefault();
-        if (href) void openExternal(href);
-      }}
-      className="text-accent underline underline-offset-2 hover:text-accent/80"
+    <div
+      className={cx(
+        "wrap-break-word text-fg-body",
+        dense ? "text-meta leading-4.5" : "text-prose",
+      )}
     >
-      {children}
-    </a>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        rehypePlugins={[rehypeRaw, rehypeSanitize]}
+        components={components}
+      >
+        {children}
+      </ReactMarkdown>
+    </div>
   );
 }
 
@@ -138,21 +140,19 @@ const components: Components = {
   kbd: ({ children }) => <Kbd>{children}</Kbd>,
 };
 
-export function Markdown({ children, dense = false }: MarkdownProps) {
+function MarkdownLink({ href, children }: ComponentProps<"a">) {
   return (
-    <div
-      className={cx(
-        "wrap-break-word text-fg-body",
-        dense ? "text-meta leading-4.5" : "text-prose",
-      )}
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      onClick={(event) => {
+        event.preventDefault();
+        if (href) void openExternal(href);
+      }}
+      className="text-accent underline underline-offset-2 hover:text-accent/80"
     >
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeRaw, rehypeSanitize]}
-        components={components}
-      >
-        {children}
-      </ReactMarkdown>
-    </div>
+      {children}
+    </a>
   );
 }

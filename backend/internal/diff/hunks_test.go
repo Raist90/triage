@@ -45,6 +45,18 @@ index 1111111..2222222 100644
 	}
 }
 
+func TestBuildHunksKeepsCommentTextForPresentationMasks(t *testing.T) {
+	patch := "--- a/x.go\n+++ b/x.go\n@@ -1,2 +1,3 @@\n package x\n+// whole-line comment\n+code()\n"
+	hunks := BuildHunksFor("x.go", patch)
+	if len(hunks) != 1 || len(hunks[0].Lines) != 3 {
+		t.Fatalf("hunks = %+v", hunks)
+	}
+	comment := hunks[0].Lines[1]
+	if comment.Text != "// whole-line comment" || comment.Kind != "add" || comment.NewNumber != 2 {
+		t.Fatalf("comment line = %+v", comment)
+	}
+}
+
 func TestBuildHunksOmittedCounts(t *testing.T) {
 	hunks := BuildHunksFor("x.go", "--- a/x\n+++ b/x\n@@ -5 +5 @@\n-old\n+new\n")
 	if len(hunks) != 1 || hunks[0].OldCount != 1 || hunks[0].NewCount != 1 {

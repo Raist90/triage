@@ -165,7 +165,10 @@ stay side by side; reviewing is the only flow that matters.
   than one component. Inline existing `XProps` declarations when editing their
   file. Semantic HTML first. A file may hold a parent component with its
   private children, or a component with its private helpers; name the file
-  after what it exports, not after the category the parts belong to.
+  after what it exports, not after the category the parts belong to. Put the
+  exported component first: private helpers and child components follow it,
+  ordered by importance, so the thing the file exists for is the first thing
+  read.
 - Tailwind classes sorted by ESLint and Prettier; do not hand-order them.
 - Class strings are checked by `eslint-plugin-tailwindcss` against
   `src/index.css` (`settings.tailwindcss.cssConfigPath`). It enforces class order,
