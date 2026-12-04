@@ -35,6 +35,83 @@ func TestRenderPrompt(t *testing.T) {
 	}
 }
 
+func TestPromptVersionForSplitsBackends(t *testing.T) {
+	claude := config.Action{Kind: KindReview, Backend: config.BackendClaude}
+	if got := PromptVersionFor(claude); got != review.PromptVersion {
+		t.Fatalf("claude review version = %q", got)
+	}
+	opencode := config.Action{Kind: KindReview, Backend: config.BackendOpencode}
+	if got := PromptVersionFor(opencode); got != review.OpencodePromptVersion {
+		t.Fatalf("opencode review version = %q", got)
+	}
+	explain := config.Action{Kind: KindExplain, Backend: config.BackendOpencode}
+	if got := PromptVersionFor(explain); got != PromptVersion {
+		t.Fatalf("explain version = %q", got)
+	}
+}
+
+func TestRunnerRejectsUnknownModel(t *testing.T) {
+	cfg := config.ActionsConfig{Items: []config.Action{{
+		ID:      "review",
+		Kind:    KindReview,
+		Backend: config.BackendClaude,
+		Model:   "model-a",
+		Prompt:  "Review {{.Repo}}",
+		Models: []config.ModelOption{
+			{ID: "model-b", Backend: config.BackendOpencode, Prompt: "Other"},
+		},
+	}}}
+	runner := New(cfg, NewStore(t.TempDir()), "", "", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	defer runner.Shutdown()
+
+	_, err := runner.Start(Request{
+		Owner:    "owner",
+		Name:     "name",
+		Number:   1,
+		ActionID: "review",
+		SHA:      "aaaaaaa",
+		Diff:     []byte("diff --git a/a b/a\n"),
+		Model:    "not-allowed",
+	})
+	if code, _ := CodeOf(err); code != CodeActionFailed {
+		t.Fatalf("Start err = %v, want %s", err, CodeActionFailed)
+	}
+	if _, ok := runner.Status(JobKey("owner", "name", 1, "review")); ok {
+		t.Fatal("rejected model must not register a job")
+	}
+}
+
+func TestRunnerAcceptsConfiguredDefaultWithoutModelList(t *testing.T) {
+	// Explain has no model allowlist; the API forwards its configured default
+	// and the runner must accept that server-owned id.
+	cfg := config.ActionsConfig{Items: []config.Action{{
+		ID:      "explain",
+		Kind:    KindExplain,
+		Backend: config.BackendClaude,
+		Model:   "claude-haiku-5-5",
+		Prompt:  "Repo {{.Repo}}",
+	}}}
+	runner := New(cfg, NewStore(t.TempDir()), "/bin/true", "", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	defer runner.Shutdown()
+
+	result, err := runner.Start(Request{
+		Owner:    "owner",
+		Name:     "name",
+		Number:   1,
+		ActionID: "explain",
+		SHA:      "aaaaaaa",
+		Diff:     []byte("diff --git a/a b/a\n"),
+		Model:    "claude-haiku-5-5",
+		Backend:  config.BackendClaude,
+	})
+	if err != nil {
+		t.Fatalf("Start err = %v, want nil", err)
+	}
+	if result.Job.ActionID != "explain" {
+		t.Fatalf("job = %+v", result.Job)
+	}
+}
+
 func TestArtifactStore(t *testing.T) {
 	dir := t.TempDir()
 	store := NewStore(dir)
@@ -130,7 +207,7 @@ func TestRunnerStartDedupeAndArtifact(t *testing.T) {
 		Prompt:       "Repo {{.Repo}} PR {{.Number}}\n\n{{.FileList}}\n\n{{.Diff}}",
 	}}}
 	store := NewStore(filepath.Join(root, "artifacts"))
-	runner := New(cfg, store, stub, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	runner := New(cfg, store, stub, "", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	defer runner.Shutdown()
 
 	unified := []byte("diff --git a/main.go b/main.go\nindex 1111111..2222222 100644\n--- a/main.go\n+++ b/main.go\n@@ -1,2 +1,3 @@\n package main\n+// new line\n")
@@ -327,7 +404,7 @@ cat <<'EOF'
 EOF
 `)
 	store := NewStore(filepath.Join(t.TempDir(), "artifacts"))
-	runner := New(config.ActionsConfig{Items: []config.Action{reviewAction()}}, store, stub, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	runner := New(config.ActionsConfig{Items: []config.Action{reviewAction()}}, store, stub, "", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	defer runner.Shutdown()
 
 	prepared := preparedFixture(t)
@@ -380,7 +457,7 @@ func TestReviewRunnerResultTextFallback(t *testing.T) {
 	stub := reviewStub(t, "cat <<'EOF'\n"+string(encoded)+"\nEOF\n")
 
 	store := NewStore(filepath.Join(t.TempDir(), "artifacts"))
-	runner := New(config.ActionsConfig{Items: []config.Action{reviewAction()}}, store, stub, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	runner := New(config.ActionsConfig{Items: []config.Action{reviewAction()}}, store, stub, "", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	defer runner.Shutdown()
 
 	prepared := preparedFixture(t)
@@ -407,7 +484,7 @@ func TestReviewRunnerInvalidJSON(t *testing.T) {
 EOF
 `)
 	store := NewStore(filepath.Join(t.TempDir(), "artifacts"))
-	runner := New(config.ActionsConfig{Items: []config.Action{reviewAction()}}, store, stub, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	runner := New(config.ActionsConfig{Items: []config.Action{reviewAction()}}, store, stub, "", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	defer runner.Shutdown()
 
 	cleaned := make(chan struct{}, 1)
@@ -440,7 +517,7 @@ EOF
 func TestReviewRunnerPrepareErrorKeepsCode(t *testing.T) {
 	stub := reviewStub(t, `echo '{}'`)
 	store := NewStore(filepath.Join(t.TempDir(), "artifacts"))
-	runner := New(config.ActionsConfig{Items: []config.Action{reviewAction()}}, store, stub, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	runner := New(config.ActionsConfig{Items: []config.Action{reviewAction()}}, store, stub, "", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	defer runner.Shutdown()
 
 	cleaned := make(chan struct{}, 1)
@@ -476,7 +553,7 @@ func TestExplainRunnerUsesActionTimeout(t *testing.T) {
 		Timeout: 200 * time.Millisecond,
 		Prompt:  "Repo {{.Repo}} {{.Diff}}",
 	}
-	runner := New(config.ActionsConfig{Items: []config.Action{action}}, store, stub, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	runner := New(config.ActionsConfig{Items: []config.Action{action}}, store, stub, "", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	defer runner.Shutdown()
 
 	unified := []byte("diff --git a/main.go b/main.go\n--- a/main.go\n+++ b/main.go\n@@ -1 +1 @@\n-old\n+new\n")
@@ -505,7 +582,7 @@ func TestReviewRunnerMissingTools(t *testing.T) {
 	store := NewStore(filepath.Join(t.TempDir(), "artifacts"))
 	action := reviewAction()
 	action.Tools = nil
-	runner := New(config.ActionsConfig{Items: []config.Action{action}}, store, stub, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	runner := New(config.ActionsConfig{Items: []config.Action{action}}, store, stub, "", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	defer runner.Shutdown()
 
 	prepared := preparedFixture(t)
@@ -523,7 +600,7 @@ func TestReviewRunnerMissingTools(t *testing.T) {
 func TestReviewRunnerCancelRemovesWorktree(t *testing.T) {
 	stub := reviewStub(t, "sleep 5\n")
 	store := NewStore(filepath.Join(t.TempDir(), "artifacts"))
-	runner := New(config.ActionsConfig{Items: []config.Action{reviewAction()}}, store, stub, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	runner := New(config.ActionsConfig{Items: []config.Action{reviewAction()}}, store, stub, "", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	defer runner.Shutdown()
 
 	cleaned := make(chan struct{}, 1)

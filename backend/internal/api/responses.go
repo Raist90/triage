@@ -68,9 +68,16 @@ type repoView struct {
 }
 
 type actionView struct {
-	ID    string `json:"id"`
+	ID           string      `json:"id"`
+	Label        string      `json:"label"`
+	Kind         string      `json:"kind" enum:"explain,review"`
+	Models       []modelView `json:"models,omitempty" doc:"Selectable models whose backend CLI is installed"`
+	DefaultModel string      `json:"defaultModel,omitempty" doc:"Model id used when the request omits one"`
+}
+
+type modelView struct {
+	ID    string `json:"id" doc:"Model id sent back in the run request"`
 	Label string `json:"label"`
-	Kind  string `json:"kind" enum:"explain,review"`
 }
 
 type configResponse struct {

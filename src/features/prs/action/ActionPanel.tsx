@@ -1,13 +1,9 @@
 import { Sparkles, X } from "lucide-react";
 import { Markdown } from "../../../components/Markdown";
 import { formatRelative } from "../../../lib/time";
-import type { ClaudeActionController } from "./useClaudeAction";
+import type { ActionController } from "./useAction";
 
-export function ClaudeActionButton({
-  controller,
-}: {
-  controller: ClaudeActionController;
-}) {
+export function ActionButton({ controller }: { controller: ActionController }) {
   const { action, enabled, running } = controller;
   if (!enabled || !action) return null;
 
@@ -28,7 +24,7 @@ export function ClaudeActionButton({
   return (
     <button
       type="button"
-      onClick={controller.run}
+      onClick={() => controller.run()}
       className="flex shrink-0 items-center gap-2 rounded-sm px-2 py-1 text-meta text-fg-muted transition-colors hover:bg-surface hover:text-fg"
     >
       <Sparkles className="size-4" aria-hidden />
@@ -37,11 +33,7 @@ export function ClaudeActionButton({
   );
 }
 
-export function ClaudeActionPanel({
-  controller,
-}: {
-  controller: ClaudeActionController;
-}) {
+export function ActionPanel({ controller }: { controller: ActionController }) {
   const { action, artifact, error, liveText, running, stale } = controller;
   if (!action) return null;
 
@@ -76,7 +68,7 @@ export function ClaudeActionPanel({
       ) : hasContent ? (
         <Markdown>{body ?? ""}</Markdown>
       ) : (
-        <p className="text-prose text-fg-faint">Waiting for Claude…</p>
+        <p className="text-prose text-fg-faint">Waiting for the model…</p>
       )}
     </section>
   );

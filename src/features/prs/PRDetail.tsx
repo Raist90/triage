@@ -7,7 +7,7 @@ import { useLiveRefresh } from "../../lib/liveRefresh";
 import { loadDiffForHead } from "../../lib/prRefresh";
 import type { InlineComment, ReviewFinding } from "../../lib/types";
 import { useUIStore } from "../../stores/ui";
-import { useClaudeAction } from "./action/useClaudeAction";
+import { useAction } from "./action/useAction";
 import { ContextRow } from "./detail/ContextRow";
 import { DetailSkeleton } from "./detail/DetailSkeleton";
 import { DiffDocument } from "./detail/DiffDocument";
@@ -31,7 +31,7 @@ type PRDetailProps = {
 export function PRDetail({ repo, number }: PRDetailProps) {
   // Remount per PR so action state (stream, artifact, phase) can never leak
   // from one pull request into the next. The query keys already do this for
-  // server data; this covers the local run state in useClaudeAction.
+  // server data; this covers the local run state in useAction.
   return <PRDetailBody key={`${repo}#${number}`} repo={repo} number={number} />;
 }
 
@@ -117,18 +117,29 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
   const reviewAction = configuredRepo?.actions
     ? (configQuery.data?.actions.find((item) => item.kind === "review") ?? null)
     : null;
-  const explain = useClaudeAction(
+  const explain = useAction(
     repo,
     number,
     explainAction,
     explainAction !== null && isOpen,
   );
-  const reviewController = useClaudeAction(
+  const reviewController = useAction(
     repo,
     number,
     reviewAction,
     reviewAction !== null && isOpen,
   );
+  const reviewModels = reviewAction?.models ?? [];
+  const [selectedReviewModel, setSelectedReviewModel] = useState<string | null>(
+    null,
+  );
+  const reviewArtifactModel = reviewController.artifact?.model;
+  const availableModel = (id: string | null | undefined) =>
+    id && reviewModels.some((model) => model.id === id) ? id : undefined;
+  const reviewModel =
+    availableModel(selectedReviewModel) ??
+    availableModel(reviewArtifactModel) ??
+    reviewAction?.defaultModel;
   const review = useReview(repo, number);
   const mutations = usePRMutations(repo, number);
 
@@ -350,6 +361,9 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
                   pr={detail.pr}
                   review={reviewController}
                   explain={explain}
+                  reviewModels={reviewModels}
+                  reviewModel={reviewModel}
+                  onReviewModelChange={setSelectedReviewModel}
                   reviewAvailable={reviewAvailable}
                   reviewConfigured={reviewConfigured}
                   stale={reviewStale}

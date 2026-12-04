@@ -2,7 +2,7 @@ import { Play, RefreshCw, X } from "lucide-react";
 import { Button } from "../../../components/ui";
 import { cx } from "../../../lib/cx";
 import type { InlineComment, PR, ReviewFinding } from "../../../lib/types";
-import type { ClaudeActionController } from "../action/useClaudeAction";
+import type { ActionController } from "../action/useAction";
 import { ConversationSection } from "./ConversationSection";
 import { ExplainSection } from "./ExplainSection";
 import { ReviewPanel } from "./ReviewPanel";
@@ -17,6 +17,9 @@ export function ReviewBar({
   pr,
   review,
   explain,
+  reviewModels,
+  reviewModel,
+  onReviewModelChange,
   reviewAvailable,
   reviewConfigured,
   stale,
@@ -28,8 +31,12 @@ export function ReviewBar({
   open,
 }: {
   pr: PR;
-  review: ClaudeActionController;
-  explain: ClaudeActionController;
+  review: ActionController;
+  explain: ActionController;
+  /** Selectable review models; one entry means no picker. */
+  reviewModels: { id: string; label: string }[];
+  reviewModel?: string;
+  onReviewModelChange: (model: string) => void;
   /** False when no review action is configured; disables the footer. */
   reviewAvailable: boolean;
   /** True when the repository can run a review at all (it has a clone). */
@@ -59,7 +66,7 @@ export function ReviewBar({
     primary = (
       <Button
         variant="primary"
-        onClick={review.run}
+        onClick={() => review.run(reviewModel)}
         disabled={!reviewAvailable}
         className="w-full"
       >
@@ -71,7 +78,7 @@ export function ReviewBar({
     primary = (
       <Button
         variant="primary"
-        onClick={review.run}
+        onClick={() => review.run(reviewModel)}
         disabled={!reviewAvailable}
         className="w-full"
       >
@@ -83,7 +90,7 @@ export function ReviewBar({
     primary = (
       <Button
         variant="primary"
-        onClick={review.run}
+        onClick={() => review.run(reviewModel)}
         disabled={!reviewAvailable}
         title={
           reviewAvailable
@@ -111,6 +118,9 @@ export function ReviewBar({
         <ReviewSection
           pr={pr}
           controller={review}
+          models={reviewModels}
+          model={reviewModel}
+          onModelChange={onReviewModelChange}
           reviewAvailable={reviewConfigured}
           stale={stale}
           unavailableReason={unavailableReason}

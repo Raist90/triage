@@ -87,39 +87,70 @@ func (r *Runner) run(j *job, key string, action config.Action, prompt string, re
 
 	j.setStatus(StatusRunning)
 
-	args := []string{
-		"-p",
-		"--model", action.Model,
-		"--output-format", "stream-json",
-		"--verbose",
-		"--no-session-persistence",
+	backend := action.Backend
+	if backend == "" {
+		backend = config.BackendClaude
 	}
-	if kind == KindReview {
-		// Restricted, read-only. The worktree is the working directory and the
-		// tools list is the whole filesystem surface. Never skip permissions.
-		args = append(args,
-			"--restricted",
-			"--tools", strings.Join(action.Tools, ","),
-			"--permission-mode", "dontAsk",
-			"--json-schema", review.JSONSchema(),
-			"--append-system-prompt", review.SystemPrompt,
-		)
-	} else {
-		// Diff-only: no filesystem, no shell, no network tools.
-		args = append(args,
-			"--tools", "",
-			"--append-system-prompt", SystemPrompt,
-		)
-	}
-	if action.MaxBudgetUSD > 0 {
-		args = append(args, "--max-budget-usd", strconv.FormatFloat(action.MaxBudgetUSD, 'f', 2, 64))
+	if backend == config.BackendOpencode && kind != KindReview {
+		r.finishFailed(ctx, j, key, CodeActionFailed, "OpenCode is only configured for review")
+		return
 	}
 
-	cmd := exec.CommandContext(runCtx, r.claudePath, args...)
+	var args []string
+	switch backend {
+	case config.BackendOpencode:
+		// The agent carries the system prompt and the read-only permission
+		// rules; the CLI has no flag for either. It has no budget flag either,
+		// so MaxBudgetUSD does not apply here: the timeout is the only ceiling.
+		args = []string{
+			"run",
+			"--format", "json",
+			"--model", action.Model,
+			"--agent", OpencodeAgentID,
+			"--standalone",
+			"--archived",
+		}
+	default:
+		args = []string{
+			"-p",
+			"--model", action.Model,
+			"--output-format", "stream-json",
+			"--verbose",
+			"--no-session-persistence",
+		}
+		if kind == KindReview {
+			// Restricted, read-only. The worktree is the working directory and
+			// the tools list is the whole filesystem surface. Never skip
+			// permissions.
+			args = append(args,
+				"--restricted",
+				"--tools", strings.Join(action.Tools, ","),
+				"--permission-mode", "dontAsk",
+				"--json-schema", review.JSONSchema(),
+				"--append-system-prompt", review.SystemPrompt,
+			)
+		} else {
+			// Diff-only: no filesystem, no shell, no network tools.
+			args = append(args,
+				"--tools", "",
+				"--append-system-prompt", SystemPrompt,
+			)
+		}
+		if action.MaxBudgetUSD > 0 {
+			args = append(args, "--max-budget-usd", strconv.FormatFloat(action.MaxBudgetUSD, 'f', 2, 64))
+		}
+	}
+
+	// OpenCode gets the prompt on stdin (no argument-length or process-list
+	// exposure) and the agent config through a server-owned config dir.
+	cmd := exec.CommandContext(runCtx, r.pathFor(backend), args...)
 	cmd.Stdin = strings.NewReader(prompt)
 	cmd.SysProcAttr = processGroupAttr()
 	cmd.Cancel = func() error { return killProcessGroup(cmd) }
 	cmd.WaitDelay = 2 * time.Second
+	if backend == config.BackendOpencode {
+		cmd.Env = opencodeEnv(r.opencodeConfigDir)
+	}
 	if kind == KindReview {
 		cmd.Dir = prepared.WorkDir
 	}
@@ -134,16 +165,16 @@ func (r *Runner) run(j *job, key string, action config.Action, prompt string, re
 	cmd.Stderr = &stderr
 
 	if err := cmd.Start(); err != nil {
-		r.logger.Warn("claude start failed", "err", err)
-		r.finishFailed(runCtx, j, key, CodeActionFailed, "Could not start Claude Code")
+		r.logger.Warn("action start failed", "backend", backend, "err", err)
+		r.finishFailed(runCtx, j, key, CodeActionFailed, "Could not start "+cliName(backend))
 		return
 	}
 
-	var final *finalResult
+	parser := newStreamParser(backend == config.BackendOpencode)
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 64<<10), maxLineBytes)
 	for scanner.Scan() {
-		update, err := parseStreamLine(scanner.Bytes())
+		update, err := parser.parse(scanner.Bytes())
 		if err != nil {
 			continue
 		}
@@ -152,12 +183,10 @@ func (r *Runner) run(j *job, key string, action config.Action, prompt string, re
 			j.appendText(update.text)
 			j.emit(Event{Type: "delta", Text: update.text})
 		}
-		if update.final != nil {
-			final = update.final
-		}
 	}
 	scanErr := scanner.Err()
 	waitErr := cmd.Wait()
+	final := parser.final()
 
 	switch {
 	case errors.Is(runCtx.Err(), context.DeadlineExceeded):
@@ -169,15 +198,16 @@ func (r *Runner) run(j *job, key string, action config.Action, prompt string, re
 	}
 
 	if scanErr != nil {
-		r.logger.Warn("claude stream read failed", "err", scanErr)
+		r.logger.Warn("action stream read failed", "backend", backend, "err", scanErr)
 	}
 	if final == nil || final.isError {
-		message := "Claude Code failed"
-		if trimmed := strings.TrimSpace(stderr.String()); trimmed != "" && waitErr != nil {
+		message := cliName(backend) + " failed"
+		if final != nil && final.errorMessage != "" {
+			message = shortenMessage(final.errorMessage)
+		} else if trimmed := strings.TrimSpace(stderr.String()); trimmed != "" && waitErr != nil {
 			message = shortenMessage(trimmed)
-		}
-		if final != nil && final.isError {
-			message = "Claude Code reported an error"
+		} else if final != nil && final.isError {
+			message = cliName(backend) + " reported an error"
 		}
 		r.finishFailed(ctx, j, key, CodeActionFailed, message)
 		return
@@ -185,7 +215,7 @@ func (r *Runner) run(j *job, key string, action config.Action, prompt string, re
 	if waitErr != nil {
 		// A result event is authoritative; the CLI sometimes exits non-zero
 		// after reporting one. Keep the answer.
-		r.logger.Warn("claude exited non-zero after a result event", "err", waitErr)
+		r.logger.Warn("action exited non-zero after a result event", "backend", backend, "err", waitErr)
 	}
 
 	artifact := &Artifact{
@@ -290,6 +320,20 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 }
 
 func (b *limitedBuffer) String() string { return string(b.data) }
+
+func cliName(backend string) string {
+	if backend == config.BackendOpencode {
+		return "OpenCode"
+	}
+	return "Claude Code"
+}
+
+func (r *Runner) pathFor(backend string) string {
+	if backend == config.BackendOpencode {
+		return r.opencodePath
+	}
+	return r.claudePath
+}
 
 func shortenMessage(value string) string {
 	const limit = 240

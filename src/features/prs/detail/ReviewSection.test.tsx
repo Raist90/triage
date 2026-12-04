@@ -7,7 +7,7 @@ import type {
 } from "../../../lib/types";
 import { makePR } from "../../../test/fixtures";
 import { renderWithQuery } from "../../../test/render";
-import type { ClaudeActionController } from "../action/useClaudeAction";
+import type { ActionController } from "../action/useAction";
 import { ReviewSection } from "./ReviewSection";
 
 const artifact: ActionArtifact = {
@@ -37,9 +37,9 @@ const review: ReviewDocument = {
 };
 
 function controller(
-  overrides: Partial<ClaudeActionController> = {},
-): ClaudeActionController {
-  const base: ClaudeActionController = {
+  overrides: Partial<ActionController> = {},
+): ActionController {
+  const base: ActionController = {
     kind: "review",
     enabled: true,
     action: { id: "review-1", kind: "review", label: "Review" },
@@ -58,16 +58,22 @@ function controller(
 }
 
 function renderSection(
-  overrides: Partial<ClaudeActionController> = {},
+  overrides: Partial<ActionController> = {},
   options: {
     unavailable?: boolean;
     onFocusFinding?: (finding: ReviewFinding) => void;
+    models?: { id: string; label: string }[];
+    model?: string;
+    onModelChange?: (model: string) => void;
   } = {},
 ) {
   return renderWithQuery(
     <ReviewSection
       pr={makePR({ reviewState: "changes_requested" })}
       controller={controller(overrides)}
+      models={options.models}
+      model={options.model}
+      onModelChange={options.onModelChange}
       reviewAvailable={!options.unavailable}
       unavailableReason={options.unavailable ? "No local clone." : undefined}
       configPath="/Users/test/.triage/config.json"
@@ -82,6 +88,21 @@ describe("ReviewSection", () => {
     renderSection({ artifact, review });
     expect(screen.getByText("Changes requested")).toBeDefined();
     expect(screen.getByText(/haiku/)).toBeDefined();
+  });
+
+  test("labels a review that came from another model", () => {
+    renderSection(
+      { artifact, review },
+      {
+        models: [
+          { id: "haiku", label: "Claude Haiku" },
+          { id: "deepseek", label: "DeepSeek" },
+        ],
+        model: "deepseek",
+        onModelChange: () => {},
+      },
+    );
+    expect(screen.getByText(/last: Claude Haiku/)).toBeDefined();
   });
 
   test("renders the verdict, counts and one index row per finding", () => {

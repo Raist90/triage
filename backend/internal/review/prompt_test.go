@@ -486,6 +486,55 @@ func TestSystemPromptRequiresEvidence(t *testing.T) {
 	}
 }
 
+func TestOpencodeSystemPromptRequiresEvidence(t *testing.T) {
+	for _, phrase := range []string{
+		"no filesystem, shell or network tools",
+		`Set "evidence" to one`,
+		"Only report defects introduced by this pull request.",
+		`"guidelineQuote"`,
+		"at most five findings",
+	} {
+		if !strings.Contains(OpencodeSystemPrompt, phrase) {
+			t.Fatalf("opencode system prompt is missing %q", phrase)
+		}
+	}
+}
+
+func TestDeepSeekReviewPromptRenders(t *testing.T) {
+	source := ""
+	for _, action := range config.Default().Actions.Items {
+		if action.Kind != "review" {
+			continue
+		}
+		for _, model := range action.Models {
+			if model.Prompt != "" {
+				source = model.Prompt
+			}
+		}
+	}
+	if source == "" {
+		t.Fatal("no default model-specific review prompt")
+	}
+	out, err := Render(source, Input{
+		Meta:         fixtureMeta(),
+		FileCount:    1,
+		FileList:     "- backend/internal/service/charge.go (modified, +2 −0)",
+		ChangedLines: "backend/internal/service/charge.go\n  Charge: 13-14",
+		Guidelines:   "## AGENTS.md\n\nKeep it small.",
+		Semantic:     "### backend/internal/service/charge.go\n\n- modified function `Charge`",
+		RawDiff:      "diff --git a/backend/internal/service/charge.go b/backend/internal/service/charge.go",
+		DiffNote:     "complete",
+	})
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	for _, phrase := range []string{"You have no tools.", "at most five findings"} {
+		if !strings.Contains(out, phrase) {
+			t.Fatalf("prompt is missing %q", phrase)
+		}
+	}
+}
+
 // assertNoDuplicateOrDropped checks the rule that matters most: a changed file
 // is in exactly one diff section, or the prompt says what was dropped.
 func assertNoDuplicateOrDropped(t *testing.T, files []diff.File, in Input) {

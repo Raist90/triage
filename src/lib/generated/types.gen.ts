@@ -14,9 +14,17 @@ export type ActionResponse = {
 };
 
 export type ActionView = {
+  /**
+   * Model id used when the request omits one
+   */
+  defaultModel?: string;
   id: string;
   kind: "explain" | "review";
   label: string;
+  /**
+   * Selectable models whose backend CLI is installed
+   */
+  models?: Array<ModelView>;
 };
 
 export type ApiError = {
@@ -288,6 +296,14 @@ export type MergeRequest = {
   sha: string;
 };
 
+export type ModelView = {
+  /**
+   * Model id sent back in the run request
+   */
+  id: string;
+  label: string;
+};
+
 export type OkResponse = {
   ok: boolean;
 };
@@ -457,6 +473,13 @@ export type ReviewSignals = {
   noTests?: boolean;
   renameRipples?: number;
   rewrites?: number;
+};
+
+export type RunActionBody = {
+  /**
+   * Model id from the action's models list
+   */
+  model?: string;
 };
 
 export type SemanticChange = {
@@ -755,7 +778,7 @@ export type GetActionResponses = {
 export type GetActionResponse = GetActionResponses[keyof GetActionResponses];
 
 export type RunActionData = {
-  body?: never;
+  body?: RunActionBody;
   path: {
     /**
      * Repository owner

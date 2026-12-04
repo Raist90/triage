@@ -1,7 +1,7 @@
 import { CircleSlash, Sparkles, X } from "lucide-react";
 import { Markdown } from "../../../components/Markdown";
 import { formatRelative } from "../../../lib/time";
-import type { ClaudeActionController } from "../action/useClaudeAction";
+import type { ActionController } from "../action/useAction";
 
 /**
  * Explanation as a bar section: idle, running, artifact, stale and error, with
@@ -10,7 +10,7 @@ import type { ClaudeActionController } from "../action/useClaudeAction";
 export function ExplainSection({
   controller,
 }: {
-  controller: ClaudeActionController;
+  controller: ActionController;
 }) {
   const { action, artifact, error, liveText, running, stale } = controller;
   if (!action) return null;
@@ -40,7 +40,7 @@ export function ExplainSection({
           </span>
           <button
             type="button"
-            onClick={controller.run}
+            onClick={() => controller.run()}
             className="self-start text-fg-muted underline decoration-line-strong underline-offset-2 hover:text-fg"
           >
             Retry
@@ -49,7 +49,7 @@ export function ExplainSection({
       ) : running ? (
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2 text-meta text-fg-faint">
-            <span>Waiting for Claude…</span>
+            <span>Waiting for the model…</span>
             <button
               type="button"
               onClick={controller.cancel}
@@ -75,7 +75,7 @@ export function ExplainSection({
           <Markdown>{artifact.markdown}</Markdown>
           <button
             type="button"
-            onClick={controller.run}
+            onClick={() => controller.run()}
             className="mt-2 inline-flex items-center gap-1 text-fg-muted transition-colors hover:text-fg"
           >
             <Sparkles className="size-3" aria-hidden />
@@ -90,7 +90,7 @@ export function ExplainSection({
           </p>
           <button
             type="button"
-            onClick={controller.run}
+            onClick={() => controller.run()}
             className="inline-flex items-center gap-1 self-start text-meta text-fg-muted transition-colors hover:text-fg"
           >
             <Sparkles className="size-3" aria-hidden />

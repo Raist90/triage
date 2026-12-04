@@ -43,7 +43,7 @@ edited:
 `Tabs`, `Cache` TTLs and `Actions` stay in Go. Tabs are product structure, and
 the action model, budget and prompt are server-side only. `GET /config` returns
 an `actions` list plus `actionsReason`, never the internals. See
-`skill://claude-actions`.
+`skill://actions`.
 
 Migration rule: every hardcoded value must sit behind the `Config` struct. Do not
 scatter repo names, org names or Linear IDs through components or queries.

@@ -13,10 +13,12 @@ import (
 
 // Runner owns the child processes and the job registry.
 type Runner struct {
-	claudePath string
-	actions    map[string]config.Action
-	store      *Store
-	logger     *slog.Logger
+	claudePath        string
+	opencodePath      string
+	opencodeConfigDir string
+	actions           map[string]config.Action
+	store             *Store
+	logger            *slog.Logger
 
 	startMu sync.Mutex
 	mu      sync.Mutex
@@ -27,8 +29,8 @@ type Runner struct {
 	wg         sync.WaitGroup
 }
 
-// New builds a runner. claudePath is empty when the CLI is missing.
-func New(cfg config.ActionsConfig, store *Store, claudePath string, logger *slog.Logger) *Runner {
+// New builds a runner. A CLI path is empty when that backend is missing.
+func New(cfg config.ActionsConfig, store *Store, claudePath, opencodePath, opencodeConfigDir string, logger *slog.Logger) *Runner {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -38,18 +40,32 @@ func New(cfg config.ActionsConfig, store *Store, claudePath string, logger *slog
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Runner{
-		claudePath: claudePath,
-		actions:    actions,
-		store:      store,
-		logger:     logger,
-		jobs:       map[string]*job{},
-		rootCtx:    ctx,
-		rootCancel: cancel,
+		claudePath:        claudePath,
+		opencodePath:      opencodePath,
+		opencodeConfigDir: opencodeConfigDir,
+		actions:           actions,
+		store:             store,
+		logger:            logger,
+		jobs:              map[string]*job{},
+		rootCtx:           ctx,
+		rootCancel:        cancel,
 	}
 }
 
-// Available reports whether the claude CLI was found at startup.
-func (r *Runner) Available() bool { return r.claudePath != "" }
+// Available reports whether the default (Claude) CLI was found at startup.
+func (r *Runner) Available() bool { return r.AvailableFor(config.BackendClaude) }
+
+// AvailableFor reports whether one backend CLI was found at startup.
+func (r *Runner) AvailableFor(backend string) bool {
+	switch backend {
+	case "", config.BackendClaude:
+		return r.claudePath != ""
+	case config.BackendOpencode:
+		return r.opencodePath != "" && r.opencodeConfigDir != ""
+	default:
+		return false
+	}
+}
 
 // Start spawns one job. A running job for the same PR and action is returned
 // unchanged.
@@ -58,7 +74,24 @@ func (r *Runner) Start(req Request) (StartResult, error) {
 	if !ok {
 		return StartResult{}, errorf(CodeActionFailed, "Unknown action")
 	}
-	if r.claudePath == "" {
+	if req.Model != "" {
+		option, ok := action.ModelOption(req.Model)
+		if !ok {
+			return StartResult{}, errorf(CodeActionFailed, "Unknown model")
+		}
+		action.Model = option.ID
+		action.Backend = option.Backend
+		if option.Prompt != "" {
+			action.Prompt = option.Prompt
+		}
+	}
+	if req.Backend != "" {
+		action.Backend = req.Backend
+	}
+	if !r.AvailableFor(action.Backend) {
+		if action.Backend == config.BackendOpencode {
+			return StartResult{}, errorf(CodeOpencodeUnavailable, "OpenCode CLI not found")
+		}
 		return StartResult{}, errorf(CodeClaudeUnavailable, "Claude Code CLI not found")
 	}
 	if req.SHA == "" {
@@ -236,12 +269,16 @@ func (r *Runner) lookup(key string) (*job, bool) {
 
 // PromptVersionFor is the artifact prompt version for one action's kind. A
 // review prompt edit must invalidate old reviews without invalidating explain.
+// OpenCode has its own review prompt, so its version is separate too.
 func PromptVersionFor(action config.Action) string {
 	kind := action.Kind
 	if kind == "" {
 		kind = KindExplain
 	}
 	if kind == KindReview {
+		if action.Backend == config.BackendOpencode {
+			return review.OpencodePromptVersion
+		}
 		return review.PromptVersion
 	}
 	return PromptVersion

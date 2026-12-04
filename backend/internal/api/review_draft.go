@@ -34,7 +34,7 @@ type publishDraftResponse struct {
 // turns the artifact's findings into one pending review on GitHub. Nothing is
 // visible to anyone else until the review is submitted.
 func (s *Server) publishReviewDraft(ctx context.Context, in *publishDraftInput) (*publishDraftOutput, error) {
-	action, tracked, err := s.resolveAction(&actionInput{PRPath: in.PRPath, ActionID: in.Body.ActionID})
+	action, tracked, err := s.resolveAction(in.Owner, in.Repo, in.Body.ActionID)
 	if err != nil {
 		return nil, err
 	}
