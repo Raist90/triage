@@ -172,6 +172,25 @@ func TestLoadTokensRepoFileFillsHomeGaps(t *testing.T) {
 	}
 }
 
+func TestLoadTokensIgnoresEmptyHomeFileSource(t *testing.T) {
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, appDirName, dotEnvFile), "GITHUB_TOKEN=\nLINEAR_API_KEY=\n")
+
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, dotEnvExample), "GITHUB_TOKEN=\n")
+	writeFile(t, filepath.Join(root, dotEnvFile), "GITHUB_TOKEN=repo-gh\nLINEAR_API_KEY=repo-lin\n")
+	t.Chdir(root)
+
+	tokens := loadTokens(home, func() string { return "" })
+
+	if tokens.GitHub != "repo-gh" || tokens.Linear != "repo-lin" {
+		t.Fatalf("tokens = %+v, want the values from the repo file", tokens)
+	}
+	if want := filepath.Join(root, dotEnvFile); tokens.Source != want {
+		t.Fatalf("source = %q, want %q", tokens.Source, want)
+	}
+}
+
 func TestLoadTokensFallsBackToRepoWithoutHomeFile(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, dotEnvExample), "GITHUB_TOKEN=\n")

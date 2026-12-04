@@ -127,6 +127,9 @@ impl Sidecar {
         self.ready.notify_all();
     }
 
+    /// Blocks until the sidecar reports a handshake. On timeout the child is
+    /// stopped so a sidecar that never reported cannot hold its port for the
+    /// rest of the session.
     fn wait_for_handshake(&self) -> Result<Handshake, String> {
         let deadline = Instant::now() + HANDSHAKE_TIMEOUT;
         let mut slot = self.handshake.lock().unwrap();
@@ -136,6 +139,8 @@ impl Sidecar {
             }
             let now = Instant::now();
             if now >= deadline {
+                drop(slot);
+                self.stop();
                 return Err(format!(
                     "triage-server did not report a handshake within {}s{}",
                     HANDSHAKE_TIMEOUT.as_secs(),
@@ -258,7 +263,10 @@ fn login_path() -> String {
     ));
     let output_file = match File::create(&output_path) {
         Ok(file) => file,
-        Err(_) => return FALLBACK_PATH.to_string(),
+        Err(error) => {
+            eprintln!("triage: cannot create a file for the login shell PATH: {error}");
+            return FALLBACK_PATH.to_string();
+        }
     };
 
     let mut child = match Command::new(&shell)
@@ -268,7 +276,8 @@ fn login_path() -> String {
         .spawn()
     {
         Ok(child) => child,
-        Err(_) => {
+        Err(error) => {
+            eprintln!("triage: cannot run the login shell {shell} for PATH: {error}");
             let _ = std::fs::remove_file(&output_path);
             return FALLBACK_PATH.to_string();
         }
@@ -290,9 +299,11 @@ fn login_path() -> String {
         }
     };
 
+    let mut fallback_reason = None;
     let output = if exited_cleanly {
         std::fs::read_to_string(&output_path).unwrap_or_default()
     } else {
+        fallback_reason = Some("the login shell failed or timed out");
         String::new()
     };
     let _ = std::fs::remove_file(&output_path);
@@ -301,6 +312,12 @@ fn login_path() -> String {
         let path = path.trim();
         if !path.is_empty() {
             return path.to_string();
+        }
+    }
+    match fallback_reason {
+        Some(reason) => eprintln!("triage: {reason}; using the fallback PATH"),
+        None => {
+            eprintln!("triage: the login shell reported no PATH; using the fallback PATH")
         }
     }
     FALLBACK_PATH.to_string()

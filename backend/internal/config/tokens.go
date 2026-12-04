@@ -47,20 +47,27 @@ func loadTokens(home string, ghAuth func() string) Tokens {
 		if env, err := readDotEnv(path); err == nil {
 			tokens.GitHub = env[envGitHubToken]
 			tokens.Linear = env[envLinearKey]
-			tokens.Source = path
+			// Only claim the home file as the source when it supplied a token;
+			// an empty file must not hide where the values really came from.
+			if tokens.GitHub != "" || tokens.Linear != "" {
+				tokens.Source = path
+			}
 		}
 	}
 	if root, ok := repoRoot(""); ok {
 		path := filepath.Join(root, dotEnvFile)
 		if env, err := readDotEnv(path); err == nil {
 			// The home file wins per key; the repo file only fills gaps.
+			repoUsed := false
 			if tokens.GitHub == "" {
 				tokens.GitHub = env[envGitHubToken]
+				repoUsed = repoUsed || tokens.GitHub != ""
 			}
 			if tokens.Linear == "" {
 				tokens.Linear = env[envLinearKey]
+				repoUsed = repoUsed || tokens.Linear != ""
 			}
-			if tokens.Source == "" {
+			if tokens.Source == "" && repoUsed {
 				tokens.Source = path
 			}
 		}
