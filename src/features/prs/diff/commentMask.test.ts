@@ -65,6 +65,15 @@ describe("buildCommentMask", () => {
     expect(mask("src/a.py", [line("# note")])).toEqual([true]);
   });
 
+  test("keeps a Python encoding cookie", () => {
+    expect(
+      mask("src/a.py", [
+        line("# -*- coding: utf-8 -*-", { newNumber: 1 }),
+        line("# coding=latin-1", { newNumber: 2 }),
+      ]),
+    ).toEqual([false, false]);
+  });
+
   test("keeps a shebang on the first line", () => {
     expect(
       mask("src/a.py", [line("#!/usr/bin/env python", { newNumber: 1 })]),
@@ -109,6 +118,17 @@ describe("buildCommentMask", () => {
       false,
       false,
     ]);
+  });
+
+  test("keeps block state across a span-classified opener", () => {
+    expect(
+      mask("src/a.ts", [
+        line("/*", { newNumber: 1 }, commentSpans("/*")),
+        line(" * body", { newNumber: 2 }),
+        line(" */", { newNumber: 3 }),
+        line("code();", { newNumber: 4 }),
+      ]),
+    ).toEqual([true, true, true, false]);
   });
 
   test("resets block state between hunks", () => {

@@ -111,6 +111,8 @@ function isDirective(path: string, line: DiffLine): boolean {
   if (text.startsWith("//go:build")) return true;
   if (text.startsWith("// +build")) return true;
   if (text.startsWith("//go:generate")) return true;
+  // Python reads a coding cookie on the first two lines to decode the file.
+  if (text.startsWith("#") && /coding[:=]/.test(text)) return true;
   if (isDockerfile(path)) {
     const lower = text.toLowerCase();
     if (lower.startsWith("# syntax=") || lower.startsWith("# escape=")) {
@@ -174,15 +176,16 @@ function classifyText(
 function maskHunk(path: string, hunk: DiffHunk, syntax: CommentSyntax | null) {
   let blockClose: string | null = null;
   return hunk.lines.map((line) => {
+    // Advance block state on every line, not only fallback ones: a line without
+    // spans inside a block must not see state frozen before the spans began.
+    const text = syntax ? classifyText(line.text, syntax, blockClose) : null;
+    if (text) blockClose = text.open;
+
     let candidate: boolean;
     if (line.spans && line.spans.length > 0) {
       candidate = spansAreComment(line);
-    } else if (syntax) {
-      const result = classifyText(line.text, syntax, blockClose);
-      blockClose = result.open;
-      candidate = result.comment;
     } else {
-      candidate = false;
+      candidate = text?.comment ?? false;
     }
     if (!candidate) return false;
     return !isDirective(path, line);
