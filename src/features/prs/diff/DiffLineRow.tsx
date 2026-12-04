@@ -10,33 +10,6 @@ import { DiffThread } from "./DiffThread";
 
 export const ROW_GRID = "grid grid-cols-[1.5rem_2.75rem_2.75rem_auto]";
 
-function HiddenCommentMarker() {
-  return (
-    <span className="text-fg-faint" title="Comment line hidden" aria-hidden>
-      <EyeOff className="inline size-3 align-[-2px]" />
-    </span>
-  );
-}
-
-function LineContent({ line, hidden }: { line: DiffLine; hidden: boolean }) {
-  if (hidden) return <HiddenCommentMarker />;
-  if (line.spans?.length) {
-    return (
-      <>
-        {line.spans.map((span, index) => (
-          <span
-            key={index}
-            className={spanClasses(line.kind, span) || undefined}
-          >
-            {span.text}
-          </span>
-        ))}
-      </>
-    );
-  }
-  return <>{line.text === "" ? " " : line.text}</>;
-}
-
 type LineRowProps = {
   line: DiffLine;
   anchor: CommentAnchor | null;
@@ -127,5 +100,32 @@ export function LineRow({
         </DiffThread>
       ) : null}
     </>
+  );
+}
+
+function LineContent({ line, hidden }: { line: DiffLine; hidden: boolean }) {
+  if (hidden) return <HiddenCommentMarker />;
+  if (line.spans?.length) {
+    return (
+      <>
+        {line.spans.map((span, index) => (
+          <span
+            key={index}
+            className={spanClasses(line.kind, span) || undefined}
+          >
+            {span.text}
+          </span>
+        ))}
+      </>
+    );
+  }
+  return <>{line.text === "" ? " " : line.text}</>;
+}
+
+function HiddenCommentMarker() {
+  return (
+    <span className="text-fg-faint" title="Comment line hidden" aria-hidden>
+      <EyeOff className="inline size-3 align-[-2px]" />
+    </span>
   );
 }
