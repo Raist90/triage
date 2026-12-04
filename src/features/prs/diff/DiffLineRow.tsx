@@ -10,6 +10,33 @@ import { DiffThread } from "./DiffThread";
 
 export const ROW_GRID = "grid grid-cols-[1.5rem_2.75rem_2.75rem_auto]";
 
+function HiddenCommentMarker() {
+  return (
+    <span className="text-fg-faint" title="Comment line hidden" aria-hidden>
+      <EyeOff className="inline size-3 align-[-2px]" />
+    </span>
+  );
+}
+
+function LineContent({ line, hidden }: { line: DiffLine; hidden: boolean }) {
+  if (hidden) return <HiddenCommentMarker />;
+  if (line.spans?.length) {
+    return (
+      <>
+        {line.spans.map((span, index) => (
+          <span
+            key={index}
+            className={spanClasses(line.kind, span) || undefined}
+          >
+            {span.text}
+          </span>
+        ))}
+      </>
+    );
+  }
+  return <>{line.text === "" ? " " : line.text}</>;
+}
+
 type LineRowProps = {
   line: DiffLine;
   anchor: CommentAnchor | null;
@@ -57,26 +84,7 @@ export function LineRow({
         <span className={gutter}>{line.oldNumber || ""}</span>
         <span className={gutter}>{line.newNumber || ""}</span>
         <span className={`${codeClasses(line.kind)} px-3 whitespace-pre`}>
-          {hiddenComment ? (
-            <span
-              className="text-fg-faint"
-              title="Comment line hidden"
-              aria-hidden
-            >
-              <EyeOff className="inline size-3 align-[-2px]" />
-            </span>
-          ) : line.spans && line.spans.length > 0 ? (
-            line.spans.map((span, index) => (
-              <span
-                key={index}
-                className={spanClasses(line.kind, span) || undefined}
-              >
-                {span.text}
-              </span>
-            ))
-          ) : (
-            line.text || " "
-          )}
+          <LineContent line={line} hidden={hiddenComment} />
         </span>
       </div>
 
