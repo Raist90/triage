@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -29,8 +30,10 @@ import (
 )
 
 const (
-	shutdownTimeout = 5 * time.Second
-	tokenBytes      = 32
+	shutdownTimeout    = 5 * time.Second
+	parentPollInterval = time.Second
+	parentPIDEnv       = "TRIAGE_PARENT_PID"
+	tokenBytes         = 32
 )
 
 type handshake struct {
@@ -40,13 +43,25 @@ type handshake struct {
 
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	if err := run(logger); err != nil {
+	if err := run(logger, startupParentPID()); err != nil {
 		logger.Error("triage-server failed", "err", err)
 		os.Exit(1)
 	}
 }
 
-func run(logger *slog.Logger) error {
+// startupParentPID is the process the sidecar must not outlive. The app passes
+// its own pid so a death during sidecar startup is still detected; dev runs
+// fall back to the kernel's answer.
+func startupParentPID() int {
+	if raw := os.Getenv(parentPIDEnv); raw != "" {
+		if pid, err := strconv.Atoi(raw); err == nil && pid > 1 {
+			return pid
+		}
+	}
+	return os.Getppid()
+}
+
+func run(logger *slog.Logger, parentPID int) error {
 	handshakePath := flag.String("handshake-file", "", "write the handshake JSON to this path (mode 0600) and remove it on shutdown")
 	dumpOpenAPI := flag.Bool("openapi", false, "print the OpenAPI document to stdout and exit; binds nothing and reads no config")
 	flag.Parse()
@@ -72,6 +87,8 @@ func run(logger *slog.Logger) error {
 
 	claudePath, _ := exec.LookPath("claude")
 	opencodePath, opencodeConfigDir := setupOpencode(logger)
+	gitPath, _ := exec.LookPath("git")
+	semPath, _ := exec.LookPath("sem")
 
 	cacheDir, err := cache.DefaultDir()
 	if err != nil {
@@ -133,6 +150,8 @@ func run(logger *slog.Logger) error {
 		"repos", len(cfg.Repos),
 		"github_configured", tokens.GitHub != "",
 		"linear_configured", tokens.Linear != "",
+		"git_available", gitPath != "",
+		"sem_available", semPath != "",
 		"claude_available", claudePath != "",
 		"opencode_available", opencodePath != "",
 		"worktree_root", worktreeRoot,
@@ -143,6 +162,12 @@ func run(logger *slog.Logger) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	// A GUI app killed by a signal (or a crash) cannot send SIGTERM to its
+	// sidecar. Watch for the reparent to launchd that the kernel performs when
+	// the app dies, so the sidecar does not outlive it holding the port and the
+	// only token that could reach it.
+	parentGone := watchParent(ctx, parentPID, os.Getppid, parentPollInterval)
 
 	serveErr := make(chan error, 1)
 	go func() {
@@ -156,6 +181,8 @@ func run(logger *slog.Logger) error {
 		}
 		return fmt.Errorf("serve: %w", err)
 	case <-ctx.Done():
+	case <-parentGone:
+		logger.Warn("parent process exited; shutting down")
 	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
@@ -167,6 +194,30 @@ func run(logger *slog.Logger) error {
 		return fmt.Errorf("shutdown: %w", err)
 	}
 	return nil
+}
+
+// watchParent closes its channel when the sidecar has been reparented, which is
+// what the kernel does to a child whose parent exits without stopping it. It
+// takes the process id to compare against and a reader for the current parent,
+// so tests can drive the transition without forking.
+func watchParent(ctx context.Context, initial int, ppid func() int, interval time.Duration) <-chan struct{} {
+	gone := make(chan struct{})
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if ppid() != initial {
+					close(gone)
+					return
+				}
+			}
+		}
+	}()
+	return gone
 }
 
 // printOpenAPI writes the generated contract to stdout. It registers the same

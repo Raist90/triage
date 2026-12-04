@@ -73,7 +73,7 @@ func TestLoadTokensReadsRepoRootFromNestedCwd(t *testing.T) {
 	}
 	t.Chdir(nested)
 
-	tokens := loadTokens(func() string {
+	tokens := loadTokens(t.TempDir(), func() string {
 		t.Fatal("gh fallback was used even though .env has a token")
 		return ""
 	})
@@ -91,7 +91,7 @@ func TestLoadTokensFallsBackWhenEnvMissing(t *testing.T) {
 	writeFile(t, filepath.Join(root, dotEnvExample), "GITHUB_TOKEN=\n")
 	t.Chdir(root)
 
-	tokens := loadTokens(func() string { return "from-gh" })
+	tokens := loadTokens(t.TempDir(), func() string { return "from-gh" })
 
 	if tokens.GitHub != "from-gh" {
 		t.Fatalf("github = %q, want the gh fallback", tokens.GitHub)
@@ -110,10 +110,126 @@ func TestLoadTokensPrefersEnvOverGh(t *testing.T) {
 	writeFile(t, filepath.Join(root, dotEnvFile), "GITHUB_TOKEN=from-env\n")
 	t.Chdir(root)
 
-	tokens := loadTokens(func() string { return "from-gh" })
+	tokens := loadTokens(t.TempDir(), func() string { return "from-gh" })
 
 	if tokens.GitHub != "from-env" {
 		t.Fatalf("github = %q, want the .env value", tokens.GitHub)
+	}
+}
+
+func TestLoadTokensReadsHomeFile(t *testing.T) {
+	home := t.TempDir()
+	homeEnv := filepath.Join(home, appDirName, dotEnvFile)
+	writeFile(t, homeEnv, "GITHUB_TOKEN=home-gh\nLINEAR_API_KEY=home-lin\n")
+	t.Chdir(t.TempDir())
+
+	tokens := loadTokens(home, func() string {
+		t.Fatal("gh fallback was used even though the home file has a token")
+		return ""
+	})
+
+	if tokens.GitHub != "home-gh" || tokens.Linear != "home-lin" {
+		t.Fatalf("tokens = %+v, want the values from the home file", tokens)
+	}
+	if tokens.Source != homeEnv {
+		t.Fatalf("source = %q, want %q", tokens.Source, homeEnv)
+	}
+}
+
+func TestLoadTokensPrefersHomeOverRepo(t *testing.T) {
+	home := t.TempDir()
+	homeEnv := filepath.Join(home, appDirName, dotEnvFile)
+	writeFile(t, homeEnv, "GITHUB_TOKEN=home-gh\nLINEAR_API_KEY=home-lin\n")
+
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, dotEnvExample), "GITHUB_TOKEN=\n")
+	writeFile(t, filepath.Join(root, dotEnvFile), "GITHUB_TOKEN=repo-gh\nLINEAR_API_KEY=repo-lin\n")
+	t.Chdir(root)
+
+	tokens := loadTokens(home, func() string { return "" })
+
+	if tokens.GitHub != "home-gh" || tokens.Linear != "home-lin" {
+		t.Fatalf("tokens = %+v, want the home file to win", tokens)
+	}
+	if tokens.Source != homeEnv {
+		t.Fatalf("source = %q, want %q", tokens.Source, homeEnv)
+	}
+}
+
+func TestLoadTokensTightensHomeEnvMode(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, appDirName, dotEnvFile)
+	writeFile(t, path, "GITHUB_TOKEN=home-gh\n")
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatalf("chmod: %v", err)
+	}
+	t.Chdir(t.TempDir())
+
+	tokens := loadTokens(home, func() string { return "" })
+
+	if tokens.GitHub != "home-gh" {
+		t.Fatalf("github = %q, want the home value", tokens.GitHub)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat: %v", err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o600 {
+		t.Fatalf("mode = %o, want 600", perm)
+	}
+}
+
+func TestLoadTokensRepoFileFillsHomeGaps(t *testing.T) {
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, appDirName, dotEnvFile), "GITHUB_TOKEN=home-gh\n")
+
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, dotEnvExample), "GITHUB_TOKEN=\n")
+	writeFile(t, filepath.Join(root, dotEnvFile), "GITHUB_TOKEN=repo-gh\nLINEAR_API_KEY=repo-lin\n")
+	t.Chdir(root)
+
+	tokens := loadTokens(home, func() string { return "" })
+
+	if tokens.GitHub != "home-gh" || tokens.Linear != "repo-lin" {
+		t.Fatalf("tokens = %+v, want home GitHub and repo Linear", tokens)
+	}
+	if want := filepath.Join(home, appDirName, dotEnvFile); tokens.Source != want {
+		t.Fatalf("source = %q, want %q", tokens.Source, want)
+	}
+}
+
+func TestLoadTokensIgnoresEmptyHomeFileSource(t *testing.T) {
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, appDirName, dotEnvFile), "GITHUB_TOKEN=\nLINEAR_API_KEY=\n")
+
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, dotEnvExample), "GITHUB_TOKEN=\n")
+	writeFile(t, filepath.Join(root, dotEnvFile), "GITHUB_TOKEN=repo-gh\nLINEAR_API_KEY=repo-lin\n")
+	t.Chdir(root)
+
+	tokens := loadTokens(home, func() string { return "" })
+
+	if tokens.GitHub != "repo-gh" || tokens.Linear != "repo-lin" {
+		t.Fatalf("tokens = %+v, want the values from the repo file", tokens)
+	}
+	if want := filepath.Join(root, dotEnvFile); tokens.Source != want {
+		t.Fatalf("source = %q, want %q", tokens.Source, want)
+	}
+}
+
+func TestLoadTokensFallsBackToRepoWithoutHomeFile(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, dotEnvExample), "GITHUB_TOKEN=\n")
+	writeFile(t, filepath.Join(root, dotEnvFile), "GITHUB_TOKEN=repo-gh\n")
+	t.Chdir(root)
+
+	tokens := loadTokens(t.TempDir(), func() string { return "" })
+
+	if tokens.GitHub != "repo-gh" {
+		t.Fatalf("github = %q, want the repo .env value", tokens.GitHub)
+	}
+	if want := filepath.Join(root, dotEnvFile); tokens.Source != want {
+		t.Fatalf("source = %q, want %q", tokens.Source, want)
 	}
 }
 

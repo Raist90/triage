@@ -51,18 +51,23 @@ scatter repo names, org names or Linear IDs through components or queries.
 Secrets are not config. Tokens are resolved by `internal/config/tokens.go` in this
 order:
 
-1. `GITHUB_TOKEN` / `LINEAR_API_KEY` from the repo-root `.env`. The repo root is
-   found by walking up from the working directory until a folder holds the
-   committed `.env.example`, so the file is read the same way from `make app`,
-   from a subdirectory, or from an IDE run config. No home-directory file.
-2. GitHub only: if `GITHUB_TOKEN` is empty, shell out to `gh auth token` with a 2s
-   timeout and use its output. Failure is silent — the app reports "GitHub not
-   configured" in the UI rather than erroring out.
-3. Linear has no fallback. `LINEAR_API_KEY` must be present in `.env`.
+1. `GITHUB_TOKEN` / `LINEAR_API_KEY` from `~/.triage/.env`. This is the file a
+   Finder-launched app can see, and the loader tightens a group/other-readable
+   file to mode `0600`.
+2. The repo-root `.env`, as a dev fallback. The repo root is found by walking up
+   from the working directory until a folder holds the committed `.env.example`,
+   so the file is read the same way from `make app`, from a subdirectory, or from
+   an IDE run config. The home file wins per key; the repo file fills any key the
+   home file leaves empty.
+3. GitHub only: if `GITHUB_TOKEN` is still empty, shell out to `gh auth token`
+   with a 2s timeout and use its output. Failure is silent — the app reports
+   "GitHub not configured" in the UI rather than erroring out.
+4. Linear has no fallback. `LINEAR_API_KEY` must be present in one of the `.env`
+   files.
 
-`Tokens.Source` holds the `.env` path that was read, empty when none was found.
-Startup logs it as `env_file` so a missing file is visible. Path only, never a
-value.
+`Tokens.Source` holds the first `.env` that actually supplied a token, empty
+when none did. Startup logs it as `env_file` so a missing file is visible. Path
+only, never a value.
 
 Never read `.env` from any other package, never log token values, never send them to
 the webview. Commit only `.env.example`.

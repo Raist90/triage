@@ -87,7 +87,9 @@ Day-to-day, use the Makefile from the repo root:
 | `make api`        | regenerate `openapi.json` + `src/lib/generated`  |
 | `make verify-api` | fail when the committed contract is stale        |
 | `make fix`        | ESLint --fix + Prettier write                    |
-| `make build`      | frontend bundle + Go binary                      |
+| `make build`      | frontend bundle, Go binary and staged sidecar    |
+| `make bundle`     | release `Triage.app` with the sidecar inside     |
+| `make install-app` | build, replace `/Applications/Triage.app`, relaunch |
 | `make clean`      | remove build artifacts and dev handshake         |
 | `make help`       | list targets                                     |
 

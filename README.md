@@ -41,12 +41,15 @@ Two optional CLIs:
 2. Create the token file. Copy the keys from `.env.example`, then fill them in.
 
    ```sh
-   cp .env.example .env
+   mkdir -p ~/.triage && chmod 700 ~/.triage
+   install -m 600 .env.example ~/.triage/.env
    ```
 
-   The Go sidecar reads `.env` from the repo root, found by walking up from
-   wherever the process starts, so `make app` and `make dev` both see it. The
-   file is gitignored; only `.env.example` is committed.
+   The Go sidecar reads `~/.triage/.env` first, so a Finder-launched app finds
+   it. For development it also falls back to the repo-root `.env`, found by
+   walking up from wherever the process starts. The home file wins per key and
+   the repo file fills any key the home file leaves empty. Only `.env.example`
+   is committed.
 
    `GITHUB_TOKEN` can stay empty if `gh` is installed and authenticated, since
    the Go sidecar falls back to `gh auth token`. Linear has no fallback, so
@@ -82,15 +85,32 @@ Two optional CLIs:
 
 Run them from the repo root with `make`:
 
-| Command      | What it does                                      |
-| ------------ | ------------------------------------------------- |
-| `make app`   | Go sidecar + Tauri desktop shell                  |
-| `make dev`   | Go sidecar + Vite in a browser                    |
-| `make check` | typecheck, lint, `go build`, `go vet`             |
-| `make test`  | frontend and Go tests                             |
-| `make fix`   | ESLint `--fix` and Prettier write                 |
-| `make build` | frontend bundle and Go binary                     |
-| `make clean` | remove build artifacts and the dev handshake file |
+| Command            | What it does                                        |
+| ------------------ | --------------------------------------------------- |
+| `make app`         | Go sidecar + Tauri desktop shell                    |
+| `make dev`         | Go sidecar + Vite in a browser                      |
+| `make check`       | typecheck, lint, `go build`, `go vet`               |
+| `make test`        | frontend and Go tests                               |
+| `make fix`         | ESLint `--fix` and Prettier write                   |
+| `make build`       | frontend bundle, Go binary and staged sidecar       |
+| `make bundle`      | release `Triage.app` with the sidecar inside        |
+| `make install-app` | build, replace `/Applications/Triage.app`, relaunch |
+| `make clean`       | remove build artifacts and the dev handshake file   |
+
+## Install as a macOS app
+
+`make install-app` builds `Triage.app` with the Go sidecar inside, quits a
+running copy, removes `/Applications/Triage.app`, copies the new bundle with
+`ditto`, and opens it. Run it after `git pull` to pick up changes.
+
+Replacing the app does not touch `~/.triage`, so config, cache, artifacts and
+worktrees survive. The bundle identifier stays `com.triage.app`, so macOS treats
+the replacement as the same app.
+
+The app resolves your login shell's `PATH` before starting the sidecar, so
+`git`, `gh`, `sem`, `claude` and `opencode` are found even from a Finder launch.
+Startup logs `git_available`, `sem_available`, `claude_available` and
+`opencode_available`; check them when a tool silently disables.
 
 Raw scripts, for debugging one side:
 
