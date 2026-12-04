@@ -13,12 +13,12 @@ import (
 // PromptVersion is bumped whenever the template, the system prompt, the schema,
 // the budgets or the finding validation rules change. It is part of the artifact
 // identity, so an edit invalidates answers produced under the old contract.
-const PromptVersion = "6"
+const PromptVersion = "7"
 
 // OpencodePromptVersion is the artifact prompt version for the tool-free
 // OpenCode review. It is separate from PromptVersion so editing the DeepSeek
 // path does not invalidate Claude Haiku artifacts.
-const OpencodePromptVersion = "1"
+const OpencodePromptVersion = "2"
 
 const (
 	maxDescriptionBytes = 8 << 10

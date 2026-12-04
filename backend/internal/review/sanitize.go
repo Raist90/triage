@@ -294,6 +294,10 @@ func dedupeKey(finding Finding) string {
 	}, "\x00")
 }
 
+// clampRunes cuts value to at most limit runes and marks the cut with an
+// ellipsis. It keeps the last complete sentence that fits, so a clamped finding
+// ends where a reader expects instead of mid-word. A value with no sentence
+// boundary in range falls back to a hard cut at the limit.
 func clampRunes(value string, limit int) string {
 	if limit <= 0 {
 		return ""
@@ -302,5 +306,29 @@ func clampRunes(value string, limit int) string {
 	if len(runes) <= limit {
 		return value
 	}
-	return strings.TrimSpace(string(runes[:limit]))
+	if limit == 1 {
+		return "…"
+	}
+	// " …" costs two runes, so a sentence cut must land by limit-3.
+	window := runes[:limit-2]
+	for index := len(window) - 1; index >= limit/2; index-- {
+		if !isSentenceEnd(window[index]) {
+			continue
+		}
+		if window[index] != '\n' && index+1 < len(runes) && !isSpace(runes[index+1]) {
+			continue
+		}
+		if prefix := strings.TrimSpace(string(runes[:index+1])); prefix != "" {
+			return prefix + " …"
+		}
+	}
+	return strings.TrimSpace(string(runes[:limit-1])) + "…"
+}
+
+func isSentenceEnd(r rune) bool {
+	return r == '.' || r == '!' || r == '?' || r == '\n'
+}
+
+func isSpace(r rune) bool {
+	return r == ' ' || r == '\t' || r == '\n' || r == '\r'
 }

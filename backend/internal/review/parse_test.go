@@ -273,6 +273,37 @@ func TestSanitizeClampsStrings(t *testing.T) {
 	if len([]rune(out.Verdict.Summary)) > maxSummaryRunes {
 		t.Fatalf("summary = %d runes", len([]rune(out.Verdict.Summary)))
 	}
+	if !strings.HasSuffix(got.Title, "…") || !strings.HasSuffix(got.Claim, "…") ||
+		!strings.HasSuffix(got.Suggestion, "…") || !strings.HasSuffix(out.Verdict.Summary, "…") {
+		t.Fatalf("clamped strings must mark the cut: %q / %q / %q / %q",
+			got.Title, got.Claim, got.Suggestion, out.Verdict.Summary)
+	}
+}
+
+func TestClampRunesEndsAtSentenceBoundary(t *testing.T) {
+	cases := []struct {
+		name  string
+		value string
+		limit int
+		want  string
+	}{
+		{"fits", "Keep.", 10, "Keep."},
+		{"sentence", "First sentence. Second sentence is longer.", 22, "First sentence. …"},
+		{"newline", "First line\nsecond line that runs on", 18, "First line …"},
+		{"no boundary", strings.Repeat("x", 20), 10, "xxxxxxxxx…"},
+		{"one rune", strings.Repeat("x", 20), 1, "…"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := clampRunes(tc.value, tc.limit)
+			if got != tc.want {
+				t.Fatalf("clampRunes(%q, %d) = %q, want %q", tc.value, tc.limit, got, tc.want)
+			}
+			if len([]rune(got)) > tc.limit {
+				t.Fatalf("result is %d runes, limit %d", len([]rune(got)), tc.limit)
+			}
+		})
+	}
 }
 
 func TestSanitizeHidesUngroundedFindings(t *testing.T) {
