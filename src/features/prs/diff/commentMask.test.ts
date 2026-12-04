@@ -61,6 +61,36 @@ describe("buildCommentMask", () => {
     ).toEqual([true, true, true, true, false]);
   });
 
+  test("carries block state from an opener after code", () => {
+    expect(
+      mask("src/a.ts", [
+        line("code(); /*"),
+        line(" * body"),
+        line(" */"),
+        line("code();"),
+      ]),
+    ).toEqual([false, true, true, false]);
+  });
+
+  test("keeps a closed mid-line block from masking later code", () => {
+    expect(
+      mask("src/a.ts", [line("code(); /* note */ more();"), line("code();")]),
+    ).toEqual([false, false]);
+  });
+
+  test("keeps a block opener inside a string from opening a block", () => {
+    expect(
+      mask("src/a.ts", [line('const marker = "/*";'), line("code();")]),
+    ).toEqual([false, false]);
+  });
+
+  test("keeps a block opener inside a line comment from opening a block", () => {
+    expect(mask("src/a.ts", [line("code(); // /*"), line("code();")])).toEqual([
+      false,
+      false,
+    ]);
+  });
+
   test("masks a hash comment without spans", () => {
     expect(mask("src/a.py", [line("# note")])).toEqual([true]);
   });
