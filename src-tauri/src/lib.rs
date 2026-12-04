@@ -51,8 +51,15 @@ impl Sidecar {
     /// resolving the login shell PATH.
     fn start(self: Arc<Self>) {
         // In dev, `make app` runs the Go server itself and Vite serves the
-        // handshake, so the shell must not spawn a second server.
+        // handshake, so the shell must not spawn a second server. Resolve a
+        // clear error anyway: a debug build that loads production assets
+        // (e.g. `tauri build --debug`) calls the `handshake` command and would
+        // otherwise block the full timeout on a sidecar that never starts.
         if cfg!(debug_assertions) {
+            self.resolve(Err(
+                "triage-server is not spawned in a debug build; the Vite dev server serves the handshake"
+                    .to_string(),
+            ));
             return;
         }
         thread::spawn(move || self.spawn());
@@ -439,6 +446,17 @@ mod tests {
             sidecar.wait_for_handshake(),
             Err("triage-server is missing".to_string())
         );
+        assert!(started.elapsed() < Duration::from_secs(1));
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn debug_build_resolves_the_handshake_without_spawning() {
+        let sidecar = Arc::new(Sidecar::default());
+        sidecar.clone().start();
+
+        let started = Instant::now();
+        assert!(sidecar.wait_for_handshake().is_err());
         assert!(started.elapsed() < Duration::from_secs(1));
     }
 
