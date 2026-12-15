@@ -22,6 +22,7 @@ import {
 } from "./diffSelection";
 import { DiffStrip } from "./DiffStrip";
 import { selectCommitView } from "./commits";
+import { selectDiffPane, selectPathView } from "./diffPane";
 import {
   ReviewFindingsContext,
   useReviewFindings,
@@ -30,7 +31,6 @@ import { SemanticRail } from "./SemanticRail";
 import type { CommitsController } from "./useCommits";
 import type { DiffCommentsController } from "./useDiffComments";
 import { useDiffNavigation } from "./useDiffNavigation";
-import { pathEntries } from "./walkthrough";
 import type { PathFileEntry } from "./walkthrough";
 
 export type { DiffTarget } from "./diffSelection";
@@ -166,17 +166,11 @@ export function DiffView({
   const [appliedFocusToken, setAppliedFocusToken] = useState<number | null>(
     null,
   );
-  const activeStep =
-    walkthrough?.steps.find((step) => step.id === activeStepID) ??
-    walkthrough?.steps[0];
-  const pathFiles = useMemo(
-    () => pathEntries(files, activeStep),
-    [files, activeStep],
+  const pathView = useMemo(
+    () => selectPathView(files, walkthrough, activeStepID),
+    [files, walkthrough, activeStepID],
   );
-  const hasPath = (walkthrough?.steps.length ?? 0) > 0;
-  const commitMode =
-    diffMode === "commits" && pr.commitCount > 0 && commits !== undefined;
-  const pathMode = diffMode === "path" && hasPath;
+  const hasPath = pathView.steps.length > 0;
   const activeSHA = commits?.activeSHA ?? null;
   const commitView = useMemo(
     () =>
@@ -187,50 +181,33 @@ export function DiffView({
       }),
     [commits],
   );
-  const commitEntries = commitView.entries;
-  const activeCommitIndex = commitMode ? commitView.activeIndex : -1;
-  const activeCommit =
-    activeCommitIndex >= 0 ? commitView.activeCommit : undefined;
-  const selectCommitAt = (index: number) => {
-    const commit = commits?.commits[index];
-    if (commit) commits?.selectCommit(commit.sha);
-  };
-  const paneEntries = commitMode
-    ? commitEntries
-    : pathMode
-      ? pathFiles
-      : visible;
-  const navEntries = commitMode
-    ? commitEntries
-    : pathMode
-      ? pathFiles
-      : matched;
-  const navSignature = commitMode
-    ? commitView.signature
-    : pathMode
-      ? `${activeStep?.id ?? ""}\u0000${pathFiles.map((entry) => entry.key).join("\u0000")}`
-      : matched.map((entry) => entry.key).join("\u0000");
-  const navFirstKey = navEntries[0]?.key ?? null;
-  const stepNavigation = pathMode
-    ? {
-        ids: walkthrough?.steps.map((step) => step.id) ?? [],
-        activeID: activeStep?.id ?? null,
-        onSelect: setActiveStepID,
-      }
-    : commitMode
-      ? {
-          ids: commitView.ids,
-          activeID: activeSHA,
-          onSelect: commits?.selectCommit ?? NOOP_SELECT,
-        }
-      : undefined;
-  const stepIndex = activeStep
-    ? (walkthrough?.steps.indexOf(activeStep) ?? -1)
-    : -1;
-  const selectStepAt = (index: number) => {
-    const step = walkthrough?.steps[index];
-    if (step) setActiveStepID(step.id);
-  };
+  const model = useMemo(
+    () =>
+      selectDiffPane({
+        diffMode,
+        commitCount: pr.commitCount,
+        visible,
+        matched,
+        pathView,
+        onSelectStep: setActiveStepID,
+        commitView: commits !== undefined ? commitView : undefined,
+        onSelectCommit: commits?.selectCommit ?? NOOP_SELECT,
+      }),
+    [
+      diffMode,
+      pr.commitCount,
+      visible,
+      matched,
+      pathView,
+      setActiveStepID,
+      commits,
+      commitView,
+    ],
+  );
+  const commitMode = model.kind === "commits";
+  const pathMode = model.kind === "steps";
+  const paneEntries = model.entries;
+  const navFirstKey = model.navEntries[0]?.key ?? null;
   const hasCommits = pr.commitCount > 0;
 
   const {
@@ -247,13 +224,13 @@ export function DiffView({
     handleScroll,
     releaseScrollLock,
   } = useDiffNavigation({
-    visible: navEntries,
-    visibleSignature: navSignature,
+    visible: model.navEntries,
+    visibleSignature: model.signature,
     firstVisibleKey: navFirstKey,
-    focusModeApplies: !pathMode && !commitMode,
+    focusModeApplies: model.focusModeApplies,
     focusMode,
     openFilter: openFiles,
-    stepNavigation,
+    stepNavigation: model.stepNavigation,
     focusTarget,
   });
 
@@ -288,7 +265,8 @@ export function DiffView({
     focusToken !== appliedFocusToken
   ) {
     setAppliedFocusToken(focusToken);
-    if (pathMode && activeStep !== undefined && !stepOwnsFocus(activeStep)) {
+    const activeStep = model.kind === "steps" ? model.activeStep : undefined;
+    if (activeStep !== undefined && !stepOwnsFocus(activeStep)) {
       const owner = walkthrough?.steps.find(stepOwnsFocus);
       if (owner) setActiveStepID(owner.id);
     }
@@ -297,21 +275,28 @@ export function DiffView({
   // A step is a grouped unit, so opening it always shows its files together.
   // Focus mode is a file-list policy and does not apply here; the user can
   // still collapse individual files afterwards.
-  const stepID = activeStep?.id;
+  const stepID = model.kind === "steps" ? model.activeStep?.id : undefined;
   useEffect(() => {
-    if (!pathMode) return;
-    expandFiles(pathFiles.map((entry) => entry.key));
+    if (model.kind !== "steps") return;
+    expandFiles(pathView.entries.map((entry) => entry.key));
     if (paneRef.current) paneRef.current.scrollTop = 0;
-  }, [pathMode, stepID, pathFiles, expandFiles, paneRef]);
+  }, [model.kind, stepID, pathView.entries, expandFiles, paneRef]);
 
   // A commit opens with every file expanded and the pane at the top. The
   // effect re-runs when the active commit or its file list changes.
   useEffect(() => {
-    if (!commitMode) return;
-    expandFiles(commitEntries.map((entry) => entry.key));
+    if (model.kind !== "commits") return;
+    expandFiles(commitView.entries.map((entry) => entry.key));
     if (paneRef.current) paneRef.current.scrollTop = 0;
     resetMounts();
-  }, [commitMode, activeSHA, commitEntries, expandFiles, paneRef, resetMounts]);
+  }, [
+    model.kind,
+    activeSHA,
+    commitView.entries,
+    expandFiles,
+    paneRef,
+    resetMounts,
+  ]);
 
   // A finding or conversation jump always lands on the head diff, where
   // findings and comment anchors exist. Leave Commits mode before the existing
@@ -474,29 +459,8 @@ export function DiffView({
             hideCosmetic={hideCosmetic}
             openRequest={openFilesRequest}
             onToggleHideCosmetic={() => setShowCosmetic(hideCosmetic)}
-            mode={pathMode ? "steps" : commitMode ? "commits" : "files"}
-            pager={
-              pathMode && activeStep && stepIndex >= 0
-                ? {
-                    kind: "steps",
-                    index: stepIndex,
-                    count: walkthrough?.steps.length ?? 0,
-                    title: activeStep.title,
-                    onPrevious: () => selectStepAt(stepIndex - 1),
-                    onNext: () => selectStepAt(stepIndex + 1),
-                  }
-                : commitMode && activeCommit && activeCommitIndex >= 0
-                  ? {
-                      kind: "commits",
-                      index: activeCommitIndex,
-                      count: commitView.total,
-                      title: activeCommit.title,
-                      sha: activeCommit.sha,
-                      onPrevious: () => selectCommitAt(activeCommitIndex - 1),
-                      onNext: () => selectCommitAt(activeCommitIndex + 1),
-                    }
-                  : undefined
-            }
+            mode={model.kind}
+            pager={model.pager}
             renderFilesPopover={(close) => (
               <DiffFilesPopover
                 files={files}
@@ -513,7 +477,7 @@ export function DiffView({
                 pathMode={pathMode}
                 commitMode={commitMode}
                 steps={walkthrough?.steps ?? []}
-                activeStepID={activeStep?.id}
+                activeStepID={pathView.activeStep?.id}
                 commits={commits?.commits ?? []}
                 commitsTruncated={commits?.truncated ?? false}
                 commitsLoading={commits?.commitsLoading ?? false}
