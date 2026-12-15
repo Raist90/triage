@@ -161,6 +161,36 @@ describe("buildCommentMask", () => {
     ).toEqual([true, true, true, false]);
   });
 
+  test("masks a block body whose span has emphasis only", () => {
+    expect(
+      mask("src/a.ts", [
+        line("/*"),
+        line(" * body", {}, [{ text: " * body", emph: true }]),
+        line(" */"),
+        line("code();"),
+      ]),
+    ).toEqual([true, true, true, false]);
+  });
+
+  test("falls back to markup classification for emphasis-only spans", () => {
+    expect(
+      mask("index.html", [
+        line("<!-- note -->", {}, [
+          { text: "<!-- ", emph: true },
+          { text: "note" },
+          { text: " -->" },
+        ]),
+      ]),
+    ).toEqual([true]);
+  });
+
+  test("keeps a mid-line block closed by a close after a slash pair", () => {
+    expect(mask("src/a.ts", [line("/* see // */"), line("code();")])).toEqual([
+      true,
+      false,
+    ]);
+  });
+
   test("resets block state between hunks", () => {
     const hunks: DiffHunk[] = [
       makeHunk({ lines: [line("/*")] }),

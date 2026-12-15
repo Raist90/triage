@@ -123,10 +123,15 @@ function isDirective(path: string, line: DiffLine): boolean {
   return false;
 }
 
+/** True when spans carry syntax kinds; emphasis-only spans carry none. */
+function spansHaveSyntax(line: DiffLine): boolean {
+  return line.spans?.some((span) => span.kind !== undefined) ?? false;
+}
+
 /** True when every non-blank highlighted span is a comment. */
 function spansAreComment(line: DiffLine): boolean {
-  if (!line.spans || line.spans.length === 0) return false;
-  const meaningful = line.spans.filter((span) => span.text.trim() !== "");
+  const meaningful =
+    line.spans?.filter((span) => span.text.trim() !== "") ?? [];
   if (meaningful.length === 0) return false;
   return meaningful.every((span) => span.kind === "comment");
 }
@@ -231,7 +236,7 @@ function maskHunk(path: string, hunk: DiffHunk, syntax: CommentSyntax | null) {
     if (text) blockClose = text.open;
 
     let candidate: boolean;
-    if (line.spans && line.spans.length > 0) {
+    if (spansHaveSyntax(line)) {
       candidate = spansAreComment(line);
     } else {
       candidate = text?.comment ?? false;
