@@ -59,7 +59,14 @@ func (c *Client) ListPRCommits(ctx context.Context, owner, repo string, number i
 		if err := c.doJSON(ctx, http.MethodGet, path, nil, &raw); err != nil {
 			return PRCommits{}, err
 		}
+		if len(raw) == 0 {
+			break
+		}
 		remaining := maxPRCommits - len(commits)
+		if remaining == 0 {
+			truncated = true
+			break
+		}
 		if len(raw) > remaining {
 			raw = raw[:remaining]
 			truncated = true
@@ -67,10 +74,7 @@ func (c *Client) ListPRCommits(ctx context.Context, owner, repo string, number i
 		for _, item := range raw {
 			commits = append(commits, item.toPRCommit())
 		}
-		if len(commits) >= maxPRCommits {
-			if !truncated {
-				truncated = true
-			}
+		if truncated {
 			break
 		}
 		if len(raw) < commitsPageSize {

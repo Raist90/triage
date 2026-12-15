@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/Raist90/triage/backend/internal/diff"
 	"github.com/Raist90/triage/backend/internal/github"
@@ -76,9 +77,10 @@ func (s *Server) getPRCommitDiff(ctx context.Context, in *prCommitDiffInput) (*c
 	if err != nil {
 		return nil, s.providerError(err)
 	}
+	sha := strings.ToLower(in.SHA)
 	found := false
 	for _, commit := range commits.Commits {
-		if commit.SHA == in.SHA {
+		if commit.SHA == sha {
 			found = true
 			break
 		}
@@ -87,7 +89,7 @@ func (s *Server) getPRCommitDiff(ctx context.Context, in *prCommitDiffInput) (*c
 		return nil, errorf(http.StatusNotFound, codeNotFound, "commit is not part of this pull request")
 	}
 
-	body, err := s.loadCommitDiff(ctx, in.Owner, in.Repo, in.SHA, in.Refresh)
+	body, err := s.loadCommitDiff(ctx, in.Owner, in.Repo, sha, in.Refresh)
 	if err != nil {
 		return nil, s.providerError(err)
 	}
@@ -103,7 +105,7 @@ func (s *Server) getPRCommitDiff(ctx context.Context, in *prCommitDiffInput) (*c
 		deletions += files[index].Deletions
 	}
 	return &commitDiffOutput{Body: commitDiffResponse{
-		SHA:       in.SHA,
+		SHA:       sha,
 		Files:     files,
 		Additions: additions,
 		Deletions: deletions,

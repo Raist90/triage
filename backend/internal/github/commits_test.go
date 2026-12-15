@@ -95,8 +95,34 @@ func TestListPRCommitsCapsAtFiveHundred(t *testing.T) {
 	if !result.Truncated {
 		t.Fatal("cap did not set Truncated")
 	}
-	if requests != 5 {
-		t.Fatalf("requests = %d, want 5", requests)
+	if requests != 6 {
+		t.Fatalf("requests = %d, want 6", requests)
+	}
+}
+
+func TestListPRCommitsExactCapIsNotTruncated(t *testing.T) {
+	client := commitsTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		page := r.URL.Query().Get("page")
+		base := (map[string]int{"1": 0, "2": 100, "3": 200, "4": 300, "5": 400})[page]
+		items := []string{}
+		if page != "6" {
+			items = make([]string, 100)
+			for i := range items {
+				items[i] = fmt.Sprintf(`{"sha":"%040d","commit":{"message":"c%d","author":{"name":"A"}}}`, base+i, base+i)
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte("[" + strings.Join(items, ",") + "]"))
+	})
+	result, err := client.ListPRCommits(context.Background(), "acme", "web", 42)
+	if err != nil {
+		t.Fatalf("ListPRCommits: %v", err)
+	}
+	if len(result.Commits) != 500 {
+		t.Fatalf("commits = %d, want 500", len(result.Commits))
+	}
+	if result.Truncated {
+		t.Fatal("exact cap marked truncated")
 	}
 }
 

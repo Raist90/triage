@@ -183,6 +183,32 @@ func TestGetPRCommitDiffValidatesSHAAndParsesFiles(t *testing.T) {
 	}
 }
 
+func TestGetPRCommitDiffAcceptsUppercaseSHA(t *testing.T) {
+	sha := testSHA('a')
+	upper := strings.ToUpper(sha)
+	provider := &fakeCommitsProvider{
+		pr:      github.PR{HeadSHA: sha},
+		commits: []github.PRCommit{{SHA: sha, Title: "one"}},
+		diffs:   map[string]string{sha: sampleDiff},
+	}
+	_, handler := newCommitsTestServer(t, provider)
+
+	recorder := serve(handler, http.MethodGet, "/pr/acme/web/42/commits/"+upper, "")
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+	var got commitDiffResponse
+	if err := json.Unmarshal(recorder.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.SHA != sha {
+		t.Fatalf("sha = %q, want %q", got.SHA, sha)
+	}
+	if provider.diffCalls[upper] != 0 || provider.diffCalls[sha] != 1 {
+		t.Fatalf("diff calls = %v, want lookup normalized to %s", provider.diffCalls, sha)
+	}
+}
+
 func TestGetPRCommitDiffServesCachedPatchAcrossHeadMove(t *testing.T) {
 	oldSHA, newSHA := testSHA('a'), testSHA('b')
 	provider := &fakeCommitsProvider{
