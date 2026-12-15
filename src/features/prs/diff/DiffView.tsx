@@ -97,9 +97,6 @@ export function DiffView({
   const [showCosmetic, setShowCosmetic] = useState<boolean | null>(null);
   const [filter, setFilter] = useState("");
   const [focusMode, setFocusMode] = useState(true);
-  // Commits opens every file in the commit by default; One at a time is a
-  // separate per-commit choice so leaving the mode restores the Files setting.
-  const [commitFocusMode, setCommitFocusMode] = useState(false);
   const [openFilesRequest, setOpenFilesRequest] = useState(0);
   const openFiles = useCallback(
     () => setOpenFilesRequest((current) => current + 1),
@@ -177,7 +174,6 @@ export function DiffView({
   const commitMode =
     diffMode === "commits" && pr.commitCount > 0 && commits !== undefined;
   const pathMode = diffMode === "path" && hasPath;
-  const effectiveFocusMode = commitMode ? commitFocusMode : focusMode;
   const activeSHA = commits?.activeSHA ?? null;
   const commitFiles = commits?.diff?.files ?? EMPTY_FILES;
   const commitEntries = useMemo(
@@ -254,8 +250,8 @@ export function DiffView({
     visible: navEntries,
     visibleSignature: navSignature,
     firstVisibleKey: navFirstKey,
-    focusModeApplies: !pathMode,
-    focusMode: effectiveFocusMode,
+    focusModeApplies: !pathMode && !commitMode,
+    focusMode,
     openFilter: openFiles,
     stepNavigation,
     focusTarget,
@@ -308,19 +304,11 @@ export function DiffView({
     if (paneRef.current) paneRef.current.scrollTop = 0;
   }, [pathMode, stepID, pathFiles, expandFiles, paneRef]);
 
-  // A commit opens every file by default, or just the first when One at a time
-  // is active, and the pane returns to the top. The effect re-runs when the
-  // active commit or its file list changes.
-  const commitFocusRef = useRef(commitFocusMode);
-  useEffect(() => {
-    commitFocusRef.current = commitFocusMode;
-  }, [commitFocusMode]);
+  // A commit opens with every file expanded and the pane at the top. The
+  // effect re-runs when the active commit or its file list changes.
   useEffect(() => {
     if (!commitMode) return;
-    const keys = commitFocusRef.current
-      ? commitEntries.slice(0, 1).map((entry) => entry.key)
-      : commitEntries.map((entry) => entry.key);
-    expandFiles(keys);
+    expandFiles(commitEntries.map((entry) => entry.key));
     if (paneRef.current) paneRef.current.scrollTop = 0;
     resetMounts();
   }, [commitMode, activeSHA, commitEntries, expandFiles, paneRef, resetMounts]);
@@ -517,7 +505,7 @@ export function DiffView({
                 filter={filter}
                 filterInputRef={filterInputRef}
                 activeKey={activeKey}
-                focusMode={effectiveFocusMode}
+                focusMode={focusMode}
                 hasSemantic={hasSemantic}
                 showSemanticRail={showSemanticRail}
                 hasPath={hasPath}
@@ -537,8 +525,13 @@ export function DiffView({
                 onSelectCommit={commits?.selectCommit ?? NOOP_SELECT}
                 onToggleFocusMode={() => {
                   resetMounts();
-                  if (commitMode) {
-                    setCommitFocusMode((current) => !current);
+                  if (pathMode || commitMode) {
+                    // One at a time is a Files mode: selecting it deselects
+                    // Steps or Commits and opens only the first visible file.
+                    setFilter("");
+                    setDiffMode("files");
+                    setFocusMode(true);
+                    expandFiles(visible[0] ? [visible[0].key] : []);
                     return;
                   }
                   setFocusMode((current) => !current);
@@ -550,18 +543,29 @@ export function DiffView({
                   setFilter("");
                   if (pathMode) {
                     setDiffMode("files");
+                    expandFiles(
+                      focusMode
+                        ? visible[0]
+                          ? [visible[0].key]
+                          : []
+                        : visible.map((entry) => entry.key),
+                    );
                     return;
                   }
-                  // Steps are reviewed one commit at a time, so selecting them
-                  // also turns on the single-file mode and locks it.
                   setDiffMode("path");
-                  setFocusMode(true);
                 }}
                 onToggleCommitMode={() => {
                   resetMounts();
                   setFilter("");
                   if (commitMode) {
                     setDiffMode("files");
+                    expandFiles(
+                      focusMode
+                        ? visible[0]
+                          ? [visible[0].key]
+                          : []
+                        : visible.map((entry) => entry.key),
+                    );
                     return;
                   }
                   setDiffMode("commits");
@@ -714,7 +718,7 @@ export function DiffView({
                 paneRef={paneRef}
                 files={paneEntries}
                 expanded={expanded}
-                singleFile={!pathMode && effectiveFocusMode}
+                singleFile={!pathMode && !commitMode && focusMode}
                 layoutKey={railLayoutKey}
                 onJump={selectHunk}
               />

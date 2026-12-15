@@ -117,6 +117,9 @@ export function DiffFilesPopover({
       commit.sha.slice(0, 7).toLowerCase().includes(query),
   );
 
+  const groupedMode = pathMode || commitMode;
+  const oneAtATime = focusMode && !groupedMode;
+  const mapActive = hasSemantic && showSemanticRail;
   const first = matched[0];
   const firstStep = visibleSteps[0]?.step;
   const firstCommit = visibleCommits[0];
@@ -199,184 +202,142 @@ export function DiffFilesPopover({
         </button>
       </div>
 
-      {commitMode ? (
-        <div className="shrink-0 border-b border-line p-2">
-          <p className="text-meta text-fg-faint">
-            Commits show one commit at a time. Comments and findings appear in
-            Files mode.
-          </p>
-          <div className="mt-2 flex flex-wrap items-center gap-1">
-            <Chip
-              active={focusMode}
-              aria-pressed={focusMode}
-              title={focusMode ? "Open every file" : "Open one file at a time"}
-              onClick={onToggleFocusMode}
-            >
-              One at a time
-            </Chip>
-            {hasPath ? (
+      <div className="shrink-0 border-b border-line p-2">
+        {kinds.length > 0 ? (
+          <div
+            role="group"
+            aria-label="Hide file types"
+            className="flex flex-wrap gap-1"
+          >
+            {kinds.map((kind) => (
               <Chip
-                active={false}
-                aria-pressed={false}
-                onClick={onTogglePathMode}
+                key={kind}
+                active={hiddenKinds.includes(kind)}
+                aria-pressed={hiddenKinds.includes(kind)}
+                disabled={groupedMode}
+                aria-label={`${FILE_KIND_LABEL[kind]}, ${selection.kindCounts[kind]} ${selection.kindCounts[kind] === 1 ? "file" : "files"}, ${hiddenKinds.includes(kind) ? "hidden" : "shown"}`}
+                onClick={() => toggleFileKind(kind)}
               >
-                <ListTree className="size-3.5" aria-hidden />
-                Steps
+                {hiddenKinds.includes(kind) ? (
+                  <EyeOff className="size-3.5 shrink-0" aria-hidden />
+                ) : null}
+                {FILE_KIND_LABEL[kind]}
+                <span className="font-mono text-micro text-fg-faint tabular-nums">
+                  {selection.kindCounts[kind]}
+                </span>
               </Chip>
-            ) : null}
-            {hasCommits ? (
-              <Chip
-                active={commitMode}
-                aria-pressed={commitMode}
-                onClick={onToggleCommitMode}
-              >
-                Commits
-              </Chip>
-            ) : null}
+            ))}
           </div>
+        ) : null}
+
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          <Chip
+            active={oneAtATime}
+            aria-pressed={oneAtATime}
+            title={oneAtATime ? "Open every file" : "Open one file at a time"}
+            onClick={onToggleFocusMode}
+          >
+            One at a time
+          </Chip>
+          <Chip
+            active={pathMode}
+            aria-pressed={pathMode}
+            disabled={!hasPath}
+            onClick={onTogglePathMode}
+          >
+            <ListTree className="size-3.5" aria-hidden />
+            Steps
+          </Chip>
+          <Chip
+            active={commitMode}
+            aria-pressed={commitMode}
+            disabled={!hasCommits}
+            onClick={onToggleCommitMode}
+          >
+            Commits
+          </Chip>
+          <Chip
+            active={mapActive}
+            aria-pressed={mapActive}
+            disabled={!hasSemantic}
+            onClick={onToggleSemanticRail}
+          >
+            Map
+          </Chip>
+          {selection.cosmeticFiles > 0 ? (
+            <span className="ml-auto font-mono text-micro text-fg-faint tabular-nums">
+              {selection.cosmeticFiles} cosmetic
+            </span>
+          ) : null}
         </div>
-      ) : (
-        <div className="shrink-0 border-b border-line p-2">
-          {kinds.length > 0 ? (
+
+        {selection.hasReview ? (
+          <div className="mt-2 flex items-center gap-1">
             <div
-              role="group"
-              aria-label="Hide file types"
-              className="flex flex-wrap gap-1"
+              role="radiogroup"
+              aria-label="Sort diff files"
+              className="flex items-center gap-1"
+              onKeyDown={(event) => {
+                if (groupedMode) return;
+                const delta =
+                  event.key === "ArrowRight" || event.key === "ArrowDown"
+                    ? 1
+                    : event.key === "ArrowLeft" || event.key === "ArrowUp"
+                      ? -1
+                      : 0;
+                if (delta === 0) return;
+                event.preventDefault();
+                const next = sort === "priority" ? "path" : "priority";
+                setSort(next);
+                (next === "path" ? pathRef : priorityRef).current?.focus();
+              }}
             >
-              {kinds.map((kind) => (
-                <Chip
-                  key={kind}
-                  active={hiddenKinds.includes(kind)}
-                  aria-pressed={hiddenKinds.includes(kind)}
-                  aria-label={`${FILE_KIND_LABEL[kind]}, ${selection.kindCounts[kind]} ${selection.kindCounts[kind] === 1 ? "file" : "files"}, ${hiddenKinds.includes(kind) ? "hidden" : "shown"}`}
-                  onClick={() => toggleFileKind(kind)}
-                >
-                  {hiddenKinds.includes(kind) ? (
-                    <EyeOff className="size-3.5 shrink-0" aria-hidden />
-                  ) : null}
-                  {FILE_KIND_LABEL[kind]}
-                  <span className="font-mono text-micro text-fg-faint tabular-nums">
-                    {selection.kindCounts[kind]}
-                  </span>
-                </Chip>
-              ))}
+              <SortRadio
+                label="Priority"
+                active={sort === "priority"}
+                buttonRef={priorityRef}
+                disabled={groupedMode}
+                onClick={() => setSort("priority")}
+              />
+              <SortRadio
+                label="Path"
+                active={sort === "path"}
+                buttonRef={pathRef}
+                disabled={groupedMode}
+                onClick={() => setSort("path")}
+              />
             </div>
-          ) : null}
-
-          <div className="mt-2 flex flex-wrap items-center gap-1">
-            <Chip
-              active={focusMode}
-              aria-pressed={focusMode}
-              disabled={pathMode}
-              title={
-                pathMode
-                  ? "Steps already open one commit at a time"
-                  : focusMode
-                    ? "Open every file"
-                    : "Open one file at a time"
-              }
-              onClick={onToggleFocusMode}
-            >
-              One at a time
-            </Chip>
-            {hasPath ? (
+            {selection.lowCount > 0 ? (
               <Chip
-                active={pathMode}
-                aria-pressed={pathMode}
-                onClick={onTogglePathMode}
+                active={hideLowPriority}
+                aria-pressed={hideLowPriority}
+                disabled={groupedMode}
+                onClick={toggleLowPriority}
+                className="ml-auto"
               >
-                <ListTree className="size-3.5" aria-hidden />
-                Steps
+                Low focus
+                <span className="font-mono text-micro text-fg-faint tabular-nums">
+                  {selection.lowCount}
+                </span>
               </Chip>
-            ) : null}
-            {hasCommits ? (
-              <Chip
-                active={false}
-                aria-pressed={false}
-                onClick={onToggleCommitMode}
-              >
-                Commits
-              </Chip>
-            ) : null}
-            {hasSemantic ? (
-              <Chip
-                active={showSemanticRail}
-                aria-pressed={showSemanticRail}
-                onClick={onToggleSemanticRail}
-              >
-                Map
-              </Chip>
-            ) : null}
-            {selection.cosmeticFiles > 0 ? (
-              <span className="ml-auto font-mono text-micro text-fg-faint tabular-nums">
-                {selection.cosmeticFiles} cosmetic
-              </span>
             ) : null}
           </div>
+        ) : null}
 
-          {selection.hasReview ? (
-            <div className="mt-2 flex items-center gap-1">
-              <div
-                role="radiogroup"
-                aria-label="Sort diff files"
-                className="flex items-center gap-1"
-                onKeyDown={(event) => {
-                  const delta =
-                    event.key === "ArrowRight" || event.key === "ArrowDown"
-                      ? 1
-                      : event.key === "ArrowLeft" || event.key === "ArrowUp"
-                        ? -1
-                        : 0;
-                  if (delta === 0) return;
-                  event.preventDefault();
-                  const next = sort === "priority" ? "path" : "priority";
-                  setSort(next);
-                  (next === "path" ? pathRef : priorityRef).current?.focus();
-                }}
-              >
-                <SortRadio
-                  label="Priority"
-                  active={sort === "priority"}
-                  buttonRef={priorityRef}
-                  onClick={() => setSort("priority")}
-                />
-                <SortRadio
-                  label="Path"
-                  active={sort === "path"}
-                  buttonRef={pathRef}
-                  onClick={() => setSort("path")}
-                />
-              </div>
-              {selection.lowCount > 0 ? (
-                <Chip
-                  active={hideLowPriority}
-                  aria-pressed={hideLowPriority}
-                  onClick={toggleLowPriority}
-                  className="ml-auto"
-                >
-                  Low focus
-                  <span className="font-mono text-micro text-fg-faint tabular-nums">
-                    {selection.lowCount}
-                  </span>
-                </Chip>
-              ) : null}
-            </div>
-          ) : null}
-
-          {selection.hiddenByKind > 0 ? (
-            <p className="mt-2 flex items-center gap-2 font-mono text-micro text-fg-faint">
-              {selection.hiddenByKind} hidden
-              <button
-                type="button"
-                onClick={onClearFileKinds}
-                className="text-fg-muted underline decoration-line-strong underline-offset-2 transition-colors hover:text-fg"
-              >
-                Clear
-              </button>
-            </p>
-          ) : null}
-        </div>
-      )}
+        {selection.hiddenByKind > 0 ? (
+          <p className="mt-2 flex items-center gap-2 font-mono text-micro text-fg-faint">
+            {selection.hiddenByKind} hidden
+            <button
+              type="button"
+              disabled={groupedMode}
+              onClick={onClearFileKinds}
+              className="text-fg-muted underline decoration-line-strong underline-offset-2 transition-colors hover:text-fg disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              Clear
+            </button>
+          </p>
+        ) : null}
+      </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto py-1">
         {commitMode ? (
@@ -565,11 +526,13 @@ function SortRadio({
   label,
   active,
   buttonRef,
+  disabled,
   onClick,
 }: {
   label: string;
   active: boolean;
   buttonRef: RefObject<HTMLButtonElement | null>;
+  disabled: boolean;
   onClick: () => void;
 }) {
   return (
@@ -577,7 +540,8 @@ function SortRadio({
       ref={buttonRef}
       role="radio"
       aria-checked={active}
-      tabIndex={active ? 0 : -1}
+      disabled={disabled}
+      tabIndex={active && !disabled ? 0 : -1}
       active={active}
       onClick={onClick}
     >

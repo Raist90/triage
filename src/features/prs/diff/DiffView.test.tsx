@@ -1155,60 +1155,186 @@ describe("DiffView", () => {
       ).toBe("location"),
     );
   });
-  test("Commits chip appears only when the PR has commits and swaps the popover controls", () => {
-    const commits = makeCommitsController({
-      commits: [makeCommit({ sha: "a".repeat(40) })],
-      activeSHA: "a".repeat(40),
-      diff: makeCommitDiff("a".repeat(40), [fileA()]),
-    });
-    const first = renderDiff({
-      pr: { commitCount: 0 },
-      commits,
-    });
-    let dialog = openFiles();
-    expect(
-      within(dialog).queryByRole("button", { name: "Commits" }),
-    ).toBeNull();
-    first.unmount();
-    act(() => useUIStore.setState(initialUIState, true));
+  test("unavailable Steps, Commits and Map are rendered disabled, not hidden", () => {
+    renderDiff({ pr: { commitCount: 0 } });
+    const dialog = openFiles();
 
+    const one = within(dialog).getByRole("button", { name: "One at a time" });
+    expect(one.getAttribute("aria-pressed")).toBe("true");
+    expect(one.hasAttribute("disabled")).toBe(false);
+
+    const steps = within(dialog).getByRole("button", { name: "Steps" });
+    expect(steps.hasAttribute("disabled")).toBe(true);
+    const commits = within(dialog).getByRole("button", { name: "Commits" });
+    expect(commits.hasAttribute("disabled")).toBe(true);
+    const map = within(dialog).getByRole("button", { name: "Map" });
+    expect(map.hasAttribute("disabled")).toBe(true);
+  });
+
+  test("Commits mode keeps the same controls and only disables those that do not apply", () => {
+    const sha = "a".repeat(40);
     const a = fileA();
     a.kinds = ["test"];
     a.review = { band: "high", score: 90, changes: {}, signals: {} };
+    a.semantic = [
+      {
+        changeType: "modified",
+        entityType: "rule",
+        entityName: ".a",
+        cosmetic: true,
+      },
+    ];
+    const b = fileB();
+    b.review = { band: "low", score: 10, changes: {}, signals: {} };
+    const walkthrough: Walkthrough = {
+      steps: [
+        {
+          id: "step-1",
+          title: "Change a",
+          additions: 1,
+          deletions: 0,
+          files: [{ path: "src/a.ts", hunks: [0] }],
+        },
+      ],
+    };
+    const commits = makeCommitsController({
+      commits: [makeCommit({ sha, title: "Commit a" })],
+      activeSHA: sha,
+      diff: makeCommitDiff(sha, [fileA()]),
+    });
     renderDiff({
-      files: [a, fileB()],
+      files: [a, b],
       semantic: true,
+      walkthrough,
       commits,
     });
-    dialog = openFiles();
+    let dialog = openFiles();
+
+    expect(
+      within(dialog)
+        .getByRole("button", { name: /Tests/ })
+        .hasAttribute("disabled"),
+    ).toBe(false);
+    expect(
+      within(dialog)
+        .getByRole("button", { name: "Map" })
+        .hasAttribute("disabled"),
+    ).toBe(false);
+    expect(
+      within(dialog)
+        .getByRole("button", { name: "Steps" })
+        .hasAttribute("disabled"),
+    ).toBe(false);
+    expect(
+      within(dialog)
+        .getByRole("button", { name: "Commits" })
+        .hasAttribute("disabled"),
+    ).toBe(false);
+
     fireEvent.click(within(dialog).getByRole("button", { name: "Commits" }));
 
     expect(useUIStore.getState().diffMode).toBe("commits");
-    const commitsDialog = screen.getByRole("dialog", { name: "Diff files" });
-    expect(
-      within(commitsDialog).getByText(
-        "Commits show one commit at a time. Comments and findings appear in Files mode.",
-      ),
-    ).toBeDefined();
-    expect(
-      within(commitsDialog).getByLabelText("Filter commits"),
-    ).toBeDefined();
-    const oneAtATime = within(commitsDialog).getByRole("button", {
-      name: "One at a time",
+    dialog = screen.getByRole("dialog", { name: "Diff files" });
+    expect(within(dialog).getByLabelText("Filter commits")).toBeDefined();
+    expect(within(dialog).queryByText(/Commits show one commit/)).toBeNull();
+    expect(within(dialog).getByText("Commit a")).toBeDefined();
+    expect(within(dialog).getByText("1 commit")).toBeDefined();
+    expect(within(dialog).getByText("1 cosmetic")).toBeDefined();
+
+    const steps = within(dialog).getByRole("button", { name: "Steps" });
+    expect(steps.hasAttribute("disabled")).toBe(false);
+    expect(steps.getAttribute("aria-pressed")).toBe("false");
+    const commitsButton = within(dialog).getByRole("button", {
+      name: "Commits",
     });
-    expect(oneAtATime.getAttribute("aria-pressed")).toBe("false");
+    expect(commitsButton.hasAttribute("disabled")).toBe(false);
+    expect(commitsButton.getAttribute("aria-pressed")).toBe("true");
+    const one = within(dialog).getByRole("button", { name: "One at a time" });
+    expect(one.hasAttribute("disabled")).toBe(false);
+    expect(one.getAttribute("aria-pressed")).toBe("false");
+    const map = within(dialog).getByRole("button", { name: "Map" });
+    expect(map.hasAttribute("disabled")).toBe(true);
+    expect(map.getAttribute("aria-pressed")).toBe("false");
+    const kind = within(dialog).getByRole("button", { name: /Tests/ });
+    expect(kind.hasAttribute("disabled")).toBe(true);
+    const sort = within(dialog).getByRole("radiogroup", {
+      name: "Sort diff files",
+    });
     expect(
-      within(commitsDialog).queryByRole("button", { name: "Map" }),
-    ).toBeNull();
+      within(sort)
+        .getByRole("radio", { name: "Priority" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
     expect(
-      within(commitsDialog).queryByRole("group", { name: "Hide file types" }),
-    ).toBeNull();
+      within(sort)
+        .getByRole("radio", { name: "Path" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
     expect(
-      within(commitsDialog).queryByRole("radiogroup", {
-        name: "Sort diff files",
+      within(dialog)
+        .getByRole("button", { name: /Low focus/ })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+  });
+
+  test("Steps mode disables Files-only controls but keeps One at a time selectable", () => {
+    act(() =>
+      useUIStore.setState({
+        hiddenFileKinds: ["test"],
+        hideLowPriority: false,
       }),
-    ).toBeNull();
-    expect(within(commitsDialog).queryByText("1 cosmetic")).toBeNull();
+    );
+    const a = fileA();
+    a.kinds = ["test"];
+    a.review = { band: "high", score: 90, changes: {}, signals: {} };
+    const b = fileB();
+    b.review = { band: "low", score: 10, changes: {}, signals: {} };
+    const walkthrough: Walkthrough = {
+      steps: [
+        {
+          id: "step-1",
+          title: "Change a",
+          additions: 1,
+          deletions: 0,
+          files: [{ path: "src/a.ts", hunks: [0] }],
+        },
+      ],
+    };
+    renderDiff({ files: [a, b], walkthrough });
+    const dialog = openFiles();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Steps" }));
+
+    expect(useUIStore.getState().diffMode).toBe("path");
+    expect(
+      within(dialog)
+        .getByRole("button", { name: "Steps" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    const one = within(dialog).getByRole("button", { name: "One at a time" });
+    expect(one.hasAttribute("disabled")).toBe(false);
+    expect(one.getAttribute("aria-pressed")).toBe("false");
+    expect(
+      within(dialog)
+        .getByRole("button", { name: /Tests/ })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    const clear = within(dialog).getByRole("button", { name: "Clear" });
+    expect(clear.hasAttribute("disabled")).toBe(true);
+    const sort = within(dialog).getByRole("radiogroup", {
+      name: "Sort diff files",
+    });
+    expect(
+      within(sort)
+        .getByRole("radio", { name: "Priority" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    expect(
+      within(dialog)
+        .getByRole("button", { name: /Low focus/ })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    expect(within(dialog).getByLabelText("Filter steps")).toBeDefined();
+    expect(within(dialog).getByText("Change a")).toBeDefined();
   });
 
   test("the commit pager shows position and title and j/k move between commits", () => {
@@ -1420,32 +1546,96 @@ describe("DiffView", () => {
       "list failed",
     );
   });
-  test("Commits mode can switch One at a time on and off", () => {
+  test("One at a time, Steps and Commits are mutually exclusive", () => {
     const sha = "a".repeat(40);
+    const commitFile = makeFile({
+      path: "src/c.ts",
+      hunks: [
+        makeHunk({
+          header: "@@ -1,1 +1,2 @@",
+          lines: [
+            makeLine({ kind: "add", newNumber: 2, text: "commit added" }),
+          ],
+        }),
+      ],
+    });
     const commits = makeCommitsController({
-      commits: [makeCommit({ sha })],
+      commits: [makeCommit({ sha, title: "Commit a" })],
       activeSHA: sha,
-      diff: makeCommitDiff(sha, [fileA(), fileB()]),
+      diff: makeCommitDiff(sha, [commitFile, fileA()]),
     });
-    renderDiff({ commits, mode: "commits" });
-
-    expect(screen.getByText("alpha added")).toBeDefined();
-    expect(screen.getByText("beta added")).toBeDefined();
-
-    fireEvent.click(screen.getByRole("button", { name: /^Commits/ }));
-    const dialog = screen.getByRole("dialog", { name: "Diff files" });
-    const chip = within(dialog).getByRole("button", {
-      name: "One at a time",
+    const walkthrough: Walkthrough = {
+      steps: [
+        {
+          id: "step-1",
+          title: "Change a",
+          additions: 1,
+          deletions: 0,
+          files: [{ path: "src/a.ts", hunks: [0] }],
+        },
+      ],
+    };
+    renderDiff({ walkthrough, commits });
+    const dialog = openFiles();
+    const one = within(dialog).getByRole("button", { name: "One at a time" });
+    const steps = within(dialog).getByRole("button", { name: "Steps" });
+    const commitsButton = within(dialog).getByRole("button", {
+      name: "Commits",
     });
-    fireEvent.click(chip);
 
-    expect(chip.getAttribute("aria-pressed")).toBe("true");
+    expect(one.getAttribute("aria-pressed")).toBe("true");
+    expect(steps.getAttribute("aria-pressed")).toBe("false");
+    expect(commitsButton.getAttribute("aria-pressed")).toBe("false");
     expect(screen.getByText("alpha added")).toBeDefined();
     expect(screen.queryByText("beta added")).toBeNull();
 
-    fireEvent.click(chip);
-    expect(chip.getAttribute("aria-pressed")).toBe("false");
+    // Commits is exclusive with One at a time.
+    fireEvent.click(commitsButton);
+    expect(useUIStore.getState().diffMode).toBe("commits");
+    expect(commitsButton.getAttribute("aria-pressed")).toBe("true");
+    expect(one.getAttribute("aria-pressed")).toBe("false");
+    expect(steps.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByText("commit added")).toBeDefined();
     expect(screen.getByText("alpha added")).toBeDefined();
-    expect(screen.getByText("beta added")).toBeDefined();
+
+    // Selecting One at a time deselects Commits and returns to Files.
+    fireEvent.click(one);
+    expect(useUIStore.getState().diffMode).toBe("files");
+    expect(one.getAttribute("aria-pressed")).toBe("true");
+    expect(commitsButton.getAttribute("aria-pressed")).toBe("false");
+    expect(steps.getAttribute("aria-pressed")).toBe("false");
+    expect(within(dialog).getByLabelText("Filter files")).toBeDefined();
+    expect(screen.queryByText("commit added")).toBeNull();
+    expect(screen.getByText("alpha added")).toBeDefined();
+    expect(screen.queryByText("beta added")).toBeNull();
+
+    // Steps is exclusive with Commits and with One at a time.
+    fireEvent.click(steps);
+    expect(useUIStore.getState().diffMode).toBe("path");
+    expect(steps.getAttribute("aria-pressed")).toBe("true");
+    expect(one.getAttribute("aria-pressed")).toBe("false");
+    expect(commitsButton.getAttribute("aria-pressed")).toBe("false");
+    expect(within(dialog).getByLabelText("Filter steps")).toBeDefined();
+    expect(screen.getByText("alpha added")).toBeDefined();
+
+    // Steps -> Commits swaps directly.
+    fireEvent.click(commitsButton);
+    expect(useUIStore.getState().diffMode).toBe("commits");
+    expect(commitsButton.getAttribute("aria-pressed")).toBe("true");
+    expect(steps.getAttribute("aria-pressed")).toBe("false");
+    expect(one.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByText("commit added")).toBeDefined();
+
+    // Selecting One at a time deselects Steps too.
+    fireEvent.click(steps);
+    expect(useUIStore.getState().diffMode).toBe("path");
+    expect(steps.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(one);
+    expect(useUIStore.getState().diffMode).toBe("files");
+    expect(one.getAttribute("aria-pressed")).toBe("true");
+    expect(steps.getAttribute("aria-pressed")).toBe("false");
+    expect(commitsButton.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByText("alpha added")).toBeDefined();
+    expect(screen.queryByText("beta added")).toBeNull();
   });
 });
