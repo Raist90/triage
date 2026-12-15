@@ -135,6 +135,52 @@ describe("buildCommentMask", () => {
     ).toEqual([false, false, false]);
   });
 
+  test("keeps directives even when spans classify them as comments", () => {
+    expect(
+      mask("Dockerfile", [
+        line(
+          "# syntax=docker/dockerfile:1",
+          { newNumber: 1 },
+          commentSpans("# syntax=docker/dockerfile:1"),
+        ),
+        line("# escape=\\", { newNumber: 2 }, commentSpans("# escape=\\")),
+      ]),
+    ).toEqual([false, false]);
+    expect(
+      mask("src/a.go", [
+        line(
+          "//go:build linux",
+          { newNumber: 1 },
+          commentSpans("//go:build linux"),
+        ),
+        line(
+          "// +build linux",
+          { newNumber: 2 },
+          commentSpans("// +build linux"),
+        ),
+        line(
+          "//go:generate go run ./gen",
+          { newNumber: 3 },
+          commentSpans("//go:generate go run ./gen"),
+        ),
+      ]),
+    ).toEqual([false, false, false]);
+    expect(
+      mask("src/a.py", [
+        line(
+          "#!/usr/bin/env python",
+          { newNumber: 1 },
+          commentSpans("#!/usr/bin/env python"),
+        ),
+        line(
+          "# -*- coding: utf-8 -*-",
+          { newNumber: 2 },
+          commentSpans("# -*- coding: utf-8 -*-"),
+        ),
+      ]),
+    ).toEqual([false, false]);
+  });
+
   test("keeps a trailing comment on a code line", () => {
     expect(mask("src/a.ts", [line("const a = 1; // note")])).toEqual([false]);
   });
