@@ -53,18 +53,67 @@ func (s *Server) loadDiff(ctx context.Context, owner, repo string, number int, s
 	return body, nil
 }
 
+// loadCommitDiff returns the raw unified diff for one immutable commit SHA,
+// cached by ETag. A fresh entry answers without a network request; a stale or
+// refreshed entry revalidates with its ETag, the same way loadDiff does.
+func (s *Server) loadCommitDiff(ctx context.Context, owner, repo, sha string, refresh bool) ([]byte, error) {
+	vars := commitVars{Owner: owner, Repo: repo, SHA: sha}
+
+	key, err := cache.Key("github", commitDiffRoute, vars)
+	if err != nil {
+		result, fetchErr := s.github.CommitDiff(ctx, owner, repo, sha, "")
+		if fetchErr != nil {
+			return nil, fetchErr
+		}
+		return result.Body, nil
+	}
+
+	entry, fresh := s.cache.Get(key, s.cfg.Cache.REST)
+	if fresh && !refresh {
+		if body, ok := decodeRawDiff(entry.Body); ok {
+			return body, nil
+		}
+	}
+
+	etag := ""
+	body := []byte(nil)
+	if entry != nil {
+		etag = entry.ETag
+		body, _ = decodeRawDiff(entry.Body)
+	}
+	result, err := s.github.CommitDiff(ctx, owner, repo, sha, etag)
+	if err != nil {
+		return nil, err
+	}
+	if !result.NotModified {
+		body = result.Body
+	}
+	if err := s.cache.Put(key, cache.Entry{Body: encodeRawDiff(body), ETag: result.ETag, SHA: sha}); err != nil {
+		s.logger.Warn("cache write failed", "err", err)
+	}
+	return body, nil
+}
+
+// annotateDiffFiles classifies each file and builds its highlighted hunks
+// without semantic analysis, ranking or a walkthrough.
+func annotateDiffFiles(files []diff.File) {
+	for index := range files {
+		files[index].Kinds = diff.Kinds(files[index].Path)
+		if !files[index].Binary {
+			files[index].Hunks = diff.BuildHunksFor(files[index].Path, files[index].Patch)
+			diff.Highlight(files[index].Path, files[index].Hunks)
+		}
+	}
+}
+
 // buildDiffResponse parses the unified diff, annotates it with sem where
 // available and ranks the files for review.
 func buildDiffResponse(ctx context.Context, body []byte, sha string) diff.Response {
 	files := diff.Parse(body)
 	report, available := diff.Semantic(ctx, body)
+	annotateDiffFiles(files)
 	for index := range files {
-		files[index].Kinds = diff.Kinds(files[index].Path)
 		files[index].Semantic = report.Changes[files[index].Path]
-		if !files[index].Binary {
-			files[index].Hunks = diff.BuildHunksFor(files[index].Path, files[index].Patch)
-			diff.Highlight(files[index].Path, files[index].Hunks)
-		}
 	}
 	diff.Prioritize(files)
 	response := diff.Response{

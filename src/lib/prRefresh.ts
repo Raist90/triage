@@ -1,6 +1,11 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { getPR, getPRDiff } from "./api";
-import type { PR, PRDetailResponse, PRDiffResponse } from "./types";
+import { getPR, getPRCommits, getPRDiff } from "./api";
+import type {
+  PR,
+  PRCommitsResponse,
+  PRDetailResponse,
+  PRDiffResponse,
+} from "./types";
 
 /** A diff response described a commit other than the one requested. */
 export class HeadMovedError extends Error {
@@ -26,6 +31,29 @@ export async function loadDiffForHead(
   if (diff.headSHA === headSHA) return diff;
   if (diff.headSHA !== "") {
     queryClient.setQueryData(["pr-diff", repo, number, diff.headSHA], diff);
+  }
+  void queryClient.invalidateQueries({ queryKey: ["pr", repo, number] });
+  throw new HeadMovedError();
+}
+
+/**
+ * Loads one head's commit list. A response for another head is filed under the
+ * head it describes and the detail is invalidated, mirroring loadDiffForHead.
+ */
+export async function loadCommitsForHead(
+  queryClient: QueryClient,
+  repo: string,
+  number: number,
+  headSHA: string,
+  refresh = false,
+): Promise<PRCommitsResponse> {
+  const result = await getPRCommits({ repo, number, refresh });
+  if (result.headSHA === headSHA) return result;
+  if (result.headSHA !== "") {
+    queryClient.setQueryData(
+      ["pr-commits", repo, number, result.headSHA],
+      result,
+    );
   }
   void queryClient.invalidateQueries({ queryKey: ["pr", repo, number] });
   throw new HeadMovedError();

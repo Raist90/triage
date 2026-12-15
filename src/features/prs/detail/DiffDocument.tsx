@@ -3,6 +3,7 @@ import { RefreshCw } from "lucide-react";
 import { Button } from "../../../components/ui";
 import { describeError } from "../../../lib/api";
 import type { PR, PRDiffResponse } from "../../../lib/types";
+import type { CommitsController } from "../diff/useCommits";
 import type { DiffCommentsController } from "../diff/useDiffComments";
 import { DiffView, type DiffTarget } from "../diff/DiffView";
 
@@ -12,12 +13,14 @@ export function DiffDocument({
   prKey,
   diffQuery,
   comments,
+  commits,
   focusTarget,
 }: {
   pr: PR;
   prKey: string;
   diffQuery: UseQueryResult<PRDiffResponse, Error>;
   comments: DiffCommentsController;
+  commits?: CommitsController;
   focusTarget?: DiffTarget;
 }) {
   if (diffQuery.isPending) {
@@ -75,6 +78,7 @@ export function DiffDocument({
         semanticAvailable={diffQuery.data.semanticAvailable}
         walkthrough={diffQuery.data.walkthrough}
         comments={comments}
+        commits={commits}
         headSHA={pr.headSHA}
         canComment={pr.state === "open" && pr.headSHA !== ""}
         viewerLogin={pr.viewerLogin}

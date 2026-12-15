@@ -29,6 +29,29 @@ const prListRoute = "prs-v2"
 // it.
 const prCommentsRoute = "pr-comments-v2"
 
+// prCommitsRoute is the cache route for one PR head's commit list. The head
+// is part of the key, so a moved head is a different entry.
+const prCommitsRoute = "pr-commits-v1"
+
+// commitDiffRoute is the cache route for one immutable commit diff, keyed by
+// SHA.
+const commitDiffRoute = "commit-diff-v1"
+
+// prCommitsVars is the cache-key shape for one PR head's commit list.
+type prCommitsVars struct {
+	Owner   string `json:"owner"`
+	Repo    string `json:"repo"`
+	Number  int    `json:"number"`
+	HeadSHA string `json:"headSHA"`
+}
+
+// commitVars is the cache-key shape for one commit diff.
+type commitVars struct {
+	Owner string `json:"owner"`
+	Repo  string `json:"repo"`
+	SHA   string `json:"sha"`
+}
+
 // listVars is the cache-key shape for one tab request.
 type listVars struct {
 	Tab   string   `json:"tab"`

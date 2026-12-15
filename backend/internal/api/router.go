@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"log/slog"
@@ -31,11 +32,33 @@ var allowedOrigins = map[string]struct{}{
 	"https://tauri.localhost": {},
 }
 
+// githubAPI is every provider call the API layer makes. The concrete
+// *github.Client implements it; tests provide a fake.
+type githubAPI interface {
+	ListPRs(ctx context.Context, tab, repo string, repos []string) (github.ListResult, error)
+	GetPR(ctx context.Context, owner, repo string, number int) (github.PR, error)
+	Diff(ctx context.Context, owner, repo string, number int, etag string) (github.DiffResult, error)
+	ListPRCommits(ctx context.Context, owner, repo string, number int) (github.PRCommits, error)
+	CommitDiff(ctx context.Context, owner, repo, sha, etag string) (github.DiffResult, error)
+	SubmitReview(ctx context.Context, owner, repo string, number int, event, body string) error
+	ListPendingReviews(ctx context.Context, owner, repo string, number int) ([]int64, error)
+	CreatePendingReview(ctx context.Context, owner, repo string, number int, commitID string, comments []github.DraftComment) (int64, error)
+	SubmitPendingReview(ctx context.Context, owner, repo string, number int, reviewID int64, event, body string) error
+	DeletePendingReview(ctx context.Context, owner, repo string, number int, reviewID int64) error
+	ListReviewComments(ctx context.Context, owner, repo string, number int) ([]github.InlineComment, error)
+	ListReviewCommentsForReview(ctx context.Context, owner, repo string, number int, reviewID int64) ([]github.InlineComment, error)
+	DeleteReviewComment(ctx context.Context, owner, repo string, commentID int64) error
+	CreateReviewComment(ctx context.Context, owner, repo string, number int, comment github.NewInlineComment) error
+	SetDraft(ctx context.Context, owner, repo string, number int, draft bool) error
+	ClosePR(ctx context.Context, owner, repo string, number int) error
+	MergeSquash(ctx context.Context, owner, repo string, number int, sha string) error
+}
+
 // Server holds the dependencies handed to every handler.
 type Server struct {
 	cfg       config.Config
 	cache     *cache.Cache
-	github    *github.Client
+	github    githubAPI
 	runner    *actions.Runner
 	artifacts *actions.Store
 	worktrees *worktree.Manager
@@ -49,10 +72,14 @@ func NewServer(cfg config.Config, c *cache.Cache, gh *github.Client, runner *act
 	if logger == nil {
 		logger = slog.Default()
 	}
+	var provider githubAPI
+	if gh != nil {
+		provider = gh
+	}
 	return &Server{
 		cfg:       cfg,
 		cache:     c,
-		github:    gh,
+		github:    provider,
 		runner:    runner,
 		artifacts: artifacts,
 		worktrees: worktrees,

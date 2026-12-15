@@ -4,6 +4,7 @@ package api
 import (
 	"github.com/Raist90/triage/backend/internal/actions"
 	"github.com/Raist90/triage/backend/internal/config"
+	"github.com/Raist90/triage/backend/internal/diff"
 	"github.com/Raist90/triage/backend/internal/github"
 )
 
@@ -95,4 +96,20 @@ type actionResponse struct {
 	Job      *actions.Job      `json:"job,omitempty"`
 	Artifact *actions.Artifact `json:"artifact,omitempty"`
 	Stale    bool              `json:"stale,omitempty" doc:"The artifact was produced for an older commit"`
+}
+
+// commitsResponse is the bounded commit list for a PR head.
+type commitsResponse struct {
+	HeadSHA   string            `json:"headSHA"`
+	Commits   []github.PRCommit `json:"commits"`
+	Truncated bool              `json:"truncated,omitempty" doc:"True when the PR has more commits than the cap"`
+}
+
+// commitDiffResponse is one commit's parsed diff. No semantic annotations,
+// review ranking or walkthrough: those belong to the head diff.
+type commitDiffResponse struct {
+	SHA       string      `json:"sha"`
+	Files     []diff.File `json:"files"`
+	Additions int         `json:"additions"`
+	Deletions int         `json:"deletions"`
 }

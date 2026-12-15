@@ -5,8 +5,11 @@ import type {
   DiffLine,
   InlineComment,
   PR,
+  PRCommit,
+  PRCommitDiffResponse,
   PRDiffResponse,
 } from "../lib/types";
+import type { CommitsController } from "../features/prs/diff/useCommits";
 import type { DiffCommentsController } from "../features/prs/diff/useDiffComments";
 
 export function makeLine(line: Partial<DiffLine> & { text: string }): DiffLine {
@@ -138,6 +141,48 @@ export function makeCommentsController(
     deletingID: null,
     submit: async () => null,
     remove: async () => null,
+    ...overrides,
+  };
+}
+
+export function makeCommit(commit: Partial<PRCommit> = {}): PRCommit {
+  const sha = commit.sha ?? "a".repeat(40);
+  return {
+    sha,
+    title: `Commit ${sha.slice(0, 7)}`,
+    author: "octocat",
+    committedAt: "2026-06-15T11:50:00Z",
+    ...commit,
+  };
+}
+
+export function makeCommitDiff(
+  sha: string,
+  files: DiffFile[] = [],
+): PRCommitDiffResponse {
+  return {
+    sha,
+    files,
+    additions: files.reduce((sum, file) => sum + file.additions, 0),
+    deletions: files.reduce((sum, file) => sum + file.deletions, 0),
+  };
+}
+
+export function makeCommitsController(
+  overrides: Partial<CommitsController> = {},
+): CommitsController {
+  return {
+    commits: [],
+    truncated: false,
+    commitsLoading: false,
+    commitsError: null,
+    retryCommits: () => {},
+    activeSHA: null,
+    selectCommit: () => {},
+    diff: undefined,
+    diffLoading: false,
+    diffError: null,
+    retryDiff: () => {},
     ...overrides,
   };
 }

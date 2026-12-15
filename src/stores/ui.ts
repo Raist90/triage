@@ -13,7 +13,7 @@ export type PRFilterSection = "review" | "checks" | "authors" | "repos";
 export type DiffSort = "priority" | "path";
 
 /** The diff lists files or walks the deterministic review path. */
-export type DiffMode = "files" | "path";
+export type DiffMode = "files" | "path" | "commits";
 
 /**
  * A row click that must open the document with Context collapsed. The token
@@ -62,7 +62,7 @@ type UIState = {
   hiddenFileKinds: DiffFileKind[];
   /** Priority keeps the highest-focus file first; path restores patch order. */
   diffSort: DiffSort;
-  /** Files keeps the filterable file list; path walks the synthetic commits. */
+  /** Files keeps the filterable file list; path walks synthetic steps; commits walks real commits. */
   diffMode: DiffMode;
   /** Whether low-focus files are hidden from the diff file list. */
   hideLowPriority: boolean;

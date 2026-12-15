@@ -11,14 +11,22 @@ import { useUIStore } from "../../../stores/ui";
 import type { DiffFile, Walkthrough } from "../../../lib/types";
 import {
   makeCommentsController,
+  makeCommit,
+  makeCommitDiff,
+  makeCommitsController,
   makeFile,
   makeHunk,
   makeInlineComment,
   makeLine,
   makePR,
 } from "../../../test/fixtures";
+import type { PR } from "../../../lib/types";
+import type { CommitsController } from "./useCommits";
 import type { DiffCommentsController } from "./useDiffComments";
-import { ReviewFindingsContext } from "./ReviewFindingsContext";
+import {
+  ReviewFindingsContext,
+  type ReviewFindingsValue,
+} from "./ReviewFindingsContext";
 import { DiffView } from "./DiffView";
 
 const initialUIState = useUIStore.getState();
@@ -102,34 +110,49 @@ function mockPaneGeometry(
   }
 }
 
-function renderDiff(
-  overrides: {
-    files?: DiffFile[];
-    canComment?: boolean;
-    focusTarget?: { path: string; line?: number; token: number };
-    comments?: DiffCommentsController;
-    semantic?: boolean;
-    walkthrough?: Walkthrough;
-    mode?: "files" | "path";
-  } = {},
-) {
+type RenderDiffOverrides = {
+  files?: DiffFile[];
+  canComment?: boolean;
+  focusTarget?: {
+    path: string;
+    line?: number;
+    findingID?: string;
+    token: number;
+  };
+  comments?: DiffCommentsController;
+  commits?: CommitsController;
+  pr?: Partial<PR>;
+  findings?: ReviewFindingsValue;
+  semantic?: boolean;
+  walkthrough?: Walkthrough;
+  mode?: "files" | "path" | "commits";
+};
+
+function diffElement(overrides: RenderDiffOverrides = {}) {
   const files = overrides.files ?? [fileA(), fileB()];
+  return (
+    <ReviewFindingsContext value={overrides.findings ?? { stale: false }}>
+      <DiffView
+        pr={makePR({ headSHA, ...overrides.pr })}
+        files={files}
+        semanticAvailable={overrides.semantic ?? false}
+        walkthrough={overrides.walkthrough}
+        comments={overrides.comments ?? makeCommentsController()}
+        commits={overrides.commits}
+        headSHA={headSHA}
+        canComment={overrides.canComment ?? false}
+        viewerLogin="viewer"
+        focusTarget={overrides.focusTarget}
+      />
+    </ReviewFindingsContext>
+  );
+}
+
+function renderDiff(overrides: RenderDiffOverrides = {}) {
   if (overrides.mode) {
     act(() => useUIStore.setState({ diffMode: overrides.mode }));
   }
-  return render(
-    <DiffView
-      pr={makePR({ headSHA })}
-      files={files}
-      semanticAvailable={overrides.semantic ?? false}
-      walkthrough={overrides.walkthrough}
-      comments={overrides.comments ?? makeCommentsController()}
-      headSHA={headSHA}
-      canComment={overrides.canComment ?? false}
-      viewerLogin="viewer"
-      focusTarget={overrides.focusTarget}
-    />,
-  );
+  return render(diffElement(overrides));
 }
 
 function openFiles() {
@@ -1130,6 +1153,270 @@ describe("DiffView", () => {
           .getByRole("button", { name: /e\.ts/ })
           .getAttribute("aria-current"),
       ).toBe("location"),
+    );
+  });
+  test("Commits chip appears only when the PR has commits and swaps the popover controls", () => {
+    const commits = makeCommitsController({
+      commits: [makeCommit({ sha: "a".repeat(40) })],
+      activeSHA: "a".repeat(40),
+      diff: makeCommitDiff("a".repeat(40), [fileA()]),
+    });
+    const first = renderDiff({
+      pr: { commitCount: 0 },
+      commits,
+    });
+    let dialog = openFiles();
+    expect(
+      within(dialog).queryByRole("button", { name: "Commits" }),
+    ).toBeNull();
+    first.unmount();
+    act(() => useUIStore.setState(initialUIState, true));
+
+    const a = fileA();
+    a.kinds = ["test"];
+    a.review = { band: "high", score: 90, changes: {}, signals: {} };
+    renderDiff({
+      files: [a, fileB()],
+      semantic: true,
+      commits,
+    });
+    dialog = openFiles();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Commits" }));
+
+    expect(useUIStore.getState().diffMode).toBe("commits");
+    const commitsDialog = screen.getByRole("dialog", { name: "Diff files" });
+    expect(
+      within(commitsDialog).getByText(
+        "Commits show one commit at a time. Comments and findings appear in Files mode.",
+      ),
+    ).toBeDefined();
+    expect(
+      within(commitsDialog).getByLabelText("Filter commits"),
+    ).toBeDefined();
+    expect(
+      within(commitsDialog).queryByRole("button", { name: "One at a time" }),
+    ).toBeNull();
+    expect(
+      within(commitsDialog).queryByRole("button", { name: "Map" }),
+    ).toBeNull();
+    expect(
+      within(commitsDialog).queryByRole("group", { name: "Hide file types" }),
+    ).toBeNull();
+    expect(
+      within(commitsDialog).queryByRole("radiogroup", {
+        name: "Sort diff files",
+      }),
+    ).toBeNull();
+    expect(within(commitsDialog).queryByText("1 cosmetic")).toBeNull();
+  });
+
+  test("the commit pager shows position and title and j/k move between commits", () => {
+    const c1 = makeCommit({ sha: "a".repeat(40) });
+    const c2 = makeCommit({ sha: "b".repeat(40), title: "Second commit" });
+    const c3 = makeCommit({ sha: "c".repeat(40), title: "Third commit" });
+    const selectCommit = mock(() => {});
+    const commits = makeCommitsController({
+      commits: [c1, c2, c3],
+      activeSHA: c2.sha,
+      selectCommit,
+      diff: makeCommitDiff(c2.sha, [fileA()]),
+    });
+    renderDiff({ commits, mode: "commits" });
+
+    const group = screen.getByRole("group", { name: "Commits" });
+    expect(within(group).getByText("2/3")).toBeDefined();
+    expect(within(group).getByText("Second commit")).toBeDefined();
+    expect(within(group).getByText("bbbbbbb")).toBeDefined();
+
+    fireEvent.keyDown(window, { key: "j" });
+    expect(selectCommit).toHaveBeenLastCalledWith(c3.sha);
+    fireEvent.keyDown(window, { key: "k" });
+    expect(selectCommit).toHaveBeenLastCalledWith(c1.sha);
+  });
+
+  test("a commit renders only its files, all expanded, with comments and findings suppressed", () => {
+    const commitFile = makeFile({
+      path: "src/c.ts",
+      hunks: [
+        makeHunk({
+          header: "@@ -1,1 +1,2 @@",
+          lines: [makeLine({ kind: "add", newNumber: 2, text: "gamma added" })],
+        }),
+      ],
+    });
+    const sha = "a".repeat(40);
+    const commits = makeCommitsController({
+      commits: [makeCommit({ sha })],
+      activeSHA: sha,
+      diff: makeCommitDiff(sha, [fileA(), commitFile]),
+    });
+    const comments = makeCommentsController({
+      comments: [
+        makeInlineComment({
+          id: 7,
+          body: "Existing thread",
+          path: "src/a.ts",
+          line: 2,
+          commitID: headSHA,
+        }),
+      ],
+    });
+    renderDiff({
+      files: [fileB()],
+      canComment: true,
+      comments,
+      commits,
+      mode: "commits",
+      findings: {
+        stale: false,
+        review: {
+          findings: [
+            {
+              id: "finding-1",
+              file: "src/a.ts",
+              line: 2,
+              severity: "warning",
+              category: "risk",
+              anchored: true,
+              claim: "The claim.",
+              title: "The finding",
+            },
+          ],
+          verdict: { safeToMerge: true, summary: "Safe" },
+        },
+      },
+    });
+
+    expect(screen.getByText("alpha added")).toBeDefined();
+    expect(screen.getByText("gamma added")).toBeDefined();
+    expect(screen.queryByText("beta added")).toBeNull();
+    expect(screen.queryByText("Existing thread")).toBeNull();
+    expect(screen.queryByText("The finding")).toBeNull();
+    expect(
+      screen.queryAllByRole("button", { name: "Comment on this line" }),
+    ).toHaveLength(0);
+    expect(
+      screen.queryByRole("button", { name: /inline comments/ }),
+    ).toBeNull();
+  });
+
+  test("a finding jump leaves Commits mode and lands on the head hunk", async () => {
+    const scrollIntoView = mock(() => {});
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      const sha = "a".repeat(40);
+      const commits = makeCommitsController({
+        commits: [makeCommit({ sha })],
+        activeSHA: sha,
+        diff: makeCommitDiff(sha, [fileA()]),
+      });
+      const findings: ReviewFindingsValue = {
+        stale: false,
+        review: {
+          findings: [
+            {
+              id: "finding-1",
+              file: "src/b.ts",
+              line: 2,
+              severity: "warning",
+              category: "risk",
+              anchored: true,
+              claim: "The claim.",
+              title: "The finding",
+            },
+          ],
+          verdict: { safeToMerge: true, summary: "Safe" },
+        },
+      };
+      const view = renderDiff({
+        commits,
+        mode: "commits",
+        findings,
+      });
+      expect(useUIStore.getState().diffMode).toBe("commits");
+
+      view.rerender(
+        diffElement({
+          commits,
+          findings,
+          focusTarget: {
+            path: "src/b.ts",
+            line: 2,
+            findingID: "finding-1",
+            token: 1,
+          },
+        }),
+      );
+
+      await waitFor(() => expect(useUIStore.getState().diffMode).toBe("files"));
+      expect(screen.getByText("beta added")).toBeDefined();
+      await waitFor(() =>
+        expect(
+          document.querySelector("[data-finding-id='finding-1']"),
+        ).not.toBeNull(),
+      );
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  test("commit diff errors and empty commits render inside the pane", () => {
+    const sha = "a".repeat(40);
+    const retryDiff = mock(() => {});
+    const first = renderDiff({
+      commits: makeCommitsController({
+        commits: [makeCommit({ sha })],
+        activeSHA: sha,
+        diffError: new Error("patch failed"),
+        retryDiff,
+      }),
+      mode: "commits",
+    });
+    expect(screen.getByRole("alert").textContent).toContain("patch failed");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(retryDiff).toHaveBeenCalledTimes(1);
+    first.unmount();
+    act(() => useUIStore.setState(initialUIState, true));
+
+    renderDiff({
+      commits: makeCommitsController({
+        commits: [makeCommit({ sha })],
+        activeSHA: sha,
+        diff: makeCommitDiff(sha, []),
+      }),
+      mode: "commits",
+    });
+    expect(screen.getByText("This commit has no file changes.")).toBeDefined();
+  });
+
+  test("commit list loading and errors render in the pane and popover", () => {
+    const first = renderDiff({
+      commits: makeCommitsController({ commitsLoading: true }),
+      mode: "commits",
+    });
+    expect(screen.getByLabelText("Loading commits")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: /^Commits/ }));
+    let dialog = screen.getByRole("dialog", { name: "Diff files" });
+    expect(within(dialog).getByText("Loading commits…")).toBeDefined();
+    first.unmount();
+    act(() => useUIStore.setState(initialUIState, true));
+
+    const retryCommits = mock(() => {});
+    renderDiff({
+      commits: makeCommitsController({
+        commitsError: new Error("list failed"),
+        retryCommits,
+      }),
+      mode: "commits",
+    });
+    expect(screen.getByRole("alert").textContent).toContain("list failed");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(retryCommits).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: /^Commits/ }));
+    dialog = screen.getByRole("dialog", { name: "Diff files" });
+    expect(within(dialog).getByRole("alert").textContent).toContain(
+      "list failed",
     );
   });
 });

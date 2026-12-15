@@ -21,6 +21,7 @@ import { usePRMutations } from "./detail/usePRMutations";
 import { useReview } from "./detail/useReview";
 import type { DiffTarget } from "./diff/diffSelection";
 import { ReviewFindingsContext } from "./diff/ReviewFindingsContext";
+import { useCommits } from "./diff/useCommits";
 import { useDiffComments } from "./diff/useDiffComments";
 
 type PRDetailProps = {
@@ -153,6 +154,13 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
 
   // The diff is the document; comments only load while the PR is open.
   const diffComments = useDiffComments(repo, number, Boolean(isOpen));
+  const diffMode = useUIStore((state) => state.diffMode);
+  const commits = useCommits(
+    repo,
+    number,
+    headSHA,
+    Boolean(isOpen) && diffMode === "commits",
+  );
 
   // A published finding is rendered by its GitHub comment, so the index jump
   // targets that comment instead of a finding thread that no longer exists.
@@ -354,6 +362,7 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
                     prKey={prKey}
                     diffQuery={diffQuery}
                     comments={diffComments}
+                    commits={commits}
                     focusTarget={diffTarget ?? undefined}
                   />
                 </div>

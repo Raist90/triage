@@ -166,18 +166,24 @@ func (c *Client) MergeSquash(ctx context.Context, owner, repo string, number int
 
 // Diff fetches a PR diff. When etag is non-empty it is sent as If-None-Match.
 func (c *Client) Diff(ctx context.Context, owner, repo string, number int, etag string) (DiffResult, error) {
+	endpoint := fmt.Sprintf("%s/repos/%s/%s/pulls/%d",
+		c.web.baseURL, url.PathEscape(owner), url.PathEscape(repo), number)
+	return c.fetchDiff(ctx, endpoint, diffMediaType, etag, "pull request not found")
+}
+
+// fetchDiff requests one unified diff endpoint with the shared headers, ETag
+// handling, size bound and provider errors. Both the PR diff and per-commit
+// diffs go through it.
+func (c *Client) fetchDiff(ctx context.Context, endpoint, accept, etag, notFound string) (DiffResult, error) {
 	if !c.Configured() {
 		return DiffResult{}, &gql.APIError{Message: "GitHub is not configured"}
 	}
-
-	endpoint := fmt.Sprintf("%s/repos/%s/%s/pulls/%d",
-		c.web.baseURL, url.PathEscape(owner), url.PathEscape(repo), number)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return DiffResult{}, &gql.APIError{Message: "could not build request"}
 	}
-	req.Header.Set("Accept", diffMediaType)
+	req.Header.Set("Accept", accept)
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
@@ -205,7 +211,7 @@ func (c *Client) Diff(ctx context.Context, owner, repo string, number int, etag 
 		}
 		return DiffResult{Body: body, ETag: resp.Header.Get("ETag")}, nil
 	case resp.StatusCode == http.StatusNotFound:
-		return DiffResult{}, &gql.APIError{Status: resp.StatusCode, Message: "pull request not found"}
+		return DiffResult{}, &gql.APIError{Status: resp.StatusCode, Message: notFound}
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 		return DiffResult{}, &gql.APIError{Status: resp.StatusCode, Message: "provider rejected credentials"}
 	case resp.StatusCode == http.StatusTooManyRequests:

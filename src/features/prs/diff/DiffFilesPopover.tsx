@@ -1,8 +1,11 @@
 import { EyeOff, ListTree, Search, X } from "lucide-react";
 import { useRef, type ComponentProps, type RefObject } from "react";
+import { Button } from "../../../components/ui";
+import { describeError } from "../../../lib/api";
 import { cx } from "../../../lib/cx";
+import { formatAgo } from "../../../lib/time";
 import { useOverlaySide } from "../../../lib/useOverlaySide";
-import type { DiffFile, WalkthroughStep } from "../../../lib/types";
+import type { DiffFile, PRCommit, WalkthroughStep } from "../../../lib/types";
 import { useUIStore } from "../../../stores/ui";
 import {
   DIFF_FILE_KINDS,
@@ -25,14 +28,24 @@ type DiffFilesPopoverProps = {
   hasSemantic: boolean;
   showSemanticRail: boolean;
   hasPath: boolean;
+  hasCommits: boolean;
   pathMode: boolean;
+  commitMode: boolean;
   steps: WalkthroughStep[];
   activeStepID?: string;
+  commits: PRCommit[];
+  commitsTruncated: boolean;
+  commitsLoading: boolean;
+  commitsError: Error | null;
+  activeCommitSHA: string | null;
   onFilterChange: (value: string) => void;
   onSelectFile: (key: string) => void;
   onSelectStep: (id: string) => void;
+  onSelectCommit: (sha: string) => void;
   onToggleFocusMode: () => void;
   onTogglePathMode: () => void;
+  onToggleCommitMode: () => void;
+  onRetryCommits: () => void;
   onToggleSemanticRail: () => void;
   onClearFileKinds: () => void;
   onClose: () => void;
@@ -54,14 +67,24 @@ export function DiffFilesPopover({
   hasSemantic,
   showSemanticRail,
   hasPath,
+  hasCommits,
   pathMode,
+  commitMode,
   steps,
   activeStepID,
+  commits,
+  commitsTruncated,
+  commitsLoading,
+  commitsError,
+  activeCommitSHA,
   onFilterChange,
   onSelectFile,
   onSelectStep,
+  onSelectCommit,
   onToggleFocusMode,
   onTogglePathMode,
+  onToggleCommitMode,
+  onRetryCommits,
   onToggleSemanticRail,
   onClearFileKinds,
   onClose,
@@ -87,14 +110,25 @@ export function DiffFilesPopover({
   const visibleSteps = steps
     .map((step, index) => ({ step, index }))
     .filter(({ step }) => !query || step.title.toLowerCase().includes(query));
+  const visibleCommits = commits.filter(
+    (commit) =>
+      !query ||
+      commit.title.toLowerCase().includes(query) ||
+      commit.sha.slice(0, 7).toLowerCase().includes(query),
+  );
 
   const first = matched[0];
   const firstStep = visibleSteps[0]?.step;
-  const footer = pathMode
+  const firstCommit = visibleCommits[0];
+  const footer = commitMode
     ? query
-      ? `${visibleSteps.length} of ${steps.length} steps`
-      : `${steps.length} ${steps.length === 1 ? "step" : "steps"}`
-    : `${matched.length} of ${files.length} files`;
+      ? `${visibleCommits.length} of ${commits.length} ${commits.length === 1 ? "commit" : "commits"}`
+      : `${commits.length} ${commits.length === 1 ? "commit" : "commits"}`
+    : pathMode
+      ? query
+        ? `${visibleSteps.length} of ${steps.length} steps`
+        : `${steps.length} ${steps.length === 1 ? "step" : "steps"}`
+      : `${matched.length} of ${files.length} files`;
   return (
     <div
       ref={panelRef}
@@ -116,7 +150,10 @@ export function DiffFilesPopover({
           onKeyDown={(event) => {
             if (event.key === "Enter") {
               event.preventDefault();
-              if (pathMode) {
+              if (commitMode) {
+                if (!firstCommit) return;
+                onSelectCommit(firstCommit.sha);
+              } else if (pathMode) {
                 if (!firstStep) return;
                 onSelectStep(firstStep.id);
               } else {
@@ -135,8 +172,20 @@ export function DiffFilesPopover({
             }
             onClose();
           }}
-          placeholder={pathMode ? "Filter steps" : "Filter files"}
-          aria-label={pathMode ? "Filter steps" : "Filter files"}
+          placeholder={
+            commitMode
+              ? "Filter commits"
+              : pathMode
+                ? "Filter steps"
+                : "Filter files"
+          }
+          aria-label={
+            commitMode
+              ? "Filter commits"
+              : pathMode
+                ? "Filter steps"
+                : "Filter files"
+          }
           autoFocus
           className="h-7 min-w-0 flex-1 rounded-sm border border-line bg-surface px-2 text-meta text-fg placeholder:text-fg-faint focus:border-line-strong focus:outline-none"
         />
@@ -150,140 +199,244 @@ export function DiffFilesPopover({
         </button>
       </div>
 
-      <div className="shrink-0 border-b border-line p-2">
-        {kinds.length > 0 ? (
-          <div
-            role="group"
-            aria-label="Hide file types"
-            className="flex flex-wrap gap-1"
-          >
-            {kinds.map((kind) => (
+      {commitMode ? (
+        <div className="shrink-0 border-b border-line p-2">
+          <p className="text-meta text-fg-faint">
+            Commits show one commit at a time. Comments and findings appear in
+            Files mode.
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-1">
+            {hasPath ? (
               <Chip
-                key={kind}
-                active={hiddenKinds.includes(kind)}
-                aria-pressed={hiddenKinds.includes(kind)}
-                aria-label={`${FILE_KIND_LABEL[kind]}, ${selection.kindCounts[kind]} ${selection.kindCounts[kind] === 1 ? "file" : "files"}, ${hiddenKinds.includes(kind) ? "hidden" : "shown"}`}
-                onClick={() => toggleFileKind(kind)}
+                active={false}
+                aria-pressed={false}
+                onClick={onTogglePathMode}
               >
-                {hiddenKinds.includes(kind) ? (
-                  <EyeOff className="size-3.5 shrink-0" aria-hidden />
-                ) : null}
-                {FILE_KIND_LABEL[kind]}
-                <span className="font-mono text-micro text-fg-faint tabular-nums">
-                  {selection.kindCounts[kind]}
-                </span>
+                <ListTree className="size-3.5" aria-hidden />
+                Steps
               </Chip>
-            ))}
-          </div>
-        ) : null}
-
-        <div className="mt-2 flex flex-wrap items-center gap-1">
-          <Chip
-            active={focusMode}
-            aria-pressed={focusMode}
-            disabled={pathMode}
-            title={
-              pathMode
-                ? "Steps already open one commit at a time"
-                : focusMode
-                  ? "Open every file"
-                  : "Open one file at a time"
-            }
-            onClick={onToggleFocusMode}
-          >
-            One at a time
-          </Chip>
-          {hasPath ? (
-            <Chip
-              active={pathMode}
-              aria-pressed={pathMode}
-              onClick={onTogglePathMode}
-            >
-              <ListTree className="size-3.5" aria-hidden />
-              Steps
-            </Chip>
-          ) : null}
-          {hasSemantic ? (
-            <Chip
-              active={showSemanticRail}
-              aria-pressed={showSemanticRail}
-              onClick={onToggleSemanticRail}
-            >
-              Map
-            </Chip>
-          ) : null}
-          {selection.cosmeticFiles > 0 ? (
-            <span className="ml-auto font-mono text-micro text-fg-faint tabular-nums">
-              {selection.cosmeticFiles} cosmetic
-            </span>
-          ) : null}
-        </div>
-
-        {selection.hasReview ? (
-          <div className="mt-2 flex items-center gap-1">
-            <div
-              role="radiogroup"
-              aria-label="Sort diff files"
-              className="flex items-center gap-1"
-              onKeyDown={(event) => {
-                const delta =
-                  event.key === "ArrowRight" || event.key === "ArrowDown"
-                    ? 1
-                    : event.key === "ArrowLeft" || event.key === "ArrowUp"
-                      ? -1
-                      : 0;
-                if (delta === 0) return;
-                event.preventDefault();
-                const next = sort === "priority" ? "path" : "priority";
-                setSort(next);
-                (next === "path" ? pathRef : priorityRef).current?.focus();
-              }}
-            >
-              <SortRadio
-                label="Priority"
-                active={sort === "priority"}
-                buttonRef={priorityRef}
-                onClick={() => setSort("priority")}
-              />
-              <SortRadio
-                label="Path"
-                active={sort === "path"}
-                buttonRef={pathRef}
-                onClick={() => setSort("path")}
-              />
-            </div>
-            {selection.lowCount > 0 ? (
+            ) : null}
+            {hasCommits ? (
               <Chip
-                active={hideLowPriority}
-                aria-pressed={hideLowPriority}
-                onClick={toggleLowPriority}
-                className="ml-auto"
+                active={commitMode}
+                aria-pressed={commitMode}
+                onClick={onToggleCommitMode}
               >
-                Low focus
-                <span className="font-mono text-micro text-fg-faint tabular-nums">
-                  {selection.lowCount}
-                </span>
+                Commits
               </Chip>
             ) : null}
           </div>
-        ) : null}
-
-        {selection.hiddenByKind > 0 ? (
-          <p className="mt-2 flex items-center gap-2 font-mono text-micro text-fg-faint">
-            {selection.hiddenByKind} hidden
-            <button
-              type="button"
-              onClick={onClearFileKinds}
-              className="text-fg-muted underline decoration-line-strong underline-offset-2 transition-colors hover:text-fg"
+        </div>
+      ) : (
+        <div className="shrink-0 border-b border-line p-2">
+          {kinds.length > 0 ? (
+            <div
+              role="group"
+              aria-label="Hide file types"
+              className="flex flex-wrap gap-1"
             >
-              Clear
-            </button>
-          </p>
-        ) : null}
-      </div>
+              {kinds.map((kind) => (
+                <Chip
+                  key={kind}
+                  active={hiddenKinds.includes(kind)}
+                  aria-pressed={hiddenKinds.includes(kind)}
+                  aria-label={`${FILE_KIND_LABEL[kind]}, ${selection.kindCounts[kind]} ${selection.kindCounts[kind] === 1 ? "file" : "files"}, ${hiddenKinds.includes(kind) ? "hidden" : "shown"}`}
+                  onClick={() => toggleFileKind(kind)}
+                >
+                  {hiddenKinds.includes(kind) ? (
+                    <EyeOff className="size-3.5 shrink-0" aria-hidden />
+                  ) : null}
+                  {FILE_KIND_LABEL[kind]}
+                  <span className="font-mono text-micro text-fg-faint tabular-nums">
+                    {selection.kindCounts[kind]}
+                  </span>
+                </Chip>
+              ))}
+            </div>
+          ) : null}
+
+          <div className="mt-2 flex flex-wrap items-center gap-1">
+            <Chip
+              active={focusMode}
+              aria-pressed={focusMode}
+              disabled={pathMode}
+              title={
+                pathMode
+                  ? "Steps already open one commit at a time"
+                  : focusMode
+                    ? "Open every file"
+                    : "Open one file at a time"
+              }
+              onClick={onToggleFocusMode}
+            >
+              One at a time
+            </Chip>
+            {hasPath ? (
+              <Chip
+                active={pathMode}
+                aria-pressed={pathMode}
+                onClick={onTogglePathMode}
+              >
+                <ListTree className="size-3.5" aria-hidden />
+                Steps
+              </Chip>
+            ) : null}
+            {hasCommits ? (
+              <Chip
+                active={false}
+                aria-pressed={false}
+                onClick={onToggleCommitMode}
+              >
+                Commits
+              </Chip>
+            ) : null}
+            {hasSemantic ? (
+              <Chip
+                active={showSemanticRail}
+                aria-pressed={showSemanticRail}
+                onClick={onToggleSemanticRail}
+              >
+                Map
+              </Chip>
+            ) : null}
+            {selection.cosmeticFiles > 0 ? (
+              <span className="ml-auto font-mono text-micro text-fg-faint tabular-nums">
+                {selection.cosmeticFiles} cosmetic
+              </span>
+            ) : null}
+          </div>
+
+          {selection.hasReview ? (
+            <div className="mt-2 flex items-center gap-1">
+              <div
+                role="radiogroup"
+                aria-label="Sort diff files"
+                className="flex items-center gap-1"
+                onKeyDown={(event) => {
+                  const delta =
+                    event.key === "ArrowRight" || event.key === "ArrowDown"
+                      ? 1
+                      : event.key === "ArrowLeft" || event.key === "ArrowUp"
+                        ? -1
+                        : 0;
+                  if (delta === 0) return;
+                  event.preventDefault();
+                  const next = sort === "priority" ? "path" : "priority";
+                  setSort(next);
+                  (next === "path" ? pathRef : priorityRef).current?.focus();
+                }}
+              >
+                <SortRadio
+                  label="Priority"
+                  active={sort === "priority"}
+                  buttonRef={priorityRef}
+                  onClick={() => setSort("priority")}
+                />
+                <SortRadio
+                  label="Path"
+                  active={sort === "path"}
+                  buttonRef={pathRef}
+                  onClick={() => setSort("path")}
+                />
+              </div>
+              {selection.lowCount > 0 ? (
+                <Chip
+                  active={hideLowPriority}
+                  aria-pressed={hideLowPriority}
+                  onClick={toggleLowPriority}
+                  className="ml-auto"
+                >
+                  Low focus
+                  <span className="font-mono text-micro text-fg-faint tabular-nums">
+                    {selection.lowCount}
+                  </span>
+                </Chip>
+              ) : null}
+            </div>
+          ) : null}
+
+          {selection.hiddenByKind > 0 ? (
+            <p className="mt-2 flex items-center gap-2 font-mono text-micro text-fg-faint">
+              {selection.hiddenByKind} hidden
+              <button
+                type="button"
+                onClick={onClearFileKinds}
+                className="text-fg-muted underline decoration-line-strong underline-offset-2 transition-colors hover:text-fg"
+              >
+                Clear
+              </button>
+            </p>
+          ) : null}
+        </div>
+      )}
 
       <div className="min-h-0 flex-1 overflow-y-auto py-1">
-        {pathMode ? (
+        {commitMode ? (
+          commitsError ? (
+            <div
+              role="alert"
+              className="m-2 rounded-md border border-line p-2 text-meta text-fg-faint"
+            >
+              <p className="text-fg-muted">Can’t load commits.</p>
+              <p className="mt-1">{describeError(commitsError)}</p>
+              <Button
+                variant="outline"
+                onClick={onRetryCommits}
+                className="mt-2"
+              >
+                Retry
+              </Button>
+            </div>
+          ) : commitsLoading && commits.length === 0 ? (
+            <p className="p-2 text-meta text-fg-faint">Loading commits…</p>
+          ) : visibleCommits.length === 0 ? (
+            <p className="p-2 text-meta text-fg-faint">No commits match.</p>
+          ) : (
+            visibleCommits.map((commit) => (
+              <button
+                key={commit.sha}
+                type="button"
+                onClick={() => {
+                  onSelectCommit(commit.sha);
+                  onClose();
+                }}
+                aria-current={
+                  commit.sha === activeCommitSHA ? "step" : undefined
+                }
+                title={`${commit.sha} · ${commit.committedAt}`}
+                className={cx(
+                  "flex w-full items-start gap-2 px-2 py-1.5 text-left transition-colors",
+                  commit.sha === activeCommitSHA
+                    ? "bg-surface"
+                    : "hover:bg-surface/60",
+                )}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline gap-2">
+                    <span className="shrink-0 font-mono text-micro text-fg-faint tabular-nums">
+                      {commit.sha.slice(0, 7)}
+                    </span>
+                    <span
+                      className={cx(
+                        "min-w-0 flex-1 truncate text-meta",
+                        commit.sha === activeCommitSHA
+                          ? "text-fg"
+                          : "text-fg-body",
+                      )}
+                    >
+                      {commit.title}
+                    </span>
+                  </span>
+                  <span className="mt-0.5 block truncate text-meta text-fg-faint">
+                    {[commit.author, formatAgo(commit.committedAt)]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </span>
+              </button>
+            ))
+          )
+        ) : pathMode ? (
           visibleSteps.length === 0 ? (
             <p className="p-2 text-meta text-fg-faint">No steps match.</p>
           ) : (
@@ -371,6 +524,9 @@ export function DiffFilesPopover({
 
       <div className="shrink-0 border-t border-line px-2 py-1.5 font-mono text-micro text-fg-faint tabular-nums">
         {footer}
+        {commitMode && commitsTruncated ? (
+          <span className="ml-1">· truncated</span>
+        ) : null}
       </div>
     </div>
   );

@@ -1,0 +1,243 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/Raist90/triage/backend/internal/cache"
+	"github.com/Raist90/triage/backend/internal/config"
+	"github.com/Raist90/triage/backend/internal/github"
+)
+
+type fakeCommitsProvider struct {
+	*github.Client
+	pr          github.PR
+	commits     []github.PRCommit
+	truncated   bool
+	diffs       map[string]string
+	etags       map[string]string
+	listCalls   int
+	diffCalls   map[string]int
+	commitLists map[string][]github.PRCommit
+}
+
+func (f *fakeCommitsProvider) GetPR(ctx context.Context, owner, repo string, number int) (github.PR, error) {
+	return f.pr, nil
+}
+
+func (f *fakeCommitsProvider) ListPRCommits(ctx context.Context, owner, repo string, number int) (github.PRCommits, error) {
+	f.listCalls++
+	commits := f.commits
+	if f.commitLists != nil && f.commitLists[f.pr.HeadSHA] != nil {
+		commits = f.commitLists[f.pr.HeadSHA]
+	}
+	return github.PRCommits{Commits: commits, Truncated: f.truncated}, nil
+}
+
+func (f *fakeCommitsProvider) CommitDiff(ctx context.Context, owner, repo, sha, etag string) (github.DiffResult, error) {
+	if f.diffCalls == nil {
+		f.diffCalls = map[string]int{}
+	}
+	f.diffCalls[sha]++
+	if f.etags != nil && f.etags[sha] != "" && etag == f.etags[sha] {
+		return github.DiffResult{NotModified: true, ETag: etag}, nil
+	}
+	responseETag := ""
+	if f.etags != nil {
+		responseETag = f.etags[sha]
+	}
+	return github.DiffResult{Body: []byte(f.diffs[sha]), ETag: responseETag}, nil
+}
+
+func newCommitsTestServer(t *testing.T, provider *fakeCommitsProvider) (*Server, http.Handler) {
+	t.Helper()
+	s := NewServer(config.Default(), cache.New(t.TempDir()), nil, nil, nil, nil, testToken, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s.github = provider
+	return s, s.Handler()
+}
+
+func testSHA(ch byte) string {
+	return strings.Repeat(string(ch), 40)
+}
+
+const sampleDiff = `diff --git a/src/app.test.ts b/src/app.test.ts
+index 1111111..2222222 100644
+--- a/src/app.test.ts
++++ b/src/app.test.ts
+@@ -1,1 +1,2 @@
+ context
++added line
+`
+
+func TestGetPRCommitsReturnsHeadAndEmptyList(t *testing.T) {
+	provider := &fakeCommitsProvider{pr: github.PR{HeadSHA: testSHA('a')}}
+	_, handler := newCommitsTestServer(t, provider)
+
+	recorder := serve(handler, http.MethodGet, "/pr/acme/web/42/commits", "")
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+	if !strings.Contains(recorder.Body.String(), `"commits":[]`) {
+		t.Fatalf("empty list encoded as null: %s", recorder.Body.String())
+	}
+	var got commitsResponse
+	if err := json.Unmarshal(recorder.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.HeadSHA != testSHA('a') || len(got.Commits) != 0 {
+		t.Fatalf("response = %+v", got)
+	}
+}
+
+func TestGetPRCommitsUsesHeadScopedCache(t *testing.T) {
+	a, b := testSHA('a'), testSHA('b')
+	provider := &fakeCommitsProvider{
+		pr: github.PR{HeadSHA: a},
+		commitLists: map[string][]github.PRCommit{
+			a: {{SHA: a, Title: "first", Author: "octocat", CommittedAt: "2026-01-01T00:00:00Z"}},
+			b: {{SHA: b, Title: "second", Author: "octocat", CommittedAt: "2026-01-02T00:00:00Z"}},
+		},
+	}
+	server, handler := newCommitsTestServer(t, provider)
+
+	first := serve(handler, http.MethodGet, "/pr/acme/web/42/commits", "")
+	if first.Code != http.StatusOK || !strings.Contains(first.Body.String(), `"title":"first"`) {
+		t.Fatalf("first = %d %s", first.Code, first.Body.String())
+	}
+	// A second call for the same head is served from cache.
+	again := serve(handler, http.MethodGet, "/pr/acme/web/42/commits", "")
+	if again.Code != http.StatusOK || provider.listCalls != 1 {
+		t.Fatalf("cached call status = %d, list calls = %d", again.Code, provider.listCalls)
+	}
+
+	provider.pr.HeadSHA = b
+	server.invalidatePR("acme", "web", 42)
+	second := serve(handler, http.MethodGet, "/pr/acme/web/42/commits", "")
+	if second.Code != http.StatusOK || !strings.Contains(second.Body.String(), `"title":"second"`) {
+		t.Fatalf("second = %d %s", second.Code, second.Body.String())
+	}
+	if provider.listCalls != 2 {
+		t.Fatalf("list calls = %d, want 2", provider.listCalls)
+	}
+}
+
+func TestGetPRCommitDiffValidatesSHAAndParsesFiles(t *testing.T) {
+	sha := testSHA('a')
+	provider := &fakeCommitsProvider{
+		pr:      github.PR{HeadSHA: sha},
+		commits: []github.PRCommit{{SHA: sha, Title: "one"}},
+		diffs:   map[string]string{sha: sampleDiff},
+	}
+	_, handler := newCommitsTestServer(t, provider)
+
+	// Not in the PR commit list.
+	other := testSHA('b')
+	missing := serve(handler, http.MethodGet, "/pr/acme/web/42/commits/"+other, "")
+	if missing.Code != http.StatusNotFound || !strings.Contains(missing.Body.String(), "commit is not part of this pull request") {
+		t.Fatalf("unknown sha = %d %s", missing.Code, missing.Body.String())
+	}
+
+	// Malformed SHA rejected by the path pattern.
+	bad := serve(handler, http.MethodGet, "/pr/acme/web/42/commits/not-a-sha", "")
+	if bad.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("bad sha status = %d %s", bad.Code, bad.Body.String())
+	}
+
+	recorder := serve(handler, http.MethodGet, "/pr/acme/web/42/commits/"+sha, "")
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(recorder.Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	for _, forbidden := range []string{"semanticAvailable", "semanticSummary", "complexity", "walkthrough", "review"} {
+		if _, ok := raw[forbidden]; ok {
+			t.Fatalf("commit diff leaked %s: %s", forbidden, recorder.Body.String())
+		}
+	}
+	var got commitDiffResponse
+	if err := json.Unmarshal(recorder.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.SHA != sha || len(got.Files) != 1 || got.Additions != 1 || got.Deletions != 0 {
+		t.Fatalf("response = %+v", got)
+	}
+	file := got.Files[0]
+	if file.Path != "src/app.test.ts" || len(file.Kinds) != 1 || file.Kinds[0] != "test" {
+		t.Fatalf("file = %+v", file)
+	}
+	if len(file.Hunks) != 1 || len(file.Hunks[0].Lines) != 2 {
+		t.Fatalf("hunks = %+v", file.Hunks)
+	}
+	if file.Review != nil {
+		t.Fatalf("review = %+v, want nil", file.Review)
+	}
+	if strings.Contains(recorder.Body.String(), `"review"`) {
+		t.Fatalf("review field present: %s", recorder.Body.String())
+	}
+}
+
+func TestGetPRCommitDiffServesCachedPatchAcrossHeadMove(t *testing.T) {
+	oldSHA, newSHA := testSHA('a'), testSHA('b')
+	provider := &fakeCommitsProvider{
+		pr: github.PR{HeadSHA: oldSHA},
+		commitLists: map[string][]github.PRCommit{
+			oldSHA: {{SHA: oldSHA, Title: "old"}},
+			newSHA: {{SHA: oldSHA, Title: "old"}, {SHA: newSHA, Title: "new"}},
+		},
+		diffs: map[string]string{
+			oldSHA: sampleDiff,
+			newSHA: sampleDiff,
+		},
+	}
+	_, handler := newCommitsTestServer(t, provider)
+
+	first := serve(handler, http.MethodGet, "/pr/acme/web/42/commits/"+oldSHA, "")
+	if first.Code != http.StatusOK {
+		t.Fatalf("first = %d %s", first.Code, first.Body.String())
+	}
+	second := serve(handler, http.MethodGet, "/pr/acme/web/42/commits/"+oldSHA, "")
+	if second.Code != http.StatusOK || provider.diffCalls[oldSHA] != 1 {
+		t.Fatalf("cached second = %d, calls = %d", second.Code, provider.diffCalls[oldSHA])
+	}
+
+	provider.pr.HeadSHA = newSHA
+	moved := serve(handler, http.MethodGet, "/pr/acme/web/42/commits/"+oldSHA, "")
+	if moved.Code != http.StatusOK {
+		t.Fatalf("after head move = %d %s", moved.Code, moved.Body.String())
+	}
+	if provider.diffCalls[oldSHA] != 1 {
+		t.Fatalf("diff calls = %d, want cached 1", provider.diffCalls[oldSHA])
+	}
+}
+
+func TestGetPRCommitDiffEmptyCommit(t *testing.T) {
+	sha := testSHA('a')
+	provider := &fakeCommitsProvider{
+		pr:      github.PR{HeadSHA: sha},
+		commits: []github.PRCommit{{SHA: sha, Title: "empty"}},
+		diffs:   map[string]string{sha: ""},
+	}
+	_, handler := newCommitsTestServer(t, provider)
+
+	recorder := serve(handler, http.MethodGet, "/pr/acme/web/42/commits/"+sha, "")
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+	var got commitDiffResponse
+	if err := json.Unmarshal(recorder.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Files == nil || len(got.Files) != 0 || got.Additions != 0 || got.Deletions != 0 {
+		t.Fatalf("response = %+v (body %s)", got, recorder.Body.String())
+	}
+	if !strings.Contains(recorder.Body.String(), `"files":[]`) {
+		t.Fatalf("empty files encoded as null: %s", recorder.Body.String())
+	}
+}
