@@ -8,7 +8,7 @@ function line(
   extra: Partial<DiffLine> = {},
   spans?: DiffSpan[],
 ): DiffLine {
-  return makeLine({ text, spans, ...extra });
+  return makeLine({ text, kind: "add", spans, ...extra });
 }
 
 function mask(path: string, lines: DiffLine[]): boolean[] {
@@ -235,6 +235,30 @@ describe("buildCommentMask", () => {
       true,
       false,
     ]);
+  });
+
+  test("masks only comments on added lines", () => {
+    expect(
+      mask("src/a.ts", [
+        line(
+          "// old context",
+          { kind: "context" },
+          commentSpans("// old context"),
+        ),
+        line("// removed", { kind: "del" }, commentSpans("// removed")),
+        line("// added", { kind: "add" }, commentSpans("// added")),
+      ]),
+    ).toEqual([false, false, true]);
+  });
+
+  test("keeps block state from context lines without masking them", () => {
+    expect(
+      mask("src/a.ts", [
+        line("/*", { kind: "context" }),
+        line(" * added body", { kind: "add" }),
+        line(" */", { kind: "context" }),
+      ]),
+    ).toEqual([false, true, false]);
   });
 
   test("resets block state between hunks", () => {
