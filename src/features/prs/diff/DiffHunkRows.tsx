@@ -31,6 +31,8 @@ type HunkRowsProps = {
   publishedFindingIDs: ReadonlySet<string>;
   /** New-side line numbers present anywhere in the file. */
   newLines: ReadonlySet<number>;
+  /** Per-line mask: true hides a whole-line comment's code cell. */
+  commentMask?: boolean[];
   draft: string | null;
   onDraftChange: (key: string | null) => void;
 };
@@ -50,6 +52,7 @@ export const HunkRows = memo(function HunkRows({
   byAnchor,
   publishedFindingIDs,
   newLines,
+  commentMask,
   draft,
   onDraftChange,
 }: HunkRowsProps) {
@@ -134,6 +137,7 @@ export const HunkRows = memo(function HunkRows({
               line={line}
               anchor={anchor}
               anchorComments={anchorComments}
+              hiddenComment={commentMask?.[index] ?? false}
               draft={draft}
               onDraftChange={onDraftChange}
             />

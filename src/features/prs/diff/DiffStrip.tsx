@@ -1,4 +1,10 @@
-import { ChevronLeft, ChevronRight, EyeOff, MessageSquare } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Eraser,
+  EyeOff,
+  MessageSquare,
+} from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { StatusIcon } from "../../../components/StatusBadge";
 import { Button, IconButton } from "../../../components/ui";
@@ -11,6 +17,8 @@ type DiffStripProps = {
   selection: DiffSelection;
   showComments: boolean;
   onToggleComments: () => void;
+  stripComments: boolean;
+  onToggleStripComments: () => void;
   hideCosmetic: boolean;
   /** Bumped by `/`; opens the popover without owning its state here. */
   openRequest: number;
@@ -28,15 +36,6 @@ type DiffStripProps = {
   renderFilesPopover: (close: () => void) => ReactNode;
 };
 
-function Dot() {
-  return (
-    <span
-      aria-hidden="true"
-      className="size-0.5 shrink-0 rounded-full bg-line-strong"
-    />
-  );
-}
-
 /**
  * The one band between Context and code. It owns every PR-level diff fact and
  * the view controls; no second toolbar exists below it.
@@ -46,6 +45,8 @@ export function DiffStrip({
   selection,
   showComments,
   onToggleComments,
+  stripComments,
+  onToggleStripComments,
   hideCosmetic,
   openRequest,
   onToggleHideCosmetic,
@@ -184,6 +185,13 @@ export function DiffStrip({
           </IconButton>
         ) : null}
         <IconButton
+          label={stripComments ? "Show code comments" : "Strip code comments"}
+          active={stripComments}
+          onClick={onToggleStripComments}
+        >
+          <Eraser className="size-4" aria-hidden />
+        </IconButton>
+        <IconButton
           label={showComments ? "Hide inline comments" : "Show inline comments"}
           active={showComments}
           onClick={onToggleComments}
@@ -208,5 +216,14 @@ export function DiffStrip({
         </div>
       </div>
     </div>
+  );
+}
+
+function Dot() {
+  return (
+    <span
+      aria-hidden="true"
+      className="size-0.5 shrink-0 rounded-full bg-line-strong"
+    />
   );
 }
