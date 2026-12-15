@@ -123,13 +123,12 @@ type opencodeConfig struct {
 // noThinkingVariants returns the variant that turns DeepSeek reasoning off.
 // OpenCode has no reasoning flag; the model selector's #variant suffix is the
 // only switch. The catalog ships a `none` variant for some providers but not
-// all, so the app config defines it. DeepSeek reads the disable flag from the
-// request body.
-func noThinkingVariants() []opencodeVariant {
-	return []opencodeVariant{{
-		ID:   "none",
-		Body: map[string]any{"thinking": map[string]any{"type": "disabled"}},
-	}}
+// all, so the app config defines it. The body differs by provider: DeepSeek
+// direct reads `thinking.type = disabled`, while OpenCode Go rejects
+// `thinking` ("requires a native Responses target") and accepts
+// `reasoning.effort = none` instead.
+func noThinkingVariants(body map[string]any) []opencodeVariant {
+	return []opencodeVariant{{ID: "none", Body: body}}
 }
 
 // reviewPermissions denies every tool. DeepSeek loops on Read and Grep and never
@@ -200,12 +199,16 @@ func EnsureOpencodeConfig(dir string) error {
 		Providers: map[string]opencodeProvider{
 			"deepseek": {
 				Models: map[string]opencodeProviderModel{
-					"deepseek-flash": {Variants: noThinkingVariants()},
+					"deepseek-flash": {Variants: noThinkingVariants(map[string]any{
+						"thinking": map[string]any{"type": "disabled"},
+					})},
 				},
 			},
 			"opencode-go": {
 				Models: map[string]opencodeProviderModel{
-					"deepseek-v4.1-flash": {Variants: noThinkingVariants()},
+					"deepseek-v4.1-flash": {Variants: noThinkingVariants(map[string]any{
+						"reasoning": map[string]any{"effort": "none"},
+					})},
 				},
 			},
 		},

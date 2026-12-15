@@ -46,9 +46,11 @@ from `/config.actions[].models`. Answers stream back over SSE.
   `findings` and rejects a document missing either, so an unknown reply shape
   can never be sanitized into a clean review. OpenCode model ids may pin a
   variant (`provider/model#none`). Both DeepSeek review models use `#none` and
-  a dedicated one-pass prompt; the app config defines that variant with
-  `body.thinking.type = disabled`. The CLI has no reasoning flag, and the
-  catalog does not expose a reasoning-off variant for every provider.
+  a dedicated one-pass prompt. The app config defines that variant per
+  provider: DeepSeek direct uses `body.thinking.type = disabled`, while
+  OpenCode Go rejects `thinking` and uses `body.reasoning.effort = none`. The
+  CLI has no reasoning flag, and the catalog does not expose a reasoning-off
+  variant for every provider.
   `OpencodePromptVersion` is separate from `PromptVersion`, so editing the
   DeepSeek path does not invalidate Claude Haiku artifacts.
 - **Untrusted output.** PR title, body, diff, guidelines and every repository
