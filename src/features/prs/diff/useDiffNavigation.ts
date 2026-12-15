@@ -103,7 +103,14 @@ export function useDiffNavigation({
     if (previousFocusMode.current === focusMode) return;
     previousFocusMode.current = focusMode;
     if (focusMode) {
-      const keep = activeKeyRef.current ?? firstVisibleKey;
+      // Leaving a grouped mode can leave a selection key owned by that mode's
+      // file list; only keep an active file the current list still renders.
+      const active = activeKeyRef.current;
+      const keep =
+        active !== null &&
+        visibleRef.current.some((entry) => entry.key === active)
+          ? active
+          : firstVisibleKey;
       setExpanded(keep ? new Set([keep]) : new Set());
     } else {
       setExpanded(new Set(visibleRef.current.map(({ key }) => key)));
