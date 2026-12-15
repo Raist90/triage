@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { describeError } from "../../../lib/api";
-import { Button } from "../../../components/ui";
 import { cx } from "../../../lib/cx";
 import type {
   DiffFile,
@@ -11,7 +9,9 @@ import type {
 } from "../../../lib/types";
 import { scrollEdgeClass, useScrollEdges } from "../../../lib/useScrollEdges";
 import { useUIStore } from "../../../stores/ui";
+import { CommitPaneNotice } from "./CommitPaneNotice";
 import { DiffCommentsContext } from "./DiffCommentsContext";
+import { DiffEmptyNotice } from "./DiffEmptyNotice";
 import { findHunkIndex, isCosmeticFile } from "./diffFile";
 import { DiffFileSection } from "./DiffFileSection";
 import { DiffFilesPopover } from "./DiffFilesPopover";
@@ -21,8 +21,8 @@ import {
   type DiffTarget,
 } from "./diffSelection";
 import { DiffStrip } from "./DiffStrip";
-import { selectCommitView } from "./commits";
-import { selectDiffPane, selectPathView } from "./diffPane";
+import { selectCommitPaneStatus, selectCommitView } from "./commits";
+import { selectDiffPane, selectEmptyNotice, selectPathView } from "./diffPane";
 import {
   ReviewFindingsContext,
   useReviewFindings,
@@ -352,6 +352,9 @@ export function DiffView({
     draft !== null && draftSeparator >= 0
       ? draft.slice(0, draftSeparator)
       : null;
+  const commitStatus =
+    model.kind === "commits" ? selectCommitPaneStatus(commits) : undefined;
+  const emptyNotice = selectEmptyNotice(model, kindFiltered.length);
 
   return (
     <ReviewFindingsContext value={commitMode ? EMPTY_FINDINGS : outerFindings}>
@@ -462,95 +465,18 @@ export function DiffView({
                 scrollEdgeClass(scrollEdges),
               )}
             >
-              {commitMode ? (
-                commits?.commitsError ? (
-                  <div
-                    role="alert"
-                    className="m-3 rounded-md border border-line p-3 text-meta text-fg-faint"
-                  >
-                    <p className="text-fg-muted">Can’t load commits.</p>
-                    <p className="mt-1">
-                      {describeError(commits.commitsError)}
-                    </p>
-                    <Button
-                      variant="outline"
-                      onClick={commits.retryCommits}
-                      className="mt-2"
-                    >
-                      Retry
-                    </Button>
-                  </div>
-                ) : commits?.commitsLoading ? (
-                  <div
-                    aria-label="Loading commits"
-                    className="border-b border-line p-3"
-                  >
-                    <div className="h-3 w-1/2 shimmer rounded-sm" />
-                  </div>
-                ) : commits?.diffError ? (
-                  <div
-                    role="alert"
-                    className="m-3 rounded-md border border-line p-3 text-meta text-fg-faint"
-                  >
-                    <p className="text-fg-muted">Can’t load the diff.</p>
-                    <p className="mt-1">{describeError(commits.diffError)}</p>
-                    <Button
-                      variant="outline"
-                      onClick={commits.retryDiff}
-                      className="mt-2"
-                    >
-                      Retry
-                    </Button>
-                  </div>
-                ) : commits?.diffLoading ||
-                  (activeSHA === null && (commits?.commits.length ?? 0) > 0) ? (
-                  <p
-                    aria-busy="true"
-                    className="border-b border-line p-3 text-meta text-fg-faint"
-                  >
-                    Loading commit diff…
-                  </p>
-                ) : activeSHA !== null &&
-                  commits?.diff &&
-                  commits.diff.files.length === 0 ? (
-                  <p className="border-b border-line p-3 text-meta text-fg-faint">
-                    This commit has no file changes.
-                  </p>
-                ) : activeSHA === null &&
-                  commits !== undefined &&
-                  commits.commits.length === 0 ? (
-                  <p className="border-b border-line p-3 text-meta text-fg-faint">
-                    No commits.
-                  </p>
-                ) : null
-              ) : paneEntries.length === 0 ? (
-                pathMode ? (
-                  <p className="border-b border-line p-3 text-meta text-fg-faint">
-                    This step has no renderable hunks.
-                  </p>
-                ) : kindFiltered.length === 0 ? (
-                  <p className="border-b border-line p-3 text-meta text-fg-faint">
-                    All files are hidden by filters.{" "}
-                    <button
-                      type="button"
-                      onClick={clearFileKinds}
-                      className="text-fg-muted underline decoration-line-strong underline-offset-2 transition-colors hover:text-fg"
-                    >
-                      Clear filters
-                    </button>
-                  </p>
-                ) : (
-                  <p className="border-b border-line p-3 text-meta text-fg-faint">
-                    All files are cosmetic-only.{" "}
-                    <button
-                      type="button"
-                      onClick={() => setShowCosmetic(true)}
-                      className="text-fg-muted underline decoration-line-strong underline-offset-2 transition-colors hover:text-fg"
-                    >
-                      Show them
-                    </button>
-                  </p>
-                )
+              {commitStatus ? (
+                <CommitPaneNotice
+                  status={commitStatus}
+                  onRetryCommits={commits?.retryCommits ?? NOOP_SELECT}
+                  onRetryDiff={commits?.retryDiff ?? NOOP_SELECT}
+                />
+              ) : emptyNotice ? (
+                <DiffEmptyNotice
+                  kind={emptyNotice}
+                  onClearFileKinds={clearFileKinds}
+                  onShowCosmetic={() => setShowCosmetic(true)}
+                />
               ) : null}
 
               {paneEntries.map((entry) => {

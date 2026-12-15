@@ -149,6 +149,22 @@ export function selectDiffPane({
   };
 }
 
+export type EmptyNotice = "no-hunks" | "filters" | "cosmetic";
+
+/**
+ * Picks the placeholder for an empty pane. Commits mode renders its own
+ * loading and error states instead.
+ */
+export function selectEmptyNotice(
+  model: DiffPaneModel,
+  kindFilteredCount: number,
+): EmptyNotice | null {
+  if (model.kind === "commits") return null;
+  if (model.entries.length > 0) return null;
+  if (model.kind === "steps") return "no-hunks";
+  return kindFilteredCount === 0 ? "filters" : "cosmetic";
+}
+
 function stepPager(
   view: PathView,
   onSelect: (stepID: string) => void,

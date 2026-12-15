@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { makeCommit, makeFile } from "../../../test/fixtures";
-import { selectCommitView } from "./commits";
+import {
+  makeCommit,
+  makeCommitsController,
+  makeFile,
+} from "../../../test/fixtures";
+import { selectCommitPaneStatus, selectCommitView } from "./commits";
 
 describe("selectCommitView", () => {
   test("maps the commit diff files and resolves the active commit", () => {
@@ -57,5 +61,75 @@ describe("selectCommitView", () => {
 
     expect(switched.signature).not.toBe(first.signature);
     expect(moreFiles.signature).not.toBe(first.signature);
+  });
+});
+
+describe("selectCommitPaneStatus", () => {
+  const sha = "a".repeat(40);
+
+  test("reports failures before loading and loading before empty states", () => {
+    const listError = new Error("list failed");
+    const diffError = new Error("diff failed");
+
+    expect(
+      selectCommitPaneStatus(
+        makeCommitsController({
+          commitsError: listError,
+          commitsLoading: true,
+          diffError,
+        }),
+      ),
+    ).toEqual({ kind: "list-error", error: listError });
+    expect(
+      selectCommitPaneStatus(
+        makeCommitsController({ commitsLoading: true, diffError }),
+      ),
+    ).toEqual({ kind: "list-loading" });
+    expect(
+      selectCommitPaneStatus(
+        makeCommitsController({ diffError, activeSHA: sha }),
+      ),
+    ).toEqual({ kind: "diff-error", error: diffError });
+  });
+
+  test("reports the active commit diff loading and empty states", () => {
+    expect(
+      selectCommitPaneStatus(
+        makeCommitsController({
+          commits: [makeCommit({ sha })],
+          activeSHA: null,
+        }),
+      ),
+    ).toEqual({ kind: "diff-loading" });
+    expect(
+      selectCommitPaneStatus(
+        makeCommitsController({
+          commits: [makeCommit({ sha })],
+          activeSHA: sha,
+          diff: { sha, files: [], additions: 0, deletions: 0 },
+        }),
+      ),
+    ).toEqual({ kind: "no-changes" });
+    expect(selectCommitPaneStatus(makeCommitsController())).toEqual({
+      kind: "no-commits",
+    });
+    expect(
+      selectCommitPaneStatus(
+        makeCommitsController({
+          commits: [makeCommit({ sha })],
+          activeSHA: sha,
+          diff: {
+            sha,
+            files: [makeFile({ path: "src/a.ts" })],
+            additions: 0,
+            deletions: 0,
+          },
+        }),
+      ),
+    ).toEqual({ kind: "ready" });
+  });
+
+  test("is ready when no controller exists", () => {
+    expect(selectCommitPaneStatus(undefined)).toEqual({ kind: "ready" });
   });
 });

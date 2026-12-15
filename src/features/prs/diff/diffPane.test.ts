@@ -3,7 +3,13 @@ import type { Walkthrough, WalkthroughStep } from "../../../lib/types";
 import { makeCommit, makeFile } from "../../../test/fixtures";
 import { selectCommitView } from "./commits";
 import { fileKey } from "./diffFile";
-import { selectDiffPane, selectPathView, type PathView } from "./diffPane";
+import {
+  selectDiffPane,
+  selectEmptyNotice,
+  selectPathView,
+  type DiffPaneModel,
+  type PathView,
+} from "./diffPane";
 import type { DiffFileEntry } from "./diffSelection";
 
 function entriesFor(files: ReturnType<typeof makeFile>[]): DiffFileEntry[] {
@@ -195,5 +201,61 @@ describe("selectDiffPane", () => {
 
     expect(noCommits.kind).toBe("files");
     expect(noSteps.kind).toBe("files");
+  });
+});
+
+describe("selectEmptyNotice", () => {
+  const files = [makeFile({ path: "src/a.ts" })];
+  const baseInput = {
+    commitCount: 1,
+    matched: entriesFor(files),
+    pathView: noPath,
+    onSelectStep: () => {},
+    onSelectCommit: () => {},
+  };
+
+  test("picks the filter or cosmetic notice for an empty files pane", () => {
+    const model = selectDiffPane({
+      ...baseInput,
+      diffMode: "files",
+      visible: [],
+    });
+    expect(selectEmptyNotice(model, 0)).toBe("filters");
+    expect(selectEmptyNotice(model, 2)).toBe("cosmetic");
+  });
+
+  test("picks the no-hunks notice for an empty step", () => {
+    const model = selectDiffPane({
+      ...baseInput,
+      diffMode: "path",
+      visible: [],
+      pathView: {
+        entries: [],
+        activeIndex: 0,
+        activeStep: step("first", "First", "src/a.ts"),
+        steps: [step("first", "First", "src/a.ts")],
+      },
+    });
+    expect(selectEmptyNotice(model, 0)).toBe("no-hunks");
+  });
+
+  test("leaves non-empty panes and commits mode alone", () => {
+    const filesModel: DiffPaneModel = selectDiffPane({
+      ...baseInput,
+      diffMode: "files",
+      visible: entriesFor(files),
+    });
+    const commitsModel = selectDiffPane({
+      ...baseInput,
+      diffMode: "commits",
+      visible: [],
+      commitView: selectCommitView({
+        commits: [makeCommit()],
+        files: [],
+        activeSHA: null,
+      }),
+    });
+    expect(selectEmptyNotice(filesModel, 1)).toBeNull();
+    expect(selectEmptyNotice(commitsModel, 0)).toBeNull();
   });
 });
