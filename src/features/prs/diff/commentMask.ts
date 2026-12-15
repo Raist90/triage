@@ -235,6 +235,9 @@ function maskHunk(path: string, hunk: DiffHunk, syntax: CommentSyntax | null) {
     const text = syntax ? classifyText(line.text, syntax, blockClose) : null;
     if (text) blockClose = text.open;
 
+    // Mask only comments the PR adds; context and deleted lines are not ours.
+    if (line.kind !== "add") return false;
+
     let candidate: boolean;
     if (spansHaveSyntax(line)) {
       candidate = spansAreComment(line);
