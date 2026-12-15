@@ -206,6 +206,14 @@ export function DiffFilesPopover({
             Files mode.
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-1">
+            <Chip
+              active={focusMode}
+              aria-pressed={focusMode}
+              title={focusMode ? "Open every file" : "Open one file at a time"}
+              onClick={onToggleFocusMode}
+            >
+              One at a time
+            </Chip>
             {hasPath ? (
               <Chip
                 active={false}

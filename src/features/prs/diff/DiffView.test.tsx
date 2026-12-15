@@ -1193,9 +1193,10 @@ describe("DiffView", () => {
     expect(
       within(commitsDialog).getByLabelText("Filter commits"),
     ).toBeDefined();
-    expect(
-      within(commitsDialog).queryByRole("button", { name: "One at a time" }),
-    ).toBeNull();
+    const oneAtATime = within(commitsDialog).getByRole("button", {
+      name: "One at a time",
+    });
+    expect(oneAtATime.getAttribute("aria-pressed")).toBe("false");
     expect(
       within(commitsDialog).queryByRole("button", { name: "Map" }),
     ).toBeNull();
@@ -1418,5 +1419,33 @@ describe("DiffView", () => {
     expect(within(dialog).getByRole("alert").textContent).toContain(
       "list failed",
     );
+  });
+  test("Commits mode can switch One at a time on and off", () => {
+    const sha = "a".repeat(40);
+    const commits = makeCommitsController({
+      commits: [makeCommit({ sha })],
+      activeSHA: sha,
+      diff: makeCommitDiff(sha, [fileA(), fileB()]),
+    });
+    renderDiff({ commits, mode: "commits" });
+
+    expect(screen.getByText("alpha added")).toBeDefined();
+    expect(screen.getByText("beta added")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Commits/ }));
+    const dialog = screen.getByRole("dialog", { name: "Diff files" });
+    const chip = within(dialog).getByRole("button", {
+      name: "One at a time",
+    });
+    fireEvent.click(chip);
+
+    expect(chip.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("alpha added")).toBeDefined();
+    expect(screen.queryByText("beta added")).toBeNull();
+
+    fireEvent.click(chip);
+    expect(chip.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByText("alpha added")).toBeDefined();
+    expect(screen.getByText("beta added")).toBeDefined();
   });
 });
