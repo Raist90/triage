@@ -12,7 +12,24 @@ import { cx } from "../../../lib/cx";
 import type { CheckState, PR } from "../../../lib/types";
 import type { DiffSelection } from "./diffSelection";
 
-type DiffStripProps = {
+/**
+ * The one band between Context and code. It owns every PR-level diff fact and
+ * the view controls; no second toolbar exists below it.
+ */
+export function DiffStrip({
+  pr,
+  selection,
+  showComments,
+  onToggleComments,
+  stripComments,
+  onToggleStripComments,
+  hideCosmetic,
+  openRequest,
+  onToggleHideCosmetic,
+  mode,
+  pager,
+  renderFilesPopover,
+}: {
   pr: PR;
   selection: DiffSelection;
   showComments: boolean;
@@ -39,26 +56,7 @@ type DiffStripProps = {
   };
   /** Rendered next to the Files trigger; receives the close callback. */
   renderFilesPopover: (close: () => void) => ReactNode;
-};
-
-/**
- * The one band between Context and code. It owns every PR-level diff fact and
- * the view controls; no second toolbar exists below it.
- */
-export function DiffStrip({
-  pr,
-  selection,
-  showComments,
-  onToggleComments,
-  stripComments,
-  onToggleStripComments,
-  hideCosmetic,
-  openRequest,
-  onToggleHideCosmetic,
-  mode,
-  pager,
-  renderFilesPopover,
-}: DiffStripProps) {
+}) {
   const [open, setOpen] = useState(false);
   const lastOpenRequest = useRef(openRequest);
   const wrapRef = useRef<HTMLDivElement | null>(null);

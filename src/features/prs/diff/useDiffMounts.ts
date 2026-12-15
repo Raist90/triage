@@ -48,8 +48,6 @@ export function useDiffMounts(
   // collapsed headers that fit inside the observer margin.
   const [resetToken, setResetToken] = useState(0);
   const bodyObserver = useRef<IntersectionObserver | null>(null);
-  // Sections currently inside the observer's margin.
-  const nearSections = useRef<ReadonlySet<string>>(new Set<string>());
 
   const resetMounts = useCallback(() => {
     setResetToken((current) => current + 1);
@@ -62,7 +60,6 @@ export function useDiffMounts(
     if (!pane || !canLazyMount()) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        const near = new Set(nearSections.current);
         const entered: string[] = [];
         const paneRect = pane.getBoundingClientRect();
         for (const entry of entries) {
@@ -73,17 +70,13 @@ export function useDiffMounts(
           // collapsed headers as intersecting that are now far below the
           // viewport. Check the live rect so a stale intersection cannot mount
           // the whole diff.
-          const intersecting =
+          if (
             entry.isIntersecting &&
-            withinMountMargin(paneRect, target.getBoundingClientRect());
-          if (intersecting) {
-            near.add(key);
+            withinMountMargin(paneRect, target.getBoundingClientRect())
+          ) {
             entered.push(key);
-          } else {
-            near.delete(key);
           }
         }
-        nearSections.current = near;
         if (entered.length === 0) return;
         setMounted((current) => {
           let next: Set<string> | null = null;
@@ -121,8 +114,15 @@ export function useDiffMounts(
         near.add(key);
       }
     }
-    nearSections.current = near;
-    setMounted(near);
+    setMounted((current) => {
+      if (
+        current.size === near.size &&
+        [...near].every((key) => current.has(key))
+      ) {
+        return current;
+      }
+      return near;
+    });
   }, [resetToken, paneRef, sectionRefs]);
 
   // Stable registration so a memoized section owns its own ref callback.

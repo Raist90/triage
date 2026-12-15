@@ -1,18 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cx } from "../../../lib/cx";
-import type {
-  DiffFile,
-  PR,
-  PRCommit,
-  Walkthrough,
-  WalkthroughStep,
-} from "../../../lib/types";
+import type { DiffFile, PR, PRCommit, Walkthrough } from "../../../lib/types";
 import { scrollEdgeClass, useScrollEdges } from "../../../lib/useScrollEdges";
 import { useUIStore } from "../../../stores/ui";
 import { CommitPaneNotice } from "./CommitPaneNotice";
 import { DiffCommentsContext } from "./DiffCommentsContext";
 import { DiffEmptyNotice } from "./DiffEmptyNotice";
-import { findHunkIndex, isCosmeticFile } from "./diffFile";
+import { isCosmeticFile } from "./diffFile";
 import { DiffFileSection } from "./DiffFileSection";
 import { DiffFilesPopover } from "./DiffFilesPopover";
 import {
@@ -30,7 +24,9 @@ import {
 import { SemanticRail } from "./SemanticRail";
 import type { CommitsController } from "./useCommits";
 import type { DiffCommentsController } from "./useDiffComments";
-import { canLazyMount, useDiffMounts } from "./useDiffMounts";
+import { useDiffFocusTarget } from "./useDiffFocusTarget";
+import { useDiffMounts, canLazyMount } from "./useDiffMounts";
+import { useDiffModeToggles } from "./useDiffModes";
 import { useDiffNavigation } from "./useDiffNavigation";
 import type { PathFileEntry } from "./walkthrough";
 
@@ -48,21 +44,6 @@ const EMPTY_COMMENTS_CONTROLLER: DiffCommentsController = {
 const EMPTY_FINDINGS = { stale: false };
 const NOOP_SELECT = () => {};
 
-type DiffViewProps = {
-  pr: PR;
-  files: DiffFile[];
-  semanticAvailable: boolean;
-  walkthrough?: Walkthrough;
-  comments: DiffCommentsController;
-  /** Present when PRDetail owns the per-PR commit walkthrough controller. */
-  commits?: CommitsController;
-  headSHA: string;
-  canComment: boolean;
-  viewerLogin?: string;
-  /** Open this file and hunk once. The token re-triggers the same target. */
-  focusTarget?: DiffTarget;
-};
-
 /**
  * One scroll: the strip, then every file as a 44px sticky header. The old file
  * rail is gone; its search, filters and walkthrough live in the Files popover.
@@ -78,7 +59,20 @@ export function DiffView({
   canComment,
   viewerLogin,
   focusTarget,
-}: DiffViewProps) {
+}: {
+  pr: PR;
+  files: DiffFile[];
+  semanticAvailable: boolean;
+  walkthrough?: Walkthrough;
+  comments: DiffCommentsController;
+  /** Present when PRDetail owns the per-PR commit walkthrough controller. */
+  commits?: CommitsController;
+  headSHA: string;
+  canComment: boolean;
+  viewerLogin?: string;
+  /** Open this file and hunk once. The token re-triggers the same target. */
+  focusTarget?: DiffTarget;
+}) {
   const [draft, setDraft] = useState<string | null>(null);
   // Null means "no explicit choice": cosmetic files stay hidden unless the
   // focused finding lives in one, in which case its file must be reachable.
@@ -144,25 +138,25 @@ export function DiffView({
   );
 
   const [activeStepID, setActiveStepID] = useState<string | null>(null);
-  // Last finding click whose step switch was applied. The token re-arms it.
-  const [appliedFocusToken, setAppliedFocusToken] = useState<number | null>(
-    null,
-  );
   const pathView = useMemo(
     () => selectPathView(files, walkthrough, activeStepID),
     [files, walkthrough, activeStepID],
   );
   const hasPath = pathView.steps.length > 0;
   const activeSHA = commits?.activeSHA ?? null;
+  const commitList = commits?.commits ?? EMPTY_COMMITS;
+  const commitFiles = commits?.diff?.files ?? EMPTY_FILES;
   const commitView = useMemo(
     () =>
       selectCommitView({
-        commits: commits?.commits ?? EMPTY_COMMITS,
-        files: commits?.diff?.files ?? EMPTY_FILES,
-        activeSHA: commits?.activeSHA ?? null,
+        commits: commitList,
+        files: commitFiles,
+        activeSHA,
       }),
-    [commits],
+    [commitList, commitFiles, activeSHA],
   );
+  const hasCommitController = commits !== undefined;
+  const selectCommit = commits?.selectCommit ?? NOOP_SELECT;
   const model = useMemo(
     () =>
       selectDiffPane({
@@ -172,8 +166,8 @@ export function DiffView({
         matched,
         pathView,
         onSelectStep: setActiveStepID,
-        commitView: commits !== undefined ? commitView : undefined,
-        onSelectCommit: commits?.selectCommit ?? NOOP_SELECT,
+        commitView: hasCommitController ? commitView : undefined,
+        onSelectCommit: selectCommit,
       }),
     [
       diffMode,
@@ -182,8 +176,9 @@ export function DiffView({
       matched,
       pathView,
       setActiveStepID,
-      commits,
+      hasCommitController,
       commitView,
+      selectCommit,
     ],
   );
   const commitMode = model.kind === "commits";
@@ -219,44 +214,42 @@ export function DiffView({
     paneRef,
     sectionRefs,
   );
-
-  // A finding in the review bar can cite a file another step owns, and one
-  // path can span two steps with different hunks (a move group, then the rest
-  // of the file's changes). Follow the step that owns the finding's hunk once
-  // per click: matching only the path can select a step whose body does not
-  // render that hunk, so the jump lands with no thread on screen.
-  const focusToken = focusTarget?.token;
-  const focusPath = focusTarget?.path;
-  const lastFocusToken = useRef<number | undefined>(undefined);
-  const focusHunkIndex =
-    focusTargetFile !== undefined
-      ? findHunkIndex(focusTargetFile, focusTarget?.line)
-      : undefined;
-  const stepOwnsFocus = (step: WalkthroughStep) =>
-    step.files.some((reference) => {
-      const ownsPath =
-        focusTargetFile !== undefined
-          ? reference.path === focusTargetFile.path ||
-            reference.path === focusTargetFile.oldPath
-          : reference.path === focusPath;
-      if (!ownsPath) return false;
-      return (
-        focusHunkIndex === undefined || reference.hunks.includes(focusHunkIndex)
-      );
+  const leaveCommitsForFocus = useCallback(() => {
+    setFilter("");
+    setDiffMode("files");
+  }, [setDiffMode]);
+  useDiffFocusTarget({
+    focusTarget,
+    focusTargetFile,
+    walkthrough,
+    activeStep: model.kind === "steps" ? model.activeStep : undefined,
+    commitMode,
+    onSelectStep: setActiveStepID,
+    onLeaveCommits: leaveCommitsForFocus,
+    resetMounts,
+  });
+  const { toggleFocusMode, toggleStepsMode, toggleCommitsMode } =
+    useDiffModeToggles({
+      kind: model.kind,
+      focusMode,
+      visible,
+      setDiffMode,
+      setFilter,
+      setFocusMode,
+      expandFiles,
+      resetMounts,
     });
 
-  if (
-    focusToken !== undefined &&
-    focusPath !== undefined &&
-    focusToken !== appliedFocusToken
-  ) {
-    setAppliedFocusToken(focusToken);
-    const activeStep = model.kind === "steps" ? model.activeStep : undefined;
-    if (activeStep !== undefined && !stepOwnsFocus(activeStep)) {
-      const owner = walkthrough?.steps.find(stepOwnsFocus);
-      if (owner) setActiveStepID(owner.id);
-    }
-  }
+  // Focus mode is a navigation policy, so its expand/collapse runs in a
+  // passive effect inside useDiffNavigation. Reset mounts in a later effect so
+  // the layout measurement sees the expanded file heights, not collapsed
+  // headers that fit inside the observer margin.
+  const previousFocusMode = useRef(focusMode);
+  useEffect(() => {
+    if (previousFocusMode.current === focusMode) return;
+    previousFocusMode.current = focusMode;
+    if (model.kind === "files") resetMounts();
+  }, [focusMode, model.kind, resetMounts]);
 
   // A step is a grouped unit, so opening it always shows its files together.
   // Focus mode is a file-list policy and does not apply here; the user can
@@ -284,20 +277,6 @@ export function DiffView({
     paneRef,
     resetMounts,
   ]);
-
-  // A finding or conversation jump always lands on the head diff, where
-  // findings and comment anchors exist. Leave Commits mode before the existing
-  // focus logic runs on the files view.
-  useEffect(() => {
-    const previous = lastFocusToken.current;
-    lastFocusToken.current = focusToken;
-    if (!commitMode || focusToken === undefined || focusToken === previous) {
-      return;
-    }
-    resetMounts();
-    setFilter("");
-    setDiffMode("files");
-  }, [commitMode, focusToken, resetMounts, setDiffMode]);
 
   const scrollEdges = useScrollEdges(paneRef);
 
@@ -388,9 +367,9 @@ export function DiffView({
                 hasCommits={hasCommits}
                 pathMode={pathMode}
                 commitMode={commitMode}
-                steps={walkthrough?.steps ?? []}
+                steps={pathView.steps}
                 activeStepID={pathView.activeStep?.id}
-                commits={commits?.commits ?? []}
+                commits={commitList}
                 commitsTruncated={commits?.truncated ?? false}
                 commitsLoading={commits?.commitsLoading ?? false}
                 commitsError={commits?.commitsError ?? null}
@@ -398,57 +377,10 @@ export function DiffView({
                 onFilterChange={setFilter}
                 onSelectFile={selectFile}
                 onSelectStep={setActiveStepID}
-                onSelectCommit={commits?.selectCommit ?? NOOP_SELECT}
-                onToggleFocusMode={() => {
-                  resetMounts();
-                  if (pathMode || commitMode) {
-                    // One at a time is a Files mode: selecting it deselects
-                    // Steps or Commits and opens only the first visible file.
-                    setFilter("");
-                    setDiffMode("files");
-                    setFocusMode(true);
-                    expandFiles(visible[0] ? [visible[0].key] : []);
-                    return;
-                  }
-                  setFocusMode((current) => !current);
-                }}
-                onTogglePathMode={() => {
-                  // The search string is shared, but a file query must not
-                  // silently filter walkthrough steps (or vice versa).
-                  setFilter("");
-                  if (pathMode) {
-                    resetMounts();
-                    setDiffMode("files");
-                    expandFiles(
-                      focusMode
-                        ? visible[0]
-                          ? [visible[0].key]
-                          : []
-                        : visible.map((entry) => entry.key),
-                    );
-                    return;
-                  }
-                  // The Steps effect resets mounts once its files expand, so a
-                  // pre-expansion layout cannot seed the collapsed headers.
-                  setDiffMode("path");
-                }}
-                onToggleCommitMode={() => {
-                  setFilter("");
-                  if (commitMode) {
-                    resetMounts();
-                    setDiffMode("files");
-                    expandFiles(
-                      focusMode
-                        ? visible[0]
-                          ? [visible[0].key]
-                          : []
-                        : visible.map((entry) => entry.key),
-                    );
-                    return;
-                  }
-                  // The Commits effect resets mounts once its files expand.
-                  setDiffMode("commits");
-                }}
+                onSelectCommit={selectCommit}
+                onToggleFocusMode={toggleFocusMode}
+                onTogglePathMode={toggleStepsMode}
+                onToggleCommitMode={toggleCommitsMode}
                 onRetryCommits={commits?.retryCommits ?? NOOP_SELECT}
                 onToggleSemanticRail={toggleSemanticRail}
                 onClearFileKinds={clearFileKinds}
