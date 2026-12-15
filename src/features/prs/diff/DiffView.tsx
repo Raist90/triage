@@ -5,13 +5,14 @@ import { cx } from "../../../lib/cx";
 import type {
   DiffFile,
   PR,
+  PRCommit,
   Walkthrough,
   WalkthroughStep,
 } from "../../../lib/types";
 import { scrollEdgeClass, useScrollEdges } from "../../../lib/useScrollEdges";
 import { useUIStore } from "../../../stores/ui";
 import { DiffCommentsContext } from "./DiffCommentsContext";
-import { fileKey, findHunkIndex, isCosmeticFile } from "./diffFile";
+import { findHunkIndex, isCosmeticFile } from "./diffFile";
 import { DiffFileSection } from "./DiffFileSection";
 import { DiffFilesPopover } from "./DiffFilesPopover";
 import {
@@ -20,6 +21,7 @@ import {
   type DiffTarget,
 } from "./diffSelection";
 import { DiffStrip } from "./DiffStrip";
+import { selectCommitView } from "./commits";
 import {
   ReviewFindingsContext,
   useReviewFindings,
@@ -40,6 +42,7 @@ export type { DiffTarget } from "./diffSelection";
  */
 const canLazyMount = typeof IntersectionObserver !== "undefined";
 const EMPTY_FILES: DiffFile[] = [];
+const EMPTY_COMMITS: PRCommit[] = [];
 const EMPTY_COMMENTS_CONTROLLER: DiffCommentsController = {
   comments: [],
   pending: false,
@@ -175,22 +178,19 @@ export function DiffView({
     diffMode === "commits" && pr.commitCount > 0 && commits !== undefined;
   const pathMode = diffMode === "path" && hasPath;
   const activeSHA = commits?.activeSHA ?? null;
-  const commitFiles = commits?.diff?.files ?? EMPTY_FILES;
-  const commitEntries = useMemo(
+  const commitView = useMemo(
     () =>
-      commitFiles.map((file, index) => ({
-        file,
-        index,
-        key: fileKey(file, index),
-      })),
-    [commitFiles],
+      selectCommitView({
+        commits: commits?.commits ?? EMPTY_COMMITS,
+        files: commits?.diff?.files ?? EMPTY_FILES,
+        activeSHA: commits?.activeSHA ?? null,
+      }),
+    [commits],
   );
-  const activeCommitIndex =
-    commitMode && activeSHA
-      ? (commits?.commits.findIndex((commit) => commit.sha === activeSHA) ?? -1)
-      : -1;
+  const commitEntries = commitView.entries;
+  const activeCommitIndex = commitMode ? commitView.activeIndex : -1;
   const activeCommit =
-    activeCommitIndex >= 0 ? commits?.commits[activeCommitIndex] : undefined;
+    activeCommitIndex >= 0 ? commitView.activeCommit : undefined;
   const selectCommitAt = (index: number) => {
     const commit = commits?.commits[index];
     if (commit) commits?.selectCommit(commit.sha);
@@ -206,7 +206,7 @@ export function DiffView({
       ? pathFiles
       : matched;
   const navSignature = commitMode
-    ? `${activeSHA ?? ""}\u0000${commitEntries.map((entry) => entry.key).join("\u0000")}`
+    ? commitView.signature
     : pathMode
       ? `${activeStep?.id ?? ""}\u0000${pathFiles.map((entry) => entry.key).join("\u0000")}`
       : matched.map((entry) => entry.key).join("\u0000");
@@ -219,7 +219,7 @@ export function DiffView({
       }
     : commitMode
       ? {
-          ids: commits?.commits.map((commit) => commit.sha) ?? [],
+          ids: commitView.ids,
           activeID: activeSHA,
           onSelect: commits?.selectCommit ?? NOOP_SELECT,
         }
@@ -489,7 +489,7 @@ export function DiffView({
                   ? {
                       kind: "commits",
                       index: activeCommitIndex,
-                      count: commits?.commits.length ?? 0,
+                      count: commitView.total,
                       title: activeCommit.title,
                       sha: activeCommit.sha,
                       onPrevious: () => selectCommitAt(activeCommitIndex - 1),
