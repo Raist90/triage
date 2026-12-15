@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import type { Tab } from "../lib/types";
 import { cx } from "../lib/cx";
+import { BrandMark } from "./BrandMark";
 
 type RailProps = {
   tabs: Tab[];
@@ -44,9 +45,9 @@ export function Rail({
         title={repoPanelOpen ? "Hide repositories" : "Show repositories"}
         aria-label={repoPanelOpen ? "Hide repositories" : "Show repositories"}
         aria-expanded={repoPanelOpen}
-        className="mb-3 flex size-7 items-center justify-center rounded-sm lit font-mono text-meta font-medium text-fg transition-colors hover:brightness-110"
+        className="mb-3 flex size-7 items-center justify-center rounded-sm lit text-fg transition-colors hover:brightness-110"
       >
-        T
+        <BrandMark className="size-4" />
       </button>
 
       <div

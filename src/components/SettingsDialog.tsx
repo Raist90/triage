@@ -8,6 +8,7 @@ import {
   invalidateCache,
 } from "../lib/api";
 import type { Config } from "../lib/types";
+import { BrandMark } from "./BrandMark";
 import { Button, MicroLabel } from "./ui";
 
 type SettingsDialogProps = {
@@ -109,9 +110,12 @@ export function SettingsDialog({ open, config, onClose }: SettingsDialogProps) {
         className="flex max-h-full w-full max-w-md surface-in flex-col overflow-hidden rounded-md elevated"
       >
         <div className="flex h-11 shrink-0 items-center justify-between border-b border-line pr-1 pl-4">
-          <h2 id="settings-title" className="text-ui font-medium text-fg">
-            Settings
-          </h2>
+          <div className="flex items-center gap-2">
+            <BrandMark className="size-4 text-fg" />
+            <h2 id="settings-title" className="text-ui font-medium text-fg">
+              Settings
+            </h2>
+          </div>
           <button
             type="button"
             onClick={onClose}

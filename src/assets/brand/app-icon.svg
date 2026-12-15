@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#27272c" />
+      <stop offset="0.55" stop-color="#151517" />
+      <stop offset="1" stop-color="#0a0a0c" />
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.35" r="0.55">
+      <stop offset="0" stop-color="#4ade80" stop-opacity="0.10" />
+      <stop offset="1" stop-color="#4ade80" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#plate)" />
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#glow)" />
+  <rect
+    x="101.5"
+    y="101.5"
+    width="821"
+    height="821"
+    rx="183.5"
+    fill="none"
+    stroke="#fafafa"
+    stroke-opacity="0.08"
+    stroke-width="3"
+  />
+  <g transform="translate(164 152) scale(30)">
+    <rect
+      x="3.6"
+      y="4.4"
+      width="10.4"
+      height="3.6"
+      rx="1.8"
+      fill="#fafafa"
+      fill-opacity="0.45"
+    />
+    <rect
+      x="6.4"
+      y="10.2"
+      width="10.4"
+      height="3.6"
+      rx="1.8"
+      fill="#fafafa"
+      fill-opacity="0.7"
+    />
+    <rect x="9.2" y="16" width="10.4" height="3.6" rx="1.8" fill="#4ade80" />
+  </g>
+</svg>
