@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -111,18 +112,26 @@ func TestEnsureOpencodeConfigDefinesNoThinkingVariant(t *testing.T) {
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		t.Fatalf("decode config: %v", err)
 	}
-	want := map[string]string{
-		"deepseek":    "deepseek-flash",
-		"opencode-go": "deepseek-v4.1-flash",
+	want := map[string]struct {
+		model string
+		body  map[string]any
+	}{
+		"deepseek": {
+			model: "deepseek-flash",
+			body:  map[string]any{"thinking": map[string]any{"type": "disabled"}},
+		},
+		"opencode-go": {
+			model: "deepseek-v4.1-flash",
+			body:  map[string]any{"reasoning": map[string]any{"effort": "none"}},
+		},
 	}
-	for provider, model := range want {
-		variants := cfg.Providers[provider].Models[model].Variants
+	for provider, spec := range want {
+		variants := cfg.Providers[provider].Models[spec.model].Variants
 		if len(variants) != 1 || variants[0].ID != "none" {
-			t.Fatalf("%s/%s variants = %+v, want one none variant", provider, model, variants)
+			t.Fatalf("%s/%s variants = %+v, want one none variant", provider, spec.model, variants)
 		}
-		thinking, ok := variants[0].Body["thinking"].(map[string]any)
-		if !ok || thinking["type"] != "disabled" {
-			t.Fatalf("%s/%s thinking body = %+v, want type disabled", provider, model, variants[0].Body)
+		if !reflect.DeepEqual(variants[0].Body, spec.body) {
+			t.Fatalf("%s/%s body = %+v, want %+v", provider, spec.model, variants[0].Body, spec.body)
 		}
 	}
 }
