@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { RefObject } from "react";
 
 /**
@@ -6,7 +12,22 @@ import type { RefObject } from "react";
  * diff falls back to mounting every open body, which is what tests and any
  * odd webview expect.
  */
-export const canLazyMount = typeof IntersectionObserver !== "undefined";
+export function canLazyMount(): boolean {
+  return typeof IntersectionObserver !== "undefined";
+}
+
+/** The observer's vertical margin, reused when resetting from layout. */
+const MOUNT_MARGIN = 800;
+
+type VerticalRect = { top: number; bottom: number };
+
+/** Whether a section falls inside the pane plus the observer's margin. */
+function withinMountMargin(pane: VerticalRect, section: VerticalRect): boolean {
+  return (
+    section.bottom >= pane.top - MOUNT_MARGIN &&
+    section.top <= pane.bottom + MOUNT_MARGIN
+  );
+}
 
 /**
  * Lazy body mounting for the diff pane. A body mounts shortly before it
@@ -22,27 +43,40 @@ export function useDiffMounts(
   const [mounted, setMounted] = useState<ReadonlySet<string>>(
     () => new Set<string>(),
   );
+  // Bumped to request a mount reset. Measuring waits for the layout effect so
+  // a reset batched with an expansion sees the expanded file heights, not the
+  // collapsed headers that fit inside the observer margin.
+  const [resetToken, setResetToken] = useState(0);
   const bodyObserver = useRef<IntersectionObserver | null>(null);
   // Sections currently inside the observer's margin.
   const nearSections = useRef<ReadonlySet<string>>(new Set<string>());
 
   const resetMounts = useCallback(() => {
-    setMounted(new Set(nearSections.current));
+    setResetToken((current) => current + 1);
   }, []);
 
   // Mount a body shortly before it reaches the viewport. Expanding every file
   // at once then costs a few mounts, not the whole PR.
   useEffect(() => {
     const pane = paneRef.current;
-    if (!pane || !canLazyMount) return;
+    if (!pane || !canLazyMount()) return;
     const observer = new IntersectionObserver(
       (entries) => {
         const near = new Set(nearSections.current);
         const entered: string[] = [];
+        const paneRect = pane.getBoundingClientRect();
         for (const entry of entries) {
-          const key = (entry.target as HTMLElement).dataset.diffFile;
+          const target = entry.target as HTMLElement;
+          const key = target.dataset.diffFile;
           if (key === undefined) continue;
-          if (entry.isIntersecting) {
+          // A callback queued before a mode expanded its files can report
+          // collapsed headers as intersecting that are now far below the
+          // viewport. Check the live rect so a stale intersection cannot mount
+          // the whole diff.
+          const intersecting =
+            entry.isIntersecting &&
+            withinMountMargin(paneRect, target.getBoundingClientRect());
+          if (intersecting) {
             near.add(key);
             entered.push(key);
           } else {
@@ -61,7 +95,7 @@ export function useDiffMounts(
           return next ?? current;
         });
       },
-      { root: pane, rootMargin: "800px 0px" },
+      { root: pane, rootMargin: `${MOUNT_MARGIN}px 0px` },
     );
     bodyObserver.current = observer;
     for (const element of sectionRefs.current.values()) {
@@ -72,6 +106,24 @@ export function useDiffMounts(
       bodyObserver.current = null;
     };
   }, [paneRef, sectionRefs]);
+
+  // A reset can be scheduled alongside the state update that expands a new
+  // mode's files. Measuring after that render lands on the expanded geometry,
+  // so only sections actually near the viewport mount.
+  useLayoutEffect(() => {
+    if (resetToken === 0 || !canLazyMount()) return;
+    const pane = paneRef.current;
+    if (!pane) return;
+    const paneRect = pane.getBoundingClientRect();
+    const near = new Set<string>();
+    for (const [key, element] of sectionRefs.current) {
+      if (withinMountMargin(paneRect, element.getBoundingClientRect())) {
+        near.add(key);
+      }
+    }
+    nearSections.current = near;
+    setMounted(near);
+  }, [resetToken, paneRef, sectionRefs]);
 
   // Stable registration so a memoized section owns its own ref callback.
   // Must be referentially stable: a fresh closure here would invalidate every

@@ -266,7 +266,8 @@ export function DiffView({
     if (model.kind !== "steps") return;
     expandFiles(pathView.entries.map((entry) => entry.key));
     if (paneRef.current) paneRef.current.scrollTop = 0;
-  }, [model.kind, stepID, pathView.entries, expandFiles, paneRef]);
+    resetMounts();
+  }, [model.kind, stepID, pathView.entries, expandFiles, paneRef, resetMounts]);
 
   // A commit opens with every file expanded and the pane at the top. The
   // effect re-runs when the active commit or its file list changes.
@@ -412,11 +413,11 @@ export function DiffView({
                   setFocusMode((current) => !current);
                 }}
                 onTogglePathMode={() => {
-                  resetMounts();
                   // The search string is shared, but a file query must not
                   // silently filter walkthrough steps (or vice versa).
                   setFilter("");
                   if (pathMode) {
+                    resetMounts();
                     setDiffMode("files");
                     expandFiles(
                       focusMode
@@ -427,12 +428,14 @@ export function DiffView({
                     );
                     return;
                   }
+                  // The Steps effect resets mounts once its files expand, so a
+                  // pre-expansion layout cannot seed the collapsed headers.
                   setDiffMode("path");
                 }}
                 onToggleCommitMode={() => {
-                  resetMounts();
                   setFilter("");
                   if (commitMode) {
+                    resetMounts();
                     setDiffMode("files");
                     expandFiles(
                       focusMode
@@ -443,6 +446,7 @@ export function DiffView({
                     );
                     return;
                   }
+                  // The Commits effect resets mounts once its files expand.
                   setDiffMode("commits");
                 }}
                 onRetryCommits={commits?.retryCommits ?? NOOP_SELECT}
@@ -495,7 +499,7 @@ export function DiffView({
                     draft={draftPath === entry.file.path ? draft : null}
                     onDraftChange={setDraft}
                     mount={
-                      !canLazyMount ||
+                      !canLazyMount() ||
                       mounted.has(entry.key) ||
                       entry.key === activeKey ||
                       draftPath === entry.file.path
