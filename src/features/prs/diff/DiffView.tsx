@@ -30,17 +30,12 @@ import {
 import { SemanticRail } from "./SemanticRail";
 import type { CommitsController } from "./useCommits";
 import type { DiffCommentsController } from "./useDiffComments";
+import { canLazyMount, useDiffMounts } from "./useDiffMounts";
 import { useDiffNavigation } from "./useDiffNavigation";
 import type { PathFileEntry } from "./walkthrough";
 
 export type { DiffTarget } from "./diffSelection";
 
-/**
- * Whether the environment can observe viewport proximity. When it cannot, the
- * diff falls back to mounting every open body, which is what tests and any
- * odd webview expect.
- */
-const canLazyMount = typeof IntersectionObserver !== "undefined";
 const EMPTY_FILES: DiffFile[] = [];
 const EMPTY_COMMITS: PRCommit[] = [];
 const EMPTY_COMMENTS_CONTROLLER: DiffCommentsController = {
@@ -85,16 +80,6 @@ export function DiffView({
   focusTarget,
 }: DiffViewProps) {
   const [draft, setDraft] = useState<string | null>(null);
-  // Bodies mounted once and kept: unmounting would lose an open comment
-  // composer and force a re-measure of every section below it.
-  const [mounted, setMounted] = useState<ReadonlySet<string>>(
-    () => new Set<string>(),
-  );
-  const bodyObserver = useRef<IntersectionObserver | null>(null);
-  // Sections currently inside the observer's margin. A mode change resets the
-  // mounted set to this, so re-expanding after a full read mounts what is on
-  // screen instead of every body the user ever scrolled past.
-  const nearSections = useRef<ReadonlySet<string>>(new Set<string>());
   // Null means "no explicit choice": cosmetic files stay hidden unless the
   // focused finding lives in one, in which case its file must be reachable.
   const [showCosmetic, setShowCosmetic] = useState<boolean | null>(null);
@@ -105,9 +90,6 @@ export function DiffView({
     () => setOpenFilesRequest((current) => current + 1),
     [],
   );
-  const resetMounts = useCallback(() => {
-    setMounted(new Set(nearSections.current));
-  }, []);
 
   const hiddenKinds = useUIStore((state) => state.hiddenFileKinds);
   const clearFileKinds = useUIStore((state) => state.clearFileKinds);
@@ -233,6 +215,10 @@ export function DiffView({
     stepNavigation: model.stepNavigation,
     focusTarget,
   });
+  const { mounted, resetMounts, onSectionRef, onBodySettled } = useDiffMounts(
+    paneRef,
+    sectionRefs,
+  );
 
   // A finding in the review bar can cite a file another step owns, and one
   // path can span two steps with different hunks (a move group, then the rest
@@ -357,84 +343,6 @@ export function DiffView({
             showComments: showDiffComments,
           },
     [commitMode, comments, headSHA, canComment, viewerLogin, showDiffComments],
-  );
-
-  // Mount a body shortly before it reaches the viewport. Expanding every file
-  // at once then costs a few mounts, not the whole PR.
-  useEffect(() => {
-    const pane = paneRef.current;
-    if (!pane || !canLazyMount) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const near = new Set(nearSections.current);
-        const entered: string[] = [];
-        for (const entry of entries) {
-          const key = (entry.target as HTMLElement).dataset.diffFile;
-          if (key === undefined) continue;
-          if (entry.isIntersecting) {
-            near.add(key);
-            entered.push(key);
-          } else {
-            near.delete(key);
-          }
-        }
-        nearSections.current = near;
-        if (entered.length === 0) return;
-        setMounted((current) => {
-          let next: Set<string> | null = null;
-          for (const key of entered) {
-            if (current.has(key)) continue;
-            next ??= new Set(current);
-            next.add(key);
-          }
-          return next ?? current;
-        });
-      },
-      { root: pane, rootMargin: "800px 0px" },
-    );
-    bodyObserver.current = observer;
-    for (const element of sectionRefs.current.values()) {
-      observer.observe(element);
-    }
-    return () => {
-      observer.disconnect();
-      bodyObserver.current = null;
-    };
-  }, [paneRef, sectionRefs]);
-
-  // Stable registration so a memoized section owns its own ref callback.
-  // Must be referentially stable: a fresh closure here would invalidate every
-  // memoized section and re-render the whole diff on each selection change.
-  const onSectionRef = useCallback(
-    (key: string, element: HTMLElement | null) => {
-      const previous = sectionRefs.current.get(key);
-      if (previous !== undefined && previous !== element) {
-        bodyObserver.current?.unobserve(previous);
-      }
-      if (element) {
-        sectionRefs.current.set(key, element);
-        bodyObserver.current?.observe(element);
-      } else {
-        sectionRefs.current.delete(key);
-      }
-    },
-    [sectionRefs],
-  );
-
-  // A placeholder is a floor, not the exact height: comment threads, finding
-  // patches and open semantic rows add rows. When such a body mounts above the
-  // viewport, shift the scroll by the difference so the visible rows stay put.
-  const onBodySettled = useCallback(
-    (key: string, delta: number) => {
-      const pane = paneRef.current;
-      const section = sectionRefs.current.get(key);
-      if (!pane || !section) return;
-      const paneTop = pane.getBoundingClientRect().top;
-      if (section.getBoundingClientRect().top < paneTop) {
-        pane.scrollTop += delta;
-      }
-    },
-    [paneRef, sectionRefs],
   );
 
   // Only the section that owns the open composer needs the draft key. The key
