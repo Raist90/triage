@@ -72,15 +72,23 @@ func TestListPRCommitsPaginatesAndStopsOnShortPage(t *testing.T) {
 	}
 }
 
-func TestListPRCommitsCapsAtFiveHundred(t *testing.T) {
-	requests := 0
+func TestListPRCommitsCapsAtFiveHundredKeepsNewest(t *testing.T) {
+	requests := map[string]int{}
 	client := commitsTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		requests++
 		page := r.URL.Query().Get("page")
-		items := make([]string, 100)
+		requests[page]++
+		if page == "1" {
+			w.Header().Set("Link", `<https://api.github.com/repos/acme/web/pulls/42/commits?per_page=100&page=6>; rel="last"`)
+		}
+		items := []string{}
 		base := (map[string]int{"1": 0, "2": 100, "3": 200, "4": 300, "5": 400, "6": 500})[page]
-		for i := range items {
-			items[i] = fmt.Sprintf(`{"sha":"%040d","commit":{"message":"c%d","author":{"name":"A"}}}`, base+i, base+i)
+		count := 100
+		if page == "6" {
+			count = 20
+		}
+		for i := 0; i < count; i++ {
+			n := base + i
+			items = append(items, fmt.Sprintf(`{"sha":"%040d","commit":{"message":"c%d","author":{"name":"A"}}}`, n, n))
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte("[" + strings.Join(items, ",") + "]"))
@@ -95,8 +103,62 @@ func TestListPRCommitsCapsAtFiveHundred(t *testing.T) {
 	if !result.Truncated {
 		t.Fatal("cap did not set Truncated")
 	}
-	if requests != 6 {
-		t.Fatalf("requests = %d, want 6", requests)
+	if got := result.Commits[0].Title; got != "c20" {
+		t.Fatalf("first kept commit = %q, want c20", got)
+	}
+	if got := result.Commits[499].Title; got != "c519" {
+		t.Fatalf("last commit = %q, want c519 (head)", got)
+	}
+	if requests["1"] != 1 || len(requests) != 6 || requests["7"] != 0 {
+		t.Fatalf("requests = %v, want pages 1-6 once each", requests)
+	}
+}
+
+func TestListPRCommitsLinkFetchesLastWindowOnly(t *testing.T) {
+	requests := []string{}
+	client := commitsTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		page := r.URL.Query().Get("page")
+		requests = append(requests, page)
+		if page == "1" {
+			w.Header().Set("Link", `<https://api.github.com/repos/acme/web/pulls/42/commits?per_page=100&page=8>; rel="last"`)
+		}
+		items := make([]string, 100)
+		for i := range items {
+			n := 0
+			// pages 3-8 hold commits 200-799
+			switch page {
+			case "3":
+				n = 200 + i
+			case "4":
+				n = 300 + i
+			case "5":
+				n = 400 + i
+			case "6":
+				n = 500 + i
+			case "7":
+				n = 600 + i
+			case "8":
+				n = 700 + i
+			default:
+				n = i
+			}
+			items[i] = fmt.Sprintf(`{"sha":"%040d","commit":{"message":"c%d","author":{"name":"A"}}}`, n, n)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte("[" + strings.Join(items, ",") + "]"))
+	})
+	result, err := client.ListPRCommits(context.Background(), "acme", "web", 42)
+	if err != nil {
+		t.Fatalf("ListPRCommits: %v", err)
+	}
+	if len(result.Commits) != 500 || result.Commits[0].Title != "c300" || result.Commits[499].Title != "c799" {
+		t.Fatalf("kept %d commits from %q to %q", len(result.Commits), result.Commits[0].Title, result.Commits[len(result.Commits)-1].Title)
+	}
+	if len(requests) != 7 || requests[0] != "1" {
+		t.Fatalf("requests = %v, want probe plus pages 3-8", requests)
+	}
+	if !result.Truncated {
+		t.Fatal("cap did not set Truncated")
 	}
 }
 

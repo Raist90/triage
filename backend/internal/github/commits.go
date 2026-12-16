@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -45,43 +46,118 @@ type commitPayload struct {
 	} `json:"author"`
 }
 
-// ListPRCommits returns up to maxPRCommits commits for a pull request, oldest
-// first. GitHub's commit list endpoint omits additions and deletions, so rows
-// carry identity and the first message line only.
+// ListPRCommits returns up to maxPRCommits commits for a pull request, newest
+// last (GitHub's oldest-to-newest order). When a PR has more commits than the
+// cap, the newest maxPRCommits are kept so the head commit is always included.
+// GitHub's commit list endpoint omits additions and deletions, so rows carry
+// identity and the first message line only.
 func (c *Client) ListPRCommits(ctx context.Context, owner, repo string, number int) (PRCommits, error) {
-	commits := make([]PRCommit, 0)
-	truncated := false
-	for page := 1; page <= maxCommitPages; page++ {
-		path := fmt.Sprintf("/repos/%s/%s/pulls/%d/commits?per_page=%d&page=%d",
-			url.PathEscape(owner), url.PathEscape(repo), number, commitsPageSize, page)
+	firstPage, link, err := c.fetchCommitPage(ctx, owner, repo, number, 1)
+	if err != nil {
+		return PRCommits{}, err
+	}
+	if len(firstPage) == 0 {
+		return PRCommits{Commits: []PRCommit{}}, nil
+	}
 
-		var raw []commitPayload
-		if err := c.doJSON(ctx, http.MethodGet, path, nil, &raw); err != nil {
-			return PRCommits{}, err
+	var fetched []commitPayload
+	truncated := false
+	lastPage := linkedLastPage(link)
+	if lastPage > 1 {
+		// A full page of commits is 100 items, so keeping the last 500 can
+		// span six pages when the final page is partial.
+		windowPages := maxPRCommits/commitsPageSize + 1
+		startPage := lastPage - windowPages + 1
+		if startPage < 1 {
+			startPage = 1
 		}
-		if len(raw) == 0 {
-			break
+		truncated = lastPage > maxPRCommits/commitsPageSize
+		for page := startPage; page <= lastPage; page++ {
+			if page == 1 {
+				fetched = append(fetched, firstPage...)
+				continue
+			}
+			raw, _, err := c.fetchCommitPage(ctx, owner, repo, number, page)
+			if err != nil {
+				return PRCommits{}, err
+			}
+			fetched = append(fetched, raw...)
 		}
-		remaining := maxPRCommits - len(commits)
-		if remaining == 0 {
-			truncated = true
-			break
-		}
-		if len(raw) > remaining {
-			raw = raw[:remaining]
-			truncated = true
-		}
-		for _, item := range raw {
-			commits = append(commits, item.toPRCommit())
-		}
-		if truncated {
-			break
-		}
-		if len(raw) < commitsPageSize {
-			break
+	} else if lastPage == 1 || len(firstPage) < commitsPageSize {
+		fetched = firstPage
+	} else {
+		// Without a Link header, walk pages until a short page or the bounded
+		// page cap, keeping the newest window.
+		fetched = append(fetched, firstPage...)
+		for page := 2; page <= maxCommitPages; page++ {
+			raw, _, err := c.fetchCommitPage(ctx, owner, repo, number, page)
+			if err != nil {
+				return PRCommits{}, err
+			}
+			if len(raw) == 0 {
+				break
+			}
+			fetched = append(fetched, raw...)
+			if len(raw) < commitsPageSize {
+				break
+			}
+			if page == maxCommitPages {
+				truncated = true
+			}
 		}
 	}
+
+	if len(fetched) > maxPRCommits {
+		fetched = fetched[len(fetched)-maxPRCommits:]
+		truncated = true
+	}
+	commits := make([]PRCommit, 0, len(fetched))
+	for _, item := range fetched {
+		commits = append(commits, item.toPRCommit())
+	}
 	return PRCommits{Commits: commits, Truncated: truncated}, nil
+}
+
+func (c *Client) fetchCommitPage(ctx context.Context, owner, repo string, number, page int) ([]commitPayload, string, error) {
+	path := fmt.Sprintf("/repos/%s/%s/pulls/%d/commits?per_page=%d&page=%d",
+		url.PathEscape(owner), url.PathEscape(repo), number, commitsPageSize, page)
+	var raw []commitPayload
+	headers, err := c.doJSONWithHeaders(ctx, http.MethodGet, path, nil, &raw)
+	if err != nil {
+		return nil, "", err
+	}
+	return raw, headers.Get("Link"), nil
+}
+
+// linkedLastPage returns the page number in a GitHub Link header's rel="last"
+// entry, or 0 when the header has no last link.
+func linkedLastPage(link string) int {
+	for _, part := range strings.Split(link, ",") {
+		sections := strings.Split(part, ";")
+		if len(sections) < 2 {
+			continue
+		}
+		rel := ""
+		for _, param := range sections[1:] {
+			key, value, ok := strings.Cut(strings.TrimSpace(param), "=")
+			if ok && strings.EqualFold(strings.TrimSpace(key), "rel") {
+				rel = strings.Trim(strings.TrimSpace(value), `"`)
+			}
+		}
+		if rel != "last" {
+			continue
+		}
+		target := strings.Trim(strings.TrimSpace(sections[0]), "<>")
+		parsed, err := url.Parse(target)
+		if err != nil {
+			continue
+		}
+		page, err := strconv.Atoi(parsed.Query().Get("page"))
+		if err == nil && page > 0 {
+			return page
+		}
+	}
+	return 0
 }
 
 func (p commitPayload) toPRCommit() PRCommit {
