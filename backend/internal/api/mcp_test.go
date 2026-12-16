@@ -393,17 +393,44 @@ func TestMCPStartReviewSaveReviewAndWorktreeLifecycle(t *testing.T) {
 	if _, err := os.Stat(briefDir); !os.IsNotExist(err) {
 		t.Fatalf("brief survived successful save: %v", err)
 	}
-	reviewDoc := saveOut["review"].(map[string]any)
+	if _, ok := saveOut["review"]; ok {
+		t.Fatalf("save_review result still carries the full review: %v", saveOut)
+	}
+	if saveOut["safeToMerge"] != true || saveOut["summary"] != "Looks fine." {
+		t.Fatalf("verdict = %v", saveOut)
+	}
+	if int(saveOut["kept"].(float64)) != 12 {
+		t.Fatalf("kept = %v, want cap 12", saveOut["kept"])
+	}
+	savedFindings := saveOut["findings"].([]any)
+	if len(savedFindings) != 12 {
+		t.Fatalf("saved findings = %d, want 12", len(savedFindings))
+	}
+	first := savedFindings[0].(map[string]any)
+	if first["id"] == "" || first["title"] == "" || first["file"] == "" {
+		t.Fatalf("saved finding summary = %v", first)
+	}
+	for _, bodyField := range []string{"claim", "evidence", "suggestion"} {
+		if _, ok := first[bodyField]; ok {
+			t.Fatalf("save_review leaked finding field %s: %v", bodyField, first)
+		}
+	}
+	droppedReasons, _ := saveOut["droppedReasons"].([]any)
+	reasonSet := map[string]bool{}
+	for _, raw := range droppedReasons {
+		reasonSet[raw.(string)] = true
+	}
+	for _, want := range []string{"evidence_not_changed", "guideline_mismatch", "duplicate", "cap"} {
+		if !reasonSet[want] {
+			t.Fatalf("droppedReasons = %v, missing %s", droppedReasons, want)
+		}
+	}
 	stored, ok := api.store.Get("acme", "web", 1, api.head, "review")
 	if !ok || stored.Origin != "mcp" || len([]rune(stored.Signature)) != 80 {
 		t.Fatalf("stored artifact = %+v, ok=%v", stored, ok)
 	}
-	verdict := reviewDoc["verdict"].(map[string]any)
-	if verdict["safeToMerge"] != true {
-		t.Fatalf("verdict = %v", verdict)
-	}
-	if int(saveOut["kept"].(float64)) != 12 {
-		t.Fatalf("kept = %v, want cap 12", saveOut["kept"])
+	if stored.Review == nil || len(stored.Review.Findings) != 12 || len(stored.Review.Dropped) == 0 {
+		t.Fatalf("stored review lost findings or dropped entries: %+v", stored.Review)
 	}
 	dropped := stored.Review.Dropped
 	reasons := map[string]int{}
@@ -427,8 +454,8 @@ func TestMCPStartReviewSaveReviewAndWorktreeLifecycle(t *testing.T) {
 	if isErr {
 		t.Fatalf("blocking save error = %v", updateOut)
 	}
-	if updateOut["review"].(map[string]any)["verdict"].(map[string]any)["safeToMerge"] != false {
-		t.Fatalf("blocking verdict = %v", updateOut["review"])
+	if updateOut["safeToMerge"] != false {
+		t.Fatalf("blocking verdict = %v", updateOut)
 	}
 }
 
@@ -449,21 +476,22 @@ func TestMCPDeleteFindingAndClearReview(t *testing.T) {
 	if isErr {
 		t.Fatalf("delete_finding error = %v", out)
 	}
-	updated := out["review"].(map[string]any)
-	findings := updated["findings"].([]any)
-	if len(findings) != 1 || findings[0].(map[string]any)["id"] != "F2" {
-		t.Fatalf("findings = %v", findings)
+	if _, ok := out["review"]; ok {
+		t.Fatalf("delete_finding result still carries the full review: %v", out)
+	}
+	if out["removed"] != "F1" || int(out["kept"].(float64)) != 1 {
+		t.Fatalf("delete result = %v", out)
+	}
+	stored, _ := api.store.Get("acme", "web", 1, api.head, "review")
+	if stored == nil || stored.Review == nil || len(stored.Review.Findings) != 1 || stored.Review.Findings[0].ID != "F2" {
+		t.Fatalf("remaining findings = %+v", stored)
 	}
 	out, isErr = callTool(t, api.server.mcp, "delete_finding", map[string]any{"repo": "acme/web", "number": 1, "findingID": "F2"})
 	if isErr {
 		t.Fatalf("delete_finding second error = %v", out)
 	}
-	updated = out["review"].(map[string]any)
-	if len(updated["findings"].([]any)) != 0 {
-		t.Fatalf("findings after second delete = %v", updated["findings"])
-	}
-	if updated["verdict"].(map[string]any)["safeToMerge"] != true {
-		t.Fatalf("empty review verdict did not become safe: %v", updated["verdict"])
+	if int(out["kept"].(float64)) != 0 || out["safeToMerge"] != true || out["overridden"] != true {
+		t.Fatalf("second delete result = %v", out)
 	}
 	out, isErr = callTool(t, api.server.mcp, "delete_finding", map[string]any{"repo": "acme/web", "number": 1, "findingID": "F99"})
 	if !isErr || toolErrorCode(t, out) != "finding_not_found" {
@@ -721,7 +749,8 @@ func TestMCPWriteExplainAndArtifactRoute(t *testing.T) {
 
 func TestWorktreePruneRemovesLeftovers(t *testing.T) {
 	api := newTestAPI(t)
-	if _, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1}); isErr {
+	brief, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1})
+	if isErr {
 		t.Fatal("start_review failed")
 	}
 	cleared, err := api.server.worktrees.Prune(context.Background(), []config.Repo{api.repo})
@@ -730,5 +759,15 @@ func TestWorktreePruneRemovesLeftovers(t *testing.T) {
 	}
 	if cleared != 1 {
 		t.Fatalf("cleared = %d, want 1", cleared)
+	}
+	briefsCleared, err := api.briefs.Prune()
+	if err != nil {
+		t.Fatalf("brief Prune: %v", err)
+	}
+	if briefsCleared != 1 {
+		t.Fatalf("briefs cleared = %d, want 1", briefsCleared)
+	}
+	if _, err := os.Stat(brief["briefDir"].(string)); !os.IsNotExist(err) {
+		t.Fatalf("brief survived prune: %v", err)
 	}
 }

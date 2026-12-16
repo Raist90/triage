@@ -1,6 +1,6 @@
 ---
 name: actions
-description: Use when working on harness-driven Explain/Review over MCP, review briefs and guides, finding validation against the diff, review worktrees, context entries, artifact storage, or the runtime handshake. Covers internal/mcp, internal/runtimefile, internal/contextstore, internal/actions, internal/review and internal/worktree.
+description: Use when working on harness-driven Explain/Review over MCP, review briefs and guides, finding validation against the diff, review worktrees, context entries, artifact storage, or the runtime handshake. Covers internal/mcp, internal/runtimefile, internal/contextstore, internal/actions, internal/review, internal/briefstore and internal/worktree.
 ---
 
 # Harness-driven reviews
@@ -20,29 +20,58 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   `internal/mcp` implements initialize/ping/tools/list/tools/call and ignores
   notifications. Tool failures return `isError: true` with a JSON error object
   carrying a stable `code` and `message`.
-- **Tools.** `list_prs`, `get_pr`, `get_diff`, `start_review`, `save_review`,
-  `delete_finding`, `clear_review`, `add_context`, `remove_context`,
-  `write_explain`. Every PR tool requires a repo tracked in `config.Repos`; no
-  tool accepts a filesystem path. No MCP tool publishes, comments, submits,
+- **Tools.** `list_prs`, `get_pr`, `get_diff`, `start_review`, `read_brief`,
+  `save_review`, `delete_finding`, `clear_review`, `add_context`,
+  `remove_context`, `write_explain`. Every PR tool requires a repo tracked in
+  `config.Repos`; no tool accepts a filesystem path. `read_brief` resolves a
+  section name through the stored brief manifest and returns a bounded line
+  slice, never a model-supplied path. No MCP tool publishes, comments, submits,
   merges or otherwise writes to GitHub.
+- **Effort.** `start_review` takes `effort` as `low`, `balanced` or `high`;
+  missing or empty means `balanced`, and any other value is `invalid_input`.
+  Low is one orchestrator pass with server-only sections and at most 5
+  findings. Balanced allows at most 2 subagents, server sections plus targeted
+  reads and at most 3 findings per lens. High keeps the five lenses, worktree
+  reads and at most 3 findings per lens. The harness should ask the user or read
+  the user's harness setting and pass `effort` to `start_review`. Triage does
+  not run the model.
 - **Review brief.** `start_review` refreshes PR metadata, ensures the worktree
-  at the current head and returns `ReviewBrief` with the versioned guide in
-  `internal/review/guide.go`, PR metadata, resolved context, guidelines (12 KB),
-  changed files, semantic report (96 KB) and uncovered raw patches (48 KB),
-  with omitted files named in `notes`. A missing `sem` degrades to raw patches
-  with a note. All data sections are untrusted in the guide.
+  at the current head, writes the untrusted data sections under
+  `~/.triage/briefs/<owner>/<repo>/<number>/<sha>/` (mode `0700` directories,
+  `0600` files) and returns a compact `ReviewBrief` manifest with the version 2
+  guide in `internal/review/guide.go`, PR metadata, worktree and brief paths,
+  context (full when small, preview plus entry count when over 4 KB) and a
+  `sections` list of `instructions`, `guidelines`, `context`, `changed-files`,
+  `semantic` and `uncovered` files with byte, line, truncated and omitted
+  metadata. Per-effort budgets are guidelines / semantic / uncovered: low
+  8/24/16 KB, balanced 16/48/24 KB, high 12/96/48 KB. `get_diff` keeps the high
+  budgets. A missing `sem` degrades to raw patches with a note. All data
+  sections are untrusted in the guide.
+- **Guidelines.** `review.GuidelineDocs` reads `AGENTS.md`, `CLAUDE.md`,
+  `CONTRIBUTING.md`, `.github/CONTRIBUTING.md` and every
+  `.skills/<name>/SKILL.md` sorted by path, each file capped at 64 KB.
+  `guidelines.md` starts with the path and first heading of every document,
+  then the rendered documents within the effort budget.
 - **Validation.** `save_review` checks the head SHA (`head_moved` on mismatch),
-  loads the cached diff and worktree guidelines, and passes the submitted
-  review through `review.Sanitize` with `review.Grounding`. The model supplies
-  one exact changed line as `evidence`; the server resolves the line, assigns
-  IDs, enforces caps/dedupe/guideline quotes and owns `safeToMerge`. Dropped
-  findings and reasons stay in the artifact. `delete_finding` keeps remaining
-  IDs stable and reapplies `review.ApplyVerdictRule`.
-- **Worktrees.** Root is `~/.triage/worktrees/<owner>/<repo>/<number>`. The
-  worktree lives from `start_review` until a successful `save_review`, a
-  `clear_review` or startup pruning; a failed save leaves it in place. The
-  server never stages, commits, pushes or checks out code elsewhere.
-  `Settings → Clear worktrees` removes the whole tree and prunes registrations.
+  loads the cached diff and worktree guideline documents, and passes the
+  submitted review through `review.Sanitize` with `review.Grounding`. A
+  convention finding may quote an exact rule from any guideline document; the
+  server labels the matched path. The model supplies one exact changed line as
+  `evidence`; the server resolves the line, assigns IDs, enforces
+  caps/dedupe/guideline quotes and owns `safeToMerge`. Dropped findings and
+  reasons stay in the artifact. `save_review` returns only `safeToMerge`,
+  `summary`, `kept`, `dropped`, `unverified`, distinct `droppedReasons` and
+  kept finding summaries with IDs. `delete_finding` keeps remaining IDs stable,
+  reapplies `review.ApplyVerdictRule` and returns `removed`, `kept`,
+  `safeToMerge` and `overridden`.
+- **Worktrees and briefs.** Worktree root is
+  `~/.triage/worktrees/<owner>/<repo>/<number>`. The worktree and brief live
+  from `start_review` until a successful `save_review`, a `clear_review` or
+  startup pruning; a failed save leaves both in place so evidence can be
+  corrected. A new head rewrites the brief directory and removes the old head
+  directory. The server never stages, commits, pushes or checks out code
+  elsewhere. `Settings → Clear worktrees` removes the whole worktree tree,
+  prunes registrations and clears the brief root.
 - **Context.** `internal/contextstore` stores ordered entries at
   `~/.triage/context/<owner>/<repo>/<number>.json` (mode `0600`, atomic writes).
   IDs are assigned `C1`, `C2`, ... in order; existing IDs stay stable and the

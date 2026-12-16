@@ -76,7 +76,7 @@ func (s *Server) newMCPService() *mcp.Service {
 	})
 	service.Register(mcp.Tool{
 		Name:        "save_review",
-		Description: "Validate findings against the changed lines and store a review for the current head. Replaces any existing review at that head.",
+		Description: "Validate findings against the changed lines and store a review for the current head. Replaces any existing review at that head. Returns counts, drop reasons and kept finding IDs without finding bodies.",
 		InputSchema: objectSchema(
 			map[string]any{
 				"repo":       stringSchema("Tracked owner/name repository."),
@@ -117,7 +117,7 @@ func (s *Server) newMCPService() *mcp.Service {
 	})
 	service.Register(mcp.Tool{
 		Name:        "delete_finding",
-		Description: "Remove one finding from the latest Triage review for the PR, keeping the remaining finding IDs stable.",
+		Description: "Remove one finding from the latest Triage review for the PR, keeping the remaining finding IDs stable. Returns removed, kept, safeToMerge and overridden.",
 		InputSchema: objectSchema(
 			map[string]any{
 				"repo":      stringSchema("Tracked owner/name repository."),

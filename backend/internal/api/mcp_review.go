@@ -237,11 +237,21 @@ type saveReviewArgs struct {
 	Findings   []submittedFinding `json:"findings"`
 }
 
+type savedFinding struct {
+	ID       string `json:"id"`
+	Severity string `json:"severity"`
+	Title    string `json:"title"`
+	File     string `json:"file"`
+}
+
 type saveReviewResult struct {
-	Review     review.Review `json:"review"`
-	Kept       int           `json:"kept"`
-	Dropped    int           `json:"dropped"`
-	Unverified int           `json:"unverified"`
+	SafeToMerge    bool           `json:"safeToMerge"`
+	Summary        string         `json:"summary,omitempty"`
+	Kept           int            `json:"kept"`
+	Dropped        int            `json:"dropped"`
+	Unverified     int            `json:"unverified"`
+	DroppedReasons []string       `json:"droppedReasons,omitempty"`
+	Findings       []savedFinding `json:"findings"`
 }
 
 func (s *Server) mcpSaveReview(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -326,11 +336,32 @@ func (s *Server) mcpSaveReview(ctx context.Context, raw json.RawMessage) (any, e
 	if err := s.worktrees.Remove(ctx, tracked, number); err != nil {
 		s.logger.Warn("worktree cleanup failed", "repo", tracked.Owner+"/"+tracked.Name, "number", number, "err", err)
 	}
+	saved := make([]savedFinding, 0, len(sanitized.Findings))
+	for _, finding := range sanitized.Findings {
+		saved = append(saved, savedFinding{
+			ID:       finding.ID,
+			Severity: string(finding.Severity),
+			Title:    finding.Title,
+			File:     finding.File,
+		})
+	}
+	seenReasons := map[string]bool{}
+	reasons := make([]string, 0, len(sanitized.Dropped))
+	for _, dropped := range sanitized.Dropped {
+		if seenReasons[dropped.Reason] {
+			continue
+		}
+		seenReasons[dropped.Reason] = true
+		reasons = append(reasons, dropped.Reason)
+	}
 	return saveReviewResult{
-		Review:     sanitized,
-		Kept:       len(sanitized.Findings),
-		Dropped:    len(sanitized.Dropped),
-		Unverified: sanitized.Unverified,
+		SafeToMerge:    sanitized.Verdict.SafeToMerge,
+		Summary:        sanitized.Verdict.Summary,
+		Kept:           len(sanitized.Findings),
+		Dropped:        len(sanitized.Dropped),
+		Unverified:     sanitized.Unverified,
+		DroppedReasons: reasons,
+		Findings:       saved,
 	}, nil
 }
 
@@ -341,9 +372,10 @@ type deleteFindingArgs struct {
 }
 
 type deleteFindingResult struct {
-	Review  review.Review `json:"review"`
-	Removed string        `json:"removed"`
-	Kept    int           `json:"kept"`
+	Removed     string `json:"removed"`
+	Kept        int    `json:"kept"`
+	SafeToMerge bool   `json:"safeToMerge"`
+	Overridden  bool   `json:"overridden"`
 }
 
 func (s *Server) mcpDeleteFinding(_ context.Context, raw json.RawMessage) (any, error) {
@@ -402,9 +434,10 @@ func (s *Server) mcpDeleteFinding(_ context.Context, raw json.RawMessage) (any, 
 		return nil, mcp.Errorf("not_found", "review artifact has no findings")
 	}
 	return deleteFindingResult{
-		Review:  *updated.Review,
-		Removed: findingID,
-		Kept:    len(updated.Review.Findings),
+		Removed:     findingID,
+		Kept:        len(updated.Review.Findings),
+		SafeToMerge: updated.Review.Verdict.SafeToMerge,
+		Overridden:  updated.Review.Verdict.Overridden,
 	}, nil
 }
 
