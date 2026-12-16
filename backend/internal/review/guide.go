@@ -69,6 +69,8 @@ type ResolvedContext struct {
 	Fallback    bool                 `json:"fallback,omitempty"`
 	Entries     []contextstore.Entry `json:"entries"`
 	Description string               `json:"description,omitempty"`
+	EntryCount  int                  `json:"entryCount,omitempty" doc:"Number of stored context entries when the brief carries only a preview"`
+	Preview     string               `json:"preview,omitempty" doc:"Short context preview when the full context is in context.md"`
 }
 
 // BoundedText is one bounded data section with a visible truncation record.
@@ -102,21 +104,30 @@ type BriefFile struct {
 	Covered   bool   `json:"covered"`
 }
 
-// ReviewBrief is the complete data set start_review returns.
+// BriefSection describes one brief file on disk.
+type BriefSection struct {
+	Name      string   `json:"name"`
+	Path      string   `json:"path"`
+	Bytes     int      `json:"bytes"`
+	Truncated bool     `json:"truncated"`
+	Omitted   []string `json:"omitted,omitempty"`
+	Lines     int      `json:"lines"`
+}
+
+// ReviewBrief is the compact manifest start_review returns. The data sections
+// live in files under BriefDir.
 type ReviewBrief struct {
-	GuideVersion  string          `json:"guideVersion"`
-	Effort        Effort          `json:"effort"`
-	Instructions  string          `json:"instructions"`
-	PR            BriefPR         `json:"pr"`
-	HeadSHA       string          `json:"headSHA"`
-	BaseSHA       string          `json:"baseSHA"`
-	Worktree      string          `json:"worktree"`
-	Context       ResolvedContext `json:"context"`
-	Guidelines    BoundedText     `json:"guidelines"`
-	ChangedFiles  []BriefFile     `json:"changedFiles"`
-	SemanticDiff  BoundedText     `json:"semanticDiff"`
-	UncoveredDiff BoundedText     `json:"uncoveredDiff"`
-	Notes         []string        `json:"notes,omitempty"`
+	GuideVersion string          `json:"guideVersion"`
+	Effort       Effort          `json:"effort"`
+	Instructions string          `json:"instructions"`
+	PR           BriefPR         `json:"pr"`
+	HeadSHA      string          `json:"headSHA"`
+	BaseSHA      string          `json:"baseSHA"`
+	Worktree     string          `json:"worktree"`
+	BriefDir     string          `json:"briefDir"`
+	Context      ResolvedContext `json:"context"`
+	Sections     []BriefSection  `json:"sections"`
+	Notes        []string        `json:"notes,omitempty"`
 }
 
 // InstructionsFor returns the versioned review procedure for one effort level.

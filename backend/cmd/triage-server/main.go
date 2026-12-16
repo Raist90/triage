@@ -23,6 +23,7 @@ import (
 
 	"github.com/Raist90/triage/backend/internal/actions"
 	"github.com/Raist90/triage/backend/internal/api"
+	"github.com/Raist90/triage/backend/internal/briefstore"
 	"github.com/Raist90/triage/backend/internal/cache"
 	"github.com/Raist90/triage/backend/internal/config"
 	"github.com/Raist90/triage/backend/internal/contextstore"
@@ -127,6 +128,17 @@ func run(logger *slog.Logger, parentPID int) error {
 		logger.Info("pruned leftover worktrees", "count", cleared)
 	}
 
+	briefRoot, err := briefstore.DefaultDir()
+	if err != nil {
+		return err
+	}
+	briefs := briefstore.New(briefRoot)
+	if cleared, err := briefs.Prune(); err != nil {
+		logger.Warn("startup brief prune failed", "err", err)
+	} else if cleared > 0 {
+		logger.Info("pruned leftover briefs", "count", cleared)
+	}
+
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return fmt.Errorf("listen on loopback: %w", err)
@@ -164,7 +176,7 @@ func run(logger *slog.Logger, parentPID int) error {
 	}()
 
 	server := &http.Server{
-		Handler:           api.NewServer(cfg, store, gh, artifacts, contexts, worktrees, token, logger).Handler(),
+		Handler:           api.NewServer(cfg, store, gh, artifacts, contexts, briefs, worktrees, token, logger).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
@@ -181,6 +193,7 @@ func run(logger *slog.Logger, parentPID int) error {
 		"git_available", gitPath != "",
 		"sem_available", semPath != "",
 		"worktree_root", worktreeRoot,
+		"brief_root", briefRoot,
 	)
 
 	// Exactly one stdout line: the handshake Tauri parses.
@@ -247,7 +260,7 @@ func watchParent(ctx context.Context, initial int, ppid func() int, interval tim
 // routes as the running server with nil dependencies, so it binds no port and
 // reads no config file, token or provider credentials.
 func printOpenAPI() error {
-	server := api.NewServer(config.Default(), nil, nil, nil, nil, nil, "", nil)
+	server := api.NewServer(config.Default(), nil, nil, nil, nil, nil, nil, "", nil)
 	data, err := json.MarshalIndent(server.OpenAPI(), "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode openapi: %w", err)

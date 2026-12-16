@@ -48,7 +48,7 @@ func (s *Server) newMCPService() *mcp.Service {
 	})
 	service.Register(mcp.Tool{
 		Name:        "start_review",
-		Description: "Ensure the PR worktree at the current head and return the versioned review guide, effort, PR brief, context, guidelines, worktree path and bounded diff.",
+		Description: "Ensure the PR worktree at the current head, write the untrusted brief sections under a Triage-owned brief directory, and return the versioned guide, effort and section manifest.",
 		InputSchema: objectSchema(
 			map[string]any{
 				"repo":   stringSchema("Tracked owner/name repository."),
@@ -58,6 +58,21 @@ func (s *Server) newMCPService() *mcp.Service {
 			"repo", "number",
 		),
 		Handler: s.mcpStartReview,
+	})
+	service.Register(mcp.Tool{
+		Name:        "read_brief",
+		Description: "Read one bounded line slice of a brief section from the current head manifest.",
+		InputSchema: objectSchema(
+			map[string]any{
+				"repo":    stringSchema("Tracked owner/name repository."),
+				"number":  integerSchema("Pull request number."),
+				"section": stringEnumSchema([]string{"instructions", "guidelines", "context", "changed-files", "semantic", "uncovered"}, "Section name from the start_review manifest."),
+				"offset":  map[string]any{"type": "integer", "minimum": 0, "description": "0-based starting line; defaults to 0."},
+				"limit":   map[string]any{"type": "integer", "minimum": 1, "maximum": 240, "description": "Maximum lines to return; defaults to 120, capped at 240."},
+			},
+			"repo", "number", "section",
+		),
+		Handler: s.mcpReadBrief,
 	})
 	service.Register(mcp.Tool{
 		Name:        "save_review",

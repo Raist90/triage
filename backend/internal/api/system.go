@@ -45,5 +45,11 @@ func (s *Server) clearWorktreesHandler(ctx context.Context, _ *struct{}) (*clear
 		s.logger.Error("worktree clear failed", "err", err)
 		return nil, errorf(http.StatusInternalServerError, codeInternal, "failed to clear worktrees")
 	}
+	if s.briefs != nil {
+		if _, err := s.briefs.Clear(); err != nil {
+			s.logger.Error("brief clear failed", "err", err)
+			return nil, errorf(http.StatusInternalServerError, codeInternal, "failed to clear briefs")
+		}
+	}
 	return &clearedOutput{Body: clearedResponse{Cleared: cleared}}, nil
 }

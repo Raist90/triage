@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Raist90/triage/backend/internal/actions"
+	"github.com/Raist90/triage/backend/internal/briefstore"
 	"github.com/Raist90/triage/backend/internal/cache"
 	"github.com/Raist90/triage/backend/internal/config"
 	"github.com/Raist90/triage/backend/internal/contextstore"
@@ -69,6 +70,8 @@ type testAPI struct {
 	repo     config.Repo
 	work     string
 	root     string
+	briefs   *briefstore.Store
+	briefDir string
 	head     string
 	provider *fakeProvider
 }
@@ -124,12 +127,14 @@ func newTestAPI(t *testing.T) *testAPI {
 	contexts := contextstore.NewStore(contextDir)
 	root := filepath.Join(base, "worktrees")
 	worktrees := worktree.New(root, nil)
+	briefDir := filepath.Join(base, "briefs")
+	briefs := briefstore.New(briefDir)
 
 	cfg := config.Default()
 	cfg.Repos = []config.Repo{{Owner: "acme", Name: "web", Path: clone}}
 	gh := github.NewClientWithBaseURL("test", provider.server.URL+"/graphql", provider.server.URL)
-	server := NewServer(cfg, c, gh, artifacts, contexts, worktrees, "token", nil)
-	return &testAPI{server: server, store: artifacts, context: contexts, repo: cfg.Repos[0], work: clone, root: root, head: head, provider: provider}
+	server := NewServer(cfg, c, gh, artifacts, contexts, briefs, worktrees, "token", nil)
+	return &testAPI{server: server, store: artifacts, context: contexts, repo: cfg.Repos[0], work: clone, root: root, briefs: briefs, briefDir: briefDir, head: head, provider: provider}
 }
 
 func callTool(t *testing.T, service *mcp.Service, name string, args any) (map[string]any, bool) {
@@ -321,8 +326,18 @@ func TestMCPStartReviewSaveReviewAndWorktreeLifecycle(t *testing.T) {
 	if briefOut["instructions"] == "" {
 		t.Fatal("brief has no instructions")
 	}
+	briefDir, _ := briefOut["briefDir"].(string)
+	if briefDir == "" {
+		t.Fatal("brief has no briefDir")
+	}
+	if info, err := os.Stat(briefDir); err != nil || !info.IsDir() {
+		t.Fatalf("briefDir %q missing: %v", briefDir, err)
+	}
+	if !strings.HasPrefix(briefDir, api.briefDir) {
+		t.Fatalf("briefDir = %q, want under %q", briefDir, api.briefDir)
+	}
 
-	// A failed save (head moved) keeps the worktree.
+	// A failed save (head moved) keeps the worktree and brief.
 	api.provider.head = "dddddddddddddddddddddddddddddddddddddddd"
 	movedOut, isErr := callTool(t, api.server.mcp, "save_review", map[string]any{
 		"repo": "acme/web", "number": 1, "headSHA": api.head,
@@ -333,6 +348,9 @@ func TestMCPStartReviewSaveReviewAndWorktreeLifecycle(t *testing.T) {
 	}
 	if _, err := os.Stat(work); err != nil {
 		t.Fatalf("worktree removed on failed save: %v", err)
+	}
+	if _, err := os.Stat(briefDir); err != nil {
+		t.Fatalf("brief removed on failed save: %v", err)
 	}
 	api.provider.head = api.head
 
@@ -367,6 +385,9 @@ func TestMCPStartReviewSaveReviewAndWorktreeLifecycle(t *testing.T) {
 	}
 	if _, err := os.Stat(work); !os.IsNotExist(err) {
 		t.Fatalf("worktree survived successful save: %v", err)
+	}
+	if _, err := os.Stat(briefDir); !os.IsNotExist(err) {
+		t.Fatalf("brief survived successful save: %v", err)
 	}
 	reviewDoc := saveOut["review"].(map[string]any)
 	stored, ok := api.store.Get("acme", "web", 1, api.head, "review")
@@ -457,6 +478,7 @@ func TestMCPDeleteFindingAndClearReview(t *testing.T) {
 		t.Fatalf("start_review error = %v", brief)
 	}
 	work := brief["worktree"].(string)
+	briefDir := brief["briefDir"].(string)
 	clearOut, isErr := callTool(t, api.server.mcp, "clear_review", map[string]any{"repo": "acme/web", "number": 1})
 	if isErr {
 		t.Fatalf("clear_review error = %v", clearOut)
@@ -472,6 +494,137 @@ func TestMCPDeleteFindingAndClearReview(t *testing.T) {
 	}
 	if _, err := os.Stat(work); !os.IsNotExist(err) {
 		t.Fatalf("worktree survived clear_review: %v", err)
+	}
+	if _, err := os.Stat(briefDir); !os.IsNotExist(err) {
+		t.Fatalf("brief survived clear_review: %v", err)
+	}
+}
+
+func TestMCPStartReviewManifestAndReadBrief(t *testing.T) {
+	api := newTestAPI(t)
+	briefOut, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1})
+	if isErr {
+		t.Fatalf("start_review error = %v", briefOut)
+	}
+	if briefOut["effort"] != "balanced" {
+		t.Fatalf("default effort = %v, want balanced", briefOut["effort"])
+	}
+	if briefOut["guideVersion"] != review.ReviewGuideVersion {
+		t.Fatalf("guideVersion = %v", briefOut["guideVersion"])
+	}
+	for _, old := range []string{"guidelines", "changedFiles", "semanticDiff", "uncoveredDiff"} {
+		if _, ok := briefOut[old]; ok {
+			t.Fatalf("manifest still carries inline %s", old)
+		}
+	}
+	encoded, _ := json.Marshal(briefOut)
+	if len(encoded) >= 8<<10 {
+		t.Fatalf("start_review result is %d bytes, want under 8 KB", len(encoded))
+	}
+	sections := briefOut["sections"].([]any)
+	if len(sections) != 6 {
+		t.Fatalf("sections = %v", sections)
+	}
+	names := map[string]bool{}
+	for _, raw := range sections {
+		section := raw.(map[string]any)
+		name := section["name"].(string)
+		names[name] = true
+		path := section["path"].(string)
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatalf("section %s path %s: %v", name, path, err)
+		}
+		if info.Mode().Perm() != 0o600 {
+			t.Fatalf("section %s mode = %o, want 600", name, info.Mode().Perm())
+		}
+	}
+	for _, want := range []string{"instructions", "guidelines", "context", "changed-files", "semantic", "uncovered"} {
+		if !names[want] {
+			t.Fatalf("manifest missing section %s: %v", want, names)
+		}
+	}
+
+	args := map[string]any{"repo": "acme/web", "number": 1, "section": "instructions", "offset": 1, "limit": 2}
+	readOut, isErr := callTool(t, api.server.mcp, "read_brief", args)
+	if isErr {
+		t.Fatalf("read_brief error = %v", readOut)
+	}
+	if readOut["offset"].(float64) != 1 || readOut["returnedLines"].(float64) != 2 || readOut["more"] != true {
+		t.Fatalf("read_brief slice = %v", readOut)
+	}
+	if int(readOut["totalLines"].(float64)) <= 2 {
+		t.Fatalf("totalLines = %v", readOut["totalLines"])
+	}
+	readOut, isErr = callTool(t, api.server.mcp, "read_brief", map[string]any{
+		"repo": "acme/web", "number": 1, "section": "instructions", "limit": 999,
+	})
+	if isErr || int(readOut["limit"].(float64)) != briefstore.MaxReadLines {
+		t.Fatalf("read_brief limit clamp = %v isErr=%v", readOut, isErr)
+	}
+	readOut, isErr = callTool(t, api.server.mcp, "read_brief", map[string]any{
+		"repo": "acme/web", "number": 1, "section": "../instructions",
+	})
+	if !isErr || toolErrorCode(t, readOut) != "invalid_input" {
+		t.Fatalf("read_brief allowlist = %v isErr=%v", readOut, isErr)
+	}
+	readOut, isErr = callTool(t, api.server.mcp, "read_brief", map[string]any{
+		"repo": "acme/web", "number": 1, "section": "instructions", "offset": -1,
+	})
+	if !isErr || toolErrorCode(t, readOut) != "invalid_input" {
+		t.Fatalf("read_brief negative offset = %v isErr=%v", readOut, isErr)
+	}
+
+	invalidOut, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{
+		"repo": "acme/web", "number": 1, "effort": "extreme",
+	})
+	if !isErr || toolErrorCode(t, invalidOut) != "invalid_input" {
+		t.Fatalf("invalid effort = %v isErr=%v", invalidOut, isErr)
+	}
+}
+
+func TestMCPStartReviewTruncatedSectionManifest(t *testing.T) {
+	api := newTestAPI(t)
+	big := strings.Repeat("Always write small functions and keep reviews bounded.\n", 400)
+	if err := os.WriteFile(filepath.Join(api.work, "AGENTS.md"), []byte(big), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = api.work
+		cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	runGit("add", "AGENTS.md")
+	runGit("commit", "-m", "large guidelines")
+	head := runGit("rev-parse", "HEAD")
+	runGit("push", "origin", head+":refs/pull/1/head")
+	api.head = head
+	api.provider.head = head
+
+	briefOut, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{
+		"repo": "acme/web", "number": 1, "effort": "low",
+	})
+	if isErr {
+		t.Fatalf("start_review error = %v", briefOut)
+	}
+	if briefOut["effort"] != "low" {
+		t.Fatalf("effort = %v", briefOut["effort"])
+	}
+	var guidelines map[string]any
+	for _, raw := range briefOut["sections"].([]any) {
+		section := raw.(map[string]any)
+		if section["name"] == "guidelines" {
+			guidelines = section
+		}
+	}
+	if guidelines == nil || guidelines["truncated"] != true {
+		t.Fatalf("guidelines section = %v, want truncated at low budget", guidelines)
 	}
 }
 

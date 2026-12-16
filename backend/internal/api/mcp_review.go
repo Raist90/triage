@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/Raist90/triage/backend/internal/actions"
+	"github.com/Raist90/triage/backend/internal/briefstore"
 	"github.com/Raist90/triage/backend/internal/config"
+	"github.com/Raist90/triage/backend/internal/contextstore"
 	"github.com/Raist90/triage/backend/internal/diff"
 	"github.com/Raist90/triage/backend/internal/mcp"
 	"github.com/Raist90/triage/backend/internal/review"
@@ -38,15 +40,18 @@ func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, 
 	if s.github == nil {
 		return nil, mcp.Errorf("github_error", "GitHub is not configured")
 	}
+	if s.worktrees == nil {
+		return nil, mcp.Errorf("worktree_failed", "The worktree manager is not configured")
+	}
+	if s.briefs == nil {
+		return nil, mcp.Errorf("internal_error", "The brief store is not configured")
+	}
 	pr, err := s.prMetadata(ctx, tracked.Owner, tracked.Name, number, true)
 	if err != nil {
 		return nil, mcpToolError(s.providerError(err))
 	}
 	if pr.HeadSHA == "" {
 		return nil, mcp.Errorf("github_error", "GitHub did not report the head commit")
-	}
-	if s.worktrees == nil {
-		return nil, mcp.Errorf("worktree_failed", "The worktree manager is not configured")
 	}
 	info, err := s.worktrees.Ensure(ctx, tracked, number, pr.HeadSHA, pr.BaseBranch)
 	if err != nil {
@@ -61,10 +66,47 @@ func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, 
 	files := parseGroundedFiles(ctx, unified)
 	budgets := review.BudgetsFor(effort)
 	changed, semanticText, uncovered, notes := review.BuildBoundedDiff(semantic, covered, files, unified, budgets)
+	instructions := review.InstructionsFor(effort)
+	guidelinesText := review.BoundedGuidelines(guidelines, budgets)
+
+	resolved := s.resolveContext(tracked.Owner, tracked.Name, number, pr)
+	contextMarkdown := renderBriefContext(resolved)
+	inlineContext := resolved
+	if data, err := json.Marshal(resolved); err == nil && len(data) > 4<<10 {
+		inlineContext = contextPreview(resolved, contextMarkdown)
+	}
+	changedJSON, err := json.MarshalIndent(changed, "", "  ")
+	if err != nil {
+		return nil, mcp.Errorf("internal_error", "failed to encode changed files: %v", err)
+	}
+	changedJSON = append(changedJSON, '\n')
+
+	dir, stored, err := s.briefs.Write(tracked.Owner, tracked.Name, number, pr.HeadSHA, []briefstore.File{
+		{Name: "instructions", Filename: "instructions.md", Body: instructions},
+		{Name: "guidelines", Filename: "guidelines.md", Body: guidelinesText.Text, Truncated: guidelinesText.Truncated, Omitted: guidelinesText.Omitted},
+		{Name: "context", Filename: "context.md", Body: contextMarkdown},
+		{Name: "changed-files", Filename: "changed-files.json", Body: string(changedJSON)},
+		{Name: "semantic", Filename: "semantic.md", Body: semanticText.Text, Truncated: semanticText.Truncated, Omitted: semanticText.Omitted},
+		{Name: "uncovered", Filename: "uncovered.diff", Body: uncovered.Text, Truncated: uncovered.Truncated, Omitted: uncovered.Omitted},
+	})
+	if err != nil {
+		return nil, mcp.Errorf("internal_error", "failed to write review brief: %v", err)
+	}
+	sections := make([]review.BriefSection, 0, len(stored))
+	for _, sec := range stored {
+		sections = append(sections, review.BriefSection{
+			Name:      sec.Name,
+			Path:      sec.Path,
+			Bytes:     sec.Bytes,
+			Truncated: sec.Truncated,
+			Omitted:   sec.Omitted,
+			Lines:     sec.Lines,
+		})
+	}
 	return review.ReviewBrief{
 		GuideVersion: review.ReviewGuideVersion,
 		Effort:       effort,
-		Instructions: review.InstructionsFor(effort),
+		Instructions: instructions,
 		PR: review.BriefPR{
 			Repo:        tracked.Owner + "/" + tracked.Name,
 			Number:      number,
@@ -75,16 +117,99 @@ func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, 
 			BaseBranch:  pr.BaseBranch,
 			Description: pr.Description,
 		},
-		HeadSHA:       pr.HeadSHA,
-		BaseSHA:       info.BaseSHA,
-		Worktree:      info.Dir,
-		Context:       s.resolveContext(tracked.Owner, tracked.Name, number, pr),
-		Guidelines:    review.BoundedGuidelines(guidelines, budgets),
-		ChangedFiles:  changed,
-		SemanticDiff:  semanticText,
-		UncoveredDiff: uncovered,
-		Notes:         notes,
+		HeadSHA:  pr.HeadSHA,
+		BaseSHA:  info.BaseSHA,
+		Worktree: info.Dir,
+		BriefDir: dir,
+		Context:  inlineContext,
+		Sections: sections,
+		Notes:    notes,
 	}, nil
+}
+
+func renderBriefContext(c review.ResolvedContext) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "Source: %s\n\n", c.Source)
+	if c.Fallback {
+		out.WriteString("The PR description is a weak fallback used only because no explicit context was provided.\n\n")
+	}
+	if len(c.Entries) == 0 {
+		out.WriteString(c.Description)
+		if c.Description != "" && !strings.HasSuffix(c.Description, "\n") {
+			out.WriteByte('\n')
+		}
+		return out.String()
+	}
+	for _, entry := range c.Entries {
+		fmt.Fprintf(&out, "## %s: %s\n\n", entry.ID, entry.Title)
+		fmt.Fprintf(&out, "- Source: %s\n", entry.Source)
+		if entry.URL != "" {
+			fmt.Fprintf(&out, "- URL: %s\n", entry.URL)
+		}
+		out.WriteByte('\n')
+		out.WriteString(entry.Body)
+		if entry.Body != "" && !strings.HasSuffix(entry.Body, "\n") {
+			out.WriteByte('\n')
+		}
+		out.WriteByte('\n')
+	}
+	return out.String()
+}
+
+func contextPreview(c review.ResolvedContext, rendered string) review.ResolvedContext {
+	runes := []rune(rendered)
+	if len(runes) > 800 {
+		runes = append(runes[:800], '…')
+	}
+	return review.ResolvedContext{
+		Source:     c.Source,
+		Fallback:   c.Fallback,
+		Entries:    []contextstore.Entry{},
+		EntryCount: len(c.Entries),
+		Preview:    string(runes),
+	}
+}
+
+type readBriefArgs struct {
+	Repo    string `json:"repo"`
+	Number  int    `json:"number"`
+	Section string `json:"section"`
+	Offset  *int   `json:"offset"`
+	Limit   *int   `json:"limit"`
+}
+
+func (s *Server) mcpReadBrief(_ context.Context, raw json.RawMessage) (any, error) {
+	var args readBriefArgs
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return nil, mcp.Errorf("invalid_input", "invalid read_brief arguments")
+	}
+	tracked, number, err := s.reviewTarget(args.Repo, args.Number)
+	if err != nil {
+		return nil, err
+	}
+	if s.briefs == nil {
+		return nil, mcp.Errorf("internal_error", "The brief store is not configured")
+	}
+	offset := 0
+	if args.Offset != nil {
+		offset = *args.Offset
+	}
+	limit := briefstore.DefaultReadLines
+	if args.Limit != nil {
+		limit = *args.Limit
+		if limit > briefstore.MaxReadLines {
+			limit = briefstore.MaxReadLines
+		}
+	}
+	result, err := s.briefs.ReadSection(tracked.Owner, tracked.Name, number, args.Section, offset, limit)
+	if err != nil {
+		var storeErr *briefstore.Error
+		if errors.As(err, &storeErr) {
+			return nil, &mcp.Error{Code: storeErr.Code, Message: storeErr.Message}
+		}
+		return nil, mcp.Errorf("internal_error", "failed to read brief section: %v", err)
+	}
+	return result, nil
 }
 
 type submittedFinding struct {
@@ -186,6 +311,11 @@ func (s *Server) mcpSaveReview(ctx context.Context, raw json.RawMessage) (any, e
 	}
 	if err := s.artifacts.Put(tracked.Owner, tracked.Name, number, artifact); err != nil {
 		return nil, mcp.Errorf("internal_error", "failed to store review: %v", err)
+	}
+	if s.briefs != nil {
+		if err := s.briefs.RemovePR(tracked.Owner, tracked.Name, number); err != nil {
+			s.logger.Warn("brief cleanup failed", "repo", tracked.Owner+"/"+tracked.Name, "number", number, "err", err)
+		}
 	}
 	if err := s.worktrees.Remove(ctx, tracked, number); err != nil {
 		s.logger.Warn("worktree cleanup failed", "repo", tracked.Owner+"/"+tracked.Name, "number", number, "err", err)
@@ -292,6 +422,11 @@ func (s *Server) mcpClearReview(ctx context.Context, raw json.RawMessage) (any, 
 	cleared, err := s.artifacts.DeleteAction(tracked.Owner, tracked.Name, number, "review")
 	if err != nil {
 		return nil, mcp.Errorf("internal_error", "failed to clear reviews: %v", err)
+	}
+	if s.briefs != nil {
+		if err := s.briefs.RemovePR(tracked.Owner, tracked.Name, number); err != nil {
+			return nil, mcp.Errorf("internal_error", "failed to remove review brief: %v", err)
+		}
 	}
 	if s.worktrees != nil {
 		if err := s.worktrees.Remove(ctx, tracked, number); err != nil {
