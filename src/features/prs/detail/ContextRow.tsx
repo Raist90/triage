@@ -118,11 +118,11 @@ export function ContextRow({
         className="max-h-[40vh] overflow-y-auto px-6 pb-4 text-ui text-fg-body"
       >
         {hasEntries ? (
-          <div className="flex flex-col gap-2 pt-1">
+          <div className="pt-1">
             {entries.map((entry) => (
               <article
                 key={entry.id}
-                className="rounded-sm border border-line bg-surface/55 p-2"
+                className="border-b border-line py-2 last:border-b-0"
               >
                 <div className="mb-1 flex items-center gap-2">
                   <span className="inline-flex h-4.5 shrink-0 items-center rounded-full border border-line px-1 font-mono text-micro text-fg-muted">
