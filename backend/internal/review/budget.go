@@ -3,8 +3,8 @@ package review
 import "strings"
 
 const (
-	maxGuidelinesBytes = 12 << 10
-	minPartialBytes    = 4 << 10
+	minPartialBytes  = 4 << 10
+	truncationMarker = "\n… [truncated]"
 )
 
 // truncateAtLine reports whether value had to be cut. The cut lands on the last
@@ -23,10 +23,20 @@ func truncateAtLine(value string, limit int) (string, bool) {
 // truncateMarked cuts on a line boundary and appends a truncation marker, all
 // inside limit bytes.
 func truncateMarked(value string, limit int) string {
+	marked, _ := truncateMarkedAt(value, limit)
+	return marked
+}
+
+// truncateMarkedAt is truncateMarked plus whether the value was cut. When the
+// limit cannot fit the marker, it returns the unmarked cut inside the limit.
+func truncateMarkedAt(value string, limit int) (string, bool) {
 	if limit <= 0 || len(value) <= limit {
-		return value
+		return value, false
 	}
-	marker := "\n… [truncated]"
-	cut, _ := truncateAtLine(value, limit-len(marker))
-	return strings.TrimRight(cut, "\n") + marker
+	if limit <= len(truncationMarker) {
+		cut, _ := truncateAtLine(value, limit)
+		return cut, true
+	}
+	cut, _ := truncateAtLine(value, limit-len(truncationMarker))
+	return strings.TrimRight(cut, "\n") + truncationMarker, true
 }

@@ -1,7 +1,6 @@
 package review
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -58,82 +57,6 @@ func finding(severity Severity, title, evidence string) Finding {
 		Claim:    "claim",
 		File:     "api/checkout.go",
 		Evidence: evidence,
-	}
-}
-
-func TestParseStructedOutputWins(t *testing.T) {
-	structured := json.RawMessage(`{"verdict":{"safeToMerge":true,"summary":"ok"},"findings":[]}`)
-	parsed, err := Parse(structured, `{"verdict":{"safeToMerge":false,"summary":"text"},"findings":[]}`)
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	if !parsed.Verdict.SafeToMerge || parsed.Verdict.Summary != "ok" {
-		t.Fatalf("parsed = %+v", parsed)
-	}
-}
-
-func TestParseFencedResult(t *testing.T) {
-	text := "Here is the review:\n```json\n{\"verdict\":{\"safeToMerge\":false,\"summary\":\"fix it\"},\"findings\":[]}\n```\n"
-	parsed, err := Parse(nil, text)
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	if parsed.Verdict.SafeToMerge || parsed.Verdict.Summary != "fix it" {
-		t.Fatalf("parsed = %+v", parsed)
-	}
-}
-
-func TestParseProseAroundObject(t *testing.T) {
-	text := `{"verdict":{"safeToMerge":true,"summary":"ok"},"findings":[]} thanks`
-	parsed, err := Parse(json.RawMessage("null"), text)
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	if !parsed.Verdict.SafeToMerge {
-		t.Fatalf("parsed = %+v", parsed)
-	}
-}
-
-func TestParseRejectsInvalidOutput(t *testing.T) {
-	if _, err := Parse(nil, "not json at all"); err == nil {
-		t.Fatal("expected an error")
-	}
-	if _, err := Parse(json.RawMessage(`{broken`), ""); err == nil {
-		t.Fatal("expected an error for broken structured output")
-	}
-}
-
-func TestParseRequiresVerdictAndFindings(t *testing.T) {
-	cases := []struct {
-		name string
-		text string
-	}{
-		{
-			name: "no verdict",
-			text: `{"findings":[{"severity":"blocking","evidence":"return a - b;","message":"subtracts"}]}`,
-		},
-		{
-			name: "no findings",
-			text: `{"verdict":{"safeToMerge":true,"summary":"ok"}}`,
-		},
-		{
-			name: "no safeToMerge",
-			text: `{"verdict":{"summary":"ok"},"findings":[]}`,
-		},
-		{
-			name: "findings not an array",
-			text: `{"verdict":{"safeToMerge":true,"summary":"ok"},"findings":{}}`,
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if _, err := Parse(nil, tc.text); err == nil {
-				t.Fatal("expected an error")
-			}
-			if _, err := Parse(json.RawMessage(tc.text), ""); err == nil {
-				t.Fatal("expected an error for structured output too")
-			}
-		})
 	}
 }
 

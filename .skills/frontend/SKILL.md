@@ -157,9 +157,10 @@ stay side by side; reviewing is the only flow that matters.
   nothing; state stays in `useState` or the store.
 - API calls live in `src/lib/api.ts`; components never `fetch` directly.
 - Types come from the generated contract. `src/lib/types.ts` re-exports them
-  under the names the app uses; OpenAPI covers every shape now. Never
-  hand-write a response shape; change the Go type
-  and run `make api`. Never edit `src/lib/generated` by hand.
+  under the names the app uses; OpenAPI covers every server response and request
+  shape now, and local types remain only for shapes it does not describe (the
+  shell handshake and `Repo`). Never hand-write a response shape; change the Go
+  type and run `make api`. Never edit `src/lib/generated` by hand.
 - Components: named exports. Type props inline in the component's parameter
   list (`function Row({ id }: { id: string })`); never add a separate `XProps`
   type for one component. A named props type is only for a shape shared by more

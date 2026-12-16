@@ -170,9 +170,9 @@ func BuildBoundedDiff(semantic string, covered map[string]bool, files []diff.Fil
 	semAvailable := strings.TrimSpace(semantic) != "" && len(covered) > 0
 	semanticText := BoundedText{Omitted: []string{}}
 	if semAvailable {
-		body, truncated := truncateAtLine(semantic, MaxSemanticBytes)
+		marked, truncated := truncateMarkedAt(semantic, MaxSemanticBytes)
 		if truncated {
-			kept := semanticPaths(body)
+			kept := semanticPaths(marked)
 			omitted := make([]string, 0)
 			for name := range covered {
 				if !kept[name] {
@@ -181,7 +181,7 @@ func BuildBoundedDiff(semantic string, covered map[string]bool, files []diff.Fil
 			}
 			sort.Strings(omitted)
 			semanticText = BoundedText{
-				Text:      strings.TrimRight(body, "\n") + "\n… [truncated]",
+				Text:      marked,
 				Truncated: true,
 				Omitted:   omitted,
 			}
@@ -189,7 +189,7 @@ func BuildBoundedDiff(semantic string, covered map[string]bool, files []diff.Fil
 				notes = append(notes, "semantic report omitted files: "+strings.Join(omitted, ", "))
 			}
 		} else {
-			semanticText = BoundedText{Text: body}
+			semanticText = BoundedText{Text: marked}
 		}
 		semanticText.Bytes = len(semanticText.Text)
 	} else {
@@ -200,11 +200,7 @@ func BuildBoundedDiff(semantic string, covered map[string]bool, files []diff.Fil
 		if len(unified) == 0 {
 			return changed, semanticText, BoundedText{Text: "", Omitted: []string{}}, notes
 		}
-		body, truncated := truncateAtLine(string(unified), MaxUncoveredBytes)
-		text := body
-		if truncated {
-			text = strings.TrimRight(text, "\n") + "\n… [truncated]"
-		}
+		text, truncated := truncateMarkedAt(string(unified), MaxUncoveredBytes)
 		uncovered := BoundedText{Text: text, Bytes: len(text), Truncated: truncated, Omitted: []string{}}
 		if truncated {
 			notes = append(notes, "raw diff truncated to fit the context budget")
@@ -264,13 +260,12 @@ func fitNamedFiles(files []diff.File, budget int) (string, []string, bool) {
 			continue
 		}
 		if remaining > minPartialBytes {
-			cut, _ := truncateAtLine(patch, remaining)
+			cut, _ := truncateMarkedAt(patch, remaining)
 			if cut != "" {
 				out.WriteString(cut)
 				if !strings.HasSuffix(cut, "\n") {
 					out.WriteString("\n")
 				}
-				out.WriteString("… [truncated]\n")
 			}
 		}
 		for _, rest := range files[index:] {

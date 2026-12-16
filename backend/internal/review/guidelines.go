@@ -44,7 +44,7 @@ func Guidelines(ctx context.Context, dir string) string {
 	if len(sections) == 0 {
 		return ""
 	}
-	return truncateMarked(strings.Join(sections, "\n\n"), maxGuidelinesBytes)
+	return truncateMarked(strings.Join(sections, "\n\n"), MaxGuidelinesBytes)
 }
 
 // readGuideline returns one trimmed document, or an empty string when it is

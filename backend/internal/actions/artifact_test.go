@@ -35,6 +35,17 @@ func TestArtifactStore(t *testing.T) {
 	if got.Origin != "mcp" || got.Signature != "Banana" {
 		t.Fatalf("artifact = %+v", got)
 	}
+	if _, ok := store.Get("owner", "name", 5, "bbbbbbb", "review"); ok {
+		t.Fatal("different SHA must not resolve")
+	}
+	if _, ok := store.Get("owner", "name", 5, "aaaaaaa", "../review"); ok {
+		t.Fatal("path traversal action id must not resolve")
+	}
+	invalid := artifact
+	invalid.ActionID = "../review"
+	if err := store.Put("owner", "name", 5, invalid); err == nil {
+		t.Fatal("Put accepted a path traversal action id")
+	}
 	path := filepath.Join(dir, "owner", "name", "5", "aaaaaaa", "review.json")
 	info, err := os.Stat(path)
 	if err != nil {
@@ -82,6 +93,48 @@ func TestArtifactStoreLatestAndDeleteAction(t *testing.T) {
 	}
 	if _, ok := store.Latest("owner", "name", 5, "explain"); !ok {
 		t.Fatal("DeleteAction removed an explain artifact")
+	}
+}
+
+func TestArtifactStoreClear(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "artifacts")
+	sibling := filepath.Join(base, "sibling")
+	if err := os.MkdirAll(sibling, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	siblingFile := filepath.Join(sibling, "keep.txt")
+	if err := os.WriteFile(siblingFile, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	store := NewStore(root)
+	if err := store.Put("owner", "name", 5, sampleArtifact()); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put("owner", "name", 5, Artifact{ActionID: "explain", SHA: "bbbbbbb", CreatedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	cleared, err := store.Clear()
+	if err != nil {
+		t.Fatalf("Clear: %v", err)
+	}
+	if cleared != 2 {
+		t.Fatalf("cleared = %d, want 2", cleared)
+	}
+	if _, err := os.Stat(root); !os.IsNotExist(err) {
+		t.Fatalf("artifact root still exists: %v", err)
+	}
+	if _, err := os.Stat(siblingFile); err != nil {
+		t.Fatalf("Clear touched a sibling directory: %v", err)
+	}
+
+	cleared, err = store.Clear()
+	if err != nil {
+		t.Fatalf("Clear missing root: %v", err)
+	}
+	if cleared != 0 {
+		t.Fatalf("cleared missing root = %d, want 0", cleared)
 	}
 }
 

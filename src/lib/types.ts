@@ -6,7 +6,7 @@
 // Never hand-write a response shape here. Change the Go type, then run
 // `make api`.
 
-import type { Artifact, Finding, Pr } from "./generated";
+import type { Finding, Pr } from "./generated";
 
 export type {
   Artifact as ActionArtifact,
@@ -71,5 +71,3 @@ export const REVIEW_SEVERITY_ORDER: ReviewSeverity[] = [
   "nitpick",
   "praise",
 ];
-
-export type ArtifactKind = Artifact["action"];

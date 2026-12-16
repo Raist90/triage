@@ -45,7 +45,9 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   `Settings → Clear worktrees` removes the whole tree and prunes registrations.
 - **Context.** `internal/contextstore` stores ordered entries at
   `~/.triage/context/<owner>/<repo>/<number>.json` (mode `0600`, atomic writes).
-  IDs are `C1`, `C2`, ... and are not reused after removal. Caps are 20 entries,
+  IDs are assigned `C1`, `C2`, ... in order; existing IDs stay stable and the
+  next ID is one past the highest remaining entry, so a removed highest ID can
+  be reused. Caps are 20 entries,
   32 KB of bodies, 8 KB per body, 40-rune source, 200-rune title and an
   `http`/`https` URL up to 500 characters; cap violations are errors, not silent
   truncation. `get_pr` and `start_review` use stored entries when present and

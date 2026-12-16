@@ -26,11 +26,13 @@ edited:
 
 - Repos are `owner/name` strings, deduped case-insensitively. Malformed entries
   are dropped and named in `Config.Problem`; valid ones still load.
-- `repoPaths` is the local clone each tracked repo needs for automatic review.
-  Keys are `owner/name`, matched case-insensitively, and values expand `~`. A
-  repo without a path is still tracked: only Review is disabled for it, and
-  `GET /config` reports the reason (`No local path configured`,
-  `Path does not exist`). A missing path is never a config error.
+- `repoPaths` is the local clone each tracked repo needs for harness-driven
+  review: `start_review` and `save_review` create a worktree from it. Keys are
+  `owner/name`, matched case-insensitively, and values expand `~`. A repo
+  without a usable path is still tracked; the MCP tools fail with
+  `repo_path_missing` (`No local path configured`, `Path does not exist`,
+  `Not a git repository`), and `GET /config` does not report action readiness.
+  A missing path is never a config error.
 - Unknown keys are rejected (`DisallowUnknownFields`) so a typo like `"repo"`
   fails loudly instead of silently doing nothing.
 - Omitted keys keep their defaults. `"repos": []` means no tracked repos.

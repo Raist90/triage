@@ -163,8 +163,9 @@ src-tauri/            Tauri shell
 The Go sidecar binds `127.0.0.1` on a random port and prints one handshake line
 (`{"port":...,"token":...}`) on stdout. Every request needs that bearer token,
 and the same handshake is written to `~/.triage/runtime.json` (mode `0600`) for
-the `triage-server mcp` stdio bridge a harness runs. Tokens stay in the Go
-process and never reach the webview.
+the `triage-server mcp` stdio bridge a harness runs. Provider tokens stay in
+the Go process and never reach the webview; the local handshake token is kept
+in the owner-only `0600` runtime file.
 
 Connect a harness with the command:
 

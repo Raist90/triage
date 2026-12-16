@@ -46,7 +46,9 @@ Go sidecar  ──►  GitHub GraphQL / REST
   as a single line to stdout on startup, and requires `Authorization: Bearer <token>`
   on every request. Tauri reads the handshake, forwards it to the webview, and kills
   the process on exit.
-- No secrets ever reach the webview. Tokens live in the Go process only.
+- No secrets ever reach the webview. Provider tokens live in the Go process only;
+  the local handshake token is written to `~/.triage/runtime.json` (mode `0600`)
+  for the MCP stdio bridge.
 - All GitHub/Linear traffic goes through the Go server. The frontend never calls
   `api.github.com` or `api.linear.app` directly.
 - In dev the Go server runs as a normal process next to Vite. In production it is

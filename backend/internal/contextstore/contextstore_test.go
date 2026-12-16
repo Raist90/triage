@@ -47,7 +47,7 @@ func TestAddListRemoveAndStableIDs(t *testing.T) {
 		t.Fatalf("Add third: %v", err)
 	}
 	if third.ID != "C3" {
-		t.Fatalf("third id = %q, want C3 (ids are not reused)", third.ID)
+		t.Fatalf("third id = %q, want C3", third.ID)
 	}
 
 	if _, err := store.Remove("acme", "web", 42, "C99"); err == nil {
