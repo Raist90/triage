@@ -1691,6 +1691,16 @@
               "pattern": "^(review|explain)$",
               "type": "string"
             }
+          },
+          {
+            "description": "Bypass the cached head",
+            "explode": false,
+            "in": "query",
+            "name": "refresh",
+            "schema": {
+              "description": "Bypass the cached head",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

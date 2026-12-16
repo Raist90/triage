@@ -216,6 +216,25 @@ func TestPRDetailReadsContextWithTrackedRepoCasing(t *testing.T) {
 	}
 }
 
+func TestMCPListPRsReadsReviewStatusWithTrackedRepoCasing(t *testing.T) {
+	api := newTestAPI(t)
+	// GitHub's canonical spelling is acme/web, but the tracked config uses
+	// different casing. Review status must read the artifact under the tracked
+	// key, matching get_pr and save_review.
+	api.server.cfg.Repos = []config.Repo{{Owner: "Acme", Name: "Web", Path: api.work}}
+	if err := api.store.Put("Acme", "Web", 1, actions.Artifact{ActionID: "review", SHA: api.head, CreatedAt: time.Now().UTC(), Review: &review.Review{Findings: []review.Finding{}}}); err != nil {
+		t.Fatal(err)
+	}
+	out, isErr := callTool(t, api.server.mcp, "list_prs", map[string]any{"repo": "acme/web"})
+	if isErr {
+		t.Fatalf("list_prs error = %v", out)
+	}
+	pr := out["prs"].([]any)[0].(map[string]any)
+	if pr["triageReviewStatus"] != "current" {
+		t.Fatalf("status = %v, want current", pr["triageReviewStatus"])
+	}
+}
+
 func TestMCPListPRsAndGetPRCacheAndContext(t *testing.T) {
 	api := newTestAPI(t)
 

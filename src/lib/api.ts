@@ -240,8 +240,15 @@ export function getArtifact({
   repo,
   number,
   kind,
-}: PROptions & { kind: "review" | "explain" }): Promise<ArtifactResponse> {
-  return request<ArtifactResponse>(`${prPath(repo, number)}/artifacts/${kind}`);
+  refresh = false,
+}: PROptions & {
+  kind: "review" | "explain";
+  refresh?: boolean;
+}): Promise<ArtifactResponse> {
+  const query = refresh ? "?refresh=1" : "";
+  return request<ArtifactResponse>(
+    `${prPath(repo, number)}/artifacts/${kind}${query}`,
+  );
 }
 
 function prPath(repo: string, number: number): string {

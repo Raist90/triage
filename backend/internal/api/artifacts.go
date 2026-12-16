@@ -9,7 +9,8 @@ import (
 
 type artifactInput struct {
 	PRPath
-	Kind string `path:"kind" pattern:"^(review|explain)$" doc:"Artifact kind: review or explain"`
+	Kind    string `path:"kind" pattern:"^(review|explain)$" doc:"Artifact kind: review or explain"`
+	Refresh bool   `query:"refresh" doc:"Bypass the cached head"`
 }
 
 // getArtifact serves GET /pr/{owner}/{repo}/{number}/artifacts/{kind}. It reads
@@ -28,7 +29,7 @@ func (s *Server) getArtifact(ctx context.Context, in *artifactInput) (*artifactO
 	}
 	sha := ""
 	if s.github != nil {
-		if pr, err := s.prMetadata(ctx, tracked.Owner, tracked.Name, in.Number, false); err == nil {
+		if pr, err := s.prMetadata(ctx, tracked.Owner, tracked.Name, in.Number, in.Refresh); err == nil {
 			sha = pr.HeadSHA
 		}
 	}

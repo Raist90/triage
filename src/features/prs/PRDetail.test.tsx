@@ -133,6 +133,7 @@ const getArtifact = mock(
     repo: string;
     number: number;
     kind: "review" | "explain";
+    refresh?: boolean;
   }): Promise<ArtifactResponse> => {
     void args;
     return {};

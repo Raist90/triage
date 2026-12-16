@@ -691,7 +691,12 @@ export type GetArtifactData = {
      */
     kind: string;
   };
-  query?: never;
+  query?: {
+    /**
+     * Bypass the cached head
+     */
+    refresh?: boolean;
+  };
   url: "/pr/{owner}/{repo}/{number}/artifacts/{kind}";
 };
 

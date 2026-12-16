@@ -64,6 +64,9 @@ func (s *Server) mcpListPRs(ctx context.Context, raw json.RawMessage) (any, erro
 		if owner == "" {
 			owner, repo = splitRepoName(repoFilter)
 		}
+		if tracked, ok := s.findRepo(owner, repo); ok {
+			owner, repo = tracked.Owner, tracked.Name
+		}
 		prs = append(prs, mcpPR{
 			PR:                 pr,
 			TriageReviewStatus: s.reviewStatus(owner, repo, pr.Number, pr.HeadSHA),
