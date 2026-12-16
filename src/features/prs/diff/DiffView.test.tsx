@@ -1523,7 +1523,7 @@ describe("DiffView", () => {
       commits: makeCommitsController({ commitsLoading: true }),
       mode: "commits",
     });
-    expect(screen.getByLabelText("Loading commits")).toBeDefined();
+    expect(screen.getByText("Loading commits")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: /^Commits/ }));
     let dialog = screen.getByRole("dialog", { name: "Diff files" });
     expect(within(dialog).getByText("Loading commits…")).toBeDefined();
