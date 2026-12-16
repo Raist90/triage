@@ -35,6 +35,18 @@ func (s *Server) newMCPService() *mcp.Service {
 		Handler: s.mcpGetPR,
 	})
 	service.Register(mcp.Tool{
+		Name:        "get_diff",
+		Description: "Return a bounded semantic report with changed files and raw patches for files sem does not cover.",
+		InputSchema: objectSchema(
+			map[string]any{
+				"repo":   stringSchema("Tracked owner/name repository."),
+				"number": integerSchema("Pull request number."),
+			},
+			"repo", "number",
+		),
+		Handler: s.mcpGetDiff,
+	})
+	service.Register(mcp.Tool{
 		Name:        "start_review",
 		Description: "Ensure the PR worktree at the current head and return the versioned review guide, PR brief, context, guidelines, worktree path and bounded diff.",
 		InputSchema: objectSchema(
@@ -140,6 +152,21 @@ func (s *Server) newMCPService() *mcp.Service {
 			"repo", "number", "entryID",
 		),
 		Handler: s.mcpRemoveContext,
+	})
+	service.Register(mcp.Tool{
+		Name:        "write_explain",
+		Description: "Store an Explain answer for the current head.",
+		InputSchema: objectSchema(
+			map[string]any{
+				"repo":       stringSchema("Tracked owner/name repository."),
+				"number":     integerSchema("Pull request number."),
+				"headSHA":    stringSchema("Head SHA the explanation describes."),
+				"markdown":   stringSchema("Explanation markdown."),
+				"reviewedBy": stringSchema("Optional display signature, capped at 80 characters."),
+			},
+			"repo", "number", "headSHA", "markdown",
+		),
+		Handler: s.mcpWriteExplain,
 	})
 	return service
 }

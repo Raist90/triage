@@ -4,6 +4,7 @@ import type {
   ActionResponse,
   ActionStatus,
   ActionStreamEvent,
+  ArtifactResponse,
   Config,
   HealthResponse,
   InvalidateCacheResponse,
@@ -219,15 +220,13 @@ export type ReviewDraftResponse = {
 export function publishReviewDraft({
   repo,
   number,
-  actionID,
   replace = false,
 }: PROptions & {
-  actionID: string;
   replace?: boolean;
 }): Promise<ReviewDraftResponse> {
   return request<ReviewDraftResponse>(`${prPath(repo, number)}/review/draft`, {
     method: "POST",
-    body: { actionID, replace },
+    body: { replace },
   });
 }
 
@@ -418,6 +417,14 @@ function parseStreamFrame(frame: string): ActionStreamEvent | null {
 
 function actionPath(repo: string, number: number, actionID: string): string {
   return `${prPath(repo, number)}/actions/${encodeURIComponent(actionID)}`;
+}
+
+export function getArtifact({
+  repo,
+  number,
+  kind,
+}: PROptions & { kind: "review" | "explain" }): Promise<ArtifactResponse> {
+  return request<ArtifactResponse>(`${prPath(repo, number)}/artifacts/${kind}`);
 }
 
 function prPath(repo: string, number: number): string {

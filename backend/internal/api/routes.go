@@ -35,6 +35,7 @@ type (
 	prDetailOutput  struct{ Body prDetailResponse }
 	diffOutput      struct{ Body diff.Response }
 	commentsOutput  struct{ Body commentsResponse }
+	artifactOutput  struct{ Body artifactResponse }
 	actionOutput    struct{ Body actionResponse }
 	actionRunOutput struct {
 		Status int
@@ -188,6 +189,14 @@ func (s *Server) registerRoutes(api huma.API) {
 		Summary:     "Delete your own inline review comment",
 		Tags:        []string{"comments"},
 	}, s.deleteComment)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "get-artifact",
+		Method:      http.MethodGet,
+		Path:        "/pr/{owner}/{repo}/{number}/artifacts/{kind}",
+		Summary:     "Current or latest stale review or explain artifact",
+		Tags:        []string{"actions"},
+	}, s.getArtifact)
 
 	huma.Register(api, huma.Operation{
 		OperationID:   "run-action",

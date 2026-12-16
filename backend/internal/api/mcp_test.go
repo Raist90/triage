@@ -475,6 +475,67 @@ func TestMCPDeleteFindingAndClearReview(t *testing.T) {
 	}
 }
 
+func TestMCPWriteExplainAndArtifactRoute(t *testing.T) {
+	api := newTestAPI(t)
+	out, isErr := callTool(t, api.server.mcp, "write_explain", map[string]any{
+		"repo": "acme/web", "number": 1, "headSHA": api.head, "markdown": "   ",
+	})
+	if !isErr || toolErrorCode(t, out) != "invalid_input" {
+		t.Fatalf("empty markdown result = %v isErr=%v", out, isErr)
+	}
+	out, isErr = callTool(t, api.server.mcp, "write_explain", map[string]any{
+		"repo": "acme/web", "number": 1, "headSHA": "other", "markdown": "# Answer",
+	})
+	if !isErr || toolErrorCode(t, out) != "head_moved" {
+		t.Fatalf("head mismatch result = %v isErr=%v", out, isErr)
+	}
+	out, isErr = callTool(t, api.server.mcp, "write_explain", map[string]any{
+		"repo": "acme/web", "number": 1, "headSHA": api.head, "markdown": "# Answer",
+		"reviewedBy": strings.Repeat("x", 90),
+	})
+	if isErr {
+		t.Fatalf("write_explain error = %v", out)
+	}
+	artifact := out["artifact"].(map[string]any)
+	if artifact["origin"] != "mcp" || len([]rune(artifact["signature"].(string))) != 80 {
+		t.Fatalf("artifact = %v", artifact)
+	}
+
+	// Artifact read route: current then stale then empty.
+	resp, err := api.server.getArtifact(context.Background(), &artifactInput{
+		PRPath: PRPath{RepoPath: RepoPath{Owner: "acme", Repo: "web"}, Number: 1},
+		Kind:   "explain",
+	})
+	if err != nil {
+		t.Fatalf("getArtifact: %v", err)
+	}
+	if resp.Body.Artifact == nil || resp.Body.Stale || resp.Body.Artifact.Markdown != "# Answer" {
+		t.Fatalf("artifact response = %+v", resp.Body)
+	}
+	api.provider.head = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+	api.server.invalidatePR("acme", "web", 1)
+	resp, err = api.server.getArtifact(context.Background(), &artifactInput{
+		PRPath: PRPath{RepoPath: RepoPath{Owner: "acme", Repo: "web"}, Number: 1},
+		Kind:   "explain",
+	})
+	if err != nil {
+		t.Fatalf("getArtifact stale: %v", err)
+	}
+	if resp.Body.Artifact == nil || !resp.Body.Stale {
+		t.Fatalf("stale response = %+v", resp.Body)
+	}
+	resp, err = api.server.getArtifact(context.Background(), &artifactInput{
+		PRPath: PRPath{RepoPath: RepoPath{Owner: "acme", Repo: "web"}, Number: 1},
+		Kind:   "review",
+	})
+	if err != nil {
+		t.Fatalf("getArtifact empty: %v", err)
+	}
+	if resp.Body.Artifact != nil {
+		t.Fatalf("expected empty artifact, got %+v", resp.Body)
+	}
+}
+
 func TestWorktreePruneRemovesLeftovers(t *testing.T) {
 	api := newTestAPI(t)
 	if _, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1}); isErr {

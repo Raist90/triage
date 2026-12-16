@@ -294,6 +294,61 @@ func (s *Server) mcpClearReview(ctx context.Context, raw json.RawMessage) (any, 
 	return map[string]any{"cleared": cleared}, nil
 }
 
+type writeExplainArgs struct {
+	Repo       string `json:"repo"`
+	Number     int    `json:"number"`
+	HeadSHA    string `json:"headSHA"`
+	Markdown   string `json:"markdown"`
+	ReviewedBy string `json:"reviewedBy"`
+}
+
+type writeExplainResult struct {
+	Artifact actions.Artifact `json:"artifact"`
+}
+
+func (s *Server) mcpWriteExplain(ctx context.Context, raw json.RawMessage) (any, error) {
+	var args writeExplainArgs
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return nil, mcp.Errorf("invalid_input", "invalid write_explain arguments")
+	}
+	tracked, number, err := s.reviewTarget(args.Repo, args.Number)
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(args.Markdown) == "" {
+		return nil, mcp.Errorf("invalid_input", "markdown is required")
+	}
+	headSHA := strings.TrimSpace(args.HeadSHA)
+	if headSHA == "" {
+		return nil, mcp.Errorf("invalid_input", "headSHA is required")
+	}
+	if s.github == nil {
+		return nil, mcp.Errorf("github_error", "GitHub is not configured")
+	}
+	if s.artifacts == nil {
+		return nil, mcp.Errorf("internal_error", "artifact store is not configured")
+	}
+	pr, err := s.prMetadata(ctx, tracked.Owner, tracked.Name, number, true)
+	if err != nil {
+		return nil, mcpToolError(s.providerError(err))
+	}
+	if pr.HeadSHA == "" || !strings.EqualFold(pr.HeadSHA, headSHA) {
+		return nil, headMovedError(pr.HeadSHA)
+	}
+	artifact := actions.Artifact{
+		ActionID:  "explain",
+		SHA:       pr.HeadSHA,
+		CreatedAt: time.Now().UTC(),
+		Markdown:  args.Markdown,
+		Origin:    "mcp",
+		Signature: cleanSignature(args.ReviewedBy),
+	}
+	if err := s.artifacts.Put(tracked.Owner, tracked.Name, number, artifact); err != nil {
+		return nil, mcp.Errorf("internal_error", "failed to store explanation: %v", err)
+	}
+	return writeExplainResult{Artifact: artifact}, nil
+}
+
 func (s *Server) reviewTarget(rawRepo string, number int) (config.Repo, int, error) {
 	tracked, err := s.trackedRepo(rawRepo)
 	if err != nil {

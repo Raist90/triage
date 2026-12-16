@@ -6,12 +6,12 @@
 // Never hand-write a response shape here. Change the Go type, then run
 // `make api`.
 
-import type { ActionView, Artifact, Finding, Job, Pr } from "./generated";
+import type { Artifact, Finding, Job, Pr } from "./generated";
 
 export type {
   ActionResponse,
-  ActionView,
   Artifact as ActionArtifact,
+  ArtifactResponse,
   ClearedResponse as InvalidateCacheResponse,
   Comment,
   CommentsResponse as PRCommentsResponse,
@@ -54,7 +54,10 @@ export type Repo = {
   name: string;
 };
 
-export type ActionKind = ActionView["kind"];
+export type ActionKind = "explain" | "review";
+
+/** Shape of an old in-app action entry, kept until the runner cleanup. */
+export type ActionView = { id: string; label: string; kind: ActionKind };
 
 export type ActionStatus = Job["status"];
 

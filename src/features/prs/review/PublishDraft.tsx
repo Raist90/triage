@@ -16,14 +16,12 @@ import type { InlineComment, ReviewFinding } from "../../../lib/types";
 export function PublishDraft({
   repo,
   number,
-  actionID,
   findings,
   comments,
   pending,
 }: {
   repo: string;
   number: number;
-  actionID: string;
   findings: ReviewFinding[];
   /** Submitted and pending comments, used to find findings already published. */
   comments: InlineComment[];
@@ -58,7 +56,7 @@ export function PublishDraft({
 
   const publish = useMutation({
     mutationFn: (replace: boolean) =>
-      publishReviewDraft({ repo, number, actionID, replace }),
+      publishReviewDraft({ repo, number, replace }),
     onSuccess: invalidate,
   });
 

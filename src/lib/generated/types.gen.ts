@@ -13,20 +13,6 @@ export type ActionResponse = {
   stale?: boolean;
 };
 
-export type ActionView = {
-  /**
-   * Model id used when the request omits one
-   */
-  defaultModel?: string;
-  id: string;
-  kind: "explain" | "review";
-  label: string;
-  /**
-   * Selectable models whose backend CLI is installed
-   */
-  models?: Array<ModelView>;
-};
-
 export type ApiError = {
   error: ErrorBody;
 };
@@ -48,6 +34,14 @@ export type Artifact = {
    */
   signature?: string;
   usage: Usage;
+};
+
+export type ArtifactResponse = {
+  artifact?: Artifact;
+  /**
+   * The artifact was produced for an older commit
+   */
+  stale?: boolean;
 };
 
 export type ChangeCounts = {
@@ -114,11 +108,6 @@ export type Complexity = {
 };
 
 export type ConfigResponse = {
-  actions: Array<ActionView>;
-  /**
-   * Why the action list is empty, when it is
-   */
-  actionsReason?: string;
   /**
    * Set when the config file could not be read or parsed
    */
@@ -313,14 +302,6 @@ export type MergeRequest = {
   sha: string;
 };
 
-export type ModelView = {
-  /**
-   * Model id sent back in the run request
-   */
-  id: string;
-  label: string;
-};
-
 export type OkResponse = {
   ok: boolean;
 };
@@ -419,10 +400,6 @@ export type PrDetailResponse = {
 
 export type PublishDraftRequest = {
   /**
-   * Review action whose findings to publish
-   */
-  actionID: string;
-  /**
    * Replace the viewer's Triage-authored pending review, if one exists
    */
   replace?: boolean;
@@ -440,19 +417,9 @@ export type PublishDraftResponse = {
   reviewID: number;
 };
 
-export type RepoReviewView = {
-  available: boolean;
-  /**
-   * Why review is unavailable, when it is
-   */
-  reason?: string;
-};
-
 export type RepoView = {
-  actions: boolean;
   name: string;
   owner: string;
-  review: RepoReviewView;
 };
 
 export type Response = {
@@ -922,6 +889,49 @@ export type CancelActionResponses = {
 
 export type CancelActionResponse =
   CancelActionResponses[keyof CancelActionResponses];
+
+export type GetArtifactData = {
+  body?: never;
+  path: {
+    /**
+     * Repository owner
+     */
+    owner: string;
+    /**
+     * Repository name
+     */
+    repo: string;
+    /**
+     * Pull request number
+     */
+    number: number;
+    /**
+     * Artifact kind: review or explain
+     */
+    kind: string;
+  };
+  query?: never;
+  url: "/pr/{owner}/{repo}/{number}/artifacts/{kind}";
+};
+
+export type GetArtifactErrors = {
+  /**
+   * Error
+   */
+  default: ApiError;
+};
+
+export type GetArtifactError = GetArtifactErrors[keyof GetArtifactErrors];
+
+export type GetArtifactResponses = {
+  /**
+   * OK
+   */
+  200: ArtifactResponse;
+};
+
+export type GetArtifactResponse =
+  GetArtifactResponses[keyof GetArtifactResponses];
 
 export type ClosePrData = {
   body?: never;

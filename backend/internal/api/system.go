@@ -25,10 +25,10 @@ func (s *Server) invalidateCacheHandler(context.Context, *struct{}) (*clearedOut
 }
 
 func (s *Server) clearArtifactsHandler(context.Context, *struct{}) (*clearedOutput, error) {
-	if s.runner == nil {
-		return nil, errorf(http.StatusServiceUnavailable, codeInternal, "actions are not configured")
+	if s.artifacts == nil {
+		return nil, errorf(http.StatusServiceUnavailable, codeInternal, "artifacts are not configured")
 	}
-	cleared, err := s.runner.ClearArtifacts()
+	cleared, err := s.artifacts.Clear()
 	if err != nil {
 		s.logger.Error("artifact clear failed", "err", err)
 		return nil, errorf(http.StatusInternalServerError, codeInternal, "failed to clear artifacts")

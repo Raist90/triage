@@ -7,7 +7,11 @@ import {
   within,
 } from "@testing-library/react";
 import * as actualApi from "../../lib/api";
-import type { ActionResponse, PRCommentsResponse } from "../../lib/types";
+import type {
+  ArtifactResponse,
+  PRCommentsResponse,
+  PRDetailResponse,
+} from "../../lib/types";
 import { useUIStore } from "../../stores/ui";
 import {
   makeConfig,
@@ -68,26 +72,17 @@ const diff = makeDiffResponse(
   },
 );
 
-const reviewAction = {
-  id: "review-1",
-  kind: "review" as const,
-  label: "Review",
-};
-const explainAction = {
-  id: "explain-1",
-  kind: "explain" as const,
-  label: "Explain",
-};
-
-const reviewArtifact: ActionResponse = {
+const reviewArtifact: ArtifactResponse = {
   artifact: {
     action: "review",
+    origin: "mcp",
+    signature: "Banana",
     createdAt: "2026-06-15T12:00:00Z",
     markdown: "",
-    model: "haiku",
-    promptVersion: "1",
+    model: "",
+    promptVersion: "",
     sha: pr.headSHA,
-    usage: { inputTokens: 1, outputTokens: 1, totalCostUsd: 0.1 },
+    usage: { inputTokens: 0, outputTokens: 0, totalCostUsd: 0 },
     review: {
       findings: [
         {
@@ -107,10 +102,42 @@ const reviewArtifact: ActionResponse = {
   },
 };
 
+const explainArtifact: ArtifactResponse = {
+  artifact: {
+    action: "explain",
+    origin: "mcp",
+    signature: "Banana",
+    createdAt: "2026-06-15T12:00:00Z",
+    markdown: "This PR adds a checkout line.",
+    model: "",
+    promptVersion: "",
+    sha: pr.headSHA,
+    usage: { inputTokens: 0, outputTokens: 0, totalCostUsd: 0 },
+  },
+};
+
 const getConfig = mock(async () => makeConfig());
-const getPR = mock(async () => ({ pr }));
+const getPR = mock(
+  async (args: {
+    repo: string;
+    number: number;
+    refresh?: boolean;
+  }): Promise<PRDetailResponse> => {
+    void args;
+    return { pr, context: [] };
+  },
+);
 const getPRDiff = mock(async () => diff);
-const getAction = mock(async (): Promise<ActionResponse | null> => null);
+const getArtifact = mock(
+  async (args: {
+    repo: string;
+    number: number;
+    kind: "review" | "explain";
+  }): Promise<ArtifactResponse> => {
+    void args;
+    return {};
+  },
+);
 const getPRComments = mock(async (): Promise<PRCommentsResponse> => ({
   comments: [],
 }));
@@ -121,7 +148,7 @@ mock.module("../../lib/api", () => ({
   getConfig,
   getPR,
   getPRDiff,
-  getAction,
+  getArtifact,
   getPRComments,
   mergePR,
 }));
@@ -144,13 +171,13 @@ beforeEach(() => {
   getConfig.mockClear();
   getPR.mockClear();
   getPRDiff.mockClear();
-  getAction.mockClear();
+  getArtifact.mockClear();
   getPRComments.mockClear();
   mergePR.mockClear();
   getConfig.mockImplementation(async () => makeConfig());
-  getPR.mockImplementation(async () => ({ pr }));
+  getPR.mockImplementation(async () => ({ pr, context: [] }));
   getPRDiff.mockImplementation(async () => diff);
-  getAction.mockImplementation(async () => null);
+  getArtifact.mockImplementation(async () => ({}));
   getPRComments.mockImplementation(async () => ({ comments: [] }));
 });
 
@@ -162,6 +189,12 @@ async function renderDetail() {
   const result = renderWithQuery(<PRDetail repo="acme/web" number={42} />);
   await screen.findByText("added line");
   return result;
+}
+
+function mockReviewArtifact(response: ArtifactResponse = reviewArtifact) {
+  getArtifact.mockImplementation(async ({ kind }) =>
+    kind === "review" ? response : {},
+  );
 }
 
 /** Replace `scrollIntoView` and record the element each jump centres. */
@@ -197,7 +230,7 @@ describe("PRDetail document", () => {
     expect(screen.getByRole("button", { name: /Context/ })).toBeDefined();
     expect(screen.getByText("2 files")).toBeDefined();
     expect(await screen.findByText("added line")).toBeDefined();
-    expect(screen.getByRole("button", { name: "Start review" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Start review" })).toBeNull();
   });
 
   test("Context starts collapsed, expands in place and closes first on Escape", async () => {
@@ -220,11 +253,30 @@ describe("PRDetail document", () => {
     expect(useUIStore.getState().detailOpen).toBe(false);
   });
 
+  test("stored context entries render in the Context row even with an empty body", async () => {
+    getPR.mockImplementation(async () => ({
+      pr: makePR({ description: "" }),
+      context: [
+        {
+          id: "C1",
+          source: "linear",
+          title: "Cache isolation between tenants",
+          url: "https://linear.app/acme/issue/ENG-123",
+          body: "Writes must include the tenant id.",
+          createdAt: "2026-06-15T10:00:00Z",
+        },
+      ],
+    }));
+    await renderDetail();
+
+    expect(
+      screen.getAllByText("Cache isolation between tenants").length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByText("1 entry")).toBeDefined();
+  });
+
   test("a finding index row jumps to that finding's thread in the diff", async () => {
-    getConfig.mockImplementation(async () =>
-      makeConfig({ actions: [reviewAction] }),
-    );
-    getAction.mockImplementation(async () => reviewArtifact);
+    mockReviewArtifact();
     const scroll = spyScrollIntoView();
     try {
       await renderDetail();
@@ -245,10 +297,7 @@ describe("PRDetail document", () => {
   });
 
   test("a published finding's jump reveals hidden inline comments", async () => {
-    getConfig.mockImplementation(async () =>
-      makeConfig({ actions: [reviewAction] }),
-    );
-    getAction.mockImplementation(async () => reviewArtifact);
+    mockReviewArtifact();
     getPRComments.mockImplementation(async () => ({
       comments: [
         makeInlineComment({
@@ -294,10 +343,7 @@ describe("PRDetail document", () => {
   });
 
   test("findings render as threads on their line as well as in the bar", async () => {
-    getConfig.mockImplementation(async () =>
-      makeConfig({ actions: [reviewAction] }),
-    );
-    getAction.mockImplementation(async () => reviewArtifact);
+    mockReviewArtifact();
     await renderDetail();
 
     await waitFor(() =>
@@ -305,25 +351,51 @@ describe("PRDetail document", () => {
         screen.getAllByText("Skipped commit").length,
       ).toBeGreaterThanOrEqual(2),
     );
-    expect(screen.getByText("The early return skips commit.")).toBeDefined();
+    expect(
+      screen.getAllByText("The early return skips commit.").length,
+    ).toBeGreaterThanOrEqual(1);
   });
 
-  test("a stale artifact says so and does not anchor findings", async () => {
-    getConfig.mockImplementation(async () =>
-      makeConfig({ actions: [reviewAction] }),
-    );
-    getAction.mockImplementation(async () => ({
+  test("a stale artifact says so without a rerun button and does not anchor findings", async () => {
+    mockReviewArtifact({
       artifact: {
         ...reviewArtifact.artifact!,
         sha: "0000000000000",
       },
-    }));
+    });
     await renderDetail();
 
     expect(
       await screen.findByText(/This review is from an older commit/),
     ).toBeDefined();
     expect(screen.queryByText("Skipped commit")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Re-run/ })).toBeNull();
+  });
+
+  test("review and explain show via MCP provenance with the signature", async () => {
+    getArtifact.mockImplementation(async ({ kind }) =>
+      kind === "review" ? reviewArtifact : explainArtifact,
+    );
+    await renderDetail();
+
+    expect(await screen.findAllByText(/via MCP/)).toBeDefined();
+    expect(screen.getAllByText(/Banana/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("This PR adds a checkout line.")).toBeDefined();
+  });
+
+  test("empty review and explain sections name the harness", async () => {
+    await renderDetail();
+
+    expect(
+      await screen.findByText(/Ask your harness to run a Triage review/),
+    ).toBeDefined();
+    expect(
+      screen.getByText(/Ask your harness to publish one to Triage/),
+    ).toBeDefined();
+    expect(screen.queryByRole("button", { name: /Start review/ })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /Explain this PR/ }),
+    ).toBeNull();
   });
 
   test("review submission mounts at the top of the bar and Escape closes it first", async () => {
@@ -336,41 +408,6 @@ describe("PRDetail document", () => {
     expect(screen.queryByLabelText("Review comment")).toBeNull();
     expect(useUIStore.getState().detailOpen).toBe(true);
   });
-
-  test("unavailable review explains repoPaths and disables the action", async () => {
-    getConfig.mockImplementation(async () =>
-      makeConfig({
-        actions: [reviewAction],
-        repos: [
-          {
-            owner: "acme",
-            name: "web",
-            actions: true,
-            review: { available: false, reason: "No local clone." },
-          },
-        ],
-      }),
-    );
-    await renderDetail();
-
-    expect(
-      await screen.findByText(/Automatic review needs a local clone/),
-    ).toBeDefined();
-    expect(screen.getByText(/No local clone/)).toBeDefined();
-    const start = screen.getByRole("button", { name: "Start review" });
-    expect(start.hasAttribute("disabled")).toBe(true);
-  });
-
-  test("explain is in the bar when configured", async () => {
-    getConfig.mockImplementation(async () =>
-      makeConfig({ actions: [explainAction] }),
-    );
-    await renderDetail();
-
-    expect(
-      await screen.findByRole("button", { name: "Explain this PR" }),
-    ).toBeDefined();
-  });
 });
 
 describe("PRDetail receipts and errors", () => {
@@ -382,6 +419,7 @@ describe("PRDetail receipts and errors", () => {
         mergedBy: "octocat",
         mergeCommitSHA: "9f3c2abffee12",
       }),
+      context: [],
     }));
     renderWithQuery(<PRDetail repo="acme/web" number={42} />);
 
@@ -394,6 +432,7 @@ describe("PRDetail receipts and errors", () => {
   test("a closed PR keeps the receipt but drops the merge rows", async () => {
     getPR.mockImplementation(async () => ({
       pr: makePR({ state: "closed", isDraft: false }),
+      context: [],
     }));
     renderWithQuery(<PRDetail repo="acme/web" number={42} />);
 
@@ -413,7 +452,7 @@ describe("PRDetail receipts and errors", () => {
     ).toBeDefined();
     expect(screen.getByText("GitHub is unavailable")).toBeDefined();
 
-    getPR.mockImplementation(async () => ({ pr }));
+    getPR.mockImplementation(async () => ({ pr, context: [] }));
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
     expect(await screen.findByText("added line")).toBeDefined();
@@ -428,7 +467,7 @@ describe("PRDetail receipts and errors", () => {
     let detailCalls = 0;
     getPR.mockImplementation(async () => {
       detailCalls += 1;
-      return { pr: detailCalls === 1 ? pr : movedPR };
+      return { pr: detailCalls === 1 ? pr : movedPR, context: [] };
     });
     getPRDiff.mockImplementation(async () => movedDiff);
 
@@ -465,7 +504,10 @@ describe("PRDetail Manage", () => {
       mergeCommitSHA: "9f3c2abffee12",
     });
     let merged = false;
-    getPR.mockImplementation(async () => ({ pr: merged ? mergedPR : myPR }));
+    getPR.mockImplementation(async () => ({
+      pr: merged ? mergedPR : myPR,
+      context: [],
+    }));
     useUIStore.setState({ detailFullscreen: true });
     await renderDetail();
 
@@ -503,7 +545,10 @@ describe("PRDetail Manage", () => {
       mergeCommitSHA: "9f3c2abffee12",
     });
     let merged = false;
-    getPR.mockImplementation(async () => ({ pr: merged ? mergedPR : myPR }));
+    getPR.mockImplementation(async () => ({
+      pr: merged ? mergedPR : myPR,
+      context: [],
+    }));
     const { client } = await renderDetail();
 
     fireEvent.click(screen.getByRole("button", { name: "Manage" }));

@@ -3,10 +3,12 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
 	"github.com/Raist90/triage/backend/internal/actions"
+	"github.com/Raist90/triage/backend/internal/diff"
 	"github.com/Raist90/triage/backend/internal/github"
 	"github.com/Raist90/triage/backend/internal/mcp"
 	"github.com/Raist90/triage/backend/internal/review"
@@ -168,4 +170,97 @@ func reviewSummary(status string, artifact *actions.Artifact) *mcpReviewSummary 
 		Verdict:      artifact.Review.Verdict,
 		FindingCount: len(artifact.Review.Findings),
 	}
+}
+
+type mcpDiffResult struct {
+	Repo              string             `json:"repo"`
+	Number            int                `json:"number"`
+	HeadSHA           string             `json:"headSHA"`
+	ChangedFiles      []review.BriefFile `json:"changedFiles"`
+	SemanticAvailable bool               `json:"semanticAvailable"`
+	SemanticDiff      review.BoundedText `json:"semanticDiff"`
+	UncoveredDiff     review.BoundedText `json:"uncoveredDiff"`
+	Notes             []string           `json:"notes,omitempty"`
+}
+
+func (s *Server) mcpGetDiff(ctx context.Context, raw json.RawMessage) (any, error) {
+	var args prArgs
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return nil, mcp.Errorf("invalid_input", "invalid get_diff arguments")
+	}
+	tracked, err := s.trackedRepo(args.Repo)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.requireNumber(args.Number); err != nil {
+		return nil, err
+	}
+	if s.github == nil {
+		return nil, mcp.Errorf("github_error", "GitHub is not configured")
+	}
+	pr, err := s.prMetadata(ctx, tracked.Owner, tracked.Name, args.Number, false)
+	if err != nil {
+		return nil, mcpToolError(s.providerError(err))
+	}
+	if pr.HeadSHA == "" {
+		return nil, mcp.Errorf("github_error", "GitHub did not report the head commit")
+	}
+	unified, err := s.loadDiff(ctx, tracked.Owner, tracked.Name, args.Number, pr.HeadSHA, false)
+	if err != nil {
+		return nil, mcpToolError(s.providerError(err))
+	}
+	files := diff.Parse(unified)
+	report, available := diff.Semantic(ctx, unified)
+	for index := range files {
+		files[index].Kinds = diff.Kinds(files[index].Path)
+		files[index].Semantic = report.Changes[files[index].Path]
+	}
+	semantic, covered := semanticReportMarkdown(files, report, available)
+	changed, semanticText, uncovered, notes := review.BuildBoundedDiff(semantic, covered, files, unified)
+	return mcpDiffResult{
+		Repo:              tracked.Owner + "/" + tracked.Name,
+		Number:            args.Number,
+		HeadSHA:           pr.HeadSHA,
+		ChangedFiles:      changed,
+		SemanticAvailable: available,
+		SemanticDiff:      semanticText,
+		UncoveredDiff:     uncovered,
+		Notes:             notes,
+	}, nil
+}
+
+// semanticReportMarkdown renders the structured sem changes as the same sort of
+// file-headed report the worktree-backed review brief uses, so the bounded diff
+// builder can split covered and uncovered files consistently.
+func semanticReportMarkdown(files []diff.File, report diff.Report, available bool) (string, map[string]bool) {
+	covered := map[string]bool{}
+	if !available {
+		return "", covered
+	}
+	var out strings.Builder
+	for _, file := range files {
+		changes := report.Changes[file.Path]
+		if len(changes) == 0 {
+			continue
+		}
+		covered[file.Path] = true
+		fmt.Fprintf(&out, "### %s\n\n", file.Path)
+		for _, change := range changes {
+			label := strings.TrimSpace(change.EntityType + " " + change.EntityName)
+			if label == "" {
+				label = "change"
+			}
+			fmt.Fprintf(&out, "- %s: %s", change.ChangeType, label)
+			if change.StartLine > 0 {
+				if change.EndLine > change.StartLine {
+					fmt.Fprintf(&out, " (lines %d-%d)", change.StartLine, change.EndLine)
+				} else {
+					fmt.Fprintf(&out, " (line %d)", change.StartLine)
+				}
+			}
+			out.WriteByte('\n')
+		}
+		out.WriteByte('\n')
+	}
+	return out.String(), covered
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/Raist90/triage/backend/internal/actions"
 	"github.com/Raist90/triage/backend/internal/diff"
 	"github.com/Raist90/triage/backend/internal/github"
 	"github.com/Raist90/triage/backend/internal/review"
@@ -16,8 +15,7 @@ type publishDraftInput struct {
 }
 
 type publishDraftRequest struct {
-	ActionID string `json:"actionID" doc:"Review action whose findings to publish"`
-	Replace  bool   `json:"replace,omitempty" doc:"Replace the viewer's Triage-authored pending review, if one exists"`
+	Replace bool `json:"replace,omitempty" doc:"Replace the viewer's Triage-authored pending review, if one exists"`
 }
 
 type publishDraftOutput struct {
@@ -34,12 +32,9 @@ type publishDraftResponse struct {
 // turns the artifact's findings into one pending review on GitHub. Nothing is
 // visible to anyone else until the review is submitted.
 func (s *Server) publishReviewDraft(ctx context.Context, in *publishDraftInput) (*publishDraftOutput, error) {
-	action, tracked, err := s.resolveAction(in.Owner, in.Repo, in.Body.ActionID)
-	if err != nil {
-		return nil, err
-	}
-	if action.Kind != actions.KindReview {
-		return nil, errorf(http.StatusBadRequest, codeBadRequest, "only review actions carry findings")
+	tracked, ok := s.findRepo(in.Owner, in.Repo)
+	if !ok {
+		return nil, errorf(http.StatusBadRequest, codeRepoNotConfigured, "repository is not tracked")
 	}
 
 	// The artifact is looked up by head SHA and comments are anchored into the
@@ -53,10 +48,10 @@ func (s *Server) publishReviewDraft(ctx context.Context, in *publishDraftInput) 
 		return nil, errorf(http.StatusBadGateway, codeGitHub, "GitHub did not report the head commit")
 	}
 
-	artifact, found := s.artifacts.Get(tracked.Owner, tracked.Name, in.Number, pr.HeadSHA, action.ID)
+	artifact, found := s.artifacts.Get(tracked.Owner, tracked.Name, in.Number, pr.HeadSHA, "review")
 	if !found {
-		if _, stale := s.artifacts.Latest(tracked.Owner, tracked.Name, in.Number, action.ID); stale {
-			return nil, errorf(http.StatusConflict, codeReviewStale, "This review is from an older commit. Re-run it.")
+		if _, stale := s.artifacts.Latest(tracked.Owner, tracked.Name, in.Number, "review"); stale {
+			return nil, errorf(http.StatusConflict, codeReviewStale, "This review is from an older commit. Run a new review.")
 		}
 		return nil, errorf(http.StatusNotFound, codeNotFound, "review artifact not found")
 	}

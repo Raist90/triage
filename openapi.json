@@ -17,41 +17,6 @@
         },
         "type": "object"
       },
-      "ActionView": {
-        "additionalProperties": false,
-        "properties": {
-          "defaultModel": {
-            "description": "Model id used when the request omits one",
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "explain",
-              "review"
-            ],
-            "type": "string"
-          },
-          "label": {
-            "type": "string"
-          },
-          "models": {
-            "description": "Selectable models whose backend CLI is installed",
-            "items": {
-              "$ref": "#/components/schemas/ModelView"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "id",
-          "label",
-          "kind"
-        ],
-        "type": "object"
-      },
       "ApiError": {
         "additionalProperties": false,
         "properties": {
@@ -114,6 +79,19 @@
           "markdown",
           "usage"
         ],
+        "type": "object"
+      },
+      "ArtifactResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact": {
+            "$ref": "#/components/schemas/Artifact"
+          },
+          "stale": {
+            "description": "The artifact was produced for an older commit",
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "ChangeCounts": {
@@ -290,16 +268,6 @@
       "ConfigResponse": {
         "additionalProperties": false,
         "properties": {
-          "actions": {
-            "items": {
-              "$ref": "#/components/schemas/ActionView"
-            },
-            "type": "array"
-          },
-          "actionsReason": {
-            "description": "Why the action list is empty, when it is",
-            "type": "string"
-          },
           "configError": {
             "description": "Set when the config file could not be read or parsed",
             "type": "string"
@@ -332,7 +300,6 @@
           "repos",
           "tabs",
           "linear",
-          "actions",
           "configPath"
         ],
         "type": "object"
@@ -867,23 +834,6 @@
         ],
         "type": "object"
       },
-      "ModelView": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "description": "Model id sent back in the run request",
-            "type": "string"
-          },
-          "label": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "label"
-        ],
-        "type": "object"
-      },
       "OkResponse": {
         "additionalProperties": false,
         "properties": {
@@ -1086,18 +1036,11 @@
       "PublishDraftRequest": {
         "additionalProperties": false,
         "properties": {
-          "actionID": {
-            "description": "Review action whose findings to publish",
-            "type": "string"
-          },
           "replace": {
             "description": "Replace the viewer's Triage-authored pending review, if one exists",
             "type": "boolean"
           }
         },
-        "required": [
-          "actionID"
-        ],
         "type": "object"
       },
       "PublishDraftResponse": {
@@ -1124,43 +1067,19 @@
         ],
         "type": "object"
       },
-      "RepoReviewView": {
-        "additionalProperties": false,
-        "properties": {
-          "available": {
-            "type": "boolean"
-          },
-          "reason": {
-            "description": "Why review is unavailable, when it is",
-            "type": "string"
-          }
-        },
-        "required": [
-          "available"
-        ],
-        "type": "object"
-      },
       "RepoView": {
         "additionalProperties": false,
         "properties": {
-          "actions": {
-            "type": "boolean"
-          },
           "name": {
             "type": "string"
           },
           "owner": {
             "type": "string"
-          },
-          "review": {
-            "$ref": "#/components/schemas/RepoReviewView"
           }
         },
         "required": [
           "owner",
-          "name",
-          "actions",
-          "review"
+          "name"
         ],
         "type": "object"
       },
@@ -2169,6 +2088,84 @@
           }
         },
         "summary": "Cancel the running job",
+        "tags": [
+          "actions"
+        ]
+      }
+    },
+    "/pr/{owner}/{repo}/{number}/artifacts/{kind}": {
+      "get": {
+        "operationId": "get-artifact",
+        "parameters": [
+          {
+            "description": "Repository owner",
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "description": "Repository owner",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Repository name",
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "description": "Repository name",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Pull request number",
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "description": "Pull request number",
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Artifact kind: review or explain",
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "description": "Artifact kind: review or explain",
+              "pattern": "^(review|explain)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Current or latest stale review or explain artifact",
         "tags": [
           "actions"
         ]

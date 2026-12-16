@@ -94,21 +94,13 @@ export function makeConfig(config: Partial<Config> = {}): Config {
   return {
     configPath: "/Users/test/.triage/config.json",
     user: { login: "viewer", name: "Viewer" },
-    repos: [
-      {
-        owner: "acme",
-        name: "web",
-        actions: true,
-        review: { available: true },
-      },
-    ],
+    repos: [{ owner: "acme", name: "web" }],
     linear: { teamKeys: ["ENG"] },
     tabs: [
       { id: "mine", label: "My PRs" },
       { id: "review", label: "Review requested" },
       { id: "all", label: "All open" },
     ],
-    actions: [],
     ...config,
   };
 }
