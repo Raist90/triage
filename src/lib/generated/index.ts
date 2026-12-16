@@ -50,6 +50,7 @@ export type {
   DiscardReviewDraftResponses,
   DraftRequest,
   DroppedFinding,
+  Entry,
   ErrorBody,
   File,
   FileReview,

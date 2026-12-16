@@ -74,7 +74,7 @@ func (s *Server) getPR(ctx context.Context, in *prDetailInput) (*prDetailOutput,
 	if err != nil {
 		return nil, s.providerError(err)
 	}
-	return &prDetailOutput{Body: prDetailResponse{PR: pr}}, nil
+	return &prDetailOutput{Body: prDetailResponse{PR: pr, Context: s.contextEntries(in.Owner, in.Repo, in.Number)}}, nil
 }
 
 // getPRDiff serves GET /pr/{owner}/{repo}/{number}/diff.

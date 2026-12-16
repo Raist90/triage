@@ -151,6 +151,15 @@ export type DroppedFinding = {
   title: string;
 };
 
+export type Entry = {
+  body: string;
+  createdAt: string;
+  id: string;
+  source: string;
+  title: string;
+  url?: string;
+};
+
 export type ErrorBody = {
   /**
    * Stable machine-readable code the webview maps to copy
@@ -401,6 +410,10 @@ export type Pr = {
 };
 
 export type PrDetailResponse = {
+  /**
+   * Stored context entries for this pull request
+   */
+  context: Array<Entry>;
   pr: Pr;
 };
 

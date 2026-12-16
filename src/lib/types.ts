@@ -18,6 +18,7 @@ export type {
   Complexity,
   ConfigResponse as Config,
   DroppedFinding as ReviewDroppedFinding,
+  Entry as ContextEntry,
   File as DiffFile,
   Finding as ReviewFinding,
   Hunk as DiffHunk,

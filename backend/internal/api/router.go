@@ -10,6 +10,7 @@ import (
 	"github.com/Raist90/triage/backend/internal/actions"
 	"github.com/Raist90/triage/backend/internal/cache"
 	"github.com/Raist90/triage/backend/internal/config"
+	"github.com/Raist90/triage/backend/internal/contextstore"
 	"github.com/Raist90/triage/backend/internal/github"
 	"github.com/Raist90/triage/backend/internal/mcp"
 	"github.com/Raist90/triage/backend/internal/worktree"
@@ -39,6 +40,7 @@ type Server struct {
 	github    *github.Client
 	runner    *actions.Runner
 	artifacts *actions.Store
+	context   *contextstore.Store
 	worktrees *worktree.Manager
 	mcp       *mcp.Service
 	token     [sha256.Size]byte
@@ -47,7 +49,7 @@ type Server struct {
 
 // NewServer builds the API server. token is the per-process bearer token; only
 // its hash is retained.
-func NewServer(cfg config.Config, c *cache.Cache, gh *github.Client, runner *actions.Runner, artifacts *actions.Store, worktrees *worktree.Manager, token string, logger *slog.Logger) *Server {
+func NewServer(cfg config.Config, c *cache.Cache, gh *github.Client, runner *actions.Runner, artifacts *actions.Store, contextStore *contextstore.Store, worktrees *worktree.Manager, token string, logger *slog.Logger) *Server {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -57,6 +59,7 @@ func NewServer(cfg config.Config, c *cache.Cache, gh *github.Client, runner *act
 		github:    gh,
 		runner:    runner,
 		artifacts: artifacts,
+		context:   contextStore,
 		worktrees: worktrees,
 		token:     sha256.Sum256([]byte(token)),
 		logger:    logger,

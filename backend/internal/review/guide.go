@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Raist90/triage/backend/internal/contextstore"
 	"github.com/Raist90/triage/backend/internal/diff"
 )
 
@@ -14,9 +15,10 @@ const ReviewGuideVersion = "1"
 // ResolvedContext is either the stored context entries or, when none exist,
 // the pull request description marked as a fallback.
 type ResolvedContext struct {
-	Source      string `json:"source" enum:"pr_description" doc:"Where the context came from"`
-	Fallback    bool   `json:"fallback,omitempty"`
-	Description string `json:"description,omitempty"`
+	Source      string               `json:"source" enum:"entries,pr_description" doc:"Where the context came from"`
+	Fallback    bool                 `json:"fallback,omitempty"`
+	Entries     []contextstore.Entry `json:"entries"`
+	Description string               `json:"description,omitempty"`
 }
 
 // BoundedText is one bounded data section with a visible truncation record.

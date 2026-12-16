@@ -4,6 +4,7 @@ package api
 import (
 	"github.com/Raist90/triage/backend/internal/actions"
 	"github.com/Raist90/triage/backend/internal/config"
+	"github.com/Raist90/triage/backend/internal/contextstore"
 	"github.com/Raist90/triage/backend/internal/github"
 )
 
@@ -18,7 +19,8 @@ type clearedResponse struct {
 }
 
 type prDetailResponse struct {
-	PR github.PR `json:"pr"`
+	PR      github.PR            `json:"pr"`
+	Context []contextstore.Entry `json:"context" doc:"Stored context entries for this pull request"`
 }
 
 // reviewRequest is the POST body for a review. Event is APPROVE,

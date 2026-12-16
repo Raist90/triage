@@ -396,6 +396,38 @@
         ],
         "type": "object"
       },
+      "Entry": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "title",
+          "body",
+          "createdAt"
+        ],
+        "type": "object"
+      },
       "ErrorBody": {
         "additionalProperties": false,
         "properties": {
@@ -1034,12 +1066,20 @@
       "PrDetailResponse": {
         "additionalProperties": false,
         "properties": {
+          "context": {
+            "description": "Stored context entries for this pull request",
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            },
+            "type": "array"
+          },
           "pr": {
             "$ref": "#/components/schemas/PR"
           }
         },
         "required": [
-          "pr"
+          "pr",
+          "context"
         ],
         "type": "object"
       },

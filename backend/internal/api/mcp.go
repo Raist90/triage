@@ -112,6 +112,35 @@ func (s *Server) newMCPService() *mcp.Service {
 		),
 		Handler: s.mcpClearReview,
 	})
+	service.Register(mcp.Tool{
+		Name:        "add_context",
+		Description: "Append one context entry to the PR and return the stored entry with its C<n> id.",
+		InputSchema: objectSchema(
+			map[string]any{
+				"repo":   stringSchema("Tracked owner/name repository."),
+				"number": integerSchema("Pull request number."),
+				"source": stringSchema("Short source label such as linear, note or url."),
+				"title":  stringSchema("Entry title."),
+				"url":    stringSchema("Optional http or https link."),
+				"body":   stringSchema("Markdown body, up to 8 KB."),
+			},
+			"repo", "number", "source", "title", "body",
+		),
+		Handler: s.mcpAddContext,
+	})
+	service.Register(mcp.Tool{
+		Name:        "remove_context",
+		Description: "Remove one context entry from the PR.",
+		InputSchema: objectSchema(
+			map[string]any{
+				"repo":    stringSchema("Tracked owner/name repository."),
+				"number":  integerSchema("Pull request number."),
+				"entryID": stringSchema("Context entry id such as C1."),
+			},
+			"repo", "number", "entryID",
+		),
+		Handler: s.mcpRemoveContext,
+	})
 	return service
 }
 

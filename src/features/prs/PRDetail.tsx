@@ -346,6 +346,7 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
                 <div className="flex min-h-0 min-w-0 flex-col">
                   <ContextRow
                     description={detail.pr.description}
+                    entries={detailQuery.data?.context ?? []}
                     open={contextOpen}
                     onToggle={() => setContextOpen((current) => !current)}
                   />

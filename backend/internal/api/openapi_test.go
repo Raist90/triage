@@ -7,7 +7,7 @@ import (
 )
 
 func TestOpenAPIContract(t *testing.T) {
-	doc := NewServer(config.Default(), nil, nil, nil, nil, nil, "", nil).OpenAPI()
+	doc := NewServer(config.Default(), nil, nil, nil, nil, nil, nil, "", nil).OpenAPI()
 
 	if doc.Info == nil || doc.Info.Title != apiTitle {
 		t.Fatalf("info = %+v, want title %q", doc.Info, apiTitle)

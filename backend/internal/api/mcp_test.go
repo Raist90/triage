@@ -18,6 +18,7 @@ import (
 	"github.com/Raist90/triage/backend/internal/actions"
 	"github.com/Raist90/triage/backend/internal/cache"
 	"github.com/Raist90/triage/backend/internal/config"
+	"github.com/Raist90/triage/backend/internal/contextstore"
 	"github.com/Raist90/triage/backend/internal/github"
 	"github.com/Raist90/triage/backend/internal/mcp"
 	"github.com/Raist90/triage/backend/internal/review"
@@ -64,6 +65,7 @@ func newFakeProvider(t *testing.T, head string, diff string) *fakeProvider {
 type testAPI struct {
 	server   *Server
 	store    *actions.Store
+	context  *contextstore.Store
 	repo     config.Repo
 	work     string
 	root     string
@@ -118,14 +120,16 @@ func newTestAPI(t *testing.T) *testAPI {
 	c := cache.New(cacheDir)
 	artifactDir := filepath.Join(base, "artifacts")
 	artifacts := actions.NewStore(artifactDir)
+	contextDir := filepath.Join(base, "context")
+	contexts := contextstore.NewStore(contextDir)
 	root := filepath.Join(base, "worktrees")
 	worktrees := worktree.New(root, nil)
 
 	cfg := config.Default()
 	cfg.Repos = []config.Repo{{Owner: "acme", Name: "web", Path: clone}}
 	gh := github.NewClientWithBaseURL("test", provider.server.URL+"/graphql", provider.server.URL)
-	server := NewServer(cfg, c, gh, nil, artifacts, worktrees, "token", nil)
-	return &testAPI{server: server, store: artifacts, repo: cfg.Repos[0], work: clone, root: root, head: head, provider: provider}
+	server := NewServer(cfg, c, gh, nil, artifacts, contexts, worktrees, "token", nil)
+	return &testAPI{server: server, store: artifacts, context: contexts, repo: cfg.Repos[0], work: clone, root: root, head: head, provider: provider}
 }
 
 func callTool(t *testing.T, service *mcp.Service, name string, args any) (map[string]any, bool) {
@@ -172,6 +176,129 @@ func toolErrorCode(t *testing.T, out map[string]any) string {
 	}
 	code, _ := errObj["code"].(string)
 	return code
+}
+
+func TestMCPListPRsAndGetPRCacheAndContext(t *testing.T) {
+	api := newTestAPI(t)
+
+	for _, tab := range []string{"", "review"} {
+		out, isErr := callTool(t, api.server.mcp, "list_prs", map[string]any{"repo": "acme/web"})
+		if isErr {
+			t.Fatalf("list_prs error = %v", out)
+		}
+		prs := out["prs"].([]any)
+		if len(prs) != 1 {
+			t.Fatalf("prs = %v", prs)
+		}
+		pr := prs[0].(map[string]any)
+		if pr["triageReviewStatus"] != "none" {
+			t.Fatalf("status = %v, want none", pr["triageReviewStatus"])
+		}
+		if tab == "" {
+			break
+		}
+	}
+	if got := api.provider.graphqlHit.Load(); got != 1 {
+		t.Fatalf("list_prs provider calls = %d, want 1 cache reuse", got)
+	}
+
+	// Current review status.
+	if err := api.store.Put("acme", "web", 1, actions.Artifact{ActionID: "review", SHA: api.head, CreatedAt: time.Now().UTC(), Review: &review.Review{Findings: []review.Finding{}}}); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := callTool(t, api.server.mcp, "list_prs", map[string]any{"repo": "acme/web", "refresh": true})
+	pr := out["prs"].([]any)[0].(map[string]any)
+	if pr["triageReviewStatus"] != "current" {
+		t.Fatalf("status = %v, want current", pr["triageReviewStatus"])
+	}
+	// Stale review status (refresh needed to see updated artifact; status computed per call).
+	if err := api.store.Put("acme", "web", 1, actions.Artifact{ActionID: "review", SHA: "oldsha", CreatedAt: time.Now().UTC().Add(time.Hour), Review: &review.Review{}}); err != nil {
+		t.Fatal(err)
+	}
+	// Remove current artifact so latest is stale.
+	_ = api.store.Delete("acme", "web", 1, api.head, "review")
+	out, _ = callTool(t, api.server.mcp, "list_prs", map[string]any{"repo": "acme/web"})
+	pr = out["prs"].([]any)[0].(map[string]any)
+	if pr["triageReviewStatus"] != "stale" {
+		t.Fatalf("status = %v, want stale", pr["triageReviewStatus"])
+	}
+
+	// get_pr: fallback description, then stored entries, explain flag.
+	api.provider.graphqlHit.Store(0)
+	callsBefore := api.provider.graphqlHit.Load()
+	out, isErr := callTool(t, api.server.mcp, "get_pr", map[string]any{"repo": "acme/web", "number": 1})
+	if isErr {
+		t.Fatalf("get_pr error = %v", out)
+	}
+	ctx := out["context"].(map[string]any)
+	if ctx["source"] != "pr_description" || ctx["fallback"] != true {
+		t.Fatalf("context = %v", ctx)
+	}
+	if out["hasExplain"] != false {
+		t.Fatalf("hasExplain = %v", out["hasExplain"])
+	}
+	// Second call reuses detail cache.
+	_, _ = callTool(t, api.server.mcp, "get_pr", map[string]any{"repo": "acme/web", "number": 1})
+	if calls := api.provider.graphqlHit.Load() - callsBefore; calls != 1 {
+		t.Fatalf("get_pr provider calls = %d, want 1", calls)
+	}
+
+	if _, err := api.context.Add("acme", "web", 1, contextstore.Input{Source: "linear", Title: "Context one", Body: "First"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := api.context.Add("acme", "web", 1, contextstore.Input{Source: "note", Title: "Context two", Body: "Second"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := api.store.Put("acme", "web", 1, actions.Artifact{ActionID: "explain", SHA: api.head, CreatedAt: time.Now().UTC(), Markdown: "answer"}); err != nil {
+		t.Fatal(err)
+	}
+	out, _ = callTool(t, api.server.mcp, "get_pr", map[string]any{"repo": "acme/web", "number": 1})
+	ctx = out["context"].(map[string]any)
+	if ctx["source"] != "entries" {
+		t.Fatalf("context source = %v", ctx["source"])
+	}
+	entries := ctx["entries"].([]any)
+	if len(entries) != 2 || entries[0].(map[string]any)["id"] != "C1" || entries[1].(map[string]any)["id"] != "C2" {
+		t.Fatalf("entries = %v", entries)
+	}
+	if out["hasExplain"] != true {
+		t.Fatalf("hasExplain = %v", out["hasExplain"])
+	}
+}
+
+func TestMCPContextToolsAndCaps(t *testing.T) {
+	api := newTestAPI(t)
+	out, isErr := callTool(t, api.server.mcp, "add_context", map[string]any{
+		"repo": "acme/web", "number": 1, "source": "linear", "title": "Issue",
+		"url": "https://linear.app/acme/issue/ENG-1", "body": "Body text",
+	})
+	if isErr {
+		t.Fatalf("add_context error = %v", out)
+	}
+	if out["id"] != "C1" {
+		t.Fatalf("entry = %v", out)
+	}
+	out, isErr = callTool(t, api.server.mcp, "add_context", map[string]any{
+		"repo": "acme/web", "number": 1, "source": "url", "title": "Bad", "url": "ftp://example.com", "body": "x",
+	})
+	if !isErr || toolErrorCode(t, out) != contextstore.CodeInvalid {
+		t.Fatalf("bad url result = %v isErr=%v", out, isErr)
+	}
+	out, isErr = callTool(t, api.server.mcp, "remove_context", map[string]any{"repo": "acme/web", "number": 1, "entryID": "C99"})
+	if !isErr || toolErrorCode(t, out) != contextstore.CodeNotFound {
+		t.Fatalf("unknown id result = %v isErr=%v", out, isErr)
+	}
+	out, isErr = callTool(t, api.server.mcp, "remove_context", map[string]any{"repo": "acme/web", "number": 1, "entryID": "C1"})
+	if isErr {
+		t.Fatalf("remove_context error = %v", out)
+	}
+	if len(out["entries"].([]any)) != 0 {
+		t.Fatalf("entries after remove = %v", out["entries"])
+	}
+	out, isErr = callTool(t, api.server.mcp, "add_context", map[string]any{"repo": "untracked/repo", "number": 1, "source": "note", "title": "T", "body": "b"})
+	if !isErr || toolErrorCode(t, out) != "repo_not_tracked" {
+		t.Fatalf("untracked repo result = %v isErr=%v", out, isErr)
+	}
 }
 
 func TestMCPStartReviewSaveReviewAndWorktreeLifecycle(t *testing.T) {
