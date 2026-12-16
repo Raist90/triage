@@ -2,13 +2,15 @@ package github
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/Raist90/triage/backend/internal/gql"
 )
 
 func commitsTestClient(t *testing.T, handler http.HandlerFunc) *Client {
@@ -21,29 +23,96 @@ func commitsTestClient(t *testing.T, handler http.HandlerFunc) *Client {
 	}
 }
 
-func TestListPRCommitsPaginatesAndStopsOnShortPage(t *testing.T) {
-	pages := map[string]int{}
-	client := commitsTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/repos/acme/web/pulls/42/commits" {
-			t.Errorf("path = %s", r.URL.Path)
+type commitsGQLRequest struct {
+	Query     string `json:"query"`
+	Variables struct {
+		Owner  string  `json:"owner"`
+		Name   string  `json:"name"`
+		Number int     `json:"number"`
+		Before *string `json:"before"`
+	} `json:"variables"`
+}
+
+// commitsGQLClient serves GraphQL commit list requests and records the before
+// cursor of every call.
+func commitsGQLClient(t *testing.T, respond func(before string, req commitsGQLRequest) string) (*Client, *[]string) {
+	t.Helper()
+	var befores []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req commitsGQLRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Errorf("decode request: %v", err)
+			return
 		}
-		page := r.URL.Query().Get("page")
-		pages[page]++
-		if r.URL.Query().Get("per_page") != "100" {
-			t.Errorf("per_page = %s", r.URL.Query().Get("per_page"))
+		before := ""
+		if req.Variables.Before != nil {
+			before = *req.Variables.Before
 		}
+		befores = append(befores, before)
 		w.Header().Set("Content-Type", "application/json")
-		switch page {
-		case "1":
-			items := make([]string, 100)
-			for i := range items {
-				items[i] = fmt.Sprintf(`{"sha":"%040d","commit":{"message":"commit %d","author":{"name":"A","date":"2026-01-01T00:00:00Z"}}}`, i, i)
-			}
-			_, _ = w.Write([]byte("[" + strings.Join(items, ",") + "]"))
-		case "2":
-			_, _ = w.Write([]byte(`[{"sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","commit":{"message":"\n\nsecond line title\nbody","author":{"name":"Fallback Name","date":"2026-01-02T00:00:00Z"}},"author":{"login":"octocat"}}]`))
+		_, _ = w.Write([]byte(respond(before, req)))
+	}))
+	t.Cleanup(server.Close)
+	return &Client{token: "test", gql: gql.NewClient(server.URL, "test")}, &befores
+}
+
+func gqlCommit(n int, message, name, login, date string) string {
+	if message == "" {
+		message = fmt.Sprintf("c%d", n)
+	}
+	if name == "" {
+		name = "A"
+	}
+	if date == "" {
+		date = "2026-01-01T00:00:00Z"
+	}
+	user := "null"
+	if login != "" {
+		user = fmt.Sprintf(`{"login":%q}`, login)
+	}
+	return fmt.Sprintf(
+		`{"commit":{"oid":"%040d","message":%q,"committedDate":%q,"author":{"name":%q,"user":%s}}}`,
+		n, message, date, name, user,
+	)
+}
+
+func commitNodes(from, to int) []string {
+	nodes := make([]string, 0, to-from)
+	for n := from; n < to; n++ {
+		nodes = append(nodes, gqlCommit(n, "", "A", "", ""))
+	}
+	return nodes
+}
+
+func commitsPage(total int, nodes []string, hasPrevious bool, startCursor string) string {
+	return fmt.Sprintf(
+		`{"data":{"repository":{"pullRequest":{"commits":{"totalCount":%d,"pageInfo":{"hasPreviousPage":%t,"startCursor":%q},"nodes":[%s]}}}}}`,
+		total, hasPrevious, startCursor, strings.Join(nodes, ","),
+	)
+}
+
+func emptyCommitsPage() string {
+	return commitsPage(0, nil, false, "")
+}
+
+func TestListPRCommitsPaginatesFromHeadAndStopsOnShortPage(t *testing.T) {
+	client, befores := commitsGQLClient(t, func(before string, req commitsGQLRequest) string {
+		if !strings.Contains(req.Query, "PRCommits") {
+			t.Errorf("query = %q, want the PR commits query", req.Query)
+		}
+		if req.Variables.Owner != "acme" || req.Variables.Name != "web" || req.Variables.Number != 42 {
+			t.Errorf("variables = %+v", req.Variables)
+		}
+		switch before {
+		case "":
+			nodes := commitNodes(1, 100)
+			nodes = append(nodes, gqlCommit(100, "\n\nsecond line title\nbody", "Fallback Name", "octocat", "2026-01-02T00:00:00Z"))
+			return commitsPage(101, nodes, true, "cursor-1")
+		case "cursor-1":
+			return commitsPage(101, []string{gqlCommit(0, "", "A", "", "")}, false, "cursor-0")
 		default:
-			t.Errorf("unexpected page %s", page)
+			t.Errorf("unexpected before cursor %q", before)
+			return emptyCommitsPage()
 		}
 	})
 
@@ -57,8 +126,8 @@ func TestListPRCommitsPaginatesAndStopsOnShortPage(t *testing.T) {
 	if result.Truncated {
 		t.Fatal("short page marked truncated")
 	}
-	if pages["1"] != 1 || pages["2"] != 1 || len(pages) != 2 {
-		t.Fatalf("pages = %v, want pages 1 and 2 once", pages)
+	if len(*befores) != 2 || (*befores)[0] != "" || (*befores)[1] != "cursor-1" {
+		t.Fatalf("before cursors = %v, want two pages from the head", *befores)
 	}
 	last := result.Commits[100]
 	if last.Title != "second line title" {
@@ -74,26 +143,22 @@ func TestListPRCommitsPaginatesAndStopsOnShortPage(t *testing.T) {
 }
 
 func TestListPRCommitsCapsAtFiveHundredKeepsNewest(t *testing.T) {
-	requests := map[string]int{}
-	client := commitsTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		page := r.URL.Query().Get("page")
-		requests[page]++
-		if page == "1" {
-			w.Header().Set("Link", `<https://api.github.com/repos/acme/web/pulls/42/commits?per_page=100&page=6>; rel="last"`)
+	windows := map[string][2]int{
+		"":           {420, 520},
+		"cursor-420": {320, 420},
+		"cursor-320": {220, 320},
+		"cursor-220": {120, 220},
+		"cursor-120": {20, 120},
+	}
+	client, befores := commitsGQLClient(t, func(before string, req commitsGQLRequest) string {
+		window, ok := windows[before]
+		if !ok {
+			t.Errorf("unexpected before cursor %q", before)
+			return emptyCommitsPage()
 		}
-		items := []string{}
-		base := (map[string]int{"1": 0, "2": 100, "3": 200, "4": 300, "5": 400, "6": 500})[page]
-		count := 100
-		if page == "6" {
-			count = 20
-		}
-		for i := 0; i < count; i++ {
-			n := base + i
-			items = append(items, fmt.Sprintf(`{"sha":"%040d","commit":{"message":"c%d","author":{"name":"A"}}}`, n, n))
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte("[" + strings.Join(items, ",") + "]"))
+		return commitsPage(520, commitNodes(window[0], window[1]), true, fmt.Sprintf("cursor-%d", window[0]))
 	})
+
 	result, err := client.ListPRCommits(context.Background(), "acme", "web", 42)
 	if err != nil {
 		t.Fatalf("ListPRCommits: %v", err)
@@ -110,83 +175,26 @@ func TestListPRCommitsCapsAtFiveHundredKeepsNewest(t *testing.T) {
 	if got := result.Commits[499].Title; got != "c519" {
 		t.Fatalf("last commit = %q, want c519 (head)", got)
 	}
-	if requests["1"] != 1 || len(requests) != 6 || requests["7"] != 0 {
-		t.Fatalf("requests = %v, want pages 1-6 once each", requests)
+	if len(*befores) != 5 {
+		t.Fatalf("requests = %v, want the five newest pages only", *befores)
 	}
 }
 
-func TestListPRCommitsWithoutLinkWalksPastThousandAndKeepsHead(t *testing.T) {
-	requests := map[string]int{}
-	client := commitsTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		page := r.URL.Query().Get("page")
-		requests[page]++
-		pageNumber, _ := strconv.Atoi(page)
-		base := (pageNumber - 1) * 100
-		count := 100
-		if page == "13" {
-			count = 30
+func TestListPRCommitsFetchesOnlyNewestWindow(t *testing.T) {
+	windows := map[string][2]int{
+		"":           {700, 800},
+		"cursor-700": {600, 700},
+		"cursor-600": {500, 600},
+		"cursor-500": {400, 500},
+		"cursor-400": {300, 400},
+	}
+	client, befores := commitsGQLClient(t, func(before string, req commitsGQLRequest) string {
+		window, ok := windows[before]
+		if !ok {
+			t.Errorf("unexpected before cursor %q", before)
+			return emptyCommitsPage()
 		}
-		items := make([]string, count)
-		for i := range items {
-			n := base + i
-			items[i] = fmt.Sprintf(`{"sha":"%040d","commit":{"message":"c%d","author":{"name":"A"}}}`, n, n)
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte("[" + strings.Join(items, ",") + "]"))
-	})
-	result, err := client.ListPRCommits(context.Background(), "acme", "web", 42)
-	if err != nil {
-		t.Fatalf("ListPRCommits: %v", err)
-	}
-	if len(result.Commits) != 500 {
-		t.Fatalf("commits = %d, want 500", len(result.Commits))
-	}
-	if got := result.Commits[0].Title; got != "c730" {
-		t.Fatalf("first kept commit = %q, want c730", got)
-	}
-	if got := result.Commits[499].Title; got != "c1229" {
-		t.Fatalf("last commit = %q, want c1229 (head)", got)
-	}
-	if !result.Truncated {
-		t.Fatal("cap did not set Truncated")
-	}
-	if len(requests) != 13 || requests["13"] != 1 {
-		t.Fatalf("requests = %v, want pages 1-13 once each", requests)
-	}
-}
-
-func TestListPRCommitsLinkFetchesLastWindowOnly(t *testing.T) {
-	requests := []string{}
-	client := commitsTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		page := r.URL.Query().Get("page")
-		requests = append(requests, page)
-		if page == "1" {
-			w.Header().Set("Link", `<https://api.github.com/repos/acme/web/pulls/42/commits?per_page=100&page=8>; rel="last"`)
-		}
-		items := make([]string, 100)
-		for i := range items {
-			n := 0
-			// pages 3-8 hold commits 200-799
-			switch page {
-			case "3":
-				n = 200 + i
-			case "4":
-				n = 300 + i
-			case "5":
-				n = 400 + i
-			case "6":
-				n = 500 + i
-			case "7":
-				n = 600 + i
-			case "8":
-				n = 700 + i
-			default:
-				n = i
-			}
-			items[i] = fmt.Sprintf(`{"sha":"%040d","commit":{"message":"c%d","author":{"name":"A"}}}`, n, n)
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte("[" + strings.Join(items, ",") + "]"))
+		return commitsPage(800, commitNodes(window[0], window[1]), true, fmt.Sprintf("cursor-%d", window[0]))
 	})
 	result, err := client.ListPRCommits(context.Background(), "acme", "web", 42)
 	if err != nil {
@@ -195,8 +203,8 @@ func TestListPRCommitsLinkFetchesLastWindowOnly(t *testing.T) {
 	if len(result.Commits) != 500 || result.Commits[0].Title != "c300" || result.Commits[499].Title != "c799" {
 		t.Fatalf("kept %d commits from %q to %q", len(result.Commits), result.Commits[0].Title, result.Commits[len(result.Commits)-1].Title)
 	}
-	if len(requests) != 7 || requests[0] != "1" {
-		t.Fatalf("requests = %v, want probe plus pages 3-8", requests)
+	if len(*befores) != 5 || (*befores)[0] != "" {
+		t.Fatalf("before cursors = %v, want the five newest pages", *befores)
 	}
 	if !result.Truncated {
 		t.Fatal("cap did not set Truncated")
@@ -204,18 +212,21 @@ func TestListPRCommitsLinkFetchesLastWindowOnly(t *testing.T) {
 }
 
 func TestListPRCommitsExactCapIsNotTruncated(t *testing.T) {
-	client := commitsTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		page := r.URL.Query().Get("page")
-		base := (map[string]int{"1": 0, "2": 100, "3": 200, "4": 300, "5": 400})[page]
-		items := []string{}
-		if page != "6" {
-			items = make([]string, 100)
-			for i := range items {
-				items[i] = fmt.Sprintf(`{"sha":"%040d","commit":{"message":"c%d","author":{"name":"A"}}}`, base+i, base+i)
-			}
+	windows := map[string][2]int{
+		"":           {400, 500},
+		"cursor-400": {300, 400},
+		"cursor-300": {200, 300},
+		"cursor-200": {100, 200},
+		"cursor-100": {0, 100},
+	}
+	client, _ := commitsGQLClient(t, func(before string, req commitsGQLRequest) string {
+		window, ok := windows[before]
+		if !ok {
+			t.Errorf("unexpected before cursor %q", before)
+			return emptyCommitsPage()
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte("[" + strings.Join(items, ",") + "]"))
+		hasPrevious := window[0] > 0
+		return commitsPage(500, commitNodes(window[0], window[1]), hasPrevious, fmt.Sprintf("cursor-%d", window[0]))
 	})
 	result, err := client.ListPRCommits(context.Background(), "acme", "web", 42)
 	if err != nil {
@@ -226,6 +237,22 @@ func TestListPRCommitsExactCapIsNotTruncated(t *testing.T) {
 	}
 	if result.Truncated {
 		t.Fatal("exact cap marked truncated")
+	}
+}
+
+func TestListPRCommitsEmptyPR(t *testing.T) {
+	client, befores := commitsGQLClient(t, func(before string, req commitsGQLRequest) string {
+		return emptyCommitsPage()
+	})
+	result, err := client.ListPRCommits(context.Background(), "acme", "web", 42)
+	if err != nil {
+		t.Fatalf("ListPRCommits: %v", err)
+	}
+	if len(result.Commits) != 0 || result.Truncated {
+		t.Fatalf("result = %+v, want no commits and not truncated", result)
+	}
+	if len(*befores) != 1 {
+		t.Fatalf("before cursors = %v, want one request", *befores)
 	}
 }
 

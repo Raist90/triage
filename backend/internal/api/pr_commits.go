@@ -25,7 +25,7 @@ type prCommitDiffInput struct {
 func (s *Server) loadPRCommits(ctx context.Context, owner, repo string, number int, headSHA string, refresh bool) (github.PRCommits, error) {
 	vars := prCommitsVars{Owner: owner, Repo: repo, Number: number, HeadSHA: headSHA}
 	var result github.PRCommits
-	err := s.loadCached(prCommitsRoute, vars, s.cfg.Cache.REST, refresh, &result, func() error {
+	err := s.loadCached(prCommitsRoute, vars, s.cfg.Cache.GraphQL, refresh, &result, func() error {
 		fetched, err := s.github.ListPRCommits(ctx, owner, repo, number)
 		if err != nil {
 			return err

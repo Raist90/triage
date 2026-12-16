@@ -2,15 +2,15 @@ package github
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
+
+	"github.com/Raist90/triage/backend/internal/gql"
 )
 
 const (
-	commitsPageSize  = 100
 	maxPRCommits     = 500
 	maxCommitTitle   = 120
 	commitDiffAccept = "application/vnd.github.diff"
@@ -31,153 +31,115 @@ type PRCommits struct {
 	Truncated bool       `json:"truncated,omitempty" doc:"True when the PR has more commits than the cap"`
 }
 
-type commitPayload struct {
-	SHA    string `json:"sha"`
-	Commit struct {
-		Message string `json:"message"`
-		Author  struct {
-			Name string `json:"name"`
-			Date string `json:"date"`
-		} `json:"author"`
-	} `json:"commit"`
-	Author *struct {
+type commitAuthor struct {
+	Name string `json:"name"`
+	User *struct {
 		Login string `json:"login"`
-	} `json:"author"`
+	} `json:"user"`
+}
+
+type commitNode struct {
+	Oid           string        `json:"oid"`
+	Message       string        `json:"message"`
+	CommittedDate string        `json:"committedDate"`
+	Author        *commitAuthor `json:"author"`
+}
+
+type prCommitsConnection struct {
+	TotalCount int `json:"totalCount"`
+	PageInfo   struct {
+		HasPreviousPage bool   `json:"hasPreviousPage"`
+		StartCursor     string `json:"startCursor"`
+	} `json:"pageInfo"`
+	Nodes []struct {
+		Commit commitNode `json:"commit"`
+	} `json:"nodes"`
 }
 
 // ListPRCommits returns up to maxPRCommits commits for a pull request, newest
-// last (GitHub's oldest-to-newest order). When a PR has more commits than the
-// cap, the newest maxPRCommits are kept so the head commit is always included.
-// GitHub's commit list endpoint omits additions and deletions, so rows carry
-// identity and the first message line only.
+// last (GitHub's oldest-to-newest order). It pages backwards from the head and
+// keeps the newest maxPRCommits, so the head commit is always included.
 func (c *Client) ListPRCommits(ctx context.Context, owner, repo string, number int) (PRCommits, error) {
-	firstPage, link, err := c.fetchCommitPage(ctx, owner, repo, number, 1)
-	if err != nil {
-		return PRCommits{}, err
-	}
-	if len(firstPage) == 0 {
-		return PRCommits{Commits: []PRCommit{}}, nil
+	if !c.Configured() {
+		return PRCommits{}, &gql.APIError{Message: "GitHub is not configured"}
 	}
 
-	var fetched []commitPayload
+	commits := make([]PRCommit, 0)
 	truncated := false
-	lastPage := linkedLastPage(link)
-	if lastPage > 1 {
-		// A full page of commits is 100 items, so keeping the last 500 can
-		// span six pages when the final page is partial.
-		windowPages := maxPRCommits/commitsPageSize + 1
-		startPage := lastPage - windowPages + 1
-		if startPage < 1 {
-			startPage = 1
+	before := ""
+	for {
+		vars := struct {
+			Owner  string  `json:"owner"`
+			Name   string  `json:"name"`
+			Number int     `json:"number"`
+			Before *string `json:"before"`
+		}{Owner: owner, Name: repo, Number: number}
+		if before != "" {
+			vars.Before = &before
 		}
-		truncated = lastPage > maxPRCommits/commitsPageSize
-		for page := startPage; page <= lastPage; page++ {
-			if page == 1 {
-				fetched = append(fetched, firstPage...)
-				continue
-			}
-			raw, _, err := c.fetchCommitPage(ctx, owner, repo, number, page)
-			if err != nil {
-				return PRCommits{}, err
-			}
-			fetched = append(fetched, raw...)
+
+		var data struct {
+			Repository struct {
+				PullRequest *struct {
+					Commits prCommitsConnection `json:"commits"`
+				} `json:"pullRequest"`
+			} `json:"repository"`
 		}
-	} else if lastPage == 1 || len(firstPage) < commitsPageSize {
-		fetched = firstPage
-	} else {
-		// Without a Link header, walk until a short or empty page so the head
-		// commit is reached even on very long PRs. Trim as we go to keep only
-		// the newest window in memory.
-		fetched = append(fetched, firstPage...)
-		if len(fetched) > maxPRCommits {
-			fetched = fetched[len(fetched)-maxPRCommits:]
+		if err := c.gql.Do(ctx, prCommitsQuery, vars, &data); err != nil {
+			var apiErr *gql.APIError
+			if errors.As(err, &apiErr) {
+				for _, fieldErr := range apiErr.Errors {
+					if fieldErr.Type == "NOT_FOUND" {
+						return PRCommits{}, &gql.APIError{Status: 404, Message: "pull request not found"}
+					}
+				}
+			}
+			return PRCommits{}, err
+		}
+		if data.Repository.PullRequest == nil {
+			return PRCommits{}, &gql.APIError{Status: 404, Message: "pull request not found"}
+		}
+
+		conn := data.Repository.PullRequest.Commits
+		page := make([]PRCommit, 0, len(conn.Nodes))
+		for _, node := range conn.Nodes {
+			page = append(page, node.Commit.toPRCommit())
+		}
+		// Pages arrive newest first, so older pages go in front.
+		commits = append(page, commits...)
+
+		if conn.TotalCount > maxPRCommits {
 			truncated = true
 		}
-		for page := 2; ; page++ {
-			raw, _, err := c.fetchCommitPage(ctx, owner, repo, number, page)
-			if err != nil {
-				return PRCommits{}, err
-			}
-			if len(raw) == 0 {
-				break
-			}
-			fetched = append(fetched, raw...)
-			if len(fetched) > maxPRCommits {
-				fetched = fetched[len(fetched)-maxPRCommits:]
-				truncated = true
-			}
-			if len(raw) < commitsPageSize {
-				break
-			}
+		if len(commits) >= maxPRCommits {
+			commits = commits[len(commits)-maxPRCommits:]
+			truncated = truncated || conn.PageInfo.HasPreviousPage
+			break
 		}
-	}
-
-	if len(fetched) > maxPRCommits {
-		fetched = fetched[len(fetched)-maxPRCommits:]
-		truncated = true
-	}
-	commits := make([]PRCommit, 0, len(fetched))
-	for _, item := range fetched {
-		commits = append(commits, item.toPRCommit())
+		if !conn.PageInfo.HasPreviousPage || conn.PageInfo.StartCursor == "" {
+			break
+		}
+		before = conn.PageInfo.StartCursor
 	}
 	return PRCommits{Commits: commits, Truncated: truncated}, nil
 }
 
-func (c *Client) fetchCommitPage(ctx context.Context, owner, repo string, number, page int) ([]commitPayload, string, error) {
-	path := fmt.Sprintf("/repos/%s/%s/pulls/%d/commits?per_page=%d&page=%d",
-		url.PathEscape(owner), url.PathEscape(repo), number, commitsPageSize, page)
-	var raw []commitPayload
-	headers, err := c.doJSONWithHeaders(ctx, http.MethodGet, path, nil, &raw)
-	if err != nil {
-		return nil, "", err
-	}
-	return raw, headers.Get("Link"), nil
-}
-
-// linkedLastPage returns the page number in a GitHub Link header's rel="last"
-// entry, or 0 when the header has no last link.
-func linkedLastPage(link string) int {
-	for _, part := range strings.Split(link, ",") {
-		sections := strings.Split(part, ";")
-		if len(sections) < 2 {
-			continue
-		}
-		rel := ""
-		for _, param := range sections[1:] {
-			key, value, ok := strings.Cut(strings.TrimSpace(param), "=")
-			if ok && strings.EqualFold(strings.TrimSpace(key), "rel") {
-				rel = strings.Trim(strings.TrimSpace(value), `"`)
-			}
-		}
-		if rel != "last" {
-			continue
-		}
-		target := strings.Trim(strings.TrimSpace(sections[0]), "<>")
-		parsed, err := url.Parse(target)
-		if err != nil {
-			continue
-		}
-		page, err := strconv.Atoi(parsed.Query().Get("page"))
-		if err == nil && page > 0 {
-			return page
-		}
-	}
-	return 0
-}
-
-func (p commitPayload) toPRCommit() PRCommit {
+func (n commitNode) toPRCommit() PRCommit {
+	sha := strings.ToLower(strings.TrimSpace(n.Oid))
 	author := ""
-	if p.Author != nil {
-		author = strings.TrimSpace(p.Author.Login)
-	}
-	if author == "" {
-		author = strings.TrimSpace(p.Commit.Author.Name)
+	if n.Author != nil {
+		if n.Author.User != nil {
+			author = strings.TrimSpace(n.Author.User.Login)
+		}
+		if author == "" {
+			author = strings.TrimSpace(n.Author.Name)
+		}
 	}
 	return PRCommit{
-		SHA:         p.SHA,
-		Title:       commitTitle(p.Commit.Message, p.SHA),
+		SHA:         sha,
+		Title:       commitTitle(n.Message, sha),
 		Author:      author,
-		CommittedAt: p.Commit.Author.Date,
+		CommittedAt: n.CommittedDate,
 	}
 }
 
