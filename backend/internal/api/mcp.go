@@ -36,7 +36,7 @@ func (s *Server) newMCPService() *mcp.Service {
 	})
 	service.Register(mcp.Tool{
 		Name:        "get_diff",
-		Description: "Return a bounded semantic report with changed files and raw patches for files sem does not cover.",
+		Description: "Return a bounded semantic report with changed files and raw patches for files sem does not cover or omits after truncating the semantic report.",
 		InputSchema: objectSchema(
 			map[string]any{
 				"repo":   stringSchema("Tracked owner/name repository."),

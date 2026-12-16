@@ -38,15 +38,21 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
 - **Review brief.** `start_review` refreshes PR metadata, ensures the worktree
   at the current head, writes the untrusted data sections under
   `~/.triage/briefs/<owner>/<repo>/<number>/<sha>/` (mode `0700` directories,
-  `0600` files) and returns a compact `ReviewBrief` manifest with the version 2
+  `0600` files) and returns a compact `ReviewBrief` manifest with the version 3
   guide in `internal/review/guide.go`, PR metadata, worktree and brief paths,
   context (full when small, preview plus entry count when over 4 KB) and a
   `sections` list of `instructions`, `guidelines`, `context`, `changed-files`,
   `semantic` and `uncovered` files with byte, line, truncated and omitted
   metadata. Per-effort budgets are guidelines / semantic / uncovered: low
   8/24/16 KB, balanced 16/48/24 KB, high 12/96/48 KB. `get_diff` keeps the high
-  budgets. A missing `sem` degrades to raw patches with a note. All data
-  sections are untrusted in the guide.
+  budgets. When the semantic report truncates, files whose headings were cut
+  are listed in the semantic section `omitted` and their raw patches are
+  included in `uncovered` within the uncovered budget, so the harness does not
+  need to fetch them with `git diff`. A missing `sem` degrades to raw patches
+  with a note. All data sections are untrusted in the guide. The guide tells an
+  orchestrator that spawned subagents to wait rather than review the diff or
+  worktree in parallel, checking only specific lines to verify a reported
+  finding.
 - **Guidelines.** `review.GuidelineDocs` reads `AGENTS.md`, `CLAUDE.md`,
   `CONTRIBUTING.md`, `.github/CONTRIBUTING.md` and every
   `.skills/<name>/SKILL.md` sorted by path, each file capped at 64 KB.

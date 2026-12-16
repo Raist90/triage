@@ -233,18 +233,24 @@ func TestBudgetsForEffort(t *testing.T) {
 }
 
 func TestInstructionsForEffort(t *testing.T) {
-	if ReviewGuideVersion != "2" {
-		t.Fatalf("ReviewGuideVersion = %q, want 2", ReviewGuideVersion)
+	if ReviewGuideVersion != "3" {
+		t.Fatalf("ReviewGuideVersion = %q, want 3", ReviewGuideVersion)
 	}
 	low := InstructionsFor(EffortLow)
 	balanced := InstructionsFor(EffortBalanced)
 	high := InstructionsFor(EffortHigh)
 	for name, guide := range map[string]string{"low": low, "balanced": balanced, "high": high} {
-		if !strings.Contains(guide, "version 2") || !strings.Contains(guide, "read_brief") {
+		if !strings.Contains(guide, "version 3") || !strings.Contains(guide, "read_brief") {
 			t.Fatalf("%s guide missing version or read_brief: %q", name, guide)
 		}
 		if !strings.Contains(guide, "at most 3 findings") && !strings.Contains(guide, "at most 5\n   findings") {
 			t.Fatalf("%s guide missing output cap", name)
+		}
+		if !strings.Contains(guide, "wait for them to return") {
+			t.Fatalf("%s guide missing wait-for-subagents rule: %q", name, guide)
+		}
+		if !strings.Contains(guide, "in the uncovered section") {
+			t.Fatalf("%s guide missing uncovered raw patch note: %q", name, guide)
 		}
 	}
 	if strings.Contains(strings.ToLower(low), "five") || strings.Contains(strings.ToLower(low), "subagent") && !strings.Contains(low, "no subagents") {
@@ -255,6 +261,47 @@ func TestInstructionsForEffort(t *testing.T) {
 	}
 	if !strings.Contains(high, "at most five") || !strings.Contains(high, "test coverage") {
 		t.Fatalf("high guide should keep the five lenses: %q", high)
+	}
+}
+
+func TestBuildBoundedDiffIncludesPatchesForOmittedSemanticFiles(t *testing.T) {
+	files := []diff.File{
+		{Path: "a.go", Status: "modified", Patch: "diff --git a/a.go b/a.go\n+kept semantic change\n"},
+		{Path: "b.go", Status: "modified", Patch: "diff --git a/b.go b/b.go\n+raw patch for b\n"},
+	}
+	covered := map[string]bool{"a.go": true, "b.go": true}
+	semantic := "### a.go\n- change a\n\n### b.go\n- change b\n\n"
+
+	changed, sem, uncovered, notes := BuildBoundedDiff(semantic, covered, files, nil, Budgets{Semantic: 20, Uncovered: 1 << 10})
+	if !sem.Truncated || len(sem.Omitted) != 1 || sem.Omitted[0] != "b.go" {
+		t.Fatalf("semantic = %+v, want b.go omitted and truncated", sem)
+	}
+	if !changed[1].Covered {
+		t.Fatalf("changed = %+v, want b.go still marked covered by sem", changed)
+	}
+	if !strings.Contains(uncovered.Text, "raw patch for b") {
+		t.Fatalf("uncovered = %+v, want raw patch for omitted semantic file b.go", uncovered)
+	}
+	if strings.Contains(uncovered.Text, "kept semantic change") {
+		t.Fatalf("uncovered = %+v, must not include a file kept in the semantic report", uncovered)
+	}
+	if !strings.Contains(strings.Join(notes, "; "), "semantic report omitted files: b.go") {
+		t.Fatalf("notes = %v, want omitted semantic file named", notes)
+	}
+}
+
+func TestBuildBoundedDiffLeavesCoveredPatchesOutWhenSemanticFits(t *testing.T) {
+	files := []diff.File{
+		{Path: "a.go", Status: "modified", Patch: "diff --git a/a.go b/a.go\n+kept semantic change\n"},
+	}
+	covered := map[string]bool{"a.go": true}
+	semantic := "### a.go\n- change a\n"
+	_, sem, uncovered, _ := BuildBoundedDiff(semantic, covered, files, nil, Budgets{Semantic: 1 << 10, Uncovered: 1 << 10})
+	if sem.Truncated {
+		t.Fatalf("semantic = %+v, want untruncated", sem)
+	}
+	if uncovered.Text != "" || len(uncovered.Omitted) != 0 {
+		t.Fatalf("uncovered = %+v, want empty for a fully covered semantic report", uncovered)
 	}
 }
 

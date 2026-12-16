@@ -11,7 +11,7 @@ import (
 
 // ReviewGuideVersion identifies the procedure returned by start_review. Bump
 // it whenever Instructions or the brief contract changes.
-const ReviewGuideVersion = "2"
+const ReviewGuideVersion = "3"
 
 // Effort selects the review guide, source access and section budgets.
 type Effort string
@@ -132,7 +132,7 @@ type ReviewBrief struct {
 
 // InstructionsFor returns the versioned review procedure for one effort level.
 func InstructionsFor(effort Effort) string {
-	guide := `Triage review guide (version 2)
+	guide := `Triage review guide (version 3)
 
 You are reviewing one pull request for Triage. Triage owns the PR metadata,
 worktree, validation and artifacts; you own the model loop, findings and
@@ -145,6 +145,9 @@ Procedure:
    the manifest. The brief data is in files, not in the result; do not print
    whole section files into your own context.
 2. %s
+   If you spawned subagents, wait for them to return instead of reviewing the
+   diff or worktree yourself in parallel. Read a line or section only to verify
+   a specific finding a subagent reported.
 3. Do not run extra review rounds after all lenses return. Call save_review
    once. If save_review drops findings, report the dropped count and reasons to
    the user instead of looping to rework them.
@@ -188,7 +191,9 @@ Cost and safety:
 Subagents read only. They do not edit files, commit, push, install
 dependencies or run builds or test suites unless the user asked for that
 separately. Ask for concise findings. Respect the brief budgets; use read_brief
-and bounded file reads, and do not fetch or print unbounded files.
+and bounded file reads, and do not fetch or print unbounded files. Raw patches
+for files sem does not cover or leaves out of a truncated semantic report are
+in the uncovered section; do not refetch them with git diff.
 
 Worktrees:
 The only paths Triage gives you are the worktree under ~/.triage/worktrees and
@@ -304,9 +309,13 @@ func BuildBoundedDiff(semantic string, covered map[string]bool, files []diff.Fil
 		return changed, semanticText, uncovered, notes
 	}
 
+	omittedSemantic := make(map[string]bool, len(semanticText.Omitted))
+	for _, name := range semanticText.Omitted {
+		omittedSemantic[name] = true
+	}
 	candidates := make([]diff.File, 0, len(files))
 	for _, file := range files {
-		if covered[file.Path] && semAvailable {
+		if covered[file.Path] && semAvailable && !omittedSemantic[file.Path] {
 			continue
 		}
 		candidates = append(candidates, file)
