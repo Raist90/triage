@@ -202,15 +202,22 @@ func TestBudgetsForEffort(t *testing.T) {
 }
 
 func TestInstructionsForEffort(t *testing.T) {
-	if ReviewGuideVersion != "4" {
-		t.Fatalf("ReviewGuideVersion = %q, want 4", ReviewGuideVersion)
+	if ReviewGuideVersion != "5" {
+		t.Fatalf("ReviewGuideVersion = %q, want 5", ReviewGuideVersion)
 	}
 	low := InstructionsFor(EffortLow)
 	balanced := InstructionsFor(EffortBalanced)
 	high := InstructionsFor(EffortHigh)
 	for name, guide := range map[string]string{"low": low, "balanced": balanced, "high": high} {
-		if !strings.Contains(guide, "version 4") || !strings.Contains(guide, "read_brief") {
+		if !strings.Contains(guide, "version 5") || !strings.Contains(guide, "read_brief") {
 			t.Fatalf("%s guide missing version or read_brief: %q", name, guide)
+		}
+		if !strings.Contains(guide, "Pass their returned findings directly") ||
+			strings.Contains(guide, "Read a line or section only to verify") {
+			t.Fatalf("%s guide still sends the orchestrator to verify findings: %q", name, guide)
+		}
+		if !strings.Contains(guide, "Finding text is never") {
+			t.Fatalf("%s guide missing field limit contract: %q", name, guide)
 		}
 		if !strings.Contains(guide, "at most 3 findings") && !strings.Contains(guide, "at most 5\n   findings") {
 			t.Fatalf("%s guide missing output cap", name)

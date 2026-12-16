@@ -12,14 +12,14 @@ const (
 	maxFindings = 12
 	maxPraise   = 2
 
-	maxTitleRunes          = 80
-	maxClaimRunes          = 320
-	maxSuggestionRunes     = 480
-	maxEntityRunes         = 120
-	maxEvidenceRunes       = 400
-	maxGuidelineRunes      = 120
-	maxGuidelineQuoteRunes = 400
-	maxSummaryRunes        = 240
+	maxTitleRunes          = 120
+	maxClaimRunes          = 800
+	maxSuggestionRunes     = 1000
+	maxEntityRunes         = 160
+	maxEvidenceRunes       = 1000
+	maxGuidelineRunes      = 200
+	maxGuidelineQuoteRunes = 600
+	maxSummaryRunes        = 400
 )
 
 // Reasons a finding is hidden. They are part of the artifact and stable on
@@ -72,13 +72,6 @@ func Sanitize(r Review, grounding Grounding) Review {
 	}
 
 	for _, finding := range r.Findings {
-		finding.Title = clampRunes(finding.Title, maxTitleRunes)
-		finding.Claim = clampRunes(finding.Claim, maxClaimRunes)
-		finding.Suggestion = clampRunes(finding.Suggestion, maxSuggestionRunes)
-		finding.Entity = clampRunes(finding.Entity, maxEntityRunes)
-		finding.Evidence = clampRunes(finding.Evidence, maxEvidenceRunes)
-		finding.Guideline = clampRunes(finding.Guideline, maxGuidelineRunes)
-		finding.GuidelineQuote = clampRunes(finding.GuidelineQuote, maxGuidelineQuoteRunes)
 		finding.File = normalizeFindingPath(finding.File)
 
 		if !finding.Severity.Valid() || !finding.Category.Valid() {
@@ -164,7 +157,7 @@ func Sanitize(r Review, grounding Grounding) Review {
 	out.Findings = findings
 
 	out.Verdict.SafeToMerge = r.Verdict.SafeToMerge
-	out.Verdict.Summary = clampRunes(strings.TrimSpace(r.Verdict.Summary), maxSummaryRunes)
+	out.Verdict.Summary = strings.TrimSpace(r.Verdict.Summary)
 	if out.Verdict.Summary == "" {
 		switch {
 		case len(findings) == 0 && out.UnverifiedBlocking > 0:
@@ -282,41 +275,29 @@ func dedupeKey(finding Finding) string {
 	}, "\x00")
 }
 
-// clampRunes cuts value to at most limit runes and marks the cut with an
-// ellipsis. It keeps the last complete sentence that fits, so a clamped finding
-// ends where a reader expects instead of mid-word. A value with no sentence
-// boundary in range falls back to a hard cut at the limit.
-func clampRunes(value string, limit int) string {
-	if limit <= 0 {
-		return ""
-	}
-	runes := []rune(value)
-	if len(runes) <= limit {
-		return value
-	}
-	if limit == 1 {
-		return "…"
-	}
-	// " …" costs two runes, so a sentence cut must land by limit-3.
-	window := runes[:limit-2]
-	for index := len(window) - 1; index >= limit/2; index-- {
-		if !isSentenceEnd(window[index]) {
-			continue
-		}
-		if window[index] != '\n' && index+1 < len(runes) && !isSpace(runes[index+1]) {
-			continue
-		}
-		if prefix := strings.TrimSpace(string(runes[:index+1])); prefix != "" {
-			return prefix + " …"
+// Validate rejects fields over their contract limits. It returns every
+// violation so the caller can report them in one tool error; finding text is
+// never silently truncated.
+func Validate(r Review) error {
+	var problems []string
+	check := func(label, value string, limit int) {
+		if count := len([]rune(value)); count > limit {
+			problems = append(problems, fmt.Sprintf("%s is %d characters; the limit is %d", label, count, limit))
 		}
 	}
-	return strings.TrimSpace(string(runes[:limit-1])) + "…"
-}
-
-func isSentenceEnd(r rune) bool {
-	return r == '.' || r == '!' || r == '?' || r == '\n'
-}
-
-func isSpace(r rune) bool {
-	return r == ' ' || r == '\t' || r == '\n' || r == '\r'
+	check("verdict.summary", strings.TrimSpace(r.Verdict.Summary), maxSummaryRunes)
+	for index, finding := range r.Findings {
+		prefix := fmt.Sprintf("findings[%d]", index)
+		check(prefix+".title", finding.Title, maxTitleRunes)
+		check(prefix+".claim", finding.Claim, maxClaimRunes)
+		check(prefix+".suggestion", finding.Suggestion, maxSuggestionRunes)
+		check(prefix+".entity", finding.Entity, maxEntityRunes)
+		check(prefix+".evidence", finding.Evidence, maxEvidenceRunes)
+		check(prefix+".guideline", finding.Guideline, maxGuidelineRunes)
+		check(prefix+".guidelineQuote", finding.GuidelineQuote, maxGuidelineQuoteRunes)
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("%s", strings.Join(problems, "; "))
+	}
+	return nil
 }

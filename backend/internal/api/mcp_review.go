@@ -268,6 +268,25 @@ func (s *Server) mcpSaveReview(ctx context.Context, raw json.RawMessage) (any, e
 	if args.Verdict == nil {
 		return nil, mcp.Errorf("invalid_input", "verdict is required")
 	}
+	findings := make([]review.Finding, 0, len(args.Findings))
+	for _, item := range args.Findings {
+		findings = append(findings, review.Finding{
+			Severity:       item.Severity,
+			Category:       item.Category,
+			Title:          item.Title,
+			Claim:          item.Claim,
+			Suggestion:     item.Suggestion,
+			File:           item.File,
+			Evidence:       item.Evidence,
+			Entity:         item.Entity,
+			Guideline:      item.Guideline,
+			GuidelineQuote: item.GuidelineQuote,
+		})
+	}
+	submitted := review.Review{Verdict: *args.Verdict, Findings: findings}
+	if err := review.Validate(submitted); err != nil {
+		return nil, mcp.Errorf("invalid_input", "%s", err.Error())
+	}
 	if s.github == nil {
 		return nil, mcp.Errorf("github_error", "GitHub is not configured")
 	}
@@ -299,22 +318,7 @@ func (s *Server) mcpSaveReview(ctx context.Context, raw json.RawMessage) (any, e
 	}
 	grounding := review.Grounding{Files: files, Guidelines: guidelineDocs}
 
-	findings := make([]review.Finding, 0, len(args.Findings))
-	for _, item := range args.Findings {
-		findings = append(findings, review.Finding{
-			Severity:       item.Severity,
-			Category:       item.Category,
-			Title:          item.Title,
-			Claim:          item.Claim,
-			Suggestion:     item.Suggestion,
-			File:           item.File,
-			Evidence:       item.Evidence,
-			Entity:         item.Entity,
-			Guideline:      item.Guideline,
-			GuidelineQuote: item.GuidelineQuote,
-		})
-	}
-	sanitized := review.Sanitize(review.Review{Verdict: *args.Verdict, Findings: findings}, grounding)
+	sanitized := review.Sanitize(submitted, grounding)
 	artifact := actions.Artifact{
 		ActionID:  "review",
 		SHA:       pr.HeadSHA,

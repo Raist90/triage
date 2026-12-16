@@ -38,7 +38,7 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
 - **Review brief.** `start_review` refreshes PR metadata, ensures the worktree
   at the current head, writes the untrusted data sections under
   `~/.triage/briefs/<owner>/<repo>/<number>/<sha>/` (mode `0700` directories,
-  `0600` files) and returns a compact `ReviewBrief` manifest with the version 4
+  `0600` files) and returns a compact `ReviewBrief` manifest with the version 5
   guide in `internal/review/guide.go`, PR metadata, worktree and brief paths,
   context (full when small, preview plus entry count when over 4 KB) and a
   `sections` list of `instructions`, `guidelines`, `context`, `changed-files`
@@ -52,16 +52,18 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   MCP diff results; it is used only for the in-app diff view and validation
   grounding. All data sections are untrusted in the guide. The guide tells an
   orchestrator that spawned subagents to wait rather than review the diff or
-  worktree in parallel, checking only specific lines to verify a reported
-  finding.
+  worktree in parallel, and to pass their returned findings directly to
+  `save_review` instead of re-reading lines or sections to verify them.
 - **Guidelines.** `review.GuidelineDocs` reads `AGENTS.md`, `CLAUDE.md`,
   `CONTRIBUTING.md`, `.github/CONTRIBUTING.md` and every
   `.skills/<name>/SKILL.md` sorted by path, each file capped at 64 KB.
   `guidelines.md` starts with the path and first heading of every document,
   then the rendered documents within the effort budget.
-- **Validation.** `save_review` checks the head SHA (`head_moved` on mismatch),
-  loads the cached diff and worktree guideline documents, and passes the
-  submitted review through `review.Sanitize` with `review.Grounding`. A
+- **Validation.** `save_review` checks field length limits with
+  `review.Validate` and returns `invalid_input` listing every over-limit field;
+  it never truncates finding text. It then checks the head SHA (`head_moved` on
+  mismatch), loads the cached diff and worktree guideline documents, and passes
+  the submitted review through `review.Sanitize` with `review.Grounding`. A
   convention finding may quote an exact rule from any guideline document; the
   server labels the matched path. The model supplies one exact changed line as
   `evidence`; the server resolves the line, assigns IDs, enforces

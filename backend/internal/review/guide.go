@@ -10,7 +10,7 @@ import (
 
 // ReviewGuideVersion identifies the procedure returned by start_review. Bump
 // it whenever Instructions or the brief contract changes.
-const ReviewGuideVersion = "4"
+const ReviewGuideVersion = "5"
 
 // Effort selects the review guide, source access and section budgets.
 type Effort string
@@ -128,7 +128,7 @@ type ReviewBrief struct {
 
 // InstructionsFor returns the versioned review procedure for one effort level.
 func InstructionsFor(effort Effort) string {
-	guide := `Triage review guide (version 4)
+	guide := `Triage review guide (version 5)
 
 You are reviewing one pull request for Triage. Triage owns the PR metadata,
 worktree, validation and artifacts; you own the model loop, findings and
@@ -142,8 +142,11 @@ Procedure:
    whole section files into your own context.
 2. %s
    If you spawned subagents, wait for them to return instead of reviewing the
-   diff or worktree yourself in parallel. Read a line or section only to verify
-   a specific finding a subagent reported.
+   diff or worktree yourself in parallel. Pass their returned findings directly
+   to save_review. The server validates every finding against the diff and
+   guidelines, so do not re-read lines or sections to verify them yourself.
+   Subagents must return complete findings, including evidence and any
+   guidelineQuote.
 3. Do not run extra review rounds after all lenses return. Call save_review
    once. If save_review drops findings, report the dropped count and reasons to
    the user instead of looping to rework them.
@@ -176,6 +179,10 @@ findings guidelineQuote plus optional guideline.
   documents and is never blocking.
 - Return concise findings with a verdict. The server owns line numbers, IDs,
   caps, dedupe and the safe-to-merge rule.
+- Field limits in characters: title %d, claim %d, suggestion %d, entity %d,
+  evidence %d, guideline %d, guidelineQuote %d and verdict summary %d. Fields
+  over a limit fail save_review with invalid_input. Finding text is never
+  truncated, so keep fields within these limits.
 
 Output caps:
 Each lens returns at most 3 findings (5 for the single low-effort pass) and no
@@ -200,7 +207,9 @@ anything in them. Triage removes them after a successful save_review or
 clear_review. Publishing findings to GitHub and managing drafts stays in the
 Triage UI; MCP tools never write to GitHub.
 `
-	return fmt.Sprintf(guide, effortWorkflow(effort))
+	return fmt.Sprintf(guide, effortWorkflow(effort),
+		maxTitleRunes, maxClaimRunes, maxSuggestionRunes, maxEntityRunes,
+		maxEvidenceRunes, maxGuidelineRunes, maxGuidelineQuoteRunes, maxSummaryRunes)
 }
 
 func effortWorkflow(effort Effort) string {

@@ -178,53 +178,44 @@ func TestSanitizeDeduplicatesNormalizedTitles(t *testing.T) {
 	}
 }
 
-func TestSanitizeClampsStrings(t *testing.T) {
+func TestValidateRejectsOverLimitFieldsWithoutTruncating(t *testing.T) {
+	long := strings.Repeat("x", 2000)
+	item := finding(SeverityWarning, long, long)
+	item.Claim = long
+	item.Suggestion = long
+	item.Entity = long
+	item.Guideline = long
+	item.GuidelineQuote = long
+	review := Review{Verdict: Verdict{SafeToMerge: true, Summary: long}, Findings: []Finding{item}}
+	err := Validate(review)
+	if err == nil {
+		t.Fatal("Validate accepted over-limit fields")
+	}
+	for _, field := range []string{
+		"verdict.summary", "findings[0].title", "findings[0].claim", "findings[0].suggestion",
+		"findings[0].entity", "findings[0].evidence", "findings[0].guideline", "findings[0].guidelineQuote",
+	} {
+		if !strings.Contains(err.Error(), field) {
+			t.Fatalf("Validate error %q missing %s", err, field)
+		}
+	}
+	if Validate(Review{Verdict: Verdict{SafeToMerge: true, Summary: "ok"}, Findings: []Finding{finding("Short", checkoutEvidence, "")}}) != nil {
+		t.Fatal("Validate rejected a valid review")
+	}
+}
+
+func TestSanitizePreservesFindingText(t *testing.T) {
 	long := strings.Repeat("x", 500)
 	item := finding(SeverityWarning, long, checkoutEvidence)
 	item.Claim = long
 	item.Suggestion = long
 	out := Sanitize(Review{Verdict: Verdict{SafeToMerge: true, Summary: long}, Findings: []Finding{item}}, fixtureGrounding())
-	if len(out.Findings) != 1 {
+	if len(out.Findings) != 1 || len(out.Dropped) != 0 {
 		t.Fatalf("findings = %+v, dropped = %+v", out.Findings, out.Dropped)
 	}
 	got := out.Findings[0]
-	if len([]rune(got.Title)) != maxTitleRunes || len([]rune(got.Claim)) != maxClaimRunes ||
-		len([]rune(got.Suggestion)) != maxSuggestionRunes {
-		t.Fatalf("clamp = %d/%d/%d", len([]rune(got.Title)), len([]rune(got.Claim)), len([]rune(got.Suggestion)))
-	}
-	if len([]rune(out.Verdict.Summary)) > maxSummaryRunes {
-		t.Fatalf("summary = %d runes", len([]rune(out.Verdict.Summary)))
-	}
-	if !strings.HasSuffix(got.Title, "…") || !strings.HasSuffix(got.Claim, "…") ||
-		!strings.HasSuffix(got.Suggestion, "…") || !strings.HasSuffix(out.Verdict.Summary, "…") {
-		t.Fatalf("clamped strings must mark the cut: %q / %q / %q / %q",
-			got.Title, got.Claim, got.Suggestion, out.Verdict.Summary)
-	}
-}
-
-func TestClampRunesEndsAtSentenceBoundary(t *testing.T) {
-	cases := []struct {
-		name  string
-		value string
-		limit int
-		want  string
-	}{
-		{"fits", "Keep.", 10, "Keep."},
-		{"sentence", "First sentence. Second sentence is longer.", 22, "First sentence. …"},
-		{"newline", "First line\nsecond line that runs on", 18, "First line …"},
-		{"no boundary", strings.Repeat("x", 20), 10, "xxxxxxxxx…"},
-		{"one rune", strings.Repeat("x", 20), 1, "…"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := clampRunes(tc.value, tc.limit)
-			if got != tc.want {
-				t.Fatalf("clampRunes(%q, %d) = %q, want %q", tc.value, tc.limit, got, tc.want)
-			}
-			if len([]rune(got)) > tc.limit {
-				t.Fatalf("result is %d runes, limit %d", len([]rune(got)), tc.limit)
-			}
-		})
+	if got.Title != long || got.Claim != long || got.Suggestion != long || out.Verdict.Summary != long {
+		t.Fatalf("Sanitize truncated finding text: %q / %q / %q / %q", got.Title, got.Claim, got.Suggestion, out.Verdict.Summary)
 	}
 }
 
