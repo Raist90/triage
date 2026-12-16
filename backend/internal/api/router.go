@@ -11,6 +11,7 @@ import (
 	"github.com/Raist90/triage/backend/internal/cache"
 	"github.com/Raist90/triage/backend/internal/config"
 	"github.com/Raist90/triage/backend/internal/github"
+	"github.com/Raist90/triage/backend/internal/mcp"
 	"github.com/Raist90/triage/backend/internal/worktree"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
@@ -39,6 +40,7 @@ type Server struct {
 	runner    *actions.Runner
 	artifacts *actions.Store
 	worktrees *worktree.Manager
+	mcp       *mcp.Service
 	token     [sha256.Size]byte
 	logger    *slog.Logger
 }
@@ -49,7 +51,7 @@ func NewServer(cfg config.Config, c *cache.Cache, gh *github.Client, runner *act
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Server{
+	s := &Server{
 		cfg:       cfg,
 		cache:     c,
 		github:    gh,
@@ -59,6 +61,8 @@ func NewServer(cfg config.Config, c *cache.Cache, gh *github.Client, runner *act
 		token:     sha256.Sum256([]byte(token)),
 		logger:    logger,
 	}
+	s.mcp = s.newMCPService()
+	return s
 }
 
 // Handler returns the fully wrapped HTTP handler: CORS, then bearer auth, then
@@ -143,6 +147,9 @@ func (s *Server) api(mux *http.ServeMux) huma.API {
 	api := humago.New(mux, cfg)
 
 	s.registerRoutes(api)
+	// MCP is a JSON-RPC surface for local harnesses, not part of the webview
+	// OpenAPI contract, so it is registered directly on the mux.
+	mux.HandleFunc("POST /mcp/rpc", s.handleMCPRPC)
 	// The SSE stream is written by hand: Huma's response model cannot describe
 	// long-lived frames, and the webview parses them itself.
 	mux.HandleFunc("GET /pr/{owner}/{repo}/{number}/actions/{actionID}/stream", s.handleActionStream)

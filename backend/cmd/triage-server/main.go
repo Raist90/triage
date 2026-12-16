@@ -26,6 +26,7 @@ import (
 	"github.com/Raist90/triage/backend/internal/cache"
 	"github.com/Raist90/triage/backend/internal/config"
 	"github.com/Raist90/triage/backend/internal/github"
+	"github.com/Raist90/triage/backend/internal/runtimefile"
 	"github.com/Raist90/triage/backend/internal/worktree"
 )
 
@@ -43,6 +44,13 @@ type handshake struct {
 
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	if len(os.Args) > 1 && os.Args[1] == "mcp" {
+		if err := runMCP(logger); err != nil {
+			logger.Error("triage-server mcp failed", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(logger, startupParentPID()); err != nil {
 		logger.Error("triage-server failed", "err", err)
 		os.Exit(1)
@@ -134,6 +142,19 @@ func run(logger *slog.Logger, parentPID int) error {
 		}
 		defer os.Remove(*handshakePath)
 	}
+
+	runtimePath, err := runtimefile.DefaultPath()
+	if err != nil {
+		return err
+	}
+	if err := runtimefile.Write(runtimePath, runtimefile.File{Port: port.Port, Token: token, PID: os.Getpid()}); err != nil {
+		return err
+	}
+	defer func() {
+		if err := runtimefile.RemoveOwned(runtimePath, os.Getpid()); err != nil {
+			logger.Warn("runtime file cleanup failed", "err", err)
+		}
+	}()
 
 	server := &http.Server{
 		Handler:           api.NewServer(cfg, store, gh, runner, artifacts, worktrees, token, logger).Handler(),
