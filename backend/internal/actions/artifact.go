@@ -42,6 +42,8 @@ type Artifact struct {
 	Markdown      string         `json:"markdown"`
 	Usage         Usage          `json:"usage"`
 	Review        *review.Review `json:"review,omitempty"`
+	Origin        string         `json:"origin,omitempty" enum:"app,mcp" doc:"Who produced the artifact; empty means an older in-app artifact"`
+	Signature     string         `json:"signature,omitempty" doc:"Optional reviewer name supplied through MCP for display"`
 }
 
 // Store is a directory of artifact files.
@@ -183,6 +185,55 @@ func (s *Store) write(owner, repo string, number int, artifact Artifact) error {
 		return fmt.Errorf("actions: commit artifact: %w", err)
 	}
 	return nil
+}
+
+// Delete removes one artifact for one SHA and action. A missing file is not an
+// error.
+func (s *Store) Delete(owner, repo string, number int, sha, actionID string) error {
+	if !ValidActionID(actionID) || sha == "" {
+		return errors.New("actions: invalid artifact identity")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := os.Remove(s.path(owner, repo, number, sha, actionID)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("actions: delete artifact: %w", err)
+	}
+	return nil
+}
+
+// DeleteAction removes every artifact for one PR and action across all SHAs
+// and returns how many files were removed.
+func (s *Store) DeleteAction(owner, repo string, number int, actionID string) (int, error) {
+	if !ValidActionID(actionID) {
+		return 0, errors.New("actions: invalid action id")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	prDir := filepath.Join(s.root, owner, repo, fmt.Sprintf("%d", number))
+	entries, err := os.ReadDir(prDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("actions: read artifact directory: %w", err)
+	}
+	removed := 0
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		path := filepath.Join(prDir, entry.Name(), actionID+".json")
+		if err := os.Remove(path); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return removed, fmt.Errorf("actions: delete artifact: %w", err)
+		}
+		removed++
+		_ = os.Remove(filepath.Join(prDir, entry.Name()))
+	}
+	_ = os.Remove(prDir)
+	return removed, nil
 }
 
 // Clear removes every artifact and reports how many files were removed.

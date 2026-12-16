@@ -100,27 +100,21 @@ type prArgs struct {
 	Number int    `json:"number"`
 }
 
-// mcpContext is the PR description fallback returned until stored context
-// entries are introduced.
-type mcpContext struct {
-	Source      string `json:"source" enum:"pr_description"`
-	Fallback    bool   `json:"fallback,omitempty"`
-	Description string `json:"description,omitempty"`
-}
-
 type mcpReviewSummary struct {
 	Status       string         `json:"status" enum:"current,stale"`
 	SHA          string         `json:"sha"`
 	CreatedAt    time.Time      `json:"createdAt"`
+	Signature    string         `json:"signature,omitempty"`
+	Origin       string         `json:"origin,omitempty"`
 	Verdict      review.Verdict `json:"verdict"`
 	FindingCount int            `json:"findingCount"`
 }
 
 type mcpGetPRResult struct {
-	PR         github.PR         `json:"pr"`
-	Context    mcpContext        `json:"context"`
-	Review     *mcpReviewSummary `json:"review,omitempty"`
-	HasExplain bool              `json:"hasExplain"`
+	PR         github.PR              `json:"pr"`
+	Context    review.ResolvedContext `json:"context"`
+	Review     *mcpReviewSummary      `json:"review,omitempty"`
+	HasExplain bool                   `json:"hasExplain"`
 }
 
 func (s *Server) mcpGetPR(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -143,12 +137,8 @@ func (s *Server) mcpGetPR(ctx context.Context, raw json.RawMessage) (any, error)
 		return nil, mcpToolError(s.providerError(err))
 	}
 	result := mcpGetPRResult{
-		PR: pr,
-		Context: mcpContext{
-			Source:      "pr_description",
-			Fallback:    true,
-			Description: pr.Description,
-		},
+		PR:      pr,
+		Context: s.resolveContext(tracked.Owner, tracked.Name, args.Number, pr),
 	}
 	if s.artifacts != nil {
 		if artifact, ok := s.artifacts.Get(tracked.Owner, tracked.Name, args.Number, pr.HeadSHA, "review"); ok && artifact.Review != nil {
@@ -173,6 +163,8 @@ func reviewSummary(status string, artifact *actions.Artifact) *mcpReviewSummary 
 		Status:       status,
 		SHA:          artifact.SHA,
 		CreatedAt:    artifact.CreatedAt,
+		Signature:    artifact.Signature,
+		Origin:       artifact.Origin,
 		Verdict:      artifact.Review.Verdict,
 		FindingCount: len(artifact.Review.Findings),
 	}

@@ -36,9 +36,17 @@ export type Artifact = {
   createdAt: string;
   markdown: string;
   model: string;
+  /**
+   * Who produced the artifact; empty means an older in-app artifact
+   */
+  origin?: "app" | "mcp";
   promptVersion: string;
   review?: Review;
   sha: string;
+  /**
+   * Optional reviewer name supplied through MCP for display
+   */
+  signature?: string;
   usage: Usage;
 };
 

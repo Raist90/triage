@@ -23,6 +23,20 @@ func NewClient(token string) *Client {
 	}
 }
 
+// NewClientWithBaseURL points both provider transports at explicit URLs. It
+// exists for tests outside this package that need a fake provider.
+func NewClientWithBaseURL(token, graphqlURL, restBaseURL string) *Client {
+	return &Client{
+		gql:   gql.NewClient(graphqlURL, token),
+		token: token,
+		web: &webClient{
+			token:   token,
+			http:    newWebClient(token).http,
+			baseURL: restBaseURL,
+		},
+	}
+}
+
 // Configured reports whether a token was resolved.
 func (c *Client) Configured() bool { return c.token != "" }
 

@@ -1,0 +1,363 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/Raist90/triage/backend/internal/actions"
+	"github.com/Raist90/triage/backend/internal/cache"
+	"github.com/Raist90/triage/backend/internal/config"
+	"github.com/Raist90/triage/backend/internal/github"
+	"github.com/Raist90/triage/backend/internal/mcp"
+	"github.com/Raist90/triage/backend/internal/review"
+	"github.com/Raist90/triage/backend/internal/worktree"
+)
+
+const (
+	testHeadSHA = "cccccccccccccccccccccccccccccccccccccccc"
+	testBaseSHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+)
+
+type fakeProvider struct {
+	head       string
+	graphqlHit atomic.Int32
+	diff       string
+	server     *httptest.Server
+}
+
+func newFakeProvider(t *testing.T, head string, diff string) *fakeProvider {
+	t.Helper()
+	fp := &fakeProvider{head: head, diff: diff}
+	fp.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/pulls/") {
+			w.Header().Set("ETag", `"diff-1"`)
+			_, _ = io.WriteString(w, fp.diff)
+			return
+		}
+		fp.graphqlHit.Add(1)
+		var req struct {
+			Query string `json:"query"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(req.Query, "search(") {
+			fmt.Fprintf(w, `{"data":{"viewer":{"login":"viewer"},"r0":{"nodes":[{"__typename":"PullRequest","number":1,"title":"Test PR","url":"https://github.com/acme/web/pull/1","updatedAt":"2026-06-15T10:00:00Z","isDraft":false,"state":"OPEN","headRefName":"feat","headRefOid":%q,"reviewDecision":"","additions":1,"deletions":0,"changedFiles":1,"author":{"login":"author"},"repository":{"nameWithOwner":"acme/web"},"commits":{"totalCount":1,"nodes":[]},"reviewRequests":{"nodes":[]}}]}}}`, fp.head)
+			return
+		}
+		fmt.Fprintf(w, `{"data":{"viewer":{"login":"viewer"},"repository":{"pullRequest":{"number":1,"title":"Test PR","url":"https://github.com/acme/web/pull/1","body":"PR description body","state":"OPEN","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","headRefName":"feat","headRefOid":%q,"baseRefName":"main","reviewDecision":"","createdAt":"2026-06-15T09:00:00Z","updatedAt":"2026-06-15T10:00:00Z","additions":1,"deletions":0,"changedFiles":1,"author":{"login":"author"},"repository":{"nameWithOwner":"acme/web","squashMergeAllowed":true},"commits":{"totalCount":1,"nodes":[]},"comments":{"nodes":[]},"reviews":{"nodes":[]},"pendingReviews":{"nodes":[]},"reviewThreads":{"nodes":[]}}}}}`, fp.head)
+	}))
+	t.Cleanup(fp.server.Close)
+	return fp
+}
+
+type testAPI struct {
+	server   *Server
+	store    *actions.Store
+	repo     config.Repo
+	work     string
+	root     string
+	head     string
+	provider *fakeProvider
+}
+
+func newTestAPI(t *testing.T) *testAPI {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	base := t.TempDir()
+	origin := filepath.Join(base, "origin.git")
+	clone := filepath.Join(base, "clone")
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v in %s: %v\n%s", args, dir, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	write := func(path, body string) {
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git(base, "init", "--bare", "--initial-branch=main", origin)
+	git(base, "clone", origin, clone)
+	git(clone, "config", "user.email", "test@example.com")
+	git(clone, "config", "user.name", "Test")
+	git(clone, "config", "commit.gpgsign", "false")
+	write(filepath.Join(clone, "README.md"), "base\n")
+	write(filepath.Join(clone, "AGENTS.md"), "Always write small functions.\n")
+	git(clone, "add", ".")
+	git(clone, "commit", "-m", "base")
+	git(clone, "push", "origin", "main")
+	write(filepath.Join(clone, "README.md"), "head\n")
+	git(clone, "add", ".")
+	git(clone, "commit", "-m", "head")
+	head := git(clone, "rev-parse", "HEAD")
+	git(clone, "push", "origin", head+":refs/pull/1/head")
+
+	diff := "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-base\n+head\n"
+	provider := newFakeProvider(t, head, diff)
+
+	cacheDir := filepath.Join(base, "cache")
+	c := cache.New(cacheDir)
+	artifactDir := filepath.Join(base, "artifacts")
+	artifacts := actions.NewStore(artifactDir)
+	root := filepath.Join(base, "worktrees")
+	worktrees := worktree.New(root, nil)
+
+	cfg := config.Default()
+	cfg.Repos = []config.Repo{{Owner: "acme", Name: "web", Path: clone}}
+	gh := github.NewClientWithBaseURL("test", provider.server.URL+"/graphql", provider.server.URL)
+	server := NewServer(cfg, c, gh, nil, artifacts, worktrees, "token", nil)
+	return &testAPI{server: server, store: artifacts, repo: cfg.Repos[0], work: clone, root: root, head: head, provider: provider}
+}
+
+func callTool(t *testing.T, service *mcp.Service, name string, args any) (map[string]any, bool) {
+	t.Helper()
+	payload, _ := json.Marshal(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      1,
+		"method":  "tools/call",
+		"params":  map[string]any{"name": name, "arguments": args},
+	})
+	raw, respond := service.Handle(context.Background(), payload)
+	if !respond {
+		t.Fatal("tool call did not respond")
+	}
+	var frame struct {
+		Result struct {
+			Content []struct {
+				Text string `json:"text"`
+			} `json:"content"`
+			IsError bool `json:"isError"`
+		} `json:"result"`
+		Error any `json:"error"`
+	}
+	if err := json.Unmarshal(raw, &frame); err != nil {
+		t.Fatalf("decode frame: %v (%s)", err, raw)
+	}
+	if frame.Error != nil {
+		t.Fatalf("rpc error: %v", frame.Error)
+	}
+	var out map[string]any
+	if len(frame.Result.Content) > 0 {
+		if err := json.Unmarshal([]byte(frame.Result.Content[0].Text), &out); err != nil {
+			t.Fatalf("decode tool text: %v (%s)", err, frame.Result.Content[0].Text)
+		}
+	}
+	return out, frame.Result.IsError
+}
+
+func toolErrorCode(t *testing.T, out map[string]any) string {
+	t.Helper()
+	errObj, ok := out["error"].(map[string]any)
+	if !ok {
+		t.Fatalf("tool result = %v, want error object", out)
+	}
+	code, _ := errObj["code"].(string)
+	return code
+}
+
+func TestMCPStartReviewSaveReviewAndWorktreeLifecycle(t *testing.T) {
+	api := newTestAPI(t)
+
+	briefOut, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1})
+	if isErr {
+		t.Fatalf("start_review error = %v", briefOut)
+	}
+	if briefOut["guideVersion"] != review.ReviewGuideVersion || briefOut["headSHA"] != api.head {
+		t.Fatalf("brief = %v", briefOut)
+	}
+	work := briefOut["worktree"].(string)
+	if info, err := os.Stat(work); err != nil || !info.IsDir() {
+		t.Fatalf("worktree %q missing: %v", work, err)
+	}
+	if !strings.HasPrefix(work, api.root) {
+		t.Fatalf("worktree = %q, want under %q", work, api.root)
+	}
+	if briefOut["instructions"] == "" {
+		t.Fatal("brief has no instructions")
+	}
+
+	// A failed save (head moved) keeps the worktree.
+	api.provider.head = "dddddddddddddddddddddddddddddddddddddddd"
+	movedOut, isErr := callTool(t, api.server.mcp, "save_review", map[string]any{
+		"repo": "acme/web", "number": 1, "headSHA": api.head,
+		"verdict": map[string]any{"safeToMerge": true, "summary": "ok"}, "findings": []any{},
+	})
+	if !isErr || toolErrorCode(t, movedOut) != "head_moved" {
+		t.Fatalf("moved result = %v isErr=%v", movedOut, isErr)
+	}
+	if _, err := os.Stat(work); err != nil {
+		t.Fatalf("worktree removed on failed save: %v", err)
+	}
+	api.provider.head = api.head
+
+	finding := func(title, evidence, guidelineQuote string) map[string]any {
+		item := map[string]any{
+			"severity": "warning", "category": "risk", "title": title, "claim": "claim",
+			"file": "README.md", "evidence": evidence,
+		}
+		if guidelineQuote != "" {
+			item["category"] = "conventions"
+			item["guidelineQuote"] = guidelineQuote
+		}
+		return item
+	}
+	findings := []any{
+		finding("Anchored finding", "head", ""),
+		finding("Unchanged line", "not a changed line", ""),
+		finding("Bad guideline", "head", "Invented rule that does not exist"),
+		finding("Anchored finding", "head", ""),
+	}
+	for i := 0; i < 12; i++ {
+		findings = append(findings, finding(fmt.Sprintf("Extra finding %d", i), "head", ""))
+	}
+	saveOut, isErr := callTool(t, api.server.mcp, "save_review", map[string]any{
+		"repo": "acme/web", "number": 1, "headSHA": api.head,
+		"reviewedBy": strings.Repeat("s", 100),
+		"verdict":    map[string]any{"safeToMerge": true, "summary": "Looks fine."},
+		"findings":   findings,
+	})
+	if isErr {
+		t.Fatalf("save_review error = %v", saveOut)
+	}
+	if _, err := os.Stat(work); !os.IsNotExist(err) {
+		t.Fatalf("worktree survived successful save: %v", err)
+	}
+	reviewDoc := saveOut["review"].(map[string]any)
+	stored, ok := api.store.Get("acme", "web", 1, api.head, "review")
+	if !ok || stored.Origin != "mcp" || len([]rune(stored.Signature)) != 80 {
+		t.Fatalf("stored artifact = %+v, ok=%v", stored, ok)
+	}
+	verdict := reviewDoc["verdict"].(map[string]any)
+	if verdict["safeToMerge"] != true {
+		t.Fatalf("verdict = %v", verdict)
+	}
+	if int(saveOut["kept"].(float64)) != 12 {
+		t.Fatalf("kept = %v, want cap 12", saveOut["kept"])
+	}
+	dropped := stored.Review.Dropped
+	reasons := map[string]int{}
+	for _, item := range dropped {
+		reasons[item.Reason]++
+	}
+	if reasons["evidence_not_changed"] != 1 || reasons["guideline_mismatch"] != 1 || reasons["duplicate"] != 1 || reasons["cap"] < 1 {
+		t.Fatalf("dropped reasons = %v", reasons)
+	}
+
+	// Blocking finding forces safeToMerge false.
+	headSHA := api.head
+	updateOut, isErr := callTool(t, api.server.mcp, "save_review", map[string]any{
+		"repo": "acme/web", "number": 1, "headSHA": headSHA,
+		"verdict": map[string]any{"safeToMerge": true, "summary": "ok"},
+		"findings": []any{map[string]any{
+			"severity": "blocking", "category": "risk", "title": "Blocks merge", "claim": "bug",
+			"file": "README.md", "evidence": "head",
+		}},
+	})
+	if isErr {
+		t.Fatalf("blocking save error = %v", updateOut)
+	}
+	if updateOut["review"].(map[string]any)["verdict"].(map[string]any)["safeToMerge"] != false {
+		t.Fatalf("blocking verdict = %v", updateOut["review"])
+	}
+}
+
+func TestMCPDeleteFindingAndClearReview(t *testing.T) {
+	api := newTestAPI(t)
+	// Two findings with IDs F1/F2; deleting F1 must leave F2 stable.
+	reviewDoc := review.Review{
+		Verdict: review.Verdict{SafeToMerge: false, Summary: "Needs work."},
+		Findings: []review.Finding{
+			{ID: "F1", Severity: review.SeverityBlocking, Category: review.CategoryRisk, Title: "One", Claim: "c", File: "README.md", Line: 1, Anchored: true},
+			{ID: "F2", Severity: review.SeverityWarning, Category: review.CategoryRisk, Title: "Two", Claim: "c", File: "README.md", Line: 1, Anchored: true},
+		},
+	}
+	if err := api.store.Put("acme", "web", 1, actions.Artifact{ActionID: "review", SHA: api.head, CreatedAt: time.Now().UTC(), Review: &reviewDoc}); err != nil {
+		t.Fatal(err)
+	}
+	out, isErr := callTool(t, api.server.mcp, "delete_finding", map[string]any{"repo": "acme/web", "number": 1, "findingID": "F1"})
+	if isErr {
+		t.Fatalf("delete_finding error = %v", out)
+	}
+	updated := out["review"].(map[string]any)
+	findings := updated["findings"].([]any)
+	if len(findings) != 1 || findings[0].(map[string]any)["id"] != "F2" {
+		t.Fatalf("findings = %v", findings)
+	}
+	out, isErr = callTool(t, api.server.mcp, "delete_finding", map[string]any{"repo": "acme/web", "number": 1, "findingID": "F2"})
+	if isErr {
+		t.Fatalf("delete_finding second error = %v", out)
+	}
+	updated = out["review"].(map[string]any)
+	if len(updated["findings"].([]any)) != 0 {
+		t.Fatalf("findings after second delete = %v", updated["findings"])
+	}
+	if updated["verdict"].(map[string]any)["safeToMerge"] != true {
+		t.Fatalf("empty review verdict did not become safe: %v", updated["verdict"])
+	}
+	out, isErr = callTool(t, api.server.mcp, "delete_finding", map[string]any{"repo": "acme/web", "number": 1, "findingID": "F99"})
+	if !isErr || toolErrorCode(t, out) != "finding_not_found" {
+		t.Fatalf("missing finding result = %v isErr=%v", out, isErr)
+	}
+
+	// Add artifact on another SHA, start a worktree, then clear all review artifacts and worktree.
+	if err := api.store.Put("acme", "web", 1, actions.Artifact{ActionID: "review", SHA: "oldsha", CreatedAt: time.Now().UTC().Add(-time.Hour), Review: &reviewDoc}); err != nil {
+		t.Fatal(err)
+	}
+	if err := api.store.Put("acme", "web", 1, actions.Artifact{ActionID: "explain", SHA: api.head, CreatedAt: time.Now().UTC(), Markdown: "keep me"}); err != nil {
+		t.Fatal(err)
+	}
+	brief, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1})
+	if isErr {
+		t.Fatalf("start_review error = %v", brief)
+	}
+	work := brief["worktree"].(string)
+	clearOut, isErr := callTool(t, api.server.mcp, "clear_review", map[string]any{"repo": "acme/web", "number": 1})
+	if isErr {
+		t.Fatalf("clear_review error = %v", clearOut)
+	}
+	if int(clearOut["cleared"].(float64)) != 2 {
+		t.Fatalf("cleared = %v, want 2 review artifacts", clearOut["cleared"])
+	}
+	if _, ok := api.store.Latest("acme", "web", 1, "review"); ok {
+		t.Fatal("review artifact survived clear_review")
+	}
+	if _, ok := api.store.Latest("acme", "web", 1, "explain"); !ok {
+		t.Fatal("clear_review removed explain artifact")
+	}
+	if _, err := os.Stat(work); !os.IsNotExist(err) {
+		t.Fatalf("worktree survived clear_review: %v", err)
+	}
+}
+
+func TestWorktreePruneRemovesLeftovers(t *testing.T) {
+	api := newTestAPI(t)
+	if _, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1}); isErr {
+		t.Fatal("start_review failed")
+	}
+	cleared, err := api.server.worktrees.Prune(context.Background(), []config.Repo{api.repo})
+	if err != nil {
+		t.Fatalf("Prune: %v", err)
+	}
+	if cleared != 1 {
+		t.Fatalf("cleared = %d, want 1", cleared)
+	}
+}

@@ -194,6 +194,13 @@ func (m *Manager) Remove(ctx context.Context, source config.Repo, number int) er
 	return nil
 }
 
+// Prune removes leftover PR worktrees under the manager root on startup. It is
+// Clear with a name that describes the lifecycle call; a fresh install returns
+// 0.
+func (m *Manager) Prune(ctx context.Context, sources []config.Repo) (int, error) {
+	return m.Clear(ctx, sources)
+}
+
 // Clear removes every worktree under the root and prunes each source clone.
 // The root is created lazily, so a fresh install returns 0.
 func (m *Manager) Clear(ctx context.Context, sources []config.Repo) (int, error) {

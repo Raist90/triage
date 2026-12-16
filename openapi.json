@@ -80,6 +80,14 @@
           "model": {
             "type": "string"
           },
+          "origin": {
+            "description": "Who produced the artifact; empty means an older in-app artifact",
+            "enum": [
+              "app",
+              "mcp"
+            ],
+            "type": "string"
+          },
           "promptVersion": {
             "type": "string"
           },
@@ -87,6 +95,10 @@
             "$ref": "#/components/schemas/Review"
           },
           "sha": {
+            "type": "string"
+          },
+          "signature": {
+            "description": "Optional reviewer name supplied through MCP for display",
             "type": "string"
           },
           "usage": {

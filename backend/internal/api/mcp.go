@@ -34,6 +34,84 @@ func (s *Server) newMCPService() *mcp.Service {
 		),
 		Handler: s.mcpGetPR,
 	})
+	service.Register(mcp.Tool{
+		Name:        "start_review",
+		Description: "Ensure the PR worktree at the current head and return the versioned review guide, PR brief, context, guidelines, worktree path and bounded diff.",
+		InputSchema: objectSchema(
+			map[string]any{
+				"repo":   stringSchema("Tracked owner/name repository."),
+				"number": integerSchema("Pull request number."),
+			},
+			"repo", "number",
+		),
+		Handler: s.mcpStartReview,
+	})
+	service.Register(mcp.Tool{
+		Name:        "save_review",
+		Description: "Validate findings against the changed lines and store a review for the current head. Replaces any existing review at that head.",
+		InputSchema: objectSchema(
+			map[string]any{
+				"repo":       stringSchema("Tracked owner/name repository."),
+				"number":     integerSchema("Pull request number."),
+				"headSHA":    stringSchema("Head SHA returned by start_review."),
+				"reviewedBy": stringSchema("Optional display signature, capped at 80 characters."),
+				"verdict": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"safeToMerge": map[string]any{"type": "boolean"},
+						"summary":     map[string]any{"type": "string"},
+					},
+					"required": []string{"safeToMerge"},
+				},
+				"findings": map[string]any{
+					"type": "array",
+					"items": map[string]any{
+						"type": "object",
+						"properties": map[string]any{
+							"severity":       stringEnumSchema([]string{"blocking", "warning", "nitpick", "praise"}, "Severity."),
+							"category":       stringEnumSchema([]string{"risk", "design", "architecture", "conventions", "tests"}, "Category."),
+							"title":          stringSchema("Short finding title."),
+							"claim":          stringSchema("What is wrong and why."),
+							"suggestion":     stringSchema("Optional fix."),
+							"file":           stringSchema("Changed file path."),
+							"evidence":       stringSchema("One exact changed line copied from the diff."),
+							"entity":         stringSchema("Optional changed entity name."),
+							"guideline":      stringSchema("Optional guideline file."),
+							"guidelineQuote": stringSchema("Exact rule quoted from the guidelines for conventions findings."),
+						},
+						"required": []string{"severity", "category", "title", "claim", "file", "evidence"},
+					},
+				},
+			},
+			"repo", "number", "headSHA", "verdict", "findings",
+		),
+		Handler: s.mcpSaveReview,
+	})
+	service.Register(mcp.Tool{
+		Name:        "delete_finding",
+		Description: "Remove one finding from the latest Triage review for the PR, keeping the remaining finding IDs stable.",
+		InputSchema: objectSchema(
+			map[string]any{
+				"repo":      stringSchema("Tracked owner/name repository."),
+				"number":    integerSchema("Pull request number."),
+				"findingID": stringSchema("Finding id such as F1."),
+			},
+			"repo", "number", "findingID",
+		),
+		Handler: s.mcpDeleteFinding,
+	})
+	service.Register(mcp.Tool{
+		Name:        "clear_review",
+		Description: "Delete every Triage review artifact for the PR and remove its worktree.",
+		InputSchema: objectSchema(
+			map[string]any{
+				"repo":   stringSchema("Tracked owner/name repository."),
+				"number": integerSchema("Pull request number."),
+			},
+			"repo", "number",
+		),
+		Handler: s.mcpClearReview,
+	})
 	return service
 }
 

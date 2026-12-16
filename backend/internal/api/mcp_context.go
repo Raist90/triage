@@ -4,7 +4,9 @@ import (
 	"strings"
 
 	"github.com/Raist90/triage/backend/internal/config"
+	"github.com/Raist90/triage/backend/internal/github"
 	"github.com/Raist90/triage/backend/internal/mcp"
+	"github.com/Raist90/triage/backend/internal/review"
 )
 
 // trackedRepo validates that repo names a repository in config.Config.Repos.
@@ -26,4 +28,14 @@ func (s *Server) requireNumber(number int) error {
 		return mcp.Errorf("invalid_input", "number must be a positive integer")
 	}
 	return nil
+}
+
+// resolveContext returns the PR description as a marked fallback until stored
+// context entries are introduced.
+func (s *Server) resolveContext(_, _ string, _ int, pr github.PR) review.ResolvedContext {
+	return review.ResolvedContext{
+		Source:      "pr_description",
+		Fallback:    true,
+		Description: pr.Description,
+	}
 }

@@ -119,6 +119,11 @@ func run(logger *slog.Logger, parentPID int) error {
 		return err
 	}
 	worktrees := worktree.New(worktreeRoot, logger)
+	if cleared, err := worktrees.Prune(context.Background(), cfg.Repos); err != nil {
+		logger.Warn("startup worktree prune failed", "err", err)
+	} else if cleared > 0 {
+		logger.Info("pruned leftover worktrees", "count", cleared)
+	}
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
