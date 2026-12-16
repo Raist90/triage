@@ -216,7 +216,7 @@ func (s *Server) mcpGetDiff(ctx context.Context, raw json.RawMessage) (any, erro
 		files[index].Semantic = report.Changes[files[index].Path]
 	}
 	semantic, covered := semanticReportMarkdown(files, report, available)
-	changed, semanticText, uncovered, notes := review.BuildBoundedDiff(semantic, covered, files, unified)
+	changed, semanticText, uncovered, notes := review.BuildBoundedDiff(semantic, covered, files, unified, review.DefaultBudgets())
 	return mcpDiffResult{
 		Repo:              tracked.Owner + "/" + tracked.Name,
 		Number:            args.Number,

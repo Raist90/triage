@@ -48,11 +48,12 @@ func (s *Server) newMCPService() *mcp.Service {
 	})
 	service.Register(mcp.Tool{
 		Name:        "start_review",
-		Description: "Ensure the PR worktree at the current head and return the versioned review guide, PR brief, context, guidelines, worktree path and bounded diff.",
+		Description: "Ensure the PR worktree at the current head and return the versioned review guide, effort, PR brief, context, guidelines, worktree path and bounded diff.",
 		InputSchema: objectSchema(
 			map[string]any{
 				"repo":   stringSchema("Tracked owner/name repository."),
 				"number": integerSchema("Pull request number."),
+				"effort": stringEnumSchema([]string{"low", "balanced", "high"}, "Review effort: low (single pass), balanced (default, at most two lenses) or high (five lenses)."),
 			},
 			"repo", "number",
 		),

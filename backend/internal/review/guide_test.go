@@ -30,8 +30,8 @@ func TestGuidelinesCap(t *testing.T) {
 	writeGuidelineFile(t, filepath.Join(dir, "AGENTS.md"), body.String())
 
 	got := Guidelines(context.Background(), dir)
-	if len(got) > MaxGuidelinesBytes {
-		t.Fatalf("Guidelines = %d bytes, budget %d", len(got), MaxGuidelinesBytes)
+	if len(got) > DefaultBudgets().Guidelines {
+		t.Fatalf("Guidelines = %d bytes, budget %d", len(got), DefaultBudgets().Guidelines)
 	}
 	if !strings.Contains(got, "… [truncated]") {
 		t.Fatalf("Guidelines did not mark truncation: %q", got)
@@ -49,12 +49,12 @@ func TestGuidelinesMissingDocs(t *testing.T) {
 
 func TestBoundedGuidelinesRespectsBudget(t *testing.T) {
 	value := strings.Repeat("rule line\n", 2000)
-	bounded := BoundedGuidelines(value)
+	bounded := BoundedGuidelines(value, DefaultBudgets())
 	if !bounded.Truncated {
 		t.Fatal("BoundedGuidelines did not report truncation")
 	}
-	if len(bounded.Text) > MaxGuidelinesBytes || bounded.Bytes != len(bounded.Text) {
-		t.Fatalf("text = %d bytes, reported %d, budget %d", len(bounded.Text), bounded.Bytes, MaxGuidelinesBytes)
+	if len(bounded.Text) > DefaultBudgets().Guidelines || bounded.Bytes != len(bounded.Text) {
+		t.Fatalf("text = %d bytes, reported %d, budget %d", len(bounded.Text), bounded.Bytes, DefaultBudgets().Guidelines)
 	}
 }
 
@@ -66,17 +66,17 @@ func TestBuildBoundedDiffTruncatesSemantic(t *testing.T) {
 		covered[name] = true
 		fmt.Fprintf(&semantic, "### %s\n\n- modified line with padding padding padding\n\n", name)
 	}
-	if semantic.Len() <= MaxSemanticBytes {
+	if semantic.Len() <= DefaultBudgets().Semantic {
 		t.Fatalf("semantic fixture is only %d bytes", semantic.Len())
 	}
 	files := []diff.File{{Path: "src/one.go", Status: "modified", Patch: "+one\n"}}
 
-	_, semanticText, _, notes := BuildBoundedDiff(semantic.String(), covered, files, []byte("diff --git a/src/one.go b/src/one.go\n+one\n"))
+	_, semanticText, _, notes := BuildBoundedDiff(semantic.String(), covered, files, []byte("diff --git a/src/one.go b/src/one.go\n+one\n"), DefaultBudgets())
 	if !semanticText.Truncated {
 		t.Fatal("semantic report was not truncated")
 	}
-	if len(semanticText.Text) > MaxSemanticBytes {
-		t.Fatalf("semantic text = %d bytes, budget %d", len(semanticText.Text), MaxSemanticBytes)
+	if len(semanticText.Text) > DefaultBudgets().Semantic {
+		t.Fatalf("semantic text = %d bytes, budget %d", len(semanticText.Text), DefaultBudgets().Semantic)
 	}
 	if !strings.Contains(semanticText.Text, "… [truncated]") {
 		t.Fatal("semantic truncation was not marked")
@@ -95,7 +95,7 @@ func TestBuildBoundedDiffOrdersLowValueLast(t *testing.T) {
 		{Path: "src/main.go", Status: "modified", Patch: "diff --git a/src/main.go b/src/main.go\n+source\n"},
 	}
 
-	_, _, uncovered, _ := BuildBoundedDiff("", nil, files, nil)
+	_, _, uncovered, _ := BuildBoundedDiff("", nil, files, nil, DefaultBudgets())
 	source := strings.Index(uncovered.Text, "diff --git a/src/main.go")
 	generated := strings.Index(uncovered.Text, "diff --git a/dist/app.js")
 	if source < 0 || generated < 0 {
@@ -120,12 +120,12 @@ func TestBuildBoundedDiffOmitsFilesOverBudget(t *testing.T) {
 		{Path: "src/second.go", Status: "modified", Patch: patch("src/second.go", 500)},
 	}
 
-	_, _, uncovered, notes := BuildBoundedDiff("", nil, files, nil)
+	_, _, uncovered, notes := BuildBoundedDiff("", nil, files, nil, DefaultBudgets())
 	if !uncovered.Truncated {
 		t.Fatal("large raw diff was not truncated")
 	}
-	if len(uncovered.Text) > MaxUncoveredBytes {
-		t.Fatalf("uncovered text = %d bytes, budget %d", len(uncovered.Text), MaxUncoveredBytes)
+	if len(uncovered.Text) > DefaultBudgets().Uncovered {
+		t.Fatalf("uncovered text = %d bytes, budget %d", len(uncovered.Text), DefaultBudgets().Uncovered)
 	}
 	if !strings.Contains(uncovered.Text, "… [truncated]") {
 		t.Fatal("raw diff truncation was not marked")
@@ -140,12 +140,12 @@ func TestBuildBoundedDiffOmitsFilesOverBudget(t *testing.T) {
 
 func TestBuildBoundedDiffTruncatesRawWithoutFiles(t *testing.T) {
 	unified := []byte(strings.Repeat("+line of raw diff with padding padding padding\n", 2000))
-	_, _, uncovered, notes := BuildBoundedDiff("", nil, nil, unified)
+	_, _, uncovered, notes := BuildBoundedDiff("", nil, nil, unified, DefaultBudgets())
 	if !uncovered.Truncated {
 		t.Fatal("large raw diff was not truncated")
 	}
-	if len(uncovered.Text) > MaxUncoveredBytes {
-		t.Fatalf("uncovered text = %d bytes, budget %d", len(uncovered.Text), MaxUncoveredBytes)
+	if len(uncovered.Text) > DefaultBudgets().Uncovered {
+		t.Fatalf("uncovered text = %d bytes, budget %d", len(uncovered.Text), DefaultBudgets().Uncovered)
 	}
 	if !strings.Contains(strings.Join(notes, "\n"), "raw diff truncated to fit the context budget") {
 		t.Fatalf("notes = %v, want raw diff truncation note", notes)
@@ -184,11 +184,88 @@ func TestBuildBoundedDiffPartialPatchStaysInBudget(t *testing.T) {
 		t.Fatalf("patch fixture is only %d bytes", len(patch))
 	}
 
-	_, _, uncovered, _ := BuildBoundedDiff("", nil, files, nil)
+	_, _, uncovered, _ := BuildBoundedDiff("", nil, files, nil, DefaultBudgets())
 	if !uncovered.Truncated {
 		t.Fatal("single long-line patch was not truncated")
 	}
-	if len(uncovered.Text) > MaxUncoveredBytes || uncovered.Bytes != len(uncovered.Text) {
-		t.Fatalf("uncovered text = %d bytes, reported %d, budget %d", len(uncovered.Text), uncovered.Bytes, MaxUncoveredBytes)
+	if len(uncovered.Text) > DefaultBudgets().Uncovered || uncovered.Bytes != len(uncovered.Text) {
+		t.Fatalf("uncovered text = %d bytes, reported %d, budget %d", len(uncovered.Text), uncovered.Bytes, DefaultBudgets().Uncovered)
+	}
+}
+
+func TestParseEffortDefaultsAndRejectsUnknown(t *testing.T) {
+	cases := []struct {
+		raw    string
+		want   Effort
+		wantOK bool
+	}{
+		{"", EffortBalanced, true},
+		{"balanced", EffortBalanced, true},
+		{"low", EffortLow, true},
+		{"HIGH", EffortHigh, true},
+		{"medium", "", false},
+	}
+	for _, tc := range cases {
+		got, ok := ParseEffort(tc.raw)
+		if ok != tc.wantOK || got != tc.want {
+			t.Fatalf("ParseEffort(%q) = (%q, %v), want (%q, %v)", tc.raw, got, ok, tc.want, tc.wantOK)
+		}
+	}
+}
+
+func TestBudgetsForEffort(t *testing.T) {
+	cases := []struct {
+		effort Effort
+		want   Budgets
+	}{
+		{EffortLow, Budgets{Guidelines: 8 << 10, Semantic: 24 << 10, Uncovered: 16 << 10}},
+		{EffortBalanced, Budgets{Guidelines: 16 << 10, Semantic: 48 << 10, Uncovered: 24 << 10}},
+		{EffortHigh, Budgets{Guidelines: 12 << 10, Semantic: 96 << 10, Uncovered: 48 << 10}},
+	}
+	for _, tc := range cases {
+		if got := BudgetsFor(tc.effort); got != tc.want {
+			t.Fatalf("BudgetsFor(%q) = %+v, want %+v", tc.effort, got, tc.want)
+		}
+	}
+	if got := DefaultBudgets(); got != BudgetsFor(EffortHigh) {
+		t.Fatalf("DefaultBudgets() = %+v, want high %+v", got, BudgetsFor(EffortHigh))
+	}
+}
+
+func TestInstructionsForEffort(t *testing.T) {
+	if ReviewGuideVersion != "2" {
+		t.Fatalf("ReviewGuideVersion = %q, want 2", ReviewGuideVersion)
+	}
+	low := InstructionsFor(EffortLow)
+	balanced := InstructionsFor(EffortBalanced)
+	high := InstructionsFor(EffortHigh)
+	for name, guide := range map[string]string{"low": low, "balanced": balanced, "high": high} {
+		if !strings.Contains(guide, "version 2") || !strings.Contains(guide, "read_brief") {
+			t.Fatalf("%s guide missing version or read_brief: %q", name, guide)
+		}
+		if !strings.Contains(guide, "at most 3 findings") && !strings.Contains(guide, "at most 5\n   findings") {
+			t.Fatalf("%s guide missing output cap", name)
+		}
+	}
+	if strings.Contains(strings.ToLower(low), "five") || strings.Contains(strings.ToLower(low), "subagent") && !strings.Contains(low, "no subagents") {
+		t.Fatalf("low guide still fans out: %q", low)
+	}
+	if strings.Contains(strings.ToLower(balanced), "five") || !strings.Contains(balanced, "at most two subagents") {
+		t.Fatalf("balanced guide must not mandate five lenses: %q", balanced)
+	}
+	if !strings.Contains(high, "at most five") || !strings.Contains(high, "test coverage") {
+		t.Fatalf("high guide should keep the five lenses: %q", high)
+	}
+}
+
+func TestBoundedGuidelinesUsesBudget(t *testing.T) {
+	text := strings.Repeat("rule line\n", 2000)
+	low := BoundedGuidelines(text, BudgetsFor(EffortLow))
+	if !low.Truncated || len(low.Text) > BudgetsFor(EffortLow).Guidelines {
+		t.Fatalf("low guidelines not bounded: bytes=%d truncated=%v", len(low.Text), low.Truncated)
+	}
+	high := BoundedGuidelines(text, BudgetsFor(EffortHigh))
+	if !high.Truncated || len(high.Text) > BudgetsFor(EffortHigh).Guidelines {
+		t.Fatalf("high guidelines not bounded: bytes=%d truncated=%v", len(high.Text), high.Truncated)
 	}
 }

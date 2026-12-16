@@ -19,12 +19,17 @@ import (
 type startReviewArgs struct {
 	Repo   string `json:"repo"`
 	Number int    `json:"number"`
+	Effort string `json:"effort"`
 }
 
 func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, error) {
 	var args startReviewArgs
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return nil, mcp.Errorf("invalid_input", "invalid start_review arguments")
+	}
+	effort, ok := review.ParseEffort(args.Effort)
+	if !ok {
+		return nil, mcp.Errorf("invalid_input", "effort must be one of low, balanced, high")
 	}
 	tracked, number, err := s.reviewTarget(args.Repo, args.Number)
 	if err != nil {
@@ -54,10 +59,12 @@ func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, 
 	semantic, covered, _ := review.Semantic(ctx, info.Dir, info.BaseSHA, pr.HeadSHA)
 	guidelines := review.Guidelines(ctx, info.Dir)
 	files := parseGroundedFiles(ctx, unified)
-	changed, semanticText, uncovered, notes := review.BuildBoundedDiff(semantic, covered, files, unified)
+	budgets := review.BudgetsFor(effort)
+	changed, semanticText, uncovered, notes := review.BuildBoundedDiff(semantic, covered, files, unified, budgets)
 	return review.ReviewBrief{
 		GuideVersion: review.ReviewGuideVersion,
-		Instructions: review.Instructions,
+		Effort:       effort,
+		Instructions: review.InstructionsFor(effort),
 		PR: review.BriefPR{
 			Repo:        tracked.Owner + "/" + tracked.Name,
 			Number:      number,
@@ -72,7 +79,7 @@ func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, 
 		BaseSHA:       info.BaseSHA,
 		Worktree:      info.Dir,
 		Context:       s.resolveContext(tracked.Owner, tracked.Name, number, pr),
-		Guidelines:    review.BoundedGuidelines(guidelines),
+		Guidelines:    review.BoundedGuidelines(guidelines, budgets),
 		ChangedFiles:  changed,
 		SemanticDiff:  semanticText,
 		UncoveredDiff: uncovered,
