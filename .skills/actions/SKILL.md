@@ -38,18 +38,19 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
 - **Review brief.** `start_review` refreshes PR metadata, ensures the worktree
   at the current head, writes the untrusted data sections under
   `~/.triage/briefs/<owner>/<repo>/<number>/<sha>/` (mode `0700` directories,
-  `0600` files) and returns a compact `ReviewBrief` manifest with the version 3
+  `0600` files) and returns a compact `ReviewBrief` manifest with the version 4
   guide in `internal/review/guide.go`, PR metadata, worktree and brief paths,
   context (full when small, preview plus entry count when over 4 KB) and a
-  `sections` list of `instructions`, `guidelines`, `context`, `changed-files`,
-  `semantic` and `uncovered` files with byte, line, truncated and omitted
-  metadata. Per-effort budgets are guidelines / semantic / uncovered: low
-  8/24/16 KB, balanced 16/48/24 KB, high 12/96/48 KB. `get_diff` keeps the high
-  budgets. When the semantic report truncates, files whose headings were cut
-  are listed in the semantic section `omitted` and their raw patches are
-  included in `uncovered` within the uncovered budget, so the harness does not
-  need to fetch them with `git diff`. A missing `sem` degrades to raw patches
-  with a note. All data sections are untrusted in the guide. The guide tells an
+  `sections` list of `instructions`, `guidelines`, `context`, `changed-files`
+  and `diff` files with byte, line, truncated and omitted metadata. Per-effort
+  budgets are guidelines / diff: low 8/40 KB, balanced 16/72 KB, high
+  12/144 KB. `get_diff` keeps the high budgets. The `diff` section is the real
+  unified git diff, with source patches ordered before generated output and
+  lockfiles. Patches that do not fit are listed in the section `omitted`
+  metadata, so the harness knows which files were left out without fetching
+  them with `git diff`. Semantic `sem` data is not part of the review brief or
+  MCP diff results; it is used only for the in-app diff view and validation
+  grounding. All data sections are untrusted in the guide. The guide tells an
   orchestrator that spawned subagents to wait rather than review the diff or
   worktree in parallel, checking only specific lines to verify a reported
   finding.

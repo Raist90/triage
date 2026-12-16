@@ -61,14 +61,13 @@ func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, 
 	if err != nil {
 		return nil, mcpToolError(s.providerError(err))
 	}
-	semantic, covered, _ := review.Semantic(ctx, info.Dir, info.BaseSHA, pr.HeadSHA)
 	guidelineDocs, err := review.GuidelineDocs(ctx, info.Dir)
 	if err != nil {
 		s.logger.Warn("guideline read failed", "repo", tracked.Owner+"/"+tracked.Name, "number", number, "err", err)
 	}
-	files := parseGroundedFiles(ctx, unified)
+	files := diff.Parse(unified)
 	budgets := review.BudgetsFor(effort)
-	changed, semanticText, uncovered, notes := review.BuildBoundedDiff(semantic, covered, files, unified, budgets)
+	changed, diffText, notes := review.BuildBoundedDiff(files, unified, budgets)
 	instructions := review.InstructionsFor(effort)
 	guidelinesText := review.BoundedGuidelines(review.RenderGuidelines(guidelineDocs), budgets)
 
@@ -89,8 +88,7 @@ func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, 
 		{Name: "guidelines", Filename: "guidelines.md", Body: guidelinesText.Text, Truncated: guidelinesText.Truncated, Omitted: guidelinesText.Omitted},
 		{Name: "context", Filename: "context.md", Body: contextMarkdown},
 		{Name: "changed-files", Filename: "changed-files.json", Body: string(changedJSON)},
-		{Name: "semantic", Filename: "semantic.md", Body: semanticText.Text, Truncated: semanticText.Truncated, Omitted: semanticText.Omitted},
-		{Name: "uncovered", Filename: "uncovered.diff", Body: uncovered.Text, Truncated: uncovered.Truncated, Omitted: uncovered.Omitted},
+		{Name: "diff", Filename: "diff.patch", Body: diffText.Text, Truncated: diffText.Truncated, Omitted: diffText.Omitted},
 	})
 	if err != nil {
 		return nil, mcp.Errorf("internal_error", "failed to write review brief: %v", err)

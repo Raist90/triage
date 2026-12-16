@@ -554,7 +554,7 @@ func TestMCPStartReviewManifestAndReadBrief(t *testing.T) {
 		t.Fatalf("start_review result is %d bytes, want under 8 KB", len(encoded))
 	}
 	sections := briefOut["sections"].([]any)
-	if len(sections) != 6 {
+	if len(sections) != 5 {
 		t.Fatalf("sections = %v", sections)
 	}
 	names := map[string]bool{}
@@ -571,10 +571,28 @@ func TestMCPStartReviewManifestAndReadBrief(t *testing.T) {
 			t.Fatalf("section %s mode = %o, want 600", name, info.Mode().Perm())
 		}
 	}
-	for _, want := range []string{"instructions", "guidelines", "context", "changed-files", "semantic", "uncovered"} {
+	for _, want := range []string{"instructions", "guidelines", "context", "changed-files", "diff"} {
 		if !names[want] {
 			t.Fatalf("manifest missing section %s: %v", want, names)
 		}
+	}
+	for _, gone := range []string{"semantic", "uncovered"} {
+		if names[gone] {
+			t.Fatalf("manifest still has section %s: %v", gone, names)
+		}
+	}
+	diffOut, isErr := callTool(t, api.server.mcp, "read_brief", map[string]any{
+		"repo": "acme/web", "number": 1, "section": "diff", "limit": briefstore.MaxReadLines,
+	})
+	if isErr {
+		t.Fatalf("read_brief diff error = %v", diffOut)
+	}
+	diffText, _ := diffOut["text"].(string)
+	if !strings.Contains(diffText, "diff --git a/README.md b/README.md") || !strings.Contains(diffText, "+head") {
+		t.Fatalf("diff section does not contain the real git diff: %q", diffText)
+	}
+	if strings.Contains(diffText, "| Status | Type | Name |") {
+		t.Fatalf("diff section leaked semantic report markup: %q", diffText)
 	}
 
 	args := map[string]any{"repo": "acme/web", "number": 1, "section": "instructions", "offset": 1, "limit": 2}
@@ -612,6 +630,34 @@ func TestMCPStartReviewManifestAndReadBrief(t *testing.T) {
 	})
 	if !isErr || toolErrorCode(t, invalidOut) != "invalid_input" {
 		t.Fatalf("invalid effort = %v isErr=%v", invalidOut, isErr)
+	}
+}
+
+func TestMCPGetDiffReturnsRealGitDiff(t *testing.T) {
+	api := newTestAPI(t)
+	out, isErr := callTool(t, api.server.mcp, "get_diff", map[string]any{"repo": "acme/web", "number": 1})
+	if isErr {
+		t.Fatalf("get_diff error = %v", out)
+	}
+	for _, old := range []string{"semanticDiff", "uncoveredDiff", "semanticAvailable"} {
+		if _, ok := out[old]; ok {
+			t.Fatalf("get_diff still carries %s: %v", old, out)
+		}
+	}
+	diffOut, ok := out["diff"].(map[string]any)
+	if !ok {
+		t.Fatalf("get_diff diff = %v, want bounded diff object", out["diff"])
+	}
+	text, _ := diffOut["text"].(string)
+	if !strings.Contains(text, "diff --git a/README.md b/README.md") || !strings.Contains(text, "+head") {
+		t.Fatalf("get_diff text does not contain the real git diff: %q", text)
+	}
+	if strings.Contains(text, "| Status | Type | Name |") {
+		t.Fatalf("get_diff text leaked semantic report markup: %q", text)
+	}
+	changed, _ := out["changedFiles"].([]any)
+	if len(changed) != 1 {
+		t.Fatalf("changedFiles = %v, want one file", out["changedFiles"])
 	}
 }
 

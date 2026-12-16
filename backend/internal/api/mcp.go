@@ -36,7 +36,7 @@ func (s *Server) newMCPService() *mcp.Service {
 	})
 	service.Register(mcp.Tool{
 		Name:        "get_diff",
-		Description: "Return a bounded semantic report with changed files and raw patches for files sem does not cover or omits after truncating the semantic report.",
+		Description: "Return the bounded real git diff with changed file metadata. Patches that do not fit are listed in the omitted metadata.",
 		InputSchema: objectSchema(
 			map[string]any{
 				"repo":   stringSchema("Tracked owner/name repository."),
@@ -66,7 +66,7 @@ func (s *Server) newMCPService() *mcp.Service {
 			map[string]any{
 				"repo":    stringSchema("Tracked owner/name repository."),
 				"number":  integerSchema("Pull request number."),
-				"section": stringEnumSchema([]string{"instructions", "guidelines", "context", "changed-files", "semantic", "uncovered"}, "Section name from the start_review manifest."),
+				"section": stringEnumSchema([]string{"instructions", "guidelines", "context", "changed-files", "diff"}, "Section name from the start_review manifest."),
 				"offset":  map[string]any{"type": "integer", "minimum": 0, "description": "0-based starting line; defaults to 0."},
 				"limit":   map[string]any{"type": "integer", "minimum": 1, "maximum": 240, "description": "Maximum lines to return; defaults to 120, capped at 240."},
 			},
