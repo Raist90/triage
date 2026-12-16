@@ -149,7 +149,7 @@ func TestLoadUnknownFieldIsRejected(t *testing.T) {
 
 func TestLoadMalformedRepos(t *testing.T) {
 	cfg := Load(writeConfig(t, `{
-		"repos": ["acme/web", "noslash", "/name", "owner/", "a/b/c", "  "]
+		"repos": ["acme/web", "noslash", "/name", "owner/", "a/b/c", "  ", "../..", "acme/.", "./web"]
 	}`))
 
 	if !strings.Contains(cfg.Problem, "repos[1]") {

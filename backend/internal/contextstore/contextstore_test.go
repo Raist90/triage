@@ -85,6 +85,27 @@ func TestValidationAndCaps(t *testing.T) {
 		})
 	}
 
+	for _, identity := range []struct {
+		owner string
+		repo  string
+	}{
+		{owner: ".", repo: "web"},
+		{owner: "acme", repo: ".."},
+		{owner: "..", repo: ".."},
+	} {
+		if _, err := store.Add(identity.owner, identity.repo, 4, Input{Source: "note", Title: "T", Body: "x"}); err == nil {
+			t.Fatalf("Add accepted dot segment identity %q/%q", identity.owner, identity.repo)
+		} else {
+			var typed *Error
+			if !errors.As(err, &typed) || typed.Code != CodeInvalid {
+				t.Fatalf("dot segment error = %v, want invalid_input", err)
+			}
+		}
+		if _, err := store.List(identity.owner, identity.repo, 4); err == nil {
+			t.Fatalf("List accepted dot segment identity %q/%q", identity.owner, identity.repo)
+		}
+	}
+
 	for i := 0; i < MaxEntries; i++ {
 		if _, err := store.Add("acme", "web", 2, Input{Source: "note", Title: "T", Body: "x"}); err != nil {
 			t.Fatalf("Add %d: %v", i, err)

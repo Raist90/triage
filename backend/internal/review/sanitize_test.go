@@ -149,6 +149,38 @@ func TestSanitizeEmptyUnsafeBecomesSafe(t *testing.T) {
 	}
 }
 
+func TestSanitizeDroppedBlockingKeepsVerdictUnsafe(t *testing.T) {
+	invalid := finding(SeverityBlocking, "bad category", checkoutEvidence)
+	invalid.Category = Category("style")
+	conventions := finding(SeverityBlocking, "style blocker", checkoutEvidence)
+	conventions.Category = CategoryConventions
+	conventions.GuidelineQuote = "Use Bun."
+	for _, tc := range []struct {
+		name    string
+		finding Finding
+		reason  string
+	}{
+		{name: "invalid field", finding: invalid, reason: reasonInvalidField},
+		{name: "severity rule", finding: conventions, reason: reasonSeverityRule},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := Sanitize(Review{Verdict: Verdict{SafeToMerge: true}, Findings: []Finding{tc.finding}}, fixtureGrounding())
+			if len(out.Findings) != 0 {
+				t.Fatalf("findings = %+v", out.Findings)
+			}
+			if len(out.Dropped) != 1 || out.Dropped[0].Reason != tc.reason {
+				t.Fatalf("dropped = %+v", out.Dropped)
+			}
+			if out.UnverifiedBlocking != 1 {
+				t.Fatalf("unverified blocking = %d, want 1", out.UnverifiedBlocking)
+			}
+			if out.Verdict.SafeToMerge {
+				t.Fatal("a dropped blocking finding must keep the verdict conservative")
+			}
+		})
+	}
+}
+
 func TestSanitizeDropsUnknownEnum(t *testing.T) {
 	findings := []Finding{
 		finding(Severity("critical"), "bad severity", checkoutEvidence),

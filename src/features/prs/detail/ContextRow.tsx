@@ -5,38 +5,6 @@ import { cx } from "../../../lib/cx";
 import { formatRelative } from "../../../lib/time";
 import type { ContextEntry } from "../../../lib/types";
 
-/** First meaningful line of the body, markdown markers stripped. */
-function excerpt(description: string): string {
-  const line =
-    description
-      .split("\n")
-      .map((candidate) => candidate.trim())
-      .find((candidate) => candidate !== "") ?? "";
-  return line
-    .replace(/^#+\s*/, "")
-    .replace(/^[-*>\s]+/, "")
-    .slice(0, 160);
-}
-
-function linkLabel(raw: string): string {
-  try {
-    return new URL(raw).hostname;
-  } catch {
-    return raw;
-  }
-}
-
-function uniqueSources(entries: ContextEntry[]): string[] {
-  const seen = new Set<string>();
-  const sources: string[] = [];
-  for (const entry of entries) {
-    if (seen.has(entry.source)) continue;
-    seen.add(entry.source);
-    sources.push(entry.source);
-  }
-  return sources;
-}
-
 /**
  * Context as one row: stored harness entries when present, otherwise the PR
  * body fallback. Collapsed by default; expands in place and stays read-only.
@@ -162,4 +130,36 @@ export function ContextRow({
       </div>
     </div>
   );
+}
+
+/** First meaningful line of the body, markdown markers stripped. */
+function excerpt(description: string): string {
+  const line =
+    description
+      .split("\n")
+      .map((candidate) => candidate.trim())
+      .find((candidate) => candidate !== "") ?? "";
+  return line
+    .replace(/^#+\s*/, "")
+    .replace(/^[-*>\s]+/, "")
+    .slice(0, 160);
+}
+
+function linkLabel(raw: string): string {
+  try {
+    return new URL(raw).hostname;
+  } catch {
+    return raw;
+  }
+}
+
+function uniqueSources(entries: ContextEntry[]): string[] {
+  const seen = new Set<string>();
+  const sources: string[] = [];
+  for (const entry of entries) {
+    if (seen.has(entry.source)) continue;
+    seen.add(entry.source);
+    sources.push(entry.source);
+  }
+  return sources;
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -30,5 +31,8 @@ func runMCP(logger *slog.Logger) error {
 		return mcp.Endpoint{Port: file.Port, Token: file.Token}, nil
 	}
 	logger.Info("triage mcp bridge starting", "runtime_file", runtimePath)
-	return mcp.ServeStdio(ctx, os.Stdin, os.Stdout, endpoint)
+	if err := mcp.ServeStdio(ctx, os.Stdin, os.Stdout, endpoint); !errors.Is(err, context.Canceled) {
+		return err
+	}
+	return nil
 }

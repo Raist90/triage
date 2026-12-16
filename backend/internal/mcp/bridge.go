@@ -26,9 +26,6 @@ type Endpoint struct {
 // other output belongs on the process's stderr. Concurrent requests are
 // dispatched in parallel and stdout writes are serialized.
 func ServeStdio(ctx context.Context, in io.Reader, out io.Writer, endpoint func() (Endpoint, error)) error {
-	scanner := bufio.NewScanner(in)
-	scanner.Buffer(make([]byte, 64<<10), 4<<20)
-
 	var (
 		writeMu sync.Mutex
 		wg      sync.WaitGroup
@@ -41,23 +38,45 @@ func ServeStdio(ctx context.Context, in io.Reader, out io.Writer, endpoint func(
 		_, _ = out.Write(append(bytes.TrimSpace(frame), '\n'))
 	}
 
-	for scanner.Scan() {
-		line := bytes.TrimSpace(scanner.Bytes())
-		if len(line) == 0 {
-			continue
-		}
-		frame := append([]byte(nil), line...)
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			response, write := forwardFrame(ctx, client, endpoint, frame)
-			if write && len(response) > 0 {
-				writeFrame(response)
+	lines := make(chan []byte)
+	errc := make(chan error, 1)
+	go func() {
+		scanner := bufio.NewScanner(in)
+		scanner.Buffer(make([]byte, 64<<10), 4<<20)
+		for scanner.Scan() {
+			line := bytes.TrimSpace(scanner.Bytes())
+			if len(line) == 0 {
+				continue
 			}
-		}()
+			frame := append([]byte(nil), line...)
+			select {
+			case lines <- frame:
+			case <-ctx.Done():
+				return
+			}
+		}
+		errc <- scanner.Err()
+	}()
+
+	for {
+		select {
+		case <-ctx.Done():
+			wg.Wait()
+			return ctx.Err()
+		case frame := <-lines:
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				response, write := forwardFrame(ctx, client, endpoint, frame)
+				if write && len(response) > 0 {
+					writeFrame(response)
+				}
+			}()
+		case err := <-errc:
+			wg.Wait()
+			return err
+		}
 	}
-	wg.Wait()
-	return scanner.Err()
 }
 
 func forwardFrame(ctx context.Context, client *http.Client, endpoint func() (Endpoint, error), frame []byte) ([]byte, bool) {

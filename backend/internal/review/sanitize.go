@@ -75,16 +75,23 @@ func Sanitize(r Review, grounding Grounding) Review {
 		finding.File = normalizeFindingPath(finding.File)
 
 		if !finding.Severity.Valid() || !finding.Category.Valid() {
+			if finding.Severity == SeverityBlocking {
+				out.UnverifiedBlocking++
+			}
 			drop(finding, reasonInvalidField)
 			continue
 		}
 		if finding.Category == CategoryConventions && finding.Severity == SeverityBlocking {
+			out.UnverifiedBlocking++
 			drop(finding, reasonSeverityRule)
 			continue
 		}
 		if finding.Category == CategoryConventions {
 			path, ok := resolveGuidelineQuote(grounding.Guidelines, finding.GuidelineQuote)
 			if !ok {
+				if finding.Severity == SeverityBlocking {
+					out.UnverifiedBlocking++
+				}
 				drop(finding, reasonGuidelineMismatch)
 				continue
 			}

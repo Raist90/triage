@@ -271,5 +271,9 @@ func (s *Store) path(owner, repo string, number int) string {
 }
 
 func validIdentity(owner, repo string, number int) bool {
-	return segmentPattern.MatchString(owner) && segmentPattern.MatchString(repo) && number > 0
+	return validSegment(owner) && validSegment(repo) && number > 0
+}
+
+func validSegment(segment string) bool {
+	return segmentPattern.MatchString(segment) && segment != "." && segment != ".."
 }
