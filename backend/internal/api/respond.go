@@ -21,7 +21,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 }
 
 // writeError writes the envelope outside Huma, for CORS, auth and the
-// hand-written SSE route.
+// hand-written MCP route.
 func writeError(w http.ResponseWriter, status int, code, message string) {
 	writeJSON(w, status, ErrorEnvelope{Error: ErrorBody{Code: code, Message: message}})
 }

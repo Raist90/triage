@@ -151,3 +151,44 @@ func TestBuildBoundedDiffTruncatesRawWithoutFiles(t *testing.T) {
 		t.Fatalf("notes = %v, want raw diff truncation note", notes)
 	}
 }
+
+func TestGuidelinesOrderAndNames(t *testing.T) {
+	dir := t.TempDir()
+	writeGuidelineFile(t, filepath.Join(dir, "AGENTS.md"), "agents rules")
+	writeGuidelineFile(t, filepath.Join(dir, "CLAUDE.md"), "claude rules")
+	writeGuidelineFile(t, filepath.Join(dir, "CONTRIBUTING.md"), "contributing rules")
+	writeGuidelineFile(t, filepath.Join(dir, ".github", "CONTRIBUTING.md"), "github contributing rules")
+
+	got := Guidelines(context.Background(), dir)
+	if got == "" {
+		t.Fatal("Guidelines returned nothing")
+	}
+	names := []string{"## AGENTS.md", "## CLAUDE.md", "## CONTRIBUTING.md", "## .github/CONTRIBUTING.md"}
+	last := -1
+	for _, name := range names {
+		index := strings.Index(got, name)
+		if index < 0 {
+			t.Fatalf("missing section %q in %q", name, got)
+		}
+		if index <= last {
+			t.Fatalf("section %q is out of order in %q", name, got)
+		}
+		last = index
+	}
+}
+
+func TestBuildBoundedDiffPartialPatchStaysInBudget(t *testing.T) {
+	patch := "diff --git a/src/one.go b/src/one.go\n+" + strings.Repeat("padding ", 7000)
+	files := []diff.File{{Path: "src/one.go", Status: "modified", Patch: patch}}
+	if len(patch) <= minPartialBytes {
+		t.Fatalf("patch fixture is only %d bytes", len(patch))
+	}
+
+	_, _, uncovered, _ := BuildBoundedDiff("", nil, files, nil)
+	if !uncovered.Truncated {
+		t.Fatal("single long-line patch was not truncated")
+	}
+	if len(uncovered.Text) > MaxUncoveredBytes || uncovered.Bytes != len(uncovered.Text) {
+		t.Fatalf("uncovered text = %d bytes, reported %d, budget %d", len(uncovered.Text), uncovered.Bytes, MaxUncoveredBytes)
+	}
+}

@@ -260,7 +260,7 @@ func fitNamedFiles(files []diff.File, budget int) (string, []string, bool) {
 			continue
 		}
 		if remaining > minPartialBytes {
-			cut, _ := truncateMarkedAt(patch, remaining)
+			cut, _ := truncateMarkedAt(patch, remaining-1)
 			if cut != "" {
 				out.WriteString(cut)
 				if !strings.HasSuffix(cut, "\n") {
