@@ -107,6 +107,10 @@ func newTestAPI(t *testing.T) *testAPI {
 	git(clone, "config", "commit.gpgsign", "false")
 	write(filepath.Join(clone, "README.md"), "base\n")
 	write(filepath.Join(clone, "AGENTS.md"), "Always write small functions.\n")
+	if err := os.MkdirAll(filepath.Join(clone, ".skills", "actions"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write(filepath.Join(clone, ".skills", "actions", "SKILL.md"), "# Actions rules\n\nSubagents never call Triage write tools.\n")
 	git(clone, "add", ".")
 	git(clone, "commit", "-m", "base")
 	git(clone, "push", "origin", "main")
@@ -580,6 +584,32 @@ func TestMCPStartReviewManifestAndReadBrief(t *testing.T) {
 	})
 	if !isErr || toolErrorCode(t, invalidOut) != "invalid_input" {
 		t.Fatalf("invalid effort = %v isErr=%v", invalidOut, isErr)
+	}
+}
+
+func TestMCPConventionsFindingFromSkillsDoc(t *testing.T) {
+	api := newTestAPI(t)
+	if _, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1}); isErr {
+		t.Fatal("start_review failed")
+	}
+	out, isErr := callTool(t, api.server.mcp, "save_review", map[string]any{
+		"repo": "acme/web", "number": 1, "headSHA": api.head,
+		"verdict": map[string]any{"safeToMerge": true, "summary": "ok"},
+		"findings": []any{map[string]any{
+			"severity": "warning", "category": "conventions", "title": "Skill rule",
+			"claim": "A subagent is expected to call a write tool.", "file": "README.md",
+			"evidence": "head", "guidelineQuote": "Subagents never call Triage write tools.",
+		}},
+	})
+	if isErr {
+		t.Fatalf("save_review error = %v", out)
+	}
+	stored, ok := api.store.Get("acme", "web", 1, api.head, "review")
+	if !ok || stored.Review == nil || len(stored.Review.Findings) != 1 {
+		t.Fatalf("stored review = %+v ok=%v", stored, ok)
+	}
+	if stored.Review.Findings[0].Guideline != ".skills/actions/SKILL.md" {
+		t.Fatalf("guideline = %q, want .skills/actions/SKILL.md", stored.Review.Findings[0].Guideline)
 	}
 }
 

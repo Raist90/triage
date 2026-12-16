@@ -62,12 +62,15 @@ func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, 
 		return nil, mcpToolError(s.providerError(err))
 	}
 	semantic, covered, _ := review.Semantic(ctx, info.Dir, info.BaseSHA, pr.HeadSHA)
-	guidelines := review.Guidelines(ctx, info.Dir)
+	guidelineDocs, err := review.GuidelineDocs(ctx, info.Dir)
+	if err != nil {
+		s.logger.Warn("guideline read failed", "repo", tracked.Owner+"/"+tracked.Name, "number", number, "err", err)
+	}
 	files := parseGroundedFiles(ctx, unified)
 	budgets := review.BudgetsFor(effort)
 	changed, semanticText, uncovered, notes := review.BuildBoundedDiff(semantic, covered, files, unified, budgets)
 	instructions := review.InstructionsFor(effort)
-	guidelinesText := review.BoundedGuidelines(guidelines, budgets)
+	guidelinesText := review.BoundedGuidelines(review.RenderGuidelines(guidelineDocs), budgets)
 
 	resolved := s.resolveContext(tracked.Owner, tracked.Name, number, pr)
 	contextMarkdown := renderBriefContext(resolved)
@@ -282,8 +285,11 @@ func (s *Server) mcpSaveReview(ctx context.Context, raw json.RawMessage) (any, e
 		return nil, mcpToolError(s.providerError(err))
 	}
 	files := parseGroundedFiles(ctx, unified)
-	guidelines := review.Guidelines(ctx, info.Dir)
-	grounding := review.Grounding{Files: files, Guidelines: guidelines}
+	guidelineDocs, err := review.GuidelineDocs(ctx, info.Dir)
+	if err != nil {
+		s.logger.Warn("guideline read failed", "repo", tracked.Owner+"/"+tracked.Name, "number", number, "err", err)
+	}
+	grounding := review.Grounding{Files: files, Guidelines: guidelineDocs}
 
 	findings := make([]review.Finding, 0, len(args.Findings))
 	for _, item := range args.Findings {

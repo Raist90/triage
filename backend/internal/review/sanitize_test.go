@@ -35,11 +35,10 @@ const (
 	checkoutSecondEvidence = "// Keep the retry bounded."
 )
 
-const guidelinesFixture = `## AGENTS.md
-
-Use Bun.
-Do not add dependencies.
-`
+var guidelinesFixture = []GuidelineDoc{{
+	Path: "AGENTS.md",
+	Body: "Use Bun.\nDo not add dependencies.",
+}}
 
 func fixtureFiles() []diff.File {
 	return diff.Parse([]byte(checkoutPatch))
@@ -346,6 +345,23 @@ func TestSanitizeHidesInventedGuideline(t *testing.T) {
 	}
 	if len(out.Dropped) != 1 || out.Dropped[0].Reason != reasonGuidelineMismatch {
 		t.Fatalf("dropped = %+v", out.Dropped)
+	}
+}
+
+func TestSanitizeResolvesGuidelineFromSkillsDoc(t *testing.T) {
+	docs := append(append([]GuidelineDoc{}, guidelinesFixture...), GuidelineDoc{
+		Path: ".skills/actions/SKILL.md",
+		Body: "# Review rules\n\nNever call a write tool from a subagent.\n",
+	})
+	item := finding(SeverityWarning, "write tool", checkoutEvidence)
+	item.Category = CategoryConventions
+	item.GuidelineQuote = "Never call a write tool from a subagent."
+	out := Sanitize(Review{Verdict: Verdict{SafeToMerge: true}, Findings: []Finding{item}}, Grounding{Files: fixtureFiles(), Guidelines: docs})
+	if len(out.Findings) != 1 {
+		t.Fatalf("findings = %+v, dropped = %+v", out.Findings, out.Dropped)
+	}
+	if out.Findings[0].Guideline != ".skills/actions/SKILL.md" {
+		t.Fatalf("guideline = %q, want the skills doc path", out.Findings[0].Guideline)
 	}
 }
 

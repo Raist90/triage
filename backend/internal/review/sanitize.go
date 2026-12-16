@@ -36,11 +36,11 @@ const (
 )
 
 // Grounding is the server-side truth a review is checked against. Files is the
-// parsed pull request diff, including sem's entity ranges. Guidelines is the
-// exact text read from the repository's convention documents.
+// parsed pull request diff, including sem's entity ranges. Guidelines are the
+// exact documents read from the repository's convention files.
 type Grounding struct {
 	Files      []diff.File
-	Guidelines string
+	Guidelines []GuidelineDoc
 }
 
 // Sanitize enforces the output contract on a parsed review: known enums, string
@@ -234,39 +234,20 @@ func fallbackSummary(findings []Finding) string {
 	return fmt.Sprintf("Review found %s.", strings.Join(parts, ", "))
 }
 
-// resolveGuidelineQuote finds the guideline section that contains the quoted
-// rule and returns its path. The quote is the evidence: a model that names the
-// wrong file or formats the path differently still keeps a real rule, while an
-// invented rule is rejected. The first section in reading order wins.
-func resolveGuidelineQuote(guidelines, raw string) (string, bool) {
+// resolveGuidelineQuote finds the guideline document that contains the quoted
+// rule and returns its repo-relative path. The quote is the evidence: a model
+// that names the wrong file or formats the path differently still keeps a real
+// rule, while an invented rule is rejected. The first document in reading order
+// wins.
+func resolveGuidelineQuote(guidelines []GuidelineDoc, raw string) (string, bool) {
 	quote := normalizeWhitespace(raw)
 	if quote == "" {
 		return "", false
 	}
-	var (
-		path  string
-		body  []string
-		check = func() bool {
-			return path != "" &&
-				strings.Contains(normalizeWhitespace(strings.Join(body, "\n")), quote)
+	for _, doc := range guidelines {
+		if strings.Contains(normalizeWhitespace(doc.Body), quote) {
+			return normalizeFindingPath(doc.Path), true
 		}
-	)
-	for _, line := range strings.Split(guidelines, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "## ") {
-			if check() {
-				return path, true
-			}
-			path = normalizeFindingPath(strings.TrimPrefix(trimmed, "## "))
-			body = body[:0]
-			continue
-		}
-		if path != "" {
-			body = append(body, line)
-		}
-	}
-	if check() {
-		return path, true
 	}
 	return "", false
 }
