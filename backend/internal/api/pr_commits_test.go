@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Raist90/triage/backend/internal/cache"
 	"github.com/Raist90/triage/backend/internal/config"
@@ -21,6 +22,7 @@ type fakeCommitsProvider struct {
 	truncated   bool
 	diffs       map[string]string
 	etags       map[string]string
+	etagCalls   map[string][]string
 	listCalls   int
 	diffCalls   map[string]int
 	commitLists map[string][]github.PRCommit
@@ -43,7 +45,11 @@ func (f *fakeCommitsProvider) CommitDiff(ctx context.Context, owner, repo, sha, 
 	if f.diffCalls == nil {
 		f.diffCalls = map[string]int{}
 	}
+	if f.etagCalls == nil {
+		f.etagCalls = map[string][]string{}
+	}
 	f.diffCalls[sha]++
+	f.etagCalls[sha] = append(f.etagCalls[sha], etag)
 	if f.etags != nil && f.etags[sha] != "" && etag == f.etags[sha] {
 		return github.DiffResult{NotModified: true, ETag: etag}, nil
 	}
@@ -265,5 +271,85 @@ func TestGetPRCommitDiffEmptyCommit(t *testing.T) {
 	}
 	if !strings.Contains(recorder.Body.String(), `"files":[]`) {
 		t.Fatalf("empty files encoded as null: %s", recorder.Body.String())
+	}
+}
+
+func TestGetPRCommitDiffRevalidatesRefreshWithETag(t *testing.T) {
+	sha := testSHA('a')
+	provider := &fakeCommitsProvider{
+		pr:      github.PR{HeadSHA: sha},
+		commits: []github.PRCommit{{SHA: sha, Title: "one"}},
+		diffs:   map[string]string{sha: sampleDiff},
+		etags:   map[string]string{sha: `"v1"`},
+	}
+	_, handler := newCommitsTestServer(t, provider)
+
+	first := serve(handler, http.MethodGet, "/pr/acme/web/42/commits/"+sha, "")
+	if first.Code != http.StatusOK {
+		t.Fatalf("first = %d %s", first.Code, first.Body.String())
+	}
+	if provider.diffCalls[sha] != 1 {
+		t.Fatalf("diff calls = %d, want 1", provider.diffCalls[sha])
+	}
+
+	// refresh=true revalidates with the cached ETag; the 304 keeps the body.
+	refreshed := serve(handler, http.MethodGet, "/pr/acme/web/42/commits/"+sha+"?refresh=true", "")
+	if refreshed.Code != http.StatusOK {
+		t.Fatalf("refreshed = %d %s", refreshed.Code, refreshed.Body.String())
+	}
+	var got commitDiffResponse
+	if err := json.Unmarshal(refreshed.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.SHA != sha || len(got.Files) != 1 || got.Additions != 1 || got.Files[0].Path != "src/app.test.ts" {
+		t.Fatalf("refreshed response = %+v", got)
+	}
+	if provider.diffCalls[sha] != 2 {
+		t.Fatalf("diff calls = %d, want 2", provider.diffCalls[sha])
+	}
+	gotEtags := provider.etagCalls[sha]
+	if len(gotEtags) != 2 || gotEtags[0] != "" || gotEtags[1] != `"v1"` {
+		t.Fatalf("if-none-match etags = %q, want [empty, \"v1\"]", gotEtags)
+	}
+}
+
+func TestGetPRCommitDiffRevalidatesStaleCacheWithETag(t *testing.T) {
+	sha := testSHA('a')
+	provider := &fakeCommitsProvider{
+		pr:      github.PR{HeadSHA: sha},
+		commits: []github.PRCommit{{SHA: sha, Title: "one"}},
+		diffs:   map[string]string{sha: sampleDiff},
+		etags:   map[string]string{sha: `"v1"`},
+	}
+	server, handler := newCommitsTestServer(t, provider)
+	key, err := cache.Key("github", commitDiffRoute, commitVars{Owner: "acme", Repo: "web", SHA: sha})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := server.cache.Put(key, cache.Entry{
+		Body:      encodeRawDiff([]byte(sampleDiff)),
+		ETag:      `"v1"`,
+		SHA:       sha,
+		FetchedAt: time.Now().Add(-time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	stale := serve(handler, http.MethodGet, "/pr/acme/web/42/commits/"+sha, "")
+	if stale.Code != http.StatusOK {
+		t.Fatalf("stale = %d %s", stale.Code, stale.Body.String())
+	}
+	var got commitDiffResponse
+	if err := json.Unmarshal(stale.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.SHA != sha || len(got.Files) != 1 || got.Additions != 1 {
+		t.Fatalf("stale response = %+v", got)
+	}
+	if provider.diffCalls[sha] != 1 {
+		t.Fatalf("diff calls = %d, want 1 revalidation", provider.diffCalls[sha])
+	}
+	if gotEtags := provider.etagCalls[sha]; len(gotEtags) != 1 || gotEtags[0] != `"v1"` {
+		t.Fatalf("if-none-match etags = %q, want [\"v1\"]", gotEtags)
 	}
 }

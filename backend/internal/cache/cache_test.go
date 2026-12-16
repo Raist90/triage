@@ -114,6 +114,32 @@ func TestGetHonorsTTL(t *testing.T) {
 	}
 }
 
+func TestLookupReturnsExpiredEntryForRevalidation(t *testing.T) {
+	c := New(t.TempDir())
+	key, err := Key("github", "viewer", nil)
+	if err != nil {
+		t.Fatalf("Key: %v", err)
+	}
+	if err := c.Put(key, Entry{
+		Body:      json.RawMessage(`{"login":"octocat"}`),
+		ETag:      `"abc"`,
+		FetchedAt: time.Now().Add(-time.Hour),
+	}); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+
+	if _, ok := c.Get(key, time.Minute); ok {
+		t.Fatal("Get returned an expired entry")
+	}
+	stale, ok := c.Lookup(key)
+	if !ok {
+		t.Fatal("Lookup missed the expired entry")
+	}
+	if stale.ETag != `"abc"` {
+		t.Fatalf("etag = %q, want %q", stale.ETag, `"abc"`)
+	}
+}
+
 func TestInvalidateRemovesOneEntry(t *testing.T) {
 	c := New(t.TempDir())
 	key, err := Key("github", "viewer", nil)

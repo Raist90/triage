@@ -63,15 +63,25 @@ func Key(provider, route string, vars any) (string, error) {
 
 // Get returns a fresh entry. A missing, unreadable or expired entry is a miss.
 func (c *Cache) Get(key string, ttl time.Duration) (*Entry, bool) {
+	entry, ok := c.Lookup(key)
+	if !ok {
+		return nil, false
+	}
+	if ttl > 0 && time.Since(entry.FetchedAt) > ttl {
+		return nil, false
+	}
+	return entry, true
+}
+
+// Lookup returns an entry regardless of its age. Callers use it to recover a
+// validator from an expired entry for a conditional request.
+func (c *Cache) Lookup(key string) (*Entry, bool) {
 	data, err := os.ReadFile(c.path(key))
 	if err != nil {
 		return nil, false
 	}
 	var entry Entry
 	if err := json.Unmarshal(data, &entry); err != nil {
-		return nil, false
-	}
-	if ttl > 0 && time.Since(entry.FetchedAt) > ttl {
 		return nil, false
 	}
 	return &entry, true

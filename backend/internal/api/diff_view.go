@@ -26,6 +26,9 @@ func (s *Server) loadDiff(ctx context.Context, owner, repo string, number int, s
 	}
 
 	entry, fresh := s.cache.Get(key, s.cfg.Cache.REST)
+	if entry == nil {
+		entry, _ = s.cache.Lookup(key)
+	}
 	if fresh && !refresh && entry.SHA == sha {
 		if body, ok := decodeRawDiff(entry.Body); ok {
 			return body, nil
@@ -69,6 +72,9 @@ func (s *Server) loadCommitDiff(ctx context.Context, owner, repo, sha string, re
 	}
 
 	entry, fresh := s.cache.Get(key, s.cfg.Cache.REST)
+	if entry == nil {
+		entry, _ = s.cache.Lookup(key)
+	}
 	if fresh && !refresh {
 		if body, ok := decodeRawDiff(entry.Body); ok {
 			return body, nil
