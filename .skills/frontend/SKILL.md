@@ -146,9 +146,9 @@ stay side by side; reviewing is the only flow that matters.
   direct children read the same loaded object plus its controllers
   (`PRDetailContext`: the PR and its mutation and review controllers). One or
   two scalars stay props: the detail bar takes `repo` and `number` directly.
-  The review bar is a direct child, so it takes the loaded `pr`, both action
-  controllers (`review`, `explain`) and its availability flags
-  (`reviewAvailable`, `reviewConfigured`, `stale`, `open`). Mount the loaded
+  The review bar is a direct child, so it takes the loaded `pr`, the review
+  and explain artifacts with their stale flags, the focus handlers, the inline
+  comments and `open`. Mount the loaded
   kind only where the data exists, so the value is non-optional and consumers
   never re-check it. Memoize the value and
   keep its controllers referentially stable; a context change re-renders
