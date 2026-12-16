@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestWriteManifestModesAndStaleHeadCleanup(t *testing.T) {
@@ -110,6 +111,35 @@ func TestReadSectionSlicesAndCaps(t *testing.T) {
 	}
 	if _, err := store.ReadSection("acme", "web", 1, "instructions", 0, MaxReadLines+1); err == nil {
 		t.Fatal("expected limit rejection")
+	}
+}
+
+func TestReadSectionKeepsUTF8Boundaries(t *testing.T) {
+	store := New(t.TempDir())
+	sha := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	body := strings.Repeat("x", MaxReadBytes-1) + "é\nsecond"
+	_, _, err := store.Write("acme", "web", 1, sha, []File{
+		{Name: "instructions", Filename: "instructions.md", Body: body},
+	})
+	if err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	first, err := store.ReadSection("acme", "web", 1, "instructions", 0, 120)
+	if err != nil {
+		t.Fatalf("ReadSection: %v", err)
+	}
+	if !first.More || first.NextOffset != MaxReadBytes-1 || first.Text != strings.Repeat("x", MaxReadBytes-1) {
+		t.Fatalf("first read: bytes=%d next=%d more=%v", first.Bytes, first.NextOffset, first.More)
+	}
+	if !utf8.ValidString(first.Text) {
+		t.Fatalf("first response is not valid UTF-8")
+	}
+	rest, err := store.ReadSection("acme", "web", 1, "instructions", first.NextOffset, 120)
+	if err != nil {
+		t.Fatalf("ReadSection rest: %v", err)
+	}
+	if rest.More || !utf8.ValidString(rest.Text) || first.Text+rest.Text != body {
+		t.Fatalf("rest = %q (more=%v), want remainder of body", rest.Text, rest.More)
 	}
 }
 

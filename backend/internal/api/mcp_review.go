@@ -77,6 +77,11 @@ func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, 
 	if data, err := json.Marshal(resolved); err == nil && len(data) > 4<<10 {
 		inlineContext = contextPreview(resolved, contextMarkdown)
 	}
+	description := pr.Description
+	if len(description) > 4<<10 {
+		// The full description stays in context.md; keep the manifest compact.
+		description = ""
+	}
 	changedJSON, err := json.MarshalIndent(changed, "", "  ")
 	if err != nil {
 		return nil, mcp.Errorf("internal_error", "failed to encode changed files: %v", err)
@@ -116,7 +121,7 @@ func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, 
 			URL:         pr.URL,
 			Branch:      pr.Branch,
 			BaseBranch:  pr.BaseBranch,
-			Description: pr.Description,
+			Description: description,
 		},
 		HeadSHA:  pr.HeadSHA,
 		BaseSHA:  info.BaseSHA,
@@ -157,10 +162,12 @@ func renderBriefContext(c review.ResolvedContext) string {
 	return out.String()
 }
 
+const contextPreviewRunes = 800
+
 func contextPreview(c review.ResolvedContext, rendered string) review.ResolvedContext {
 	runes := []rune(rendered)
-	if len(runes) > 800 {
-		runes = append(runes[:800], '…')
+	if len(runes) > contextPreviewRunes {
+		runes = append(runes[:contextPreviewRunes], '…')
 	}
 	return review.ResolvedContext{
 		Source:     c.Source,

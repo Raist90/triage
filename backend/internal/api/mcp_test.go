@@ -32,10 +32,11 @@ const (
 )
 
 type fakeProvider struct {
-	head       string
-	graphqlHit atomic.Int32
-	diff       string
-	server     *httptest.Server
+	head        string
+	graphqlHit  atomic.Int32
+	diff        string
+	description string
+	server      *httptest.Server
 }
 
 func newFakeProvider(t *testing.T, head string, diff string) *fakeProvider {
@@ -57,7 +58,11 @@ func newFakeProvider(t *testing.T, head string, diff string) *fakeProvider {
 			fmt.Fprintf(w, `{"data":{"viewer":{"login":"viewer"},"r0":{"nodes":[{"__typename":"PullRequest","number":1,"title":"Test PR","url":"https://github.com/acme/web/pull/1","updatedAt":"2026-06-15T10:00:00Z","isDraft":false,"state":"OPEN","headRefName":"feat","headRefOid":%q,"reviewDecision":"","additions":1,"deletions":0,"changedFiles":1,"author":{"login":"author"},"repository":{"nameWithOwner":"acme/web"},"commits":{"totalCount":1,"nodes":[]},"reviewRequests":{"nodes":[]}}]}}}`, fp.head)
 			return
 		}
-		fmt.Fprintf(w, `{"data":{"viewer":{"login":"viewer"},"repository":{"pullRequest":{"number":1,"title":"Test PR","url":"https://github.com/acme/web/pull/1","body":"PR description body","state":"OPEN","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","headRefName":"feat","headRefOid":%q,"baseRefName":"main","reviewDecision":"","createdAt":"2026-06-15T09:00:00Z","updatedAt":"2026-06-15T10:00:00Z","additions":1,"deletions":0,"changedFiles":1,"author":{"login":"author"},"repository":{"nameWithOwner":"acme/web","squashMergeAllowed":true},"commits":{"totalCount":1,"nodes":[]},"comments":{"nodes":[]},"reviews":{"nodes":[]},"pendingReviews":{"nodes":[]},"reviewThreads":{"nodes":[]}}}}}`, fp.head)
+		body := fp.description
+		if body == "" {
+			body = "PR description body"
+		}
+		fmt.Fprintf(w, `{"data":{"viewer":{"login":"viewer"},"repository":{"pullRequest":{"number":1,"title":"Test PR","url":"https://github.com/acme/web/pull/1","body":%q,"state":"OPEN","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","headRefName":"feat","headRefOid":%q,"baseRefName":"main","reviewDecision":"","createdAt":"2026-06-15T09:00:00Z","updatedAt":"2026-06-15T10:00:00Z","additions":1,"deletions":0,"changedFiles":1,"author":{"login":"author"},"repository":{"nameWithOwner":"acme/web","squashMergeAllowed":true},"commits":{"totalCount":1,"nodes":[]},"comments":{"nodes":[]},"reviews":{"nodes":[]},"pendingReviews":{"nodes":[]},"reviewThreads":{"nodes":[]}}}}}`, body, fp.head)
 	}))
 	t.Cleanup(fp.server.Close)
 	return fp
@@ -640,6 +645,40 @@ func TestMCPStartReviewManifestAndReadBrief(t *testing.T) {
 	})
 	if !isErr || toolErrorCode(t, invalidOut) != "invalid_input" {
 		t.Fatalf("invalid effort = %v isErr=%v", invalidOut, isErr)
+	}
+}
+
+func TestMCPStartReviewBoundsLargeDescription(t *testing.T) {
+	api := newTestAPI(t)
+	api.provider.description = strings.Repeat("d", 5000) + "\nlast line\n"
+	briefOut, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1})
+	if isErr {
+		t.Fatalf("start_review error = %v", briefOut)
+	}
+	pr := briefOut["pr"].(map[string]any)
+	if got := pr["description"].(string); got != "" {
+		t.Fatalf("large pr.description was not omitted: %d runes", len([]rune(got)))
+	}
+	encoded, _ := json.Marshal(briefOut)
+	if len(encoded) >= 8<<10 {
+		t.Fatalf("start_review result is %d bytes, want under 8 KB", len(encoded))
+	}
+	contextPath := ""
+	for _, section := range briefOut["sections"].([]any) {
+		if section.(map[string]any)["name"] == "context" {
+			contextPath = section.(map[string]any)["path"].(string)
+		}
+	}
+	if contextPath == "" {
+		t.Fatal("context section missing from manifest")
+	}
+	// The full description still lives in context.md for the reviewer.
+	data, err := os.ReadFile(contextPath)
+	if err != nil {
+		t.Fatalf("read context section: %v", err)
+	}
+	if !strings.Contains(string(data), strings.Repeat("d", 5000)) {
+		t.Fatal("full PR description missing from context section")
 	}
 }
 

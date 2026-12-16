@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -310,12 +311,20 @@ func (s *Store) ReadSection(owner, repo string, number int, section string, offs
 		}
 		available := remaining - sep
 		if end-pos > available {
+			cut := pos + available
+			for cut > pos && !utf8.RuneStart(textBody[cut]) {
+				cut--
+			}
+			if cut == pos {
+				more = true
+				break
+			}
 			if sep == 1 {
 				out.WriteByte('\n')
 			}
-			out.WriteString(textBody[pos : pos+available])
+			out.WriteString(textBody[pos:cut])
 			returned++
-			pos += available
+			pos = cut
 			more = true
 			break
 		}
