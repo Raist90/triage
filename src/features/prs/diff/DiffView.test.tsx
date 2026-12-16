@@ -1660,4 +1660,56 @@ describe("DiffView", () => {
     expect(facts?.textContent).not.toContain("+12");
     expect(facts?.textContent).not.toContain("−4");
   });
+
+  test("Commits popover filters by title and short SHA, selects with Enter, and marks truncation", () => {
+    const shaA = "a".repeat(40);
+    const shaB = "b".repeat(40);
+    const shaC = "c".repeat(40);
+    const selectCommit = mock(() => {});
+    const commits = makeCommitsController({
+      commits: [
+        makeCommit({ sha: shaA, title: "Add checkout" }),
+        makeCommit({ sha: shaB, title: "Fix payment" }),
+        makeCommit({ sha: shaC, title: "Update docs" }),
+      ],
+      activeSHA: shaA,
+      diff: makeCommitDiff(shaA, [fileA()]),
+      truncated: true,
+      selectCommit,
+    });
+    renderDiff({ commits, mode: "commits" });
+    fireEvent.click(screen.getByRole("button", { name: /^Commits/ }));
+    let dialog = screen.getByRole("dialog", { name: "Diff files" });
+    expect(within(dialog).getByText("3 commits")).toBeDefined();
+    expect(within(dialog).getByText("· truncated")).toBeDefined();
+    const input = within(dialog).getByLabelText("Filter commits");
+
+    fireEvent.change(input, { target: { value: "payment" } });
+    expect(within(dialog).queryByText("Add checkout")).toBeNull();
+    expect(within(dialog).getByText("Fix payment")).toBeDefined();
+    expect(within(dialog).getByText("1 of 3 commits")).toBeDefined();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.queryByRole("dialog", { name: "Diff files" })).toBeNull();
+    expect(selectCommit).toHaveBeenCalledWith(shaB);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Commits/ }));
+    dialog = screen.getByRole("dialog", { name: "Diff files" });
+    const secondInput = within(dialog).getByLabelText("Filter commits");
+    fireEvent.change(secondInput, { target: { value: shaC.slice(0, 7) } });
+    expect(within(dialog).getByText("Update docs")).toBeDefined();
+    expect(within(dialog).queryByText("Add checkout")).toBeNull();
+    expect(within(dialog).getByText("1 of 3 commits")).toBeDefined();
+    fireEvent.keyDown(secondInput, { key: "Enter" });
+    expect(selectCommit).toHaveBeenLastCalledWith(shaC);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Commits/ }));
+    dialog = screen.getByRole("dialog", { name: "Diff files" });
+    const thirdInput = within(dialog).getByLabelText("Filter commits");
+    fireEvent.change(thirdInput, { target: { value: "zzz" } });
+    expect(within(dialog).getByText("No commits match.")).toBeDefined();
+    expect(within(dialog).getByText("0 of 3 commits")).toBeDefined();
+    fireEvent.keyDown(thirdInput, { key: "Enter" });
+    expect(screen.getByRole("dialog", { name: "Diff files" })).toBeDefined();
+  });
 });
