@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -111,6 +112,46 @@ func TestListPRCommitsCapsAtFiveHundredKeepsNewest(t *testing.T) {
 	}
 	if requests["1"] != 1 || len(requests) != 6 || requests["7"] != 0 {
 		t.Fatalf("requests = %v, want pages 1-6 once each", requests)
+	}
+}
+
+func TestListPRCommitsWithoutLinkWalksPastThousandAndKeepsHead(t *testing.T) {
+	requests := map[string]int{}
+	client := commitsTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		page := r.URL.Query().Get("page")
+		requests[page]++
+		pageNumber, _ := strconv.Atoi(page)
+		base := (pageNumber - 1) * 100
+		count := 100
+		if page == "13" {
+			count = 30
+		}
+		items := make([]string, count)
+		for i := range items {
+			n := base + i
+			items[i] = fmt.Sprintf(`{"sha":"%040d","commit":{"message":"c%d","author":{"name":"A"}}}`, n, n)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte("[" + strings.Join(items, ",") + "]"))
+	})
+	result, err := client.ListPRCommits(context.Background(), "acme", "web", 42)
+	if err != nil {
+		t.Fatalf("ListPRCommits: %v", err)
+	}
+	if len(result.Commits) != 500 {
+		t.Fatalf("commits = %d, want 500", len(result.Commits))
+	}
+	if got := result.Commits[0].Title; got != "c730" {
+		t.Fatalf("first kept commit = %q, want c730", got)
+	}
+	if got := result.Commits[499].Title; got != "c1229" {
+		t.Fatalf("last commit = %q, want c1229 (head)", got)
+	}
+	if !result.Truncated {
+		t.Fatal("cap did not set Truncated")
+	}
+	if len(requests) != 13 || requests["13"] != 1 {
+		t.Fatalf("requests = %v, want pages 1-13 once each", requests)
 	}
 }
 

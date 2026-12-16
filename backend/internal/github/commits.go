@@ -11,7 +11,6 @@ import (
 
 const (
 	commitsPageSize  = 100
-	maxCommitPages   = 10
 	maxPRCommits     = 500
 	maxCommitTitle   = 120
 	commitDiffAccept = "application/vnd.github.diff"
@@ -86,10 +85,15 @@ func (c *Client) ListPRCommits(ctx context.Context, owner, repo string, number i
 	} else if lastPage == 1 || len(firstPage) < commitsPageSize {
 		fetched = firstPage
 	} else {
-		// Without a Link header, walk pages until a short page or the bounded
-		// page cap, keeping the newest window.
+		// Without a Link header, walk until a short or empty page so the head
+		// commit is reached even on very long PRs. Trim as we go to keep only
+		// the newest window in memory.
 		fetched = append(fetched, firstPage...)
-		for page := 2; page <= maxCommitPages; page++ {
+		if len(fetched) > maxPRCommits {
+			fetched = fetched[len(fetched)-maxPRCommits:]
+			truncated = true
+		}
+		for page := 2; ; page++ {
 			raw, _, err := c.fetchCommitPage(ctx, owner, repo, number, page)
 			if err != nil {
 				return PRCommits{}, err
@@ -98,11 +102,12 @@ func (c *Client) ListPRCommits(ctx context.Context, owner, repo string, number i
 				break
 			}
 			fetched = append(fetched, raw...)
+			if len(fetched) > maxPRCommits {
+				fetched = fetched[len(fetched)-maxPRCommits:]
+				truncated = true
+			}
 			if len(raw) < commitsPageSize {
 				break
-			}
-			if page == maxCommitPages {
-				truncated = true
 			}
 		}
 	}
