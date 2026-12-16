@@ -1712,4 +1712,26 @@ describe("DiffView", () => {
     fireEvent.keyDown(thirdInput, { key: "Enter" });
     expect(screen.getByRole("dialog", { name: "Diff files" })).toBeDefined();
   });
+
+  test("Commits popover matches a pasted full SHA", () => {
+    const shaA = "a".repeat(40);
+    const shaB = "b".repeat(40);
+    const commits = makeCommitsController({
+      commits: [
+        makeCommit({ sha: shaA, title: "Add checkout" }),
+        makeCommit({ sha: shaB, title: "Fix payment" }),
+      ],
+      activeSHA: shaA,
+      diff: makeCommitDiff(shaA, [fileA()]),
+    });
+    renderDiff({ commits, mode: "commits" });
+    fireEvent.click(screen.getByRole("button", { name: /^Commits/ }));
+    const dialog = screen.getByRole("dialog", { name: "Diff files" });
+    const input = within(dialog).getByLabelText("Filter commits");
+
+    fireEvent.change(input, { target: { value: shaB } });
+    expect(within(dialog).getByText("Fix payment")).toBeDefined();
+    expect(within(dialog).queryByText("Add checkout")).toBeNull();
+    expect(within(dialog).getByText("1 of 2 commits")).toBeDefined();
+  });
 });

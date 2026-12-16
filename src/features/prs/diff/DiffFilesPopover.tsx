@@ -114,7 +114,7 @@ export function DiffFilesPopover({
     (commit) =>
       !query ||
       commit.title.toLowerCase().includes(query) ||
-      commit.sha.slice(0, 7).toLowerCase().includes(query),
+      commit.sha.toLowerCase().includes(query),
   );
 
   const groupedMode = pathMode || commitMode;
