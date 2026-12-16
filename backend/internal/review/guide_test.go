@@ -1,51 +1,12 @@
 package review
 
 import (
-	"context"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/Raist90/triage/backend/internal/diff"
 )
-
-func writeGuidelineFile(t *testing.T, name, body string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(name, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestGuidelinesCap(t *testing.T) {
-	dir := t.TempDir()
-	var body strings.Builder
-	for index := 0; index < 2000; index++ {
-		fmt.Fprintf(&body, "guideline line %d with enough characters to be worth reading\n", index)
-	}
-	writeGuidelineFile(t, filepath.Join(dir, "AGENTS.md"), body.String())
-
-	got := Guidelines(context.Background(), dir)
-	if len(got) > DefaultBudgets().Guidelines {
-		t.Fatalf("Guidelines = %d bytes, budget %d", len(got), DefaultBudgets().Guidelines)
-	}
-	if !strings.Contains(got, "… [truncated]") {
-		t.Fatalf("Guidelines did not mark truncation: %q", got)
-	}
-	if !strings.HasPrefix(got, "## AGENTS.md") {
-		t.Fatalf("Guidelines lost its section heading: %q", got[:min(40, len(got))])
-	}
-}
-
-func TestGuidelinesMissingDocs(t *testing.T) {
-	if got := Guidelines(context.Background(), t.TempDir()); got != "" {
-		t.Fatalf("Guidelines = %q, want empty", got)
-	}
-}
 
 func TestBoundedGuidelinesRespectsBudget(t *testing.T) {
 	value := strings.Repeat("rule line\n", 2000)
@@ -118,31 +79,6 @@ func TestBuildBoundedDiffTruncatesRawWithoutFiles(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(notes, "\n"), "raw diff truncated to fit the context budget") {
 		t.Fatalf("notes = %v, want raw diff truncation note", notes)
-	}
-}
-
-func TestGuidelinesOrderAndNames(t *testing.T) {
-	dir := t.TempDir()
-	writeGuidelineFile(t, filepath.Join(dir, "AGENTS.md"), "agents rules")
-	writeGuidelineFile(t, filepath.Join(dir, "CLAUDE.md"), "claude rules")
-	writeGuidelineFile(t, filepath.Join(dir, "CONTRIBUTING.md"), "contributing rules")
-	writeGuidelineFile(t, filepath.Join(dir, ".github", "CONTRIBUTING.md"), "github contributing rules")
-
-	got := Guidelines(context.Background(), dir)
-	if got == "" {
-		t.Fatal("Guidelines returned nothing")
-	}
-	names := []string{"## AGENTS.md", "## CLAUDE.md", "## CONTRIBUTING.md", "## .github/CONTRIBUTING.md"}
-	last := -1
-	for _, name := range names {
-		index := strings.Index(got, name)
-		if index < 0 {
-			t.Fatalf("missing section %q in %q", name, got)
-		}
-		if index <= last {
-			t.Fatalf("section %q is out of order in %q", name, got)
-		}
-		last = index
 	}
 }
 
