@@ -13,7 +13,9 @@ This file is the index. Detailed conventions live in `.skills/<name>/SKILL.md`
 `.opencode/skills` are symlinks to `.skills`, so each agent finds them at its own
 default path; `.skills` is the only copy. Read the owning skill before editing,
 and every listed skill when a change spans directories. Hard, always-on rules
-are in `.omp/RULES.md`.
+are in `.omp/RULES.md`. Product vocabulary belongs to `docs/GLOSSARY.md`: use its
+terms in code, UI copy, issues and agent instructions, and update the entry when
+you introduce or rename a concept.
 
 ## Stack
 
@@ -180,5 +182,7 @@ Out (do not build yet):
 - Remove the demo `greet` command and example view once real views exist.
 - One owner per rule. Update the owning `.skills/<name>/SKILL.md` when a rule
   changes; this hub only routes.
+- One owner per term. `docs/GLOSSARY.md` defines product and flow vocabulary;
+  skills hold rules and do not redefine terms.
 - `.omp/RULES.md` intentionally repeats the handful of rules that must survive
   compaction and reach subagents; keep it short and in sync.
