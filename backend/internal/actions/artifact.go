@@ -1,5 +1,5 @@
-// Package actions runs Claude Code over a pull request's diff and stores the
-// resulting markdown artifacts under ~/.triage/artifacts.
+// Package actions stores review and explain artifacts produced by the user's
+// harness under ~/.triage/artifacts.
 package actions
 
 import (

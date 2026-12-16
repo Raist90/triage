@@ -122,9 +122,9 @@ export function ContextRow({
             {entries.map((entry) => (
               <article
                 key={entry.id}
-                className="rounded-sm border border-line bg-surface/55 p-2.5"
+                className="rounded-sm border border-line bg-surface/55 p-2"
               >
-                <div className="mb-1 flex items-center gap-1.5">
+                <div className="mb-1 flex items-center gap-2">
                   <span className="inline-flex h-4.5 shrink-0 items-center rounded-full border border-line px-1 font-mono text-micro text-fg-muted">
                     {entry.source}
                   </span>

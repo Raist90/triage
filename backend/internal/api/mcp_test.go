@@ -192,6 +192,30 @@ func toolErrorCode(t *testing.T, out map[string]any) string {
 	return code
 }
 
+func TestPRDetailReadsContextWithTrackedRepoCasing(t *testing.T) {
+	api := newTestAPI(t)
+	if _, err := api.context.Add("acme", "web", 1, contextstore.Input{
+		Source: "note",
+		Title:  "Casing",
+		Body:   "Context survives URL casing differences.",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	recorder := serveRequest(api.server.Handler(), "GET", "/pr/ACME/WEB/1", "", "Bearer token")
+	if recorder.Code != 200 {
+		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+	var body struct {
+		Context []contextstore.Entry `json:"context"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if len(body.Context) != 1 || body.Context[0].Title != "Casing" {
+		t.Fatalf("context = %+v, want the stored entry", body.Context)
+	}
+}
+
 func TestMCPListPRsAndGetPRCacheAndContext(t *testing.T) {
 	api := newTestAPI(t)
 
@@ -220,12 +244,12 @@ func TestMCPListPRsAndGetPRCacheAndContext(t *testing.T) {
 	if err := api.store.Put("acme", "web", 1, actions.Artifact{ActionID: "review", SHA: api.head, CreatedAt: time.Now().UTC(), Review: &review.Review{Findings: []review.Finding{}}}); err != nil {
 		t.Fatal(err)
 	}
-	out, _ := callTool(t, api.server.mcp, "list_prs", map[string]any{"repo": "acme/web", "refresh": true})
+	out, _ := callTool(t, api.server.mcp, "list_prs", map[string]any{"repo": "acme/web"})
 	pr := out["prs"].([]any)[0].(map[string]any)
 	if pr["triageReviewStatus"] != "current" {
 		t.Fatalf("status = %v, want current", pr["triageReviewStatus"])
 	}
-	// Stale review status (refresh needed to see updated artifact; status computed per call).
+	// Stale review status is computed per call from the stored artifact.
 	if err := api.store.Put("acme", "web", 1, actions.Artifact{ActionID: "review", SHA: "oldsha", CreatedAt: time.Now().UTC().Add(time.Hour), Review: &review.Review{}}); err != nil {
 		t.Fatal(err)
 	}

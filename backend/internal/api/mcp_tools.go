@@ -24,9 +24,8 @@ type mcpPRListResult struct {
 }
 
 type listPRsArgs struct {
-	Tab     string `json:"tab"`
-	Repo    string `json:"repo"`
-	Refresh bool   `json:"refresh"`
+	Tab  string `json:"tab"`
+	Repo string `json:"repo"`
 }
 
 func (s *Server) mcpListPRs(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -52,7 +51,7 @@ func (s *Server) mcpListPRs(ctx context.Context, raw json.RawMessage) (any, erro
 	if s.github == nil {
 		return nil, mcp.Errorf("github_error", "GitHub is not configured")
 	}
-	result, err := s.listPRs(ctx, tab, repoFilter, args.Refresh)
+	result, err := s.listPRs(ctx, tab, repoFilter, false)
 	if err != nil {
 		if _, ok := err.(*apiError); !ok {
 			err = s.providerError(err)

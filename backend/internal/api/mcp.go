@@ -3,9 +3,14 @@ package api
 import (
 	"io"
 	"net/http"
+	"time"
 
 	"github.com/Raist90/triage/backend/internal/mcp"
 )
+
+// mcpRequestTimeout is longer than the sidecar's default write timeout because
+// start_review can fetch and materialize a worktree before responding.
+const mcpRequestTimeout = 5 * time.Minute
 
 // newMCPService registers every harness tool beside the existing API helpers.
 // Tool handlers only read Triage state or write Triage artifacts; none calls a
@@ -16,9 +21,8 @@ func (s *Server) newMCPService() *mcp.Service {
 		Name:        "list_prs",
 		Description: "List pull requests with repo, number, title, author, head SHA, branch, base branch, draft state, reviewer request, viewer review and Triage review status (none, current, stale).",
 		InputSchema: objectSchema(map[string]any{
-			"tab":     stringEnumSchema([]string{"mine", "review", "all"}, "Which tab to list; defaults to review."),
-			"repo":    stringSchema("Optional tracked owner/name repository filter."),
-			"refresh": boolSchema("Bypass the cached provider response."),
+			"tab":  stringEnumSchema([]string{"mine", "review", "all"}, "Which tab to list; defaults to review."),
+			"repo": stringSchema("Optional tracked owner/name repository filter."),
 		}),
 		Handler: s.mcpListPRs,
 	})
@@ -203,10 +207,6 @@ func stringSchema(description string) map[string]any {
 	return map[string]any{"type": "string", "description": description}
 }
 
-func boolSchema(description string) map[string]any {
-	return map[string]any{"type": "boolean", "description": description}
-}
-
 func integerSchema(description string) map[string]any {
 	return map[string]any{"type": "integer", "minimum": 1, "description": description}
 }
@@ -223,6 +223,10 @@ func (s *Server) handleMCPRPC(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, codeInternal, "MCP is not configured")
 		return
 	}
+	// The server's global write timeout is sized for webview routes; long
+	// harness calls such as start_review get their own deadline.
+	controller := http.NewResponseController(w)
+	_ = controller.SetWriteDeadline(time.Now().Add(mcpRequestTimeout))
 	body, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "failed to read MCP request")

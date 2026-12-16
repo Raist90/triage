@@ -33,7 +33,7 @@ func ServeStdio(ctx context.Context, in io.Reader, out io.Writer, endpoint func(
 		writeMu sync.Mutex
 		wg      sync.WaitGroup
 	)
-	client := &http.Client{Timeout: 2 * time.Minute}
+	client := &http.Client{Timeout: 6 * time.Minute}
 
 	writeFrame := func(frame []byte) {
 		writeMu.Lock()

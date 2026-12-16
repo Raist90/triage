@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { getArtifact } from "../../../lib/api";
+import { useLiveRefresh } from "../../../lib/liveRefresh";
 import type { ActionArtifact } from "../../../lib/types";
 
 /** Read-only review or explain artifact for one PR. Harness writes arrive on
- * the next refetch or focus rather than through a push channel. */
+ * the next live refresh or focus rather than through a push channel. */
 export function useArtifact(
   repo: string,
   number: number,
@@ -16,6 +17,7 @@ export function useArtifact(
     enabled,
     staleTime: 0,
   });
+  useLiveRefresh(enabled, query.data, query.refetch);
   return {
     artifact: query.data?.artifact,
     stale: query.data?.stale ?? false,
