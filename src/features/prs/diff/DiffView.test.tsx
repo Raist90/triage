@@ -1734,4 +1734,54 @@ describe("DiffView", () => {
     expect(within(dialog).queryByText("Add checkout")).toBeNull();
     expect(within(dialog).getByText("1 of 2 commits")).toBeDefined();
   });
+
+  test("a conversation comment jump leaves Commits mode and lands on the head thread", async () => {
+    const scrollIntoView = mock(() => {});
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      const sha = "a".repeat(40);
+      const commits = makeCommitsController({
+        commits: [makeCommit({ sha })],
+        activeSHA: sha,
+        diff: makeCommitDiff(sha, [fileA()]),
+      });
+      const comments = makeCommentsController({
+        comments: [
+          makeInlineComment({
+            id: 77,
+            body: "Published body.",
+            commitID: headSHA,
+            path: "src/b.ts",
+            line: 2,
+          }),
+        ],
+      });
+      const view = renderDiff({ commits, comments, mode: "commits" });
+      expect(useUIStore.getState().diffMode).toBe("commits");
+      expect(screen.queryByText("Published body.")).toBeNull();
+
+      view.rerender(
+        diffElement({
+          commits,
+          comments,
+          focusTarget: {
+            path: "src/b.ts",
+            line: 2,
+            commentID: 77,
+            token: 1,
+          },
+        }),
+      );
+
+      await waitFor(() => expect(useUIStore.getState().diffMode).toBe("files"));
+      expect(screen.getByText("Published body.")).toBeDefined();
+      expect(document.querySelector("[data-comment-id='77']")).not.toBeNull();
+      await waitFor(() =>
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: "center" }),
+      );
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
 });
