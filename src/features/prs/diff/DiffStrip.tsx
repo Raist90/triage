@@ -18,6 +18,7 @@ import type { DiffSelection } from "./diffSelection";
  */
 export function DiffStrip({
   pr,
+  stats,
   selection,
   showComments,
   onToggleComments,
@@ -31,6 +32,8 @@ export function DiffStrip({
   renderFilesPopover,
 }: {
   pr: PR;
+  /** Facts for the diff on screen: the active commit in Commits mode. */
+  stats?: { changedFiles: number; additions: number; deletions: number };
   selection: DiffSelection;
   showComments: boolean;
   onToggleComments: () => void;
@@ -104,6 +107,7 @@ export function DiffStrip({
 
   const checks = pr.checkStatus as CheckState;
   const showChecks = checks !== "none";
+  const facts = stats ?? pr;
 
   function closePopover() {
     setOpen(false);
@@ -112,15 +116,15 @@ export function DiffStrip({
   return (
     <div className="flex h-11 shrink-0 items-center gap-2 border-y border-line bg-surface/50 px-6">
       <p className="flex min-w-0 items-center gap-2 overflow-hidden font-mono text-micro whitespace-nowrap text-fg-muted tabular-nums">
-        {pr.changedFiles > 0 ? (
+        {facts.changedFiles > 0 ? (
           <span>
-            {pr.changedFiles} {pr.changedFiles === 1 ? "file" : "files"}
+            {facts.changedFiles} {facts.changedFiles === 1 ? "file" : "files"}
           </span>
         ) : null}
-        {pr.changedFiles > 0 ? <Dot /> : null}
+        {facts.changedFiles > 0 ? <Dot /> : null}
         <span>
-          <span className="text-accent">+{pr.additions}</span>{" "}
-          <span className="text-danger">−{pr.deletions}</span>
+          <span className="text-accent">+{facts.additions}</span>{" "}
+          <span className="text-danger">−{facts.deletions}</span>
         </span>
         {pr.commitCount > 0 ? (
           <>

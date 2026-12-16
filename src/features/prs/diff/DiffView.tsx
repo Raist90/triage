@@ -183,6 +183,17 @@ export function DiffView({
   );
   const commitMode = model.kind === "commits";
   const pathMode = model.kind === "steps";
+  const commitDiff =
+    commitMode && commits?.diff && commits.diff.sha === activeSHA
+      ? commits.diff
+      : undefined;
+  const commitStats = commitDiff
+    ? {
+        changedFiles: commitDiff.files.length,
+        additions: commitDiff.additions,
+        deletions: commitDiff.deletions,
+      }
+    : undefined;
   const paneEntries = model.entries;
   const navFirstKey = model.navEntries[0]?.key ?? null;
   const hasCommits = pr.commitCount > 0;
@@ -342,6 +353,7 @@ export function DiffView({
         <div className="flex h-full min-h-0 flex-col">
           <DiffStrip
             pr={pr}
+            stats={commitMode ? commitStats : undefined}
             selection={selection}
             showComments={showDiffComments}
             onToggleComments={toggleDiffComments}

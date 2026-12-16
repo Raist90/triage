@@ -117,6 +117,7 @@ type RenderDiffOverrides = {
     path: string;
     line?: number;
     findingID?: string;
+    commentID?: number;
     token: number;
   };
   comments?: DiffCommentsController;
@@ -1637,5 +1638,26 @@ describe("DiffView", () => {
     expect(commitsButton.getAttribute("aria-pressed")).toBe("false");
     expect(screen.getByText("alpha added")).toBeDefined();
     expect(screen.queryByText("beta added")).toBeNull();
+  });
+  test("Commits mode strip shows the active commit's counts, not PR totals", () => {
+    const sha = "a".repeat(40);
+    const commitFile = makeFile({
+      path: "src/c.ts",
+      additions: 3,
+      deletions: 2,
+    });
+    const commits = makeCommitsController({
+      commits: [makeCommit({ sha })],
+      activeSHA: sha,
+      diff: makeCommitDiff(sha, [commitFile]),
+    });
+    renderDiff({ commits, mode: "commits" });
+
+    const facts = screen.getByText("3 commits").closest("p");
+    expect(facts?.textContent).toContain("1 file");
+    expect(facts?.textContent).toContain("+3");
+    expect(facts?.textContent).toContain("−2");
+    expect(facts?.textContent).not.toContain("+12");
+    expect(facts?.textContent).not.toContain("−4");
   });
 });
