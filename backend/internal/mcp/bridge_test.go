@@ -48,6 +48,41 @@ func TestServeStdioForwardsAndHandlesConcurrentRequests(t *testing.T) {
 	}
 }
 
+func TestServeStdioForwardsParseErrorsAndNullID(t *testing.T) {
+	service := testService()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		out, respond := service.Handle(r.Context(), body)
+		if !respond {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		_, _ = w.Write(out)
+	}))
+	defer server.Close()
+	port := server.Listener.Addr().(*net.TCPAddr).Port
+	endpoint := func() (Endpoint, error) {
+		return Endpoint{Port: port, Token: "tok"}, nil
+	}
+
+	var out strings.Builder
+	frames := "{\"jsonrpc\":\"2.0\",\"id\":null,\"method\":\"ping\"}\n"
+	if err := ServeStdio(context.Background(), strings.NewReader(frames), &out, endpoint); err != nil {
+		t.Fatalf("ServeStdio: %v", err)
+	}
+	if !strings.Contains(out.String(), `"id":null`) || !strings.Contains(out.String(), `"result":{}`) {
+		t.Fatalf("null id response = %q", out.String())
+	}
+
+	out.Reset()
+	if err := ServeStdio(context.Background(), strings.NewReader("{not json\n"), &out, endpoint); err != nil {
+		t.Fatalf("ServeStdio: %v", err)
+	}
+	if !strings.Contains(out.String(), `-32700`) {
+		t.Fatalf("parse error response = %q", out.String())
+	}
+}
+
 func TestServeStdioReportsUnreachableAndRefreshesEndpoint(t *testing.T) {
 	var fail atomic.Bool
 	var calls atomic.Int32

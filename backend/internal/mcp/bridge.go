@@ -135,7 +135,10 @@ func requestID(frame []byte) (json.RawMessage, bool) {
 	var parsed struct {
 		ID json.RawMessage `json:"id"`
 	}
-	if json.Unmarshal(frame, &parsed) != nil || len(parsed.ID) == 0 || string(parsed.ID) == "null" {
+	if json.Unmarshal(frame, &parsed) != nil {
+		return nil, false
+	}
+	if len(parsed.ID) == 0 {
 		return nil, true
 	}
 	return parsed.ID, false
