@@ -74,9 +74,3 @@ type artifactResponse struct {
 	Artifact *actions.Artifact `json:"artifact,omitempty"`
 	Stale    bool              `json:"stale,omitempty" doc:"The artifact was produced for an older commit"`
 }
-
-type actionResponse struct {
-	Job      *actions.Job      `json:"job,omitempty"`
-	Artifact *actions.Artifact `json:"artifact,omitempty"`
-	Stale    bool              `json:"stale,omitempty" doc:"The artifact was produced for an older commit"`
-}

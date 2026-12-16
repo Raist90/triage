@@ -33,28 +33,3 @@ func (s *Server) findRepo(owner, name string) (config.Repo, bool) {
 	}
 	return config.Repo{}, false
 }
-
-func (s *Server) findAction(actionID string) (config.Action, bool) {
-	for _, action := range s.cfg.Actions.Items {
-		if action.ID == actionID {
-			return action, true
-		}
-	}
-	return config.Action{}, false
-}
-
-// actionAvailable reports whether any backend the action can run is present.
-func (s *Server) actionAvailable(action config.Action) bool {
-	if s.runner == nil {
-		return false
-	}
-	if len(action.Models) > 0 {
-		for _, model := range action.Models {
-			if s.runner.AvailableFor(model.Backend) {
-				return true
-			}
-		}
-		return false
-	}
-	return s.runner.AvailableFor(action.Backend)
-}

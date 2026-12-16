@@ -281,3 +281,29 @@ func fitNamedFiles(files []diff.File, budget int) (string, []string, bool) {
 	}
 	return out.String(), omitted, truncated
 }
+
+// splitRawFiles puts generated output, dependency trees and lockfiles last so a
+// source change wins the budget.
+func splitRawFiles(files []diff.File) (primary, secondary []diff.File) {
+	for _, file := range files {
+		if isLowValueFile(file) {
+			secondary = append(secondary, file)
+			continue
+		}
+		primary = append(primary, file)
+	}
+	return primary, secondary
+}
+
+func isLowValueFile(file diff.File) bool {
+	kinds := file.Kinds
+	if len(kinds) == 0 {
+		kinds = diff.Kinds(file.Path)
+	}
+	for _, kind := range kinds {
+		if kind == diff.KindGenerated {
+			return true
+		}
+	}
+	return false
+}

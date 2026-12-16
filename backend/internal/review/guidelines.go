@@ -12,8 +12,6 @@ const (
 	// maxGuidelineFileBytes caps how much of one document is read before the
 	// shared budget applies. A pathological file must not exhaust memory.
 	maxGuidelineFileBytes = 64 << 10
-	// maxGuidelinesBytes caps the whole guidelines section of the prompt.
-	maxGuidelinesBytes = 12 << 10
 )
 
 // guidelinePaths is the fixed reading order. It matches the repository docs the

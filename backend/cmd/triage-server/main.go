@@ -94,8 +94,6 @@ func run(logger *slog.Logger, parentPID int) error {
 	}
 	tokens := config.LoadTokens()
 
-	claudePath, _ := exec.LookPath("claude")
-	opencodePath, opencodeConfigDir := setupOpencode(logger)
 	gitPath, _ := exec.LookPath("git")
 	semPath, _ := exec.LookPath("sem")
 
@@ -117,9 +115,6 @@ func run(logger *slog.Logger, parentPID int) error {
 		return err
 	}
 	contexts := contextstore.NewStore(contextDir)
-
-	runner := actions.New(cfg.Actions, artifacts, claudePath, opencodePath, opencodeConfigDir, logger)
-	defer runner.Shutdown()
 
 	worktreeRoot, err := worktree.DefaultRoot()
 	if err != nil {
@@ -169,7 +164,7 @@ func run(logger *slog.Logger, parentPID int) error {
 	}()
 
 	server := &http.Server{
-		Handler:           api.NewServer(cfg, store, gh, runner, artifacts, contexts, worktrees, token, logger).Handler(),
+		Handler:           api.NewServer(cfg, store, gh, artifacts, contexts, worktrees, token, logger).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
@@ -185,8 +180,6 @@ func run(logger *slog.Logger, parentPID int) error {
 		"linear_configured", tokens.Linear != "",
 		"git_available", gitPath != "",
 		"sem_available", semPath != "",
-		"claude_available", claudePath != "",
-		"opencode_available", opencodePath != "",
 		"worktree_root", worktreeRoot,
 	)
 
@@ -220,9 +213,6 @@ func run(logger *slog.Logger, parentPID int) error {
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
-	// Kill Claude children before waiting for HTTP handlers so SSE streams and
-	// shutdown do not deadlock.
-	runner.Shutdown()
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("shutdown: %w", err)
 	}
@@ -257,7 +247,7 @@ func watchParent(ctx context.Context, initial int, ppid func() int, interval tim
 // routes as the running server with nil dependencies, so it binds no port and
 // reads no config file, token or provider credentials.
 func printOpenAPI() error {
-	server := api.NewServer(config.Default(), nil, nil, nil, nil, nil, nil, "", nil)
+	server := api.NewServer(config.Default(), nil, nil, nil, nil, nil, "", nil)
 	data, err := json.MarshalIndent(server.OpenAPI(), "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode openapi: %w", err)
@@ -275,36 +265,6 @@ func newToken() (string, error) {
 		return "", fmt.Errorf("generate auth token: %w", err)
 	}
 	return hex.EncodeToString(buf), nil
-}
-
-// setupOpencode makes the app-owned review agent available. The CLI silently
-// falls back to its default, unrestricted agent when the id is unknown, so a
-// failed or unverifiable config disables the backend instead.
-func setupOpencode(logger *slog.Logger) (string, string) {
-	path, err := exec.LookPath("opencode")
-	if err != nil {
-		return "", ""
-	}
-	dir, err := actions.DefaultOpencodeDir()
-	if err != nil {
-		logger.Warn("opencode config dir unavailable", "err", err)
-		return "", ""
-	}
-	if err := actions.EnsureOpencodeConfig(dir); err != nil {
-		logger.Warn("opencode config write failed", "err", err)
-		return "", ""
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
-	defer cancel()
-	if err := actions.VerifyOpencodeVersion(ctx, path); err != nil {
-		logger.Warn("opencode version unsupported", "err", err)
-		return "", ""
-	}
-	if err := actions.VerifyOpencodeAgent(ctx, path, dir); err != nil {
-		logger.Warn("opencode review agent unavailable", "err", err)
-		return "", ""
-	}
-	return path, dir
 }
 
 // writeHandshakeFile replaces path with a 0600 file containing line.

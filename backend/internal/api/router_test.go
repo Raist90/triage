@@ -54,20 +54,3 @@ func TestKnownRouteKeepsMethodNotAllowed(t *testing.T) {
 		}
 	}
 }
-
-func TestStreamRouteRejectsBadRepo(t *testing.T) {
-	// The stream is hand-written, so it must validate the path itself instead of
-	// relying on Huma's tags.
-	for _, path := range []string{
-		"/pr/owner%20with%20space/r/1/actions/explain/stream",
-		"/pr/o/r%2Fx/1/actions/explain/stream",
-	} {
-		recorder := serve(testHandler(t), http.MethodGet, path, "")
-		if recorder.Code != http.StatusBadRequest {
-			t.Fatalf("%s: status = %d, want %d (body %s)", path, recorder.Code, http.StatusBadRequest, recorder.Body.String())
-		}
-		if !strings.Contains(recorder.Body.String(), `"code":"bad_request"`) {
-			t.Fatalf("%s: body = %s", path, recorder.Body.String())
-		}
-	}
-}

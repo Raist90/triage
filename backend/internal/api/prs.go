@@ -15,7 +15,7 @@ type prListInput struct {
 
 type prDetailInput struct {
 	PRPath
-	Refresh bool `query:"refresh" doc:"Bypass the cached response"`
+	Refresh bool `query:"refresh" doc:"Bypass the cached head and diff"`
 }
 
 type diffInput struct {
@@ -66,6 +66,22 @@ func (s *Server) getPRs(ctx context.Context, in *prListInput) (*prListOutput, er
 		return nil, s.providerError(err)
 	}
 	return &prListOutput{Body: result}, nil
+}
+
+// prMetadata reads PR detail through the same cache as the detail route.
+func (s *Server) prMetadata(ctx context.Context, owner, repo string, number int, refresh bool) (github.PR, error) {
+	vars := prVars{Owner: owner, Repo: repo, Number: number}
+
+	var pr github.PR
+	err := s.loadCached(prDetailRoute, vars, s.cfg.Cache.GraphQL, refresh, &pr, func() error {
+		fetched, err := s.github.GetPR(ctx, owner, repo, number)
+		if err != nil {
+			return err
+		}
+		pr = fetched
+		return nil
+	})
+	return pr, err
 }
 
 // getPR serves GET /pr/{owner}/{repo}/{number}.

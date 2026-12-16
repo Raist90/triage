@@ -61,16 +61,18 @@ Go sidecar  ──►  GitHub GraphQL / REST
 | `src/lib/types.ts`                                                | app-facing facade over the generated types                     | `frontend`                |
 | `src/lib/generated/`                                              | OpenAPI-generated contract, never hand-edited                  | `backend`                 |
 | `backend/cmd/triage-server/`                                      | config, tokens, handshake, HTTP server                         | `backend`, `config-cache` |
-| `backend/internal/api/`                                           | Huma routes, request/response types, error envelope, SSE route | `backend`                 |
+| `backend/internal/api/`                                           | Huma routes, request/response types, error envelope, MCP tools | `backend`                 |
 | `backend/internal/gql/`, `github/`, `linear/`, `diff/`, `plugin/` | providers and domain logic                                     | `backend`                 |
 | `backend/internal/config/`, `cache/`                              | settings, tokens, TTLs, invalidation                           | `config-cache`            |
-| `backend/internal/actions/`, `review/`, `worktree/`               | Explain/Review, SSE, artifacts, review worktrees               | `actions`                 |
+| `backend/internal/actions/`, `review/`, `worktree/`, `mcp/`, `contextstore/`, `runtimefile/` | artifacts, review brief/validation, worktrees, MCP bridge, context | `actions`                 |
 | `src-tauri/`                                                      | Tauri shell, plugin permissions                                | — (thin glue)             |
 | `openapi.json`                                                    | generated from the Go routes; committed                        | `backend`                 |
 
 Runtime state lives outside the repo: `~/.triage/config.json` (settings),
 `~/.triage/cache` (provider responses), `~/.triage/artifacts` (Explain and Review
-answers), `~/.triage/worktrees` (app-owned review checkouts).
+answers), `~/.triage/context` (stored PR context), `~/.triage/worktrees`
+(app-owned review checkouts), `~/.triage/runtime.json` (loopback handshake for
+the MCP bridge).
 
 ## Commands
 
@@ -145,8 +147,9 @@ In:
   merging behind a confirmation bar. The list refreshes after a short delay.
 - Inline diff comments on any open PR, including your own; comments anchor to
   the current head commit, and you can delete your own
-- Automatic review: a structured, on-demand review of the PR head in a
-  disposable worktree, with anchored findings and jump to the diff
+- Harness-driven review over MCP: the user's harness calls Triage tools for a
+  bounded brief, disposable worktree, validated findings, stored context and
+  explain answers; the bar displays artifacts and publishes findings to a draft
 - Linear link + issue metadata panel (read-only)
 - Settings: tracked repos, cache invalidation, clear artifacts, clear worktrees
 - Aggressive caching

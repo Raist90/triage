@@ -4,15 +4,6 @@ export type ClientOptions = {
   baseUrl: "http://127.0.0.1" | (string & {});
 };
 
-export type ActionResponse = {
-  artifact?: Artifact;
-  job?: Job;
-  /**
-   * The artifact was produced for an older commit
-   */
-  stale?: boolean;
-};
-
 export type ApiError = {
   error: ErrorBody;
 };
@@ -251,26 +242,6 @@ export type InlineComment = {
   startLine?: number;
 };
 
-export type Job = {
-  action: string;
-  error?: string;
-  number?: number;
-  repo?: string;
-  sha: string;
-  startedAt: string;
-  /**
-   * Job lifecycle state
-   */
-  status:
-    | "queued"
-    | "preparing"
-    | "running"
-    | "validating"
-    | "done"
-    | "failed"
-    | "canceled";
-};
-
 export type Line = {
   /**
    * Row kind in the unified diff
@@ -461,13 +432,6 @@ export type ReviewSignals = {
   noTests?: boolean;
   renameRipples?: number;
   rewrites?: number;
-};
-
-export type RunActionBody = {
-  /**
-   * Model id from the action's models list
-   */
-  model?: string;
 };
 
 export type SemanticChange = {
@@ -682,7 +646,7 @@ export type GetPrData = {
   };
   query?: {
     /**
-     * Bypass the cached response
+     * Bypass the cached head and diff
      */
     refresh?: boolean;
   };
@@ -706,189 +670,6 @@ export type GetPrResponses = {
 };
 
 export type GetPrResponse = GetPrResponses[keyof GetPrResponses];
-
-export type GetActionData = {
-  body?: never;
-  path: {
-    /**
-     * Repository owner
-     */
-    owner: string;
-    /**
-     * Repository name
-     */
-    repo: string;
-    /**
-     * Pull request number
-     */
-    number: number;
-    /**
-     * Action id from GET /config
-     */
-    actionID: string;
-  };
-  query?: never;
-  url: "/pr/{owner}/{repo}/{number}/actions/{actionID}";
-};
-
-export type GetActionErrors = {
-  /**
-   * Bad Request
-   */
-  400: ApiError;
-  /**
-   * Not Found
-   */
-  404: ApiError;
-  /**
-   * Unprocessable Entity
-   */
-  422: ApiError;
-  /**
-   * Internal Server Error
-   */
-  500: ApiError;
-  /**
-   * Service Unavailable
-   */
-  503: ApiError;
-};
-
-export type GetActionError = GetActionErrors[keyof GetActionErrors];
-
-export type GetActionResponses = {
-  /**
-   * OK
-   */
-  200: ActionResponse;
-};
-
-export type GetActionResponse = GetActionResponses[keyof GetActionResponses];
-
-export type RunActionData = {
-  body?: RunActionBody;
-  path: {
-    /**
-     * Repository owner
-     */
-    owner: string;
-    /**
-     * Repository name
-     */
-    repo: string;
-    /**
-     * Pull request number
-     */
-    number: number;
-    /**
-     * Action id from GET /config
-     */
-    actionID: string;
-  };
-  query?: never;
-  url: "/pr/{owner}/{repo}/{number}/actions/{actionID}";
-};
-
-export type RunActionErrors = {
-  /**
-   * Bad Request
-   */
-  400: ApiError;
-  /**
-   * Not Found
-   */
-  404: ApiError;
-  /**
-   * Unprocessable Entity
-   */
-  422: ApiError;
-  /**
-   * Internal Server Error
-   */
-  500: ApiError;
-  /**
-   * Bad Gateway
-   */
-  502: ApiError;
-  /**
-   * Service Unavailable
-   */
-  503: ApiError;
-  /**
-   * Gateway Timeout
-   */
-  504: ApiError;
-};
-
-export type RunActionError = RunActionErrors[keyof RunActionErrors];
-
-export type RunActionResponses = {
-  /**
-   * OK
-   */
-  200: ActionResponse;
-};
-
-export type RunActionResponse = RunActionResponses[keyof RunActionResponses];
-
-export type CancelActionData = {
-  body?: never;
-  path: {
-    /**
-     * Repository owner
-     */
-    owner: string;
-    /**
-     * Repository name
-     */
-    repo: string;
-    /**
-     * Pull request number
-     */
-    number: number;
-    /**
-     * Action id from GET /config
-     */
-    actionID: string;
-  };
-  query?: never;
-  url: "/pr/{owner}/{repo}/{number}/actions/{actionID}/cancel";
-};
-
-export type CancelActionErrors = {
-  /**
-   * Bad Request
-   */
-  400: ApiError;
-  /**
-   * Not Found
-   */
-  404: ApiError;
-  /**
-   * Unprocessable Entity
-   */
-  422: ApiError;
-  /**
-   * Internal Server Error
-   */
-  500: ApiError;
-  /**
-   * Service Unavailable
-   */
-  503: ApiError;
-};
-
-export type CancelActionError = CancelActionErrors[keyof CancelActionErrors];
-
-export type CancelActionResponses = {
-  /**
-   * OK
-   */
-  200: ActionResponse;
-};
-
-export type CancelActionResponse =
-  CancelActionResponses[keyof CancelActionResponses];
 
 export type GetArtifactData = {
   body?: never;
