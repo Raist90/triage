@@ -30,7 +30,7 @@ xcode-select --install
 curl -fsSL https://bun.sh/install | bash
 ```
 
-Two optional CLIs:
+Optional setup:
 
 - `sem` adds semantic diff annotations. Without it the app falls back to a plain
   unified diff.
