@@ -194,7 +194,9 @@ Cost and safety:
 Subagents read only. They do not edit files, commit, push, install
 dependencies or run builds or test suites unless the user asked for that
 separately. Ask for concise findings. Respect the brief budgets; use read_brief
-and bounded file reads, and do not fetch or print unbounded files. The diff
+and bounded file reads, and do not fetch or print unbounded files. Pass the
+nextOffset from a read_brief result to continue, including inside a long line.
+The diff
 section is the real git diff, ordered with source changes before generated
 output and lockfiles. Patches that do not fit are listed in the diff section's
 omitted metadata; if one matters, inspect that file in the worktree instead of

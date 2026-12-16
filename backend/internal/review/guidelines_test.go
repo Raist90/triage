@@ -49,6 +49,38 @@ func TestGuidelineDocsReadsRootAndSkills(t *testing.T) {
 	}
 }
 
+func TestGuidelineDocsSkipsSymlinks(t *testing.T) {
+	dir := t.TempDir()
+	outside := t.TempDir()
+	secret := filepath.Join(outside, "secret.md")
+	if err := os.WriteFile(secret, []byte("# Secret\n\nhost data\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, filepath.Join(dir, "AGENTS.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, ".skills", "real"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".skills", "real", "SKILL.md"), []byte("# Real\n\nok\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, ".skills", "linked")); err != nil {
+		t.Fatal(err)
+	}
+
+	docs, err := GuidelineDocs(context.Background(), dir)
+	if err != nil {
+		t.Fatalf("GuidelineDocs: %v", err)
+	}
+	if len(docs) != 1 || docs[0].Path != ".skills/real/SKILL.md" {
+		t.Fatalf("docs = %+v, want only the regular skill file", docs)
+	}
+	if strings.Contains(docs[0].Body, "host data") {
+		t.Fatalf("symlink content leaked: %q", docs[0].Body)
+	}
+}
+
 func TestGuidelineDocsCapsPerFile(t *testing.T) {
 	dir := t.TempDir()
 	big := strings.Repeat("rule line\n", 10000)

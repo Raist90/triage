@@ -44,7 +44,7 @@ func GuidelineDocs(ctx context.Context, dir string) ([]GuidelineDoc, error) {
 		if ctx.Err() != nil {
 			return docs, nil
 		}
-		body := readGuideline(filepath.Join(dir, name))
+		body := readGuideline(dir, name)
 		if body == "" {
 			continue
 		}
@@ -52,8 +52,15 @@ func GuidelineDocs(ctx context.Context, dir string) ([]GuidelineDoc, error) {
 	}
 
 	skillRoot := filepath.Join(dir, ".skills")
+	info, statErr := os.Lstat(skillRoot)
+	if statErr != nil && !os.IsNotExist(statErr) {
+		return docs, statErr
+	}
+	if statErr != nil || !info.IsDir() {
+		return docs, nil
+	}
 	entries, err := os.ReadDir(skillRoot)
-	if err != nil && !os.IsNotExist(err) {
+	if err != nil {
 		return docs, err
 	}
 	paths := make([]string, 0, len(entries))
@@ -68,7 +75,7 @@ func GuidelineDocs(ctx context.Context, dir string) ([]GuidelineDoc, error) {
 		if ctx.Err() != nil {
 			return docs, nil
 		}
-		body := readGuideline(filepath.Join(dir, filepath.FromSlash(rel)))
+		body := readGuideline(dir, rel)
 		if body == "" {
 			continue
 		}
@@ -124,9 +131,32 @@ func firstHeading(body string) string {
 }
 
 // readGuideline returns one trimmed document, or an empty string when it is
-// absent or unreadable.
-func readGuideline(name string) string {
-	file, err := os.Open(name)
+// absent, unreadable, a symlink, or not a regular file. Every component below
+// dir is checked with Lstat so a committed symlink cannot leak host files into
+// the untrusted brief.
+func readGuideline(root, rel string) string {
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	current := root
+	for index, part := range parts {
+		if part == "" || part == "." || part == ".." {
+			return ""
+		}
+		current = filepath.Join(current, part)
+		info, err := os.Lstat(current)
+		if err != nil {
+			return ""
+		}
+		if index < len(parts)-1 {
+			if !info.IsDir() {
+				return ""
+			}
+			continue
+		}
+		if !info.Mode().IsRegular() {
+			return ""
+		}
+	}
+	file, err := os.Open(current)
 	if err != nil {
 		return ""
 	}

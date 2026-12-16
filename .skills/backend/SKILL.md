@@ -10,23 +10,24 @@ package; `internal/api` orchestrates and never talks to HTTP providers inline.
 
 ## Package map
 
-| Path                 | Owns                                                                                        |
-| -------------------- | ------------------------------------------------------------------------------------------- |
-| `cmd/triage-server/` | config load, token resolution, handshake, HTTP server                                       |
-| `internal/api/`      | Huma operations, request/response structs, error envelope, MCP route                        |
-| `internal/gql/`      | hand-rolled GraphQL client (`POST` + JSON, no deps)                                         |
-| `internal/github/`   | GraphQL queries, REST diffs, types                                                          |
-| `internal/linear/`   | Linear queries, issue linking                                                               |
-| `internal/diff/`     | unified-diff splitting + `sem` annotations                                                  |
-| `internal/plugin/`   | plugin interface + registry                                                                 |
-| `internal/actions/`  | artifact store — see `skill://actions`                                                   |
-| `internal/mcp/`      | JSON-RPC subset, tool dispatch, stdio bridge                                                 |
-| `internal/contextstore/` | per-PR context entries, caps and atomic writes                                           |
-| `internal/runtimefile/` | `~/.triage/runtime.json` handshake lifecycle                                             |
-| `internal/review/`   | review brief, guide, types, sanitize, guidelines, sem — see `skill://actions`       |
-| `internal/worktree/` | disposable git worktrees — see `skill://actions`                                     |
-| `internal/cache/`    | on-disk cache, TTL, invalidation — see `skill://config-cache`                               |
-| `internal/config/`   | the single source of truth for app settings — see `skill://config-cache`                    |
+| Path                     | Owns                                                                     |
+| ------------------------ | ------------------------------------------------------------------------ |
+| `cmd/triage-server/`     | config load, token resolution, handshake, HTTP server                    |
+| `internal/api/`          | Huma operations, request/response structs, error envelope, MCP route     |
+| `internal/gql/`          | hand-rolled GraphQL client (`POST` + JSON, no deps)                      |
+| `internal/github/`       | GraphQL queries, REST diffs, types                                       |
+| `internal/linear/`       | Linear queries, issue linking                                            |
+| `internal/diff/`         | unified-diff splitting + `sem` annotations                               |
+| `internal/plugin/`       | plugin interface + registry                                              |
+| `internal/actions/`      | artifact store — see `skill://actions`                                   |
+| `internal/briefstore/`   | `~/.triage/briefs` review brief files, manifest and bounded reads        |
+| `internal/mcp/`          | JSON-RPC subset, tool dispatch, stdio bridge                             |
+| `internal/contextstore/` | per-PR context entries, caps and atomic writes                           |
+| `internal/runtimefile/`  | `~/.triage/runtime.json` handshake lifecycle                             |
+| `internal/review/`       | review brief, guide, types, sanitize, guidelines — see `skill://actions` |
+| `internal/worktree/`     | disposable git worktrees — see `skill://actions`                         |
+| `internal/cache/`        | on-disk cache, TTL, invalidation — see `skill://config-cache`            |
+| `internal/config/`       | the single source of truth for app settings — see `skill://config-cache` |
 
 ## Go conventions
 

@@ -56,46 +56,46 @@ Go sidecar  ──►  GitHub GraphQL / REST
 
 ## Repository layout
 
-| Path                                                              | Owns                                                           | Rules                     |
-| ----------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------- |
-| `src/`                                                            | React app: shell, panes, features, stores, test helpers        | `frontend`                |
-| `src/lib/api.ts`                                                  | the only fetch layer                                           | `frontend`                |
-| `src/lib/types.ts`                                                | app-facing facade over the generated types                     | `frontend`                |
-| `src/lib/generated/`                                              | OpenAPI-generated contract, never hand-edited                  | `backend`                 |
-| `backend/cmd/triage-server/`                                      | config, tokens, handshake, HTTP server                         | `backend`, `config-cache` |
-| `backend/internal/api/`                                           | Huma routes, request/response types, error envelope, MCP tools | `backend`                 |
-| `backend/internal/gql/`, `github/`, `linear/`, `diff/`, `plugin/` | providers and domain logic                                     | `backend`                 |
-| `backend/internal/config/`, `cache/`                              | settings, tokens, TTLs, invalidation                           | `config-cache`            |
-| `backend/internal/actions/`, `review/`, `worktree/`, `mcp/`, `contextstore/`, `runtimefile/` | artifacts, review brief/validation, worktrees, MCP bridge, context | `actions`                 |
-| `src-tauri/`                                                      | Tauri shell, plugin permissions                                | — (thin glue)             |
-| `openapi.json`                                                    | generated from the Go routes; committed                        | `backend`                 |
+| Path                                                                                                        | Owns                                                                            | Rules                     |
+| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------- |
+| `src/`                                                                                                      | React app: shell, panes, features, stores, test helpers                         | `frontend`                |
+| `src/lib/api.ts`                                                                                            | the only fetch layer                                                            | `frontend`                |
+| `src/lib/types.ts`                                                                                          | app-facing facade over the generated types                                      | `frontend`                |
+| `src/lib/generated/`                                                                                        | OpenAPI-generated contract, never hand-edited                                   | `backend`                 |
+| `backend/cmd/triage-server/`                                                                                | config, tokens, handshake, HTTP server                                          | `backend`, `config-cache` |
+| `backend/internal/api/`                                                                                     | Huma routes, request/response types, error envelope, MCP tools                  | `backend`                 |
+| `backend/internal/gql/`, `github/`, `linear/`, `diff/`, `plugin/`                                           | providers and domain logic                                                      | `backend`                 |
+| `backend/internal/config/`, `cache/`                                                                        | settings, tokens, TTLs, invalidation                                            | `config-cache`            |
+| `backend/internal/actions/`, `briefstore/`, `review/`, `worktree/`, `mcp/`, `contextstore/`, `runtimefile/` | artifacts, brief files, review brief/validation, worktrees, MCP bridge, context | `actions`                 |
+| `src-tauri/`                                                                                                | Tauri shell, plugin permissions                                                 | — (thin glue)             |
+| `openapi.json`                                                                                              | generated from the Go routes; committed                                         | `backend`                 |
 
 Runtime state lives outside the repo: `~/.triage/config.json` (settings),
 `~/.triage/cache` (provider responses), `~/.triage/artifacts` (Explain and Review
-answers), `~/.triage/context` (stored PR context), `~/.triage/worktrees`
-(app-owned review checkouts), `~/.triage/runtime.json` (loopback handshake for
-the MCP bridge).
+answers), `~/.triage/context` (stored PR context), `~/.triage/briefs` (review
+brief sections), `~/.triage/worktrees` (app-owned review checkouts),
+`~/.triage/runtime.json` (loopback handshake for the MCP bridge).
 
 ## Commands
 
 Day-to-day, use the Makefile from the repo root:
 
-| Command           | Does                                             |
-| ----------------- | ------------------------------------------------ |
-| `make dev`        | backend + frontend (browser), Ctrl-C stops both  |
-| `make app`        | backend + Tauri desktop shell, Ctrl-C stops both |
-| `make backend`    | Go sidecar only                                  |
-| `make frontend`   | Vite only                                        |
-| `make check`      | typecheck + lint + go build/vet + verify-api     |
-| `make test`       | frontend + Go tests                              |
-| `make api`        | regenerate `openapi.json` + `src/lib/generated`  |
-| `make verify-api` | fail when the committed contract is stale        |
-| `make fix`        | ESLint --fix + Prettier write                    |
-| `make build`      | frontend bundle, Go binary and staged sidecar    |
-| `make bundle`     | release `Triage.app` with the sidecar inside     |
+| Command            | Does                                                |
+| ------------------ | --------------------------------------------------- |
+| `make dev`         | backend + frontend (browser), Ctrl-C stops both     |
+| `make app`         | backend + Tauri desktop shell, Ctrl-C stops both    |
+| `make backend`     | Go sidecar only                                     |
+| `make frontend`    | Vite only                                           |
+| `make check`       | typecheck + lint + go build/vet + verify-api        |
+| `make test`        | frontend + Go tests                                 |
+| `make api`         | regenerate `openapi.json` + `src/lib/generated`     |
+| `make verify-api`  | fail when the committed contract is stale           |
+| `make fix`         | ESLint --fix + Prettier write                       |
+| `make build`       | frontend bundle, Go binary and staged sidecar       |
+| `make bundle`      | release `Triage.app` with the sidecar inside        |
 | `make install-app` | build, replace `/Applications/Triage.app`, relaunch |
-| `make clean`      | remove build artifacts and dev handshake         |
-| `make help`       | list targets                                     |
+| `make clean`       | remove build artifacts and dev handshake            |
+| `make help`        | list targets                                        |
 
 Raw commands, for debugging one side or when make is not available:
 

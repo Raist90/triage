@@ -595,13 +595,23 @@ func TestMCPStartReviewManifestAndReadBrief(t *testing.T) {
 		t.Fatalf("diff section leaked semantic report markup: %q", diffText)
 	}
 
-	args := map[string]any{"repo": "acme/web", "number": 1, "section": "instructions", "offset": 1, "limit": 2}
+	args := map[string]any{"repo": "acme/web", "number": 1, "section": "instructions", "offset": 0, "limit": 2}
 	readOut, isErr := callTool(t, api.server.mcp, "read_brief", args)
 	if isErr {
 		t.Fatalf("read_brief error = %v", readOut)
 	}
-	if readOut["offset"].(float64) != 1 || readOut["returnedLines"].(float64) != 2 || readOut["more"] != true {
+	if readOut["offset"].(float64) != 0 || readOut["returnedLines"].(float64) != 2 || readOut["more"] != true {
 		t.Fatalf("read_brief slice = %v", readOut)
+	}
+	nextOffset := int(readOut["nextOffset"].(float64))
+	if nextOffset <= 0 {
+		t.Fatalf("nextOffset = %d", nextOffset)
+	}
+	readOut, isErr = callTool(t, api.server.mcp, "read_brief", map[string]any{
+		"repo": "acme/web", "number": 1, "section": "instructions", "offset": nextOffset, "limit": 2,
+	})
+	if isErr || readOut["offset"].(float64) != float64(nextOffset) || readOut["returnedLines"].(float64) != 2 {
+		t.Fatalf("read_brief continuation = %v isErr=%v", readOut, isErr)
 	}
 	if int(readOut["totalLines"].(float64)) <= 2 {
 		t.Fatalf("totalLines = %v", readOut["totalLines"])

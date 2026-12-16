@@ -61,13 +61,13 @@ func (s *Server) newMCPService() *mcp.Service {
 	})
 	service.Register(mcp.Tool{
 		Name:        "read_brief",
-		Description: "Read one bounded line slice of a brief section from the current head manifest.",
+		Description: "Read one bounded line slice of a brief section from the current head manifest, starting at a byte offset. Pass nextOffset from the previous result to continue, including inside a line cut by the byte cap.",
 		InputSchema: objectSchema(
 			map[string]any{
 				"repo":    stringSchema("Tracked owner/name repository."),
 				"number":  integerSchema("Pull request number."),
 				"section": stringEnumSchema([]string{"instructions", "guidelines", "context", "changed-files", "diff"}, "Section name from the start_review manifest."),
-				"offset":  map[string]any{"type": "integer", "minimum": 0, "description": "0-based starting line; defaults to 0."},
+				"offset":  map[string]any{"type": "integer", "minimum": 0, "description": "0-based byte offset into the section; defaults to 0. Use nextOffset from the previous result to continue."},
 				"limit":   map[string]any{"type": "integer", "minimum": 1, "maximum": 240, "description": "Maximum lines to return; defaults to 120, capped at 240."},
 			},
 			"repo", "number", "section",

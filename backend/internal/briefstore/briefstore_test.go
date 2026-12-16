@@ -67,15 +67,15 @@ func TestReadSectionSlicesAndCaps(t *testing.T) {
 		t.Fatalf("Write: %v", err)
 	}
 
-	slice, err := store.ReadSection("acme", "web", 1, "instructions", 1, 2)
+	slice, err := store.ReadSection("acme", "web", 1, "instructions", 2, 2)
 	if err != nil {
 		t.Fatalf("ReadSection: %v", err)
 	}
-	if slice.Text != "b\nc" || slice.Offset != 1 || slice.Limit != 2 || slice.TotalLines != 4 || slice.ReturnedLines != 2 || !slice.More {
+	if slice.Text != "b\nc" || slice.Offset != 2 || slice.Limit != 2 || slice.TotalLines != 4 || slice.ReturnedLines != 2 || !slice.More || slice.NextOffset != 6 {
 		t.Fatalf("slice = %+v", slice)
 	}
-	last, err := store.ReadSection("acme", "web", 1, "instructions", 3, 2)
-	if err != nil || last.Text != "d" || last.More {
+	last, err := store.ReadSection("acme", "web", 1, "instructions", 6, 2)
+	if err != nil || last.Text != "d" || last.More || last.NextOffset != 8 {
 		t.Fatalf("last slice = %+v err=%v", last, err)
 	}
 
@@ -83,8 +83,18 @@ func TestReadSectionSlicesAndCaps(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadSection cap: %v", err)
 	}
-	if capped.Bytes > MaxReadBytes || !capped.More {
-		t.Fatalf("capped bytes=%d more=%v", capped.Bytes, capped.More)
+	if capped.Bytes > MaxReadBytes || !capped.More || capped.NextOffset != capped.Bytes || capped.ReturnedLines != 1 {
+		t.Fatalf("capped = %+v", capped)
+	}
+	tail, err := store.ReadSection("acme", "web", 1, "uncovered", capped.NextOffset, 120)
+	if err != nil {
+		t.Fatalf("ReadSection tail: %v", err)
+	}
+	if tail.More || tail.Text != longLine[MaxReadBytes:]+"\nsecond" {
+		t.Fatalf("tail bytes=%d more=%v text=%q", tail.Bytes, tail.More, tail.Text)
+	}
+	if capped.Text+tail.Text != longLine+"\nsecond" {
+		t.Fatalf("continued read lost or duplicated bytes")
 	}
 
 	if _, err := store.ReadSection("acme", "web", 1, "../instructions", 0, 120); err == nil {
@@ -109,6 +119,12 @@ func TestPathChecksRemoveAndClear(t *testing.T) {
 	files := []File{{Name: "instructions", Filename: "instructions.md", Body: "hello\n"}}
 	if _, _, err := store.Write("../evil", "web", 1, sha, files); err == nil {
 		t.Fatal("expected traversal owner rejection")
+	}
+	if _, _, err := store.Write(".", "web", 1, sha, files); err == nil {
+		t.Fatal("expected dot owner rejection")
+	}
+	if _, _, err := store.Write("acme", "..", 1, sha, files); err == nil {
+		t.Fatal("expected dotdot repo rejection")
 	}
 	if _, _, err := store.Write("acme", "web", 1, "../escape", files); err == nil {
 		t.Fatal("expected bad sha rejection")

@@ -85,11 +85,14 @@ type storedSection struct {
 	Lines     int      `json:"lines"`
 }
 
-// ReadResult is one bounded slice of a brief section.
+// ReadResult is one bounded slice of a brief section. Offset and NextOffset
+// are byte offsets; pass NextOffset as the next offset to resume, including
+// inside a line that was cut by the byte cap.
 type ReadResult struct {
 	Section       string `json:"section"`
 	Path          string `json:"path"`
 	Offset        int    `json:"offset"`
+	NextOffset    int    `json:"nextOffset"`
 	Limit         int    `json:"limit"`
 	TotalLines    int    `json:"totalLines"`
 	ReturnedLines int    `json:"returnedLines"`
@@ -126,7 +129,11 @@ var (
 )
 
 func validIdentity(owner, repo string, number int) bool {
-	return segmentPattern.MatchString(owner) && segmentPattern.MatchString(repo) && number > 0
+	return validSegment(owner) && validSegment(repo) && number > 0
+}
+
+func validSegment(segment string) bool {
+	return segmentPattern.MatchString(segment) && segment != "." && segment != ".."
 }
 
 // Write replaces the PR's brief directory with files for sha and removes any
@@ -160,6 +167,9 @@ func (s *Store) Write(owner, repo string, number int, sha string, files []File) 
 
 	prDir := s.prDir(owner, repo, number)
 	dir := filepath.Join(prDir, sha)
+	if !s.owns(prDir) || !s.owns(dir) {
+		return "", nil, invalid("brief path is outside the store root")
+	}
 	if err := os.MkdirAll(dir, dirMode); err != nil {
 		return "", nil, fmt.Errorf("briefstore: create brief directory: %w", err)
 	}
@@ -219,8 +229,8 @@ func (s *Store) Write(owner, repo string, number int, sha string, files []File) 
 }
 
 // ReadSection returns a bounded line slice of one section from the stored
-// manifest. The section name is looked up in the manifest; no model path ever
-// reaches the filesystem.
+// manifest, starting at the given byte offset. The section name is looked up
+// in the manifest; no model path ever reaches the filesystem.
 func (s *Store) ReadSection(owner, repo string, number int, section string, offset, limit int) (ReadResult, error) {
 	if !validIdentity(owner, repo, number) {
 		return ReadResult{}, invalid("invalid pull request identity")
@@ -268,56 +278,64 @@ func (s *Store) ReadSection(owner, repo string, number int, section string, offs
 		return ReadResult{}, fmt.Errorf("briefstore: read section: %w", err)
 	}
 
-	lines := splitLines(string(body))
-	total := len(lines)
-	start := offset
-	if start > total {
-		start = total
+	textBody := string(body)
+	if offset > len(textBody) {
+		return ReadResult{}, invalid("offset must not exceed the section byte length %d", len(textBody))
 	}
-	end := start + limit
-	if end > total {
-		end = total
-	}
+	total := lineCount(textBody)
 
 	var out strings.Builder
 	returned := 0
-	more := end < total
-	for index := start; index < end; index++ {
-		line := lines[index]
-		extra := len(line)
-		if returned > 0 {
-			extra++
-		}
-		if out.Len()+extra > MaxReadBytes {
-			remaining := MaxReadBytes - out.Len()
-			if returned > 0 && remaining > 0 {
-				out.WriteByte('\n')
-				remaining--
-			}
-			if remaining > 0 {
-				if len(line) > remaining {
-					line = line[:remaining]
-				}
-				out.WriteString(line)
-				returned++
-			}
+	more := false
+	pos := offset
+	for pos < len(textBody) {
+		if returned >= limit {
 			more = true
 			break
 		}
+		end := strings.IndexByte(textBody[pos:], '\n')
+		if end < 0 {
+			end = len(textBody)
+		} else {
+			end += pos
+		}
+		sep := 0
 		if returned > 0 {
+			sep = 1
+		}
+		remaining := MaxReadBytes - out.Len()
+		if remaining <= sep {
+			more = true
+			break
+		}
+		available := remaining - sep
+		if end-pos > available {
+			if sep == 1 {
+				out.WriteByte('\n')
+			}
+			out.WriteString(textBody[pos : pos+available])
+			returned++
+			pos += available
+			more = true
+			break
+		}
+		if sep == 1 {
 			out.WriteByte('\n')
 		}
-		out.WriteString(line)
+		out.WriteString(textBody[pos:end])
 		returned++
-	}
-	if end < total {
-		more = true
+		if end < len(textBody) {
+			pos = end + 1
+		} else {
+			pos = end
+		}
 	}
 	text := out.String()
 	return ReadResult{
 		Section:       section,
 		Path:          filepath.Join(dir, found.File),
 		Offset:        offset,
+		NextOffset:    pos,
 		Limit:         limit,
 		TotalLines:    total,
 		ReturnedLines: returned,

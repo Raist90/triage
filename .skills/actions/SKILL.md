@@ -25,7 +25,8 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   `remove_context`, `write_explain`. Every PR tool requires a repo tracked in
   `config.Repos`; no tool accepts a filesystem path. `read_brief` resolves a
   section name through the stored brief manifest and returns a bounded line
-  slice, never a model-supplied path. No MCP tool publishes, comments, submits,
+  slice from a byte offset (`nextOffset` resumes, even mid-line after the 16 KB
+  cap), never a model-supplied path. No MCP tool publishes, comments, submits,
   merges or otherwise writes to GitHub.
 - **Effort.** `start_review` takes `effort` as `low`, `balanced` or `high`;
   missing or empty means `balanced`, and any other value is `invalid_input`.
