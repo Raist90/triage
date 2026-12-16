@@ -61,61 +61,6 @@ func TestLoadEmptyObjectKeepsDefaults(t *testing.T) {
 	if cfg.Cache.GraphQL == 0 || cfg.Cache.REST == 0 {
 		t.Fatalf("cache TTLs were not defaulted: %+v", cfg.Cache)
 	}
-	if len(cfg.Actions.Items) != 2 {
-		t.Fatalf("actions = %v, want the explain and review defaults", cfg.Actions.Items)
-	}
-	if got := cfg.Actions.Items[0].Kind; got != "explain" {
-		t.Fatalf("actions[0].Kind = %q, want explain", got)
-	}
-	if got := cfg.Actions.Items[1].Kind; got != "review" {
-		t.Fatalf("actions[1].Kind = %q, want review", got)
-	}
-}
-
-func TestDefaultOpencodeReviewModelsDisableThinking(t *testing.T) {
-	var review Action
-	for _, action := range Default().Actions.Items {
-		if action.Kind == "review" {
-			review = action
-		}
-	}
-	if review.ID == "" {
-		t.Fatal("no default review action")
-	}
-	found := 0
-	for _, model := range review.Models {
-		if model.Backend != BackendOpencode {
-			continue
-		}
-		found++
-		if !strings.HasSuffix(model.ID, "#none") {
-			t.Fatalf("opencode model %q does not turn thinking off", model.ID)
-		}
-		if model.Prompt == "" {
-			t.Fatalf("opencode model %q has no dedicated prompt", model.ID)
-		}
-	}
-	if found == 0 {
-		t.Fatal("no default opencode review models")
-	}
-}
-
-func TestDefaultClaudeReviewModelKeepsActionPrompt(t *testing.T) {
-	for _, action := range Default().Actions.Items {
-		if action.Kind != "review" {
-			continue
-		}
-		for _, model := range action.Models {
-			if model.Backend != BackendClaude {
-				continue
-			}
-			if model.Prompt != "" {
-				t.Fatalf("Claude model %q overrides the shared review prompt", model.ID)
-			}
-			return
-		}
-	}
-	t.Fatal("no default Claude review model")
 }
 
 func TestLoadRepos(t *testing.T) {
@@ -379,32 +324,5 @@ func TestDefaultPathIsUnderHome(t *testing.T) {
 	}
 	if !strings.HasSuffix(path, filepath.Join(appDirName, fileName)) {
 		t.Fatalf("path = %q, want it to end with %s/%s", path, appDirName, fileName)
-	}
-}
-
-func TestModelOptionAcceptsConfiguredDefault(t *testing.T) {
-	explain := Action{ID: "explain", Model: "claude-haiku-5-5", Backend: BackendClaude}
-	option, ok := explain.ModelOption("claude-haiku-5-5")
-	if !ok {
-		t.Fatal("configured default rejected when the action has no model list")
-	}
-	if option.ID != "claude-haiku-5-5" || option.Backend != BackendClaude {
-		t.Fatalf("option = %+v", option)
-	}
-
-	review := Action{
-		ID:      "review",
-		Model:   "claude-haiku-5-5",
-		Backend: BackendClaude,
-		Models: []ModelOption{
-			{ID: "claude-haiku-5-5", Label: "Claude Haiku 5.5", Backend: BackendClaude},
-		},
-	}
-	option, ok = review.ModelOption("claude-haiku-5-5")
-	if !ok || option.Label != "Claude Haiku 5.5" {
-		t.Fatalf("listed model should win over the default fallback: %+v %v", option, ok)
-	}
-	if _, ok := review.ModelOption("not-listed"); ok {
-		t.Fatal("unknown model accepted")
 	}
 }

@@ -25,7 +25,9 @@ import (
 	"github.com/Raist90/triage/backend/internal/api"
 	"github.com/Raist90/triage/backend/internal/cache"
 	"github.com/Raist90/triage/backend/internal/config"
+	"github.com/Raist90/triage/backend/internal/contextstore"
 	"github.com/Raist90/triage/backend/internal/github"
+	"github.com/Raist90/triage/backend/internal/runtimefile"
 	"github.com/Raist90/triage/backend/internal/worktree"
 )
 
@@ -43,6 +45,13 @@ type handshake struct {
 
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	if len(os.Args) > 1 && os.Args[1] == "mcp" {
+		if err := runMCP(logger); err != nil {
+			logger.Error("triage-server mcp failed", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(logger, startupParentPID()); err != nil {
 		logger.Error("triage-server failed", "err", err)
 		os.Exit(1)
@@ -85,8 +94,6 @@ func run(logger *slog.Logger, parentPID int) error {
 	}
 	tokens := config.LoadTokens()
 
-	claudePath, _ := exec.LookPath("claude")
-	opencodePath, opencodeConfigDir := setupOpencode(logger)
 	gitPath, _ := exec.LookPath("git")
 	semPath, _ := exec.LookPath("sem")
 
@@ -103,14 +110,22 @@ func run(logger *slog.Logger, parentPID int) error {
 	}
 	artifacts := actions.NewStore(artifactDir)
 
-	runner := actions.New(cfg.Actions, artifacts, claudePath, opencodePath, opencodeConfigDir, logger)
-	defer runner.Shutdown()
+	contextDir, err := contextstore.DefaultDir()
+	if err != nil {
+		return err
+	}
+	contexts := contextstore.NewStore(contextDir)
 
 	worktreeRoot, err := worktree.DefaultRoot()
 	if err != nil {
 		return err
 	}
 	worktrees := worktree.New(worktreeRoot, logger)
+	if cleared, err := worktrees.Prune(context.Background(), cfg.Repos); err != nil {
+		logger.Warn("startup worktree prune failed", "err", err)
+	} else if cleared > 0 {
+		logger.Info("pruned leftover worktrees", "count", cleared)
+	}
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -135,8 +150,21 @@ func run(logger *slog.Logger, parentPID int) error {
 		defer os.Remove(*handshakePath)
 	}
 
+	runtimePath, err := runtimefile.DefaultPath()
+	if err != nil {
+		return err
+	}
+	if err := runtimefile.Write(runtimePath, runtimefile.File{Port: port.Port, Token: token, PID: os.Getpid()}); err != nil {
+		return err
+	}
+	defer func() {
+		if err := runtimefile.RemoveOwned(runtimePath, os.Getpid()); err != nil {
+			logger.Warn("runtime file cleanup failed", "err", err)
+		}
+	}()
+
 	server := &http.Server{
-		Handler:           api.NewServer(cfg, store, gh, runner, artifacts, worktrees, token, logger).Handler(),
+		Handler:           api.NewServer(cfg, store, gh, artifacts, contexts, worktrees, token, logger).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
@@ -152,8 +180,6 @@ func run(logger *slog.Logger, parentPID int) error {
 		"linear_configured", tokens.Linear != "",
 		"git_available", gitPath != "",
 		"sem_available", semPath != "",
-		"claude_available", claudePath != "",
-		"opencode_available", opencodePath != "",
 		"worktree_root", worktreeRoot,
 	)
 
@@ -187,9 +213,6 @@ func run(logger *slog.Logger, parentPID int) error {
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
-	// Kill Claude children before waiting for HTTP handlers so SSE streams and
-	// shutdown do not deadlock.
-	runner.Shutdown()
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("shutdown: %w", err)
 	}
@@ -242,36 +265,6 @@ func newToken() (string, error) {
 		return "", fmt.Errorf("generate auth token: %w", err)
 	}
 	return hex.EncodeToString(buf), nil
-}
-
-// setupOpencode makes the app-owned review agent available. The CLI silently
-// falls back to its default, unrestricted agent when the id is unknown, so a
-// failed or unverifiable config disables the backend instead.
-func setupOpencode(logger *slog.Logger) (string, string) {
-	path, err := exec.LookPath("opencode")
-	if err != nil {
-		return "", ""
-	}
-	dir, err := actions.DefaultOpencodeDir()
-	if err != nil {
-		logger.Warn("opencode config dir unavailable", "err", err)
-		return "", ""
-	}
-	if err := actions.EnsureOpencodeConfig(dir); err != nil {
-		logger.Warn("opencode config write failed", "err", err)
-		return "", ""
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
-	defer cancel()
-	if err := actions.VerifyOpencodeVersion(ctx, path); err != nil {
-		logger.Warn("opencode version unsupported", "err", err)
-		return "", ""
-	}
-	if err := actions.VerifyOpencodeAgent(ctx, path, dir); err != nil {
-		logger.Warn("opencode review agent unavailable", "err", err)
-		return "", ""
-	}
-	return path, dir
 }
 
 // writeHandshakeFile replaces path with a 0600 file containing line.

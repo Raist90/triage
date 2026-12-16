@@ -1,57 +1,6 @@
 {
   "components": {
     "schemas": {
-      "ActionResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "artifact": {
-            "$ref": "#/components/schemas/Artifact"
-          },
-          "job": {
-            "$ref": "#/components/schemas/Job"
-          },
-          "stale": {
-            "description": "The artifact was produced for an older commit",
-            "type": "boolean"
-          }
-        },
-        "type": "object"
-      },
-      "ActionView": {
-        "additionalProperties": false,
-        "properties": {
-          "defaultModel": {
-            "description": "Model id used when the request omits one",
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "explain",
-              "review"
-            ],
-            "type": "string"
-          },
-          "label": {
-            "type": "string"
-          },
-          "models": {
-            "description": "Selectable models whose backend CLI is installed",
-            "items": {
-              "$ref": "#/components/schemas/ModelView"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "id",
-          "label",
-          "kind"
-        ],
-        "type": "object"
-      },
       "ApiError": {
         "additionalProperties": false,
         "properties": {
@@ -80,6 +29,14 @@
           "model": {
             "type": "string"
           },
+          "origin": {
+            "description": "Who produced the artifact; empty means an older in-app artifact",
+            "enum": [
+              "app",
+              "mcp"
+            ],
+            "type": "string"
+          },
           "promptVersion": {
             "type": "string"
           },
@@ -87,6 +44,10 @@
             "$ref": "#/components/schemas/Review"
           },
           "sha": {
+            "type": "string"
+          },
+          "signature": {
+            "description": "Optional reviewer name supplied through MCP for display",
             "type": "string"
           },
           "usage": {
@@ -102,6 +63,19 @@
           "markdown",
           "usage"
         ],
+        "type": "object"
+      },
+      "ArtifactResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact": {
+            "$ref": "#/components/schemas/Artifact"
+          },
+          "stale": {
+            "description": "The artifact was produced for an older commit",
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "ChangeCounts": {
@@ -278,16 +252,6 @@
       "ConfigResponse": {
         "additionalProperties": false,
         "properties": {
-          "actions": {
-            "items": {
-              "$ref": "#/components/schemas/ActionView"
-            },
-            "type": "array"
-          },
-          "actionsReason": {
-            "description": "Why the action list is empty, when it is",
-            "type": "string"
-          },
           "configError": {
             "description": "Set when the config file could not be read or parsed",
             "type": "string"
@@ -320,7 +284,6 @@
           "repos",
           "tabs",
           "linear",
-          "actions",
           "configPath"
         ],
         "type": "object"
@@ -381,6 +344,38 @@
           "severity",
           "file",
           "reason"
+        ],
+        "type": "object"
+      },
+      "Entry": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "title",
+          "body",
+          "createdAt"
         ],
         "type": "object"
       },
@@ -690,51 +685,6 @@
         ],
         "type": "object"
       },
-      "Job": {
-        "additionalProperties": false,
-        "properties": {
-          "action": {
-            "type": "string"
-          },
-          "error": {
-            "type": "string"
-          },
-          "number": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "repo": {
-            "type": "string"
-          },
-          "sha": {
-            "type": "string"
-          },
-          "startedAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "status": {
-            "description": "Job lifecycle state",
-            "enum": [
-              "queued",
-              "preparing",
-              "running",
-              "validating",
-              "done",
-              "failed",
-              "canceled"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "action",
-          "sha",
-          "status",
-          "startedAt"
-        ],
-        "type": "object"
-      },
       "Line": {
         "additionalProperties": false,
         "properties": {
@@ -820,23 +770,6 @@
         "required": [
           "method",
           "sha"
-        ],
-        "type": "object"
-      },
-      "ModelView": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "description": "Model id sent back in the run request",
-            "type": "string"
-          },
-          "label": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "label"
         ],
         "type": "object"
       },
@@ -1022,30 +955,31 @@
       "PrDetailResponse": {
         "additionalProperties": false,
         "properties": {
+          "context": {
+            "description": "Stored context entries for this pull request",
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            },
+            "type": "array"
+          },
           "pr": {
             "$ref": "#/components/schemas/PR"
           }
         },
         "required": [
-          "pr"
+          "pr",
+          "context"
         ],
         "type": "object"
       },
       "PublishDraftRequest": {
         "additionalProperties": false,
         "properties": {
-          "actionID": {
-            "description": "Review action whose findings to publish",
-            "type": "string"
-          },
           "replace": {
             "description": "Replace the viewer's Triage-authored pending review, if one exists",
             "type": "boolean"
           }
         },
-        "required": [
-          "actionID"
-        ],
         "type": "object"
       },
       "PublishDraftResponse": {
@@ -1072,43 +1006,19 @@
         ],
         "type": "object"
       },
-      "RepoReviewView": {
-        "additionalProperties": false,
-        "properties": {
-          "available": {
-            "type": "boolean"
-          },
-          "reason": {
-            "description": "Why review is unavailable, when it is",
-            "type": "string"
-          }
-        },
-        "required": [
-          "available"
-        ],
-        "type": "object"
-      },
       "RepoView": {
         "additionalProperties": false,
         "properties": {
-          "actions": {
-            "type": "boolean"
-          },
           "name": {
             "type": "string"
           },
           "owner": {
             "type": "string"
-          },
-          "review": {
-            "$ref": "#/components/schemas/RepoReviewView"
           }
         },
         "required": [
           "owner",
-          "name",
-          "actions",
-          "review"
+          "name"
         ],
         "type": "object"
       },
@@ -1223,16 +1133,6 @@
           "rewrites": {
             "format": "int64",
             "type": "integer"
-          }
-        },
-        "type": "object"
-      },
-      "RunActionBody": {
-        "additionalProperties": false,
-        "properties": {
-          "model": {
-            "description": "Model id from the action's models list",
-            "type": "string"
           }
         },
         "type": "object"
@@ -1705,12 +1605,12 @@
             }
           },
           {
-            "description": "Bypass the cached response",
+            "description": "Bypass the cached head and diff",
             "explode": false,
             "in": "query",
             "name": "refresh",
             "schema": {
-              "description": "Bypass the cached response",
+              "description": "Bypass the cached head and diff",
               "type": "boolean"
             }
           }
@@ -1743,9 +1643,9 @@
         ]
       }
     },
-    "/pr/{owner}/{repo}/{number}/actions/{actionID}": {
+    "/pr/{owner}/{repo}/{number}/artifacts/{kind}": {
       "get": {
-        "operationId": "get-action",
+        "operationId": "get-artifact",
         "parameters": [
           {
             "description": "Repository owner",
@@ -1782,12 +1682,13 @@
             }
           },
           {
-            "description": "Action id from GET /config",
+            "description": "Artifact kind: review or explain",
             "in": "path",
-            "name": "actionID",
+            "name": "kind",
             "required": true,
             "schema": {
-              "description": "Action id from GET /config",
+              "description": "Artifact kind: review or explain",
+              "pattern": "^(review|explain)$",
               "type": "string"
             }
           }
@@ -1797,13 +1698,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ActionResponse"
+                  "$ref": "#/components/schemas/ArtifactResponse"
                 }
               }
             },
             "description": "OK"
           },
-          "400": {
+          "default": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1811,312 +1712,10 @@
                 }
               }
             },
-            "description": "Bad Request"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Service Unavailable"
+            "description": "Error"
           }
         },
-        "summary": "Current job and artifact for one action",
-        "tags": [
-          "actions"
-        ]
-      },
-      "post": {
-        "description": "Returns 200 with an existing artifact, or 202 with the started job.",
-        "operationId": "run-action",
-        "parameters": [
-          {
-            "description": "Repository owner",
-            "in": "path",
-            "name": "owner",
-            "required": true,
-            "schema": {
-              "description": "Repository owner",
-              "pattern": "^[A-Za-z0-9_.-]+$",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Repository name",
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "description": "Repository name",
-              "pattern": "^[A-Za-z0-9_.-]+$",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Pull request number",
-            "in": "path",
-            "name": "number",
-            "required": true,
-            "schema": {
-              "description": "Pull request number",
-              "format": "int64",
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Action id from GET /config",
-            "in": "path",
-            "name": "actionID",
-            "required": true,
-            "schema": {
-              "description": "Action id from GET /config",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RunActionBody"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ActionResponse"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Bad Gateway"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          },
-          "504": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Gateway Timeout"
-          }
-        },
-        "summary": "Start Explain or Review, or return the current artifact",
-        "tags": [
-          "actions"
-        ]
-      }
-    },
-    "/pr/{owner}/{repo}/{number}/actions/{actionID}/cancel": {
-      "post": {
-        "operationId": "cancel-action",
-        "parameters": [
-          {
-            "description": "Repository owner",
-            "in": "path",
-            "name": "owner",
-            "required": true,
-            "schema": {
-              "description": "Repository owner",
-              "pattern": "^[A-Za-z0-9_.-]+$",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Repository name",
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "description": "Repository name",
-              "pattern": "^[A-Za-z0-9_.-]+$",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Pull request number",
-            "in": "path",
-            "name": "number",
-            "required": true,
-            "schema": {
-              "description": "Pull request number",
-              "format": "int64",
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Action id from GET /config",
-            "in": "path",
-            "name": "actionID",
-            "required": true,
-            "schema": {
-              "description": "Action id from GET /config",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ActionResponse"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "summary": "Cancel the running job",
+        "summary": "Current or latest stale review or explain artifact",
         "tags": [
           "actions"
         ]

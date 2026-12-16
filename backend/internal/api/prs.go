@@ -15,7 +15,7 @@ type prListInput struct {
 
 type prDetailInput struct {
 	PRPath
-	Refresh bool `query:"refresh" doc:"Bypass the cached response"`
+	Refresh bool `query:"refresh" doc:"Bypass the cached head and diff"`
 }
 
 type diffInput struct {
@@ -23,26 +23,27 @@ type diffInput struct {
 	Refresh bool `query:"refresh" doc:"Bypass the cached head and diff"`
 }
 
-// getPRs serves GET /prs?tab=mine&repo=owner/name&refresh=1.
-func (s *Server) getPRs(ctx context.Context, in *prListInput) (*prListOutput, error) {
-	if !github.ValidateTab(in.Tab) {
-		return nil, errorf(http.StatusBadRequest, codeBadRequest, "tab must be one of mine, review, all")
+// listPRs loads one tab through the shared provider cache. It is reused by the
+// HTTP route and the MCP list_prs tool.
+func (s *Server) listPRs(ctx context.Context, tab, repo string, refresh bool) (github.ListResult, error) {
+	if !github.ValidateTab(tab) {
+		return github.ListResult{}, errorf(http.StatusBadRequest, codeBadRequest, "tab must be one of mine, review, all")
 	}
 
 	repos := make([]string, 0, len(s.cfg.Repos))
-	if in.Repo != "" {
-		repos = append(repos, in.Repo)
+	if repo != "" {
+		repos = append(repos, repo)
 	} else {
 		for _, tracked := range s.cfg.Repos {
 			repos = append(repos, tracked.Owner+"/"+tracked.Name)
 		}
 	}
 
-	vars := listVars{Tab: in.Tab, Repo: in.Repo, Repos: repos}
+	vars := listVars{Tab: tab, Repo: repo, Repos: repos}
 
 	var result github.ListResult
-	err := s.loadCached(prListRoute, vars, s.cfg.Cache.GraphQL, in.Refresh, &result, func() error {
-		fetched, err := s.github.ListPRs(ctx, in.Tab, in.Repo, repos)
+	err := s.loadCached(prListRoute, vars, s.cfg.Cache.GraphQL, refresh, &result, func() error {
+		fetched, err := s.github.ListPRs(ctx, tab, repo, repos)
 		if err != nil {
 			return err
 		}
@@ -50,29 +51,46 @@ func (s *Server) getPRs(ctx context.Context, in *prListInput) (*prListOutput, er
 		return nil
 	})
 	if err != nil {
+		return github.ListResult{}, err
+	}
+	return result, nil
+}
+
+// getPRs serves GET /prs?tab=mine&repo=owner/name&refresh=1.
+func (s *Server) getPRs(ctx context.Context, in *prListInput) (*prListOutput, error) {
+	result, err := s.listPRs(ctx, in.Tab, in.Repo, in.Refresh)
+	if err != nil {
+		if _, ok := err.(*apiError); ok {
+			return nil, err
+		}
 		return nil, s.providerError(err)
 	}
 	return &prListOutput{Body: result}, nil
 }
 
-// getPR serves GET /pr/{owner}/{repo}/{number}.
-func (s *Server) getPR(ctx context.Context, in *prDetailInput) (*prDetailOutput, error) {
-	vars := prVars{Owner: in.Owner, Repo: in.Repo, Number: in.Number}
+// prMetadata reads PR detail through the same cache as the detail route.
+func (s *Server) prMetadata(ctx context.Context, owner, repo string, number int, refresh bool) (github.PR, error) {
+	vars := prVars{Owner: owner, Repo: repo, Number: number}
 
 	var pr github.PR
-	// v6 adds the merge receipt (mergedAt, mergedBy, mergeCommit).
-	err := s.loadCached(prDetailRoute, vars, s.cfg.Cache.GraphQL, in.Refresh, &pr, func() error {
-		fetched, err := s.github.GetPR(ctx, in.Owner, in.Repo, in.Number)
+	err := s.loadCached(prDetailRoute, vars, s.cfg.Cache.GraphQL, refresh, &pr, func() error {
+		fetched, err := s.github.GetPR(ctx, owner, repo, number)
 		if err != nil {
 			return err
 		}
 		pr = fetched
 		return nil
 	})
+	return pr, err
+}
+
+// getPR serves GET /pr/{owner}/{repo}/{number}.
+func (s *Server) getPR(ctx context.Context, in *prDetailInput) (*prDetailOutput, error) {
+	pr, err := s.prMetadata(ctx, in.Owner, in.Repo, in.Number, in.Refresh)
 	if err != nil {
 		return nil, s.providerError(err)
 	}
-	return &prDetailOutput{Body: prDetailResponse{PR: pr}}, nil
+	return &prDetailOutput{Body: prDetailResponse{PR: pr, Context: s.contextEntries(in.Owner, in.Repo, in.Number)}}, nil
 }
 
 // getPRDiff serves GET /pr/{owner}/{repo}/{number}/diff.

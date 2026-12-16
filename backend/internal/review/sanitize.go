@@ -157,13 +157,9 @@ func Sanitize(r Review, grounding Grounding) Review {
 		findings = append(findings, finding)
 	}
 
-	blocking := false
 	for index := range findings {
 		findings[index].ID = fmt.Sprintf("F%d", index+1)
 		findings[index].Anchored = true
-		if findings[index].Severity == SeverityBlocking {
-			blocking = true
-		}
 	}
 	out.Findings = findings
 
@@ -180,21 +176,32 @@ func Sanitize(r Review, grounding Grounding) Review {
 		}
 	}
 
-	// The server owns safeToMerge: a blocking finding always wins, and an empty
-	// review with a false verdict is contradictory because nothing is actionable.
-	// A hidden blocking finding is different: the model still called it blocking,
-	// so the verdict stays conservative instead of flipping to safe.
-	if blocking || out.UnverifiedBlocking > 0 {
-		if out.Verdict.SafeToMerge {
-			out.Verdict.Overridden = true
-		}
-		out.Verdict.SafeToMerge = false
-	}
-	if len(findings) == 0 && !out.Verdict.SafeToMerge && out.UnverifiedBlocking == 0 {
-		out.Verdict.SafeToMerge = true
-		out.Verdict.Overridden = true
-	}
+	ApplyVerdictRule(&out)
 	return out
+}
+
+// ApplyVerdictRule enforces the server-owned safeToMerge rule. A blocking
+// finding or an unverified blocking finding always wins; an empty review with
+// nothing blocking cannot stay unsafe. delete_finding calls it after removing a
+// finding so the verdict stays consistent without reparsing the diff.
+func ApplyVerdictRule(r *Review) {
+	blocking := false
+	for _, finding := range r.Findings {
+		if finding.Severity == SeverityBlocking {
+			blocking = true
+			break
+		}
+	}
+	if blocking || r.UnverifiedBlocking > 0 {
+		if r.Verdict.SafeToMerge {
+			r.Verdict.Overridden = true
+		}
+		r.Verdict.SafeToMerge = false
+	}
+	if len(r.Findings) == 0 && !r.Verdict.SafeToMerge && r.UnverifiedBlocking == 0 {
+		r.Verdict.SafeToMerge = true
+		r.Verdict.Overridden = true
+	}
 }
 
 func severityRank(severity Severity) int {

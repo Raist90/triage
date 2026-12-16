@@ -4,29 +4,6 @@ export type ClientOptions = {
   baseUrl: "http://127.0.0.1" | (string & {});
 };
 
-export type ActionResponse = {
-  artifact?: Artifact;
-  job?: Job;
-  /**
-   * The artifact was produced for an older commit
-   */
-  stale?: boolean;
-};
-
-export type ActionView = {
-  /**
-   * Model id used when the request omits one
-   */
-  defaultModel?: string;
-  id: string;
-  kind: "explain" | "review";
-  label: string;
-  /**
-   * Selectable models whose backend CLI is installed
-   */
-  models?: Array<ModelView>;
-};
-
 export type ApiError = {
   error: ErrorBody;
 };
@@ -36,10 +13,26 @@ export type Artifact = {
   createdAt: string;
   markdown: string;
   model: string;
+  /**
+   * Who produced the artifact; empty means an older in-app artifact
+   */
+  origin?: "app" | "mcp";
   promptVersion: string;
   review?: Review;
   sha: string;
+  /**
+   * Optional reviewer name supplied through MCP for display
+   */
+  signature?: string;
   usage: Usage;
+};
+
+export type ArtifactResponse = {
+  artifact?: Artifact;
+  /**
+   * The artifact was produced for an older commit
+   */
+  stale?: boolean;
 };
 
 export type ChangeCounts = {
@@ -106,11 +99,6 @@ export type Complexity = {
 };
 
 export type ConfigResponse = {
-  actions: Array<ActionView>;
-  /**
-   * Why the action list is empty, when it is
-   */
-  actionsReason?: string;
   /**
    * Set when the config file could not be read or parsed
    */
@@ -141,6 +129,15 @@ export type DroppedFinding = {
   reason: string;
   severity: "blocking" | "warning" | "nitpick" | "praise";
   title: string;
+};
+
+export type Entry = {
+  body: string;
+  createdAt: string;
+  id: string;
+  source: string;
+  title: string;
+  url?: string;
 };
 
 export type ErrorBody = {
@@ -245,26 +242,6 @@ export type InlineComment = {
   startLine?: number;
 };
 
-export type Job = {
-  action: string;
-  error?: string;
-  number?: number;
-  repo?: string;
-  sha: string;
-  startedAt: string;
-  /**
-   * Job lifecycle state
-   */
-  status:
-    | "queued"
-    | "preparing"
-    | "running"
-    | "validating"
-    | "done"
-    | "failed"
-    | "canceled";
-};
-
 export type Line = {
   /**
    * Row kind in the unified diff
@@ -294,14 +271,6 @@ export type MergeRequest = {
    * Head commit the user reviewed
    */
   sha: string;
-};
-
-export type ModelView = {
-  /**
-   * Model id sent back in the run request
-   */
-  id: string;
-  label: string;
 };
 
 export type OkResponse = {
@@ -393,14 +362,14 @@ export type Pr = {
 };
 
 export type PrDetailResponse = {
+  /**
+   * Stored context entries for this pull request
+   */
+  context: Array<Entry>;
   pr: Pr;
 };
 
 export type PublishDraftRequest = {
-  /**
-   * Review action whose findings to publish
-   */
-  actionID: string;
   /**
    * Replace the viewer's Triage-authored pending review, if one exists
    */
@@ -419,19 +388,9 @@ export type PublishDraftResponse = {
   reviewID: number;
 };
 
-export type RepoReviewView = {
-  available: boolean;
-  /**
-   * Why review is unavailable, when it is
-   */
-  reason?: string;
-};
-
 export type RepoView = {
-  actions: boolean;
   name: string;
   owner: string;
-  review: RepoReviewView;
 };
 
 export type Response = {
@@ -473,13 +432,6 @@ export type ReviewSignals = {
   noTests?: boolean;
   renameRipples?: number;
   rewrites?: number;
-};
-
-export type RunActionBody = {
-  /**
-   * Model id from the action's models list
-   */
-  model?: string;
 };
 
 export type SemanticChange = {
@@ -694,7 +646,7 @@ export type GetPrData = {
   };
   query?: {
     /**
-     * Bypass the cached response
+     * Bypass the cached head and diff
      */
     refresh?: boolean;
   };
@@ -719,7 +671,7 @@ export type GetPrResponses = {
 
 export type GetPrResponse = GetPrResponses[keyof GetPrResponses];
 
-export type GetActionData = {
+export type GetArtifactData = {
   body?: never;
   path: {
     /**
@@ -735,172 +687,32 @@ export type GetActionData = {
      */
     number: number;
     /**
-     * Action id from GET /config
+     * Artifact kind: review or explain
      */
-    actionID: string;
+    kind: string;
   };
   query?: never;
-  url: "/pr/{owner}/{repo}/{number}/actions/{actionID}";
+  url: "/pr/{owner}/{repo}/{number}/artifacts/{kind}";
 };
 
-export type GetActionErrors = {
+export type GetArtifactErrors = {
   /**
-   * Bad Request
+   * Error
    */
-  400: ApiError;
-  /**
-   * Not Found
-   */
-  404: ApiError;
-  /**
-   * Unprocessable Entity
-   */
-  422: ApiError;
-  /**
-   * Internal Server Error
-   */
-  500: ApiError;
-  /**
-   * Service Unavailable
-   */
-  503: ApiError;
+  default: ApiError;
 };
 
-export type GetActionError = GetActionErrors[keyof GetActionErrors];
+export type GetArtifactError = GetArtifactErrors[keyof GetArtifactErrors];
 
-export type GetActionResponses = {
+export type GetArtifactResponses = {
   /**
    * OK
    */
-  200: ActionResponse;
+  200: ArtifactResponse;
 };
 
-export type GetActionResponse = GetActionResponses[keyof GetActionResponses];
-
-export type RunActionData = {
-  body?: RunActionBody;
-  path: {
-    /**
-     * Repository owner
-     */
-    owner: string;
-    /**
-     * Repository name
-     */
-    repo: string;
-    /**
-     * Pull request number
-     */
-    number: number;
-    /**
-     * Action id from GET /config
-     */
-    actionID: string;
-  };
-  query?: never;
-  url: "/pr/{owner}/{repo}/{number}/actions/{actionID}";
-};
-
-export type RunActionErrors = {
-  /**
-   * Bad Request
-   */
-  400: ApiError;
-  /**
-   * Not Found
-   */
-  404: ApiError;
-  /**
-   * Unprocessable Entity
-   */
-  422: ApiError;
-  /**
-   * Internal Server Error
-   */
-  500: ApiError;
-  /**
-   * Bad Gateway
-   */
-  502: ApiError;
-  /**
-   * Service Unavailable
-   */
-  503: ApiError;
-  /**
-   * Gateway Timeout
-   */
-  504: ApiError;
-};
-
-export type RunActionError = RunActionErrors[keyof RunActionErrors];
-
-export type RunActionResponses = {
-  /**
-   * OK
-   */
-  200: ActionResponse;
-};
-
-export type RunActionResponse = RunActionResponses[keyof RunActionResponses];
-
-export type CancelActionData = {
-  body?: never;
-  path: {
-    /**
-     * Repository owner
-     */
-    owner: string;
-    /**
-     * Repository name
-     */
-    repo: string;
-    /**
-     * Pull request number
-     */
-    number: number;
-    /**
-     * Action id from GET /config
-     */
-    actionID: string;
-  };
-  query?: never;
-  url: "/pr/{owner}/{repo}/{number}/actions/{actionID}/cancel";
-};
-
-export type CancelActionErrors = {
-  /**
-   * Bad Request
-   */
-  400: ApiError;
-  /**
-   * Not Found
-   */
-  404: ApiError;
-  /**
-   * Unprocessable Entity
-   */
-  422: ApiError;
-  /**
-   * Internal Server Error
-   */
-  500: ApiError;
-  /**
-   * Service Unavailable
-   */
-  503: ApiError;
-};
-
-export type CancelActionError = CancelActionErrors[keyof CancelActionErrors];
-
-export type CancelActionResponses = {
-  /**
-   * OK
-   */
-  200: ActionResponse;
-};
-
-export type CancelActionResponse =
-  CancelActionResponses[keyof CancelActionResponses];
+export type GetArtifactResponse =
+  GetArtifactResponses[keyof GetArtifactResponses];
 
 export type ClosePrData = {
   body?: never;

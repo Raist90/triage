@@ -1,13 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ErrorState } from "../../components/ErrorState";
-import { describeError, getConfig, getPR } from "../../lib/api";
+import { describeError, getPR } from "../../lib/api";
 import { cx } from "../../lib/cx";
 import { useLiveRefresh } from "../../lib/liveRefresh";
 import { loadDiffForHead } from "../../lib/prRefresh";
 import type { InlineComment, ReviewFinding } from "../../lib/types";
 import { useUIStore } from "../../stores/ui";
-import { useAction } from "./action/useAction";
 import { ContextRow } from "./detail/ContextRow";
 import { DetailSkeleton } from "./detail/DetailSkeleton";
 import { DiffDocument } from "./detail/DiffDocument";
@@ -17,6 +16,7 @@ import { PRDetailContext } from "./detail/PRDetailContext";
 import { PRStatePanel } from "./detail/PRStatePanel";
 import { PRSummary } from "./detail/PRSummary";
 import { ReviewBar } from "./detail/ReviewBar";
+import { useArtifact } from "./detail/useArtifact";
 import { usePRMutations } from "./detail/usePRMutations";
 import { useReview } from "./detail/useReview";
 import type { DiffTarget } from "./diff/diffSelection";
@@ -29,9 +29,8 @@ type PRDetailProps = {
 };
 
 export function PRDetail({ repo, number }: PRDetailProps) {
-  // Remount per PR so action state (stream, artifact, phase) can never leak
-  // from one pull request into the next. The query keys already do this for
-  // server data; this covers the local run state in useAction.
+  // Remount per PR so local UI state (context expansion, diff jump target) can
+  // never leak from one pull request into the next.
   return <PRDetailBody key={`${repo}#${number}`} repo={repo} number={number} />;
 }
 
@@ -106,50 +105,20 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
     enabled: headSHA !== "" && isOpen,
   });
 
-  const configQuery = useQuery({ queryKey: ["config"], queryFn: getConfig });
-  const configuredRepo = configQuery.data?.repos.find(
-    (item) => `${item.owner}/${item.name}`.toLowerCase() === repo.toLowerCase(),
-  );
-  const explainAction = configuredRepo?.actions
-    ? (configQuery.data?.actions.find((item) => item.kind === "explain") ??
-      null)
-    : null;
-  const reviewAction = configuredRepo?.actions
-    ? (configQuery.data?.actions.find((item) => item.kind === "review") ?? null)
-    : null;
-  const explain = useAction(
+  const reviewArtifactQuery = useArtifact(
     repo,
     number,
-    explainAction,
-    explainAction !== null && isOpen,
+    "review",
+    Boolean(isOpen),
   );
-  const reviewController = useAction(
+  const explainArtifactQuery = useArtifact(
     repo,
     number,
-    reviewAction,
-    reviewAction !== null && isOpen,
+    "explain",
+    Boolean(isOpen),
   );
-  const reviewModels = reviewAction?.models ?? [];
-  const [selectedReviewModel, setSelectedReviewModel] = useState<string | null>(
-    null,
-  );
-  const reviewArtifactModel = reviewController.artifact?.model;
-  const availableModel = (id: string | null | undefined) =>
-    id && reviewModels.some((model) => model.id === id) ? id : undefined;
-  const reviewModel =
-    availableModel(selectedReviewModel) ??
-    availableModel(reviewArtifactModel) ??
-    reviewAction?.defaultModel;
   const review = useReview(repo, number);
   const mutations = usePRMutations(repo, number);
-
-  // Two different facts: the repository can host a review (local clone), and
-  // an action is actually configured to run it.
-  const reviewConfigured = configuredRepo?.review.available ?? false;
-  const reviewAvailable =
-    reviewConfigured &&
-    reviewController.enabled &&
-    reviewController.action !== null;
 
   // The diff is the document; comments only load while the PR is open.
   const diffComments = useDiffComments(repo, number, Boolean(isOpen));
@@ -264,11 +233,18 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
 
   // The bar's review line comes from the review artifact, not from the list's
   // reviewSummary (detail responses do not carry it).
-  const artifactReview = reviewController.artifact?.review;
+  const artifact = reviewArtifactQuery.artifact;
+  const artifactReview = artifact?.review;
   const reviewStale = Boolean(
-    reviewController.artifact &&
-    (reviewController.stale ||
-      (pr?.headSHA !== "" && reviewController.artifact.sha !== pr?.headSHA)),
+    artifact &&
+    (reviewArtifactQuery.stale ||
+      (pr?.headSHA !== "" && artifact.sha !== pr?.headSHA)),
+  );
+  const explainStale = Boolean(
+    explainArtifactQuery.artifact &&
+    (explainArtifactQuery.stale ||
+      (pr?.headSHA !== "" &&
+        explainArtifactQuery.artifact.sha !== pr?.headSHA)),
   );
   const currentReview = reviewStale ? undefined : artifactReview;
 
@@ -279,9 +255,8 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
     [pr, mutations, review],
   );
 
-  // Findings re-render every hunk that reads the context; a run that only
-  // streams text must not create a new value.
-  const artifact = reviewController.artifact;
+  // Findings re-render every hunk that reads the context, so keep the value
+  // stable unless the artifact or staleness actually changes.
   const findingsValue = useMemo(
     () => ({
       review: currentReview,
@@ -346,6 +321,7 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
                 <div className="flex min-h-0 min-w-0 flex-col">
                   <ContextRow
                     description={detail.pr.description}
+                    entries={detailQuery.data?.context ?? []}
                     open={contextOpen}
                     onToggle={() => setContextOpen((current) => !current)}
                   />
@@ -359,16 +335,10 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
                 </div>
                 <ReviewBar
                   pr={detail.pr}
-                  review={reviewController}
-                  explain={explain}
-                  reviewModels={reviewModels}
-                  reviewModel={reviewModel}
-                  onReviewModelChange={setSelectedReviewModel}
-                  reviewAvailable={reviewAvailable}
-                  reviewConfigured={reviewConfigured}
-                  stale={reviewStale}
-                  unavailableReason={configuredRepo?.review.reason}
-                  configPath={configQuery.data?.configPath}
+                  reviewArtifact={artifact}
+                  explainArtifact={explainArtifactQuery.artifact}
+                  reviewStale={reviewStale}
+                  explainStale={explainStale}
                   onFocusFinding={focusFinding}
                   inlineComments={diffComments.comments}
                   onFocusComment={focusComment}

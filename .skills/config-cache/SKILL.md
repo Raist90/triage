@@ -40,9 +40,9 @@ edited:
   on `Config.Problem`. The app still starts; `GET /config` returns `configPath`
   and `configError`, and Settings shows both.
 
-`Tabs`, `Cache` TTLs and `Actions` stay in Go. Tabs are product structure, and
-the action model, budget and prompt are server-side only. `GET /config` returns
-an `actions` list plus `actionsReason`, never the internals. See
+`Tabs` and `Cache` TTLs stay in Go. Tabs are product structure; model choice
+and prompts belong to the user's harness. `GET /config` returns user, repos,
+tabs, linear, `configPath` and `configError`, never action availability. See
 `skill://actions`.
 
 Migration rule: every hardcoded value must sit behind the `Config` struct. Do not
@@ -96,8 +96,9 @@ Rate limits are a product constraint. Cache aggressively, especially in dev.
   `internal/api/cache.go`) carries a version suffix: bump it whenever the cached
   comment shape changes, so upgraded installs never decode old entries into the
   new shape.
-- Claude artifacts live under `~/.triage/artifacts`; they are disposable and
-  never contain tokens. Explain and Review share that tree: one file per SHA,
-  action and prompt version.
+- Review and Explain artifacts live under `~/.triage/artifacts`; they are
+  disposable and never contain tokens. One file per SHA and action. PR context
+  lives under `~/.triage/context` and is never removed by cache invalidation or
+  artifact clearing.
 - In dev, long TTLs are correct behavior. Never bypass the cache to "make it
   faster" — fix the cache.

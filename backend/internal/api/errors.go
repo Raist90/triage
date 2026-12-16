@@ -19,14 +19,15 @@ type ErrorBody struct {
 
 // Error codes.
 const (
-	codeUnauthorized     = "unauthorized"
-	codeNotFound         = "not_found"
-	codeMethodNotAllowed = "method_not_allowed"
-	codeCache            = "cache_error"
-	codeGitHub           = "github_error"
-	codeBadRequest       = "bad_request"
-	codeConflict         = "conflict"
-	codeInternal         = "internal_error"
+	codeUnauthorized      = "unauthorized"
+	codeNotFound          = "not_found"
+	codeMethodNotAllowed  = "method_not_allowed"
+	codeCache             = "cache_error"
+	codeGitHub            = "github_error"
+	codeBadRequest        = "bad_request"
+	codeConflict          = "conflict"
+	codeInternal          = "internal_error"
+	codeRepoNotConfigured = "repo_not_configured"
 	// Review errors. The webview maps these to readable copy.
 	codeReviewStale = "review_stale"
 )

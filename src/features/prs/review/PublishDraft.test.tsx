@@ -31,7 +31,6 @@ function renderDraft({
     <PublishDraft
       repo="acme/web"
       number={42}
-      actionID="review-1"
       findings={findings}
       comments={comments}
       pending={pending}

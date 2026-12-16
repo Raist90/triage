@@ -1,0 +1,234 @@
+package api
+
+import (
+	"io"
+	"net/http"
+
+	"github.com/Raist90/triage/backend/internal/mcp"
+)
+
+// newMCPService registers every harness tool beside the existing API helpers.
+// Tool handlers only read Triage state or write Triage artifacts; none calls a
+// GitHub write route.
+func (s *Server) newMCPService() *mcp.Service {
+	service := mcp.NewService()
+	service.Register(mcp.Tool{
+		Name:        "list_prs",
+		Description: "List pull requests with repo, number, title, author, head SHA, branch, base branch, draft state, reviewer request, viewer review and Triage review status (none, current, stale).",
+		InputSchema: objectSchema(map[string]any{
+			"tab":     stringEnumSchema([]string{"mine", "review", "all"}, "Which tab to list; defaults to review."),
+			"repo":    stringSchema("Optional tracked owner/name repository filter."),
+			"refresh": boolSchema("Bypass the cached provider response."),
+		}),
+		Handler: s.mcpListPRs,
+	})
+	service.Register(mcp.Tool{
+		Name:        "get_pr",
+		Description: "Return one PR with metadata, resolved context, current or stale review summary and whether an explain artifact exists.",
+		InputSchema: objectSchema(
+			map[string]any{
+				"repo":   stringSchema("Tracked owner/name repository."),
+				"number": integerSchema("Pull request number."),
+			},
+			"repo", "number",
+		),
+		Handler: s.mcpGetPR,
+	})
+	service.Register(mcp.Tool{
+		Name:        "get_diff",
+		Description: "Return a bounded semantic report with changed files and raw patches for files sem does not cover.",
+		InputSchema: objectSchema(
+			map[string]any{
+				"repo":   stringSchema("Tracked owner/name repository."),
+				"number": integerSchema("Pull request number."),
+			},
+			"repo", "number",
+		),
+		Handler: s.mcpGetDiff,
+	})
+	service.Register(mcp.Tool{
+		Name:        "start_review",
+		Description: "Ensure the PR worktree at the current head and return the versioned review guide, PR brief, context, guidelines, worktree path and bounded diff.",
+		InputSchema: objectSchema(
+			map[string]any{
+				"repo":   stringSchema("Tracked owner/name repository."),
+				"number": integerSchema("Pull request number."),
+			},
+			"repo", "number",
+		),
+		Handler: s.mcpStartReview,
+	})
+	service.Register(mcp.Tool{
+		Name:        "save_review",
+		Description: "Validate findings against the changed lines and store a review for the current head. Replaces any existing review at that head.",
+		InputSchema: objectSchema(
+			map[string]any{
+				"repo":       stringSchema("Tracked owner/name repository."),
+				"number":     integerSchema("Pull request number."),
+				"headSHA":    stringSchema("Head SHA returned by start_review."),
+				"reviewedBy": stringSchema("Optional display signature, capped at 80 characters."),
+				"verdict": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"safeToMerge": map[string]any{"type": "boolean"},
+						"summary":     map[string]any{"type": "string"},
+					},
+					"required": []string{"safeToMerge"},
+				},
+				"findings": map[string]any{
+					"type": "array",
+					"items": map[string]any{
+						"type": "object",
+						"properties": map[string]any{
+							"severity":       stringEnumSchema([]string{"blocking", "warning", "nitpick", "praise"}, "Severity."),
+							"category":       stringEnumSchema([]string{"risk", "design", "architecture", "conventions", "tests"}, "Category."),
+							"title":          stringSchema("Short finding title."),
+							"claim":          stringSchema("What is wrong and why."),
+							"suggestion":     stringSchema("Optional fix."),
+							"file":           stringSchema("Changed file path."),
+							"evidence":       stringSchema("One exact changed line copied from the diff."),
+							"entity":         stringSchema("Optional changed entity name."),
+							"guideline":      stringSchema("Optional guideline file."),
+							"guidelineQuote": stringSchema("Exact rule quoted from the guidelines for conventions findings."),
+						},
+						"required": []string{"severity", "category", "title", "claim", "file", "evidence"},
+					},
+				},
+			},
+			"repo", "number", "headSHA", "verdict", "findings",
+		),
+		Handler: s.mcpSaveReview,
+	})
+	service.Register(mcp.Tool{
+		Name:        "delete_finding",
+		Description: "Remove one finding from the latest Triage review for the PR, keeping the remaining finding IDs stable.",
+		InputSchema: objectSchema(
+			map[string]any{
+				"repo":      stringSchema("Tracked owner/name repository."),
+				"number":    integerSchema("Pull request number."),
+				"findingID": stringSchema("Finding id such as F1."),
+			},
+			"repo", "number", "findingID",
+		),
+		Handler: s.mcpDeleteFinding,
+	})
+	service.Register(mcp.Tool{
+		Name:        "clear_review",
+		Description: "Delete every Triage review artifact for the PR and remove its worktree.",
+		InputSchema: objectSchema(
+			map[string]any{
+				"repo":   stringSchema("Tracked owner/name repository."),
+				"number": integerSchema("Pull request number."),
+			},
+			"repo", "number",
+		),
+		Handler: s.mcpClearReview,
+	})
+	service.Register(mcp.Tool{
+		Name:        "add_context",
+		Description: "Append one context entry to the PR and return the stored entry with its C<n> id.",
+		InputSchema: objectSchema(
+			map[string]any{
+				"repo":   stringSchema("Tracked owner/name repository."),
+				"number": integerSchema("Pull request number."),
+				"source": stringSchema("Short source label such as linear, note or url."),
+				"title":  stringSchema("Entry title."),
+				"url":    stringSchema("Optional http or https link."),
+				"body":   stringSchema("Markdown body, up to 8 KB."),
+			},
+			"repo", "number", "source", "title", "body",
+		),
+		Handler: s.mcpAddContext,
+	})
+	service.Register(mcp.Tool{
+		Name:        "remove_context",
+		Description: "Remove one context entry from the PR.",
+		InputSchema: objectSchema(
+			map[string]any{
+				"repo":    stringSchema("Tracked owner/name repository."),
+				"number":  integerSchema("Pull request number."),
+				"entryID": stringSchema("Context entry id such as C1."),
+			},
+			"repo", "number", "entryID",
+		),
+		Handler: s.mcpRemoveContext,
+	})
+	service.Register(mcp.Tool{
+		Name:        "write_explain",
+		Description: "Store an Explain answer for the current head.",
+		InputSchema: objectSchema(
+			map[string]any{
+				"repo":       stringSchema("Tracked owner/name repository."),
+				"number":     integerSchema("Pull request number."),
+				"headSHA":    stringSchema("Head SHA the explanation describes."),
+				"markdown":   stringSchema("Explanation markdown."),
+				"reviewedBy": stringSchema("Optional display signature, capped at 80 characters."),
+			},
+			"repo", "number", "headSHA", "markdown",
+		),
+		Handler: s.mcpWriteExplain,
+	})
+	return service
+}
+
+func objectSchema(properties map[string]any, required ...string) map[string]any {
+	schema := map[string]any{
+		"type":                 "object",
+		"properties":           properties,
+		"additionalProperties": false,
+	}
+	if len(required) > 0 {
+		schema["required"] = required
+	}
+	return schema
+}
+
+func stringSchema(description string) map[string]any {
+	return map[string]any{"type": "string", "description": description}
+}
+
+func boolSchema(description string) map[string]any {
+	return map[string]any{"type": "boolean", "description": description}
+}
+
+func integerSchema(description string) map[string]any {
+	return map[string]any{"type": "integer", "minimum": 1, "description": description}
+}
+
+func stringEnumSchema(values []string, description string) map[string]any {
+	return map[string]any{"type": "string", "enum": values, "description": description}
+}
+
+// handleMCPRPC serves POST /mcp/rpc as newline-free JSON-RPC. It bypasses Huma
+// because harnesses, not the webview, call it and the OpenAPI document is not
+// an MCP schema.
+func (s *Server) handleMCPRPC(w http.ResponseWriter, r *http.Request) {
+	if s.mcp == nil {
+		writeError(w, http.StatusServiceUnavailable, codeInternal, "MCP is not configured")
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, codeBadRequest, "failed to read MCP request")
+		return
+	}
+	response, respond := s.mcp.Handle(r.Context(), body)
+	if !respond || len(response) == 0 {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(response)
+}
+
+// mcpToolError converts an internal envelope into a stable MCP tool error.
+func mcpToolError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if apiErr, ok := err.(*apiError); ok {
+		return &mcp.Error{Code: apiErr.ErrorEnvelope.Error.Code, Message: apiErr.ErrorEnvelope.Error.Message}
+	}
+	return &mcp.Error{Code: "internal_error", Message: err.Error()}
+}
