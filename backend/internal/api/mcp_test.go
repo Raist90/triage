@@ -682,6 +682,127 @@ func TestMCPStartReviewBoundsLargeDescription(t *testing.T) {
 	}
 }
 
+func TestMCPStartReviewLargeDescriptionWithStoredEntries(t *testing.T) {
+	api := newTestAPI(t)
+	api.provider.description = strings.Repeat("d", 5000) + "\nlast line\n"
+	if _, err := api.context.Add("acme", "web", 1, contextstore.Input{
+		Source: "linear", Title: "Issue", Body: "Stored context requirement",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	briefOut, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1})
+	if isErr {
+		t.Fatalf("start_review error = %v", briefOut)
+	}
+	pr := briefOut["pr"].(map[string]any)
+	if got := pr["description"].(string); got != "" {
+		t.Fatalf("large pr.description was not omitted: %d runes", len([]rune(got)))
+	}
+	if ctx := briefOut["context"].(map[string]any); ctx["source"] != "entries" {
+		t.Fatalf("context = %v, want entries", ctx)
+	}
+	contextPath := ""
+	for _, section := range briefOut["sections"].([]any) {
+		if section.(map[string]any)["name"] == "context" {
+			contextPath = section.(map[string]any)["path"].(string)
+		}
+	}
+	if contextPath == "" {
+		t.Fatal("context section missing from manifest")
+	}
+	data, err := os.ReadFile(contextPath)
+	if err != nil {
+		t.Fatalf("read context section: %v", err)
+	}
+	text := string(data)
+	if !strings.Contains(text, "Stored context requirement") || !strings.Contains(text, strings.Repeat("d", 5000)) {
+		t.Fatalf("context.md lost entries or full PR description: %q", text)
+	}
+}
+
+func TestMCPStartReviewLargeStoredContextPreview(t *testing.T) {
+	api := newTestAPI(t)
+	body := strings.Repeat("c", 6000)
+	if _, err := api.context.Add("acme", "web", 1, contextstore.Input{
+		Source: "linear", Title: "Large issue", Body: body,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	briefOut, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1})
+	if isErr {
+		t.Fatalf("start_review error = %v", briefOut)
+	}
+	ctx := briefOut["context"].(map[string]any)
+	if ctx["source"] != "entries" || int(ctx["entryCount"].(float64)) != 1 {
+		t.Fatalf("context = %v, want entries with entryCount 1", ctx)
+	}
+	preview, _ := ctx["preview"].(string)
+	if preview == "" || len([]rune(preview)) > contextPreviewRunes+1 {
+		t.Fatalf("preview rune length = %d, want non-empty and at most %d", len([]rune(preview)), contextPreviewRunes+1)
+	}
+	if entries, ok := ctx["entries"].([]any); !ok || len(entries) != 0 {
+		t.Fatalf("manifest inline entries = %v, want empty", ctx["entries"])
+	}
+	if strings.Contains(preview, body) {
+		t.Fatal("preview carried the full entry body")
+	}
+	encoded, _ := json.Marshal(briefOut)
+	if len(encoded) >= 8<<10 {
+		t.Fatalf("start_review result is %d bytes, want under 8 KB", len(encoded))
+	}
+	contextPath := ""
+	for _, section := range briefOut["sections"].([]any) {
+		if section.(map[string]any)["name"] == "context" {
+			contextPath = section.(map[string]any)["path"].(string)
+		}
+	}
+	if contextPath == "" {
+		t.Fatal("context section missing from manifest")
+	}
+	data, err := os.ReadFile(contextPath)
+	if err != nil {
+		t.Fatalf("read context section: %v", err)
+	}
+	if !strings.Contains(string(data), body) {
+		t.Fatal("full stored context body missing from context.md")
+	}
+
+	// Unit coverage for rune truncation on multi-byte preview text.
+	truncated := contextPreview(review.ResolvedContext{Source: "entries"}, strings.Repeat("é", contextPreviewRunes+10))
+	if !strings.HasSuffix(truncated.Preview, "…") || len([]rune(truncated.Preview)) != contextPreviewRunes+1 {
+		t.Fatalf("unicode preview length = %d, want %d with ellipsis", len([]rune(truncated.Preview)), contextPreviewRunes+1)
+	}
+}
+
+func TestMCPClearWorktreesHandlerClearsBriefs(t *testing.T) {
+	api := newTestAPI(t)
+	brief, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1})
+	if isErr {
+		t.Fatalf("start_review error = %v", brief)
+	}
+	briefDir := brief["briefDir"].(string)
+	out, err := api.server.clearWorktreesHandler(context.Background(), &struct{}{})
+	if err != nil {
+		t.Fatalf("clearWorktreesHandler: %v", err)
+	}
+	if out.Body.Cleared != 1 {
+		t.Fatalf("cleared = %d, want 1", out.Body.Cleared)
+	}
+	if _, err := os.Stat(briefDir); !os.IsNotExist(err) {
+		t.Fatalf("brief survived clearWorktreesHandler: %v", err)
+	}
+	if _, err := os.Stat(api.briefDir); !os.IsNotExist(err) {
+		t.Fatalf("brief root survived clearWorktreesHandler: %v", err)
+	}
+	out, err = api.server.clearWorktreesHandler(context.Background(), &struct{}{})
+	if err != nil {
+		t.Fatalf("clearWorktreesHandler with no briefs: %v", err)
+	}
+	if out.Body.Cleared != 0 {
+		t.Fatalf("cleared with no worktrees = %d, want 0", out.Body.Cleared)
+	}
+}
+
 func TestMCPGetDiffReturnsRealGitDiff(t *testing.T) {
 	api := newTestAPI(t)
 	out, isErr := callTool(t, api.server.mcp, "get_diff", map[string]any{"repo": "acme/web", "number": 1})

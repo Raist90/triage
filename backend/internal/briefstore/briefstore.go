@@ -285,10 +285,17 @@ func (s *Store) ReadSection(owner, repo string, number int, section string, offs
 	}
 	total := lineCount(textBody)
 
+	pos := offset
+	if pos < len(textBody) && !utf8.RuneStart(textBody[pos]) {
+		for pos < len(textBody) && !utf8.RuneStart(textBody[pos]) {
+			pos++
+		}
+		offset = pos
+	}
+
 	var out strings.Builder
 	returned := 0
 	more := false
-	pos := offset
 	for pos < len(textBody) {
 		if returned >= limit {
 			more = true

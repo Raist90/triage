@@ -218,9 +218,10 @@ func effortWorkflow(effort Effort) string {
 	switch effort {
 	case EffortLow:
 		return `One pass in the orchestrator, no subagents. Review only the supplied
-   sections in the manifest: diff, changed-files and context. Use read_brief
-   for slices of those sections. Do not explore the worktree unless a changed
-   line cannot be judged from the diff. Report at most 5 findings.`
+   sections in the manifest: guidelines, diff, changed-files and context. Use
+   read_brief for slices of those sections. Quote the listed guideline documents
+   for conventions findings. Do not explore the worktree unless a changed line
+   cannot be judged from the diff. Report at most 5 findings.`
 	case EffortHigh:
 		return `Spawn focused subagents in parallel, at most five, one lens each:
    - bugs and regressions;

@@ -143,6 +143,29 @@ func TestReadSectionKeepsUTF8Boundaries(t *testing.T) {
 	}
 }
 
+func TestReadSectionAlignsOffsetToRuneBoundary(t *testing.T) {
+	store := New(t.TempDir())
+	sha := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	body := "aébc\n"
+	_, _, err := store.Write("acme", "web", 1, sha, []File{
+		{Name: "instructions", Filename: "instructions.md", Body: body},
+	})
+	if err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	// Byte 2 is a continuation byte of "é", which spans bytes 1 and 2.
+	result, err := store.ReadSection("acme", "web", 1, "instructions", 2, 120)
+	if err != nil {
+		t.Fatalf("ReadSection: %v", err)
+	}
+	if !utf8.ValidString(result.Text) {
+		t.Fatalf("response is not valid UTF-8: %q", result.Text)
+	}
+	if result.Offset != 3 || result.Text != "bc" {
+		t.Fatalf("result = %+v, want offset 3 and text %q", result, "bc")
+	}
+}
+
 func TestPathChecksRemoveAndClear(t *testing.T) {
 	store := New(t.TempDir())
 	sha := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"

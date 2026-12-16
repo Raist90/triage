@@ -235,6 +235,9 @@ func TestInstructionsForEffort(t *testing.T) {
 	if strings.Contains(strings.ToLower(low), "five") || strings.Contains(strings.ToLower(low), "subagent") && !strings.Contains(low, "no subagents") {
 		t.Fatalf("low guide still fans out: %q", low)
 	}
+	if !strings.Contains(low, "guidelines, diff, changed-files and context") {
+		t.Fatalf("low guide should include guidelines section: %q", low)
+	}
 	if strings.Contains(strings.ToLower(balanced), "five") || !strings.Contains(balanced, "at most two subagents") {
 		t.Fatalf("balanced guide must not mandate five lenses: %q", balanced)
 	}

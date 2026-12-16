@@ -72,7 +72,7 @@ func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, 
 	guidelinesText := review.BoundedGuidelines(review.RenderGuidelines(guidelineDocs), budgets)
 
 	resolved := s.resolveContext(tracked.Owner, tracked.Name, number, pr)
-	contextMarkdown := renderBriefContext(resolved)
+	contextMarkdown := renderBriefContext(resolved, pr.Description)
 	inlineContext := resolved
 	if data, err := json.Marshal(resolved); err == nil && len(data) > 4<<10 {
 		inlineContext = contextPreview(resolved, contextMarkdown)
@@ -133,7 +133,7 @@ func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, 
 	}, nil
 }
 
-func renderBriefContext(c review.ResolvedContext) string {
+func renderBriefContext(c review.ResolvedContext, description string) string {
 	var out strings.Builder
 	fmt.Fprintf(&out, "Source: %s\n\n", c.Source)
 	if c.Fallback {
@@ -158,6 +158,13 @@ func renderBriefContext(c review.ResolvedContext) string {
 			out.WriteByte('\n')
 		}
 		out.WriteByte('\n')
+	}
+	if description != "" {
+		out.WriteString("## PR description\n\n")
+		out.WriteString(description)
+		if !strings.HasSuffix(description, "\n") {
+			out.WriteByte('\n')
+		}
 	}
 	return out.String()
 }
