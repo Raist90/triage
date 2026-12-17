@@ -214,6 +214,14 @@ Triage UI; MCP tools never write to GitHub.
 		MaxEvidenceRunes, MaxGuidelineRunes, MaxGuidelineQuoteRunes, MaxSummaryRunes)
 }
 
+const subagentAssignment = `Do not spawn nested orchestrators. Give each subagent the PR identity,
+   context section path, worktree path, relevant changed files, section paths
+   and line ranges, and its one question, never whole file contents. Each
+   subagent reads only the brief sections it needs through read_brief, and uses
+   a bounded file read only for changed files it cites or listed guideline
+   documents in the worktree. Never run git diff again or cat whole files.
+   Subagents do not call Triage write tools. You own save_review.`
+
 func effortWorkflow(effort Effort) string {
 	switch effort {
 	case EffortLow:
@@ -225,33 +233,19 @@ func effortWorkflow(effort Effort) string {
    for conventions findings. Do not explore the worktree unless a changed line
    cannot be judged from the diff. Report every distinct grounded finding.`
 	case EffortHigh:
-		return `Spawn focused subagents in parallel, at most five, one lens each:
+		return fmt.Sprintf(`Spawn focused subagents in parallel, at most five, one lens each:
    - bugs and regressions;
    - mismatch with the context entries;
    - maintainability and tech debt;
    - repository conventions;
    - test coverage.
-   Do not spawn nested orchestrators. Give each subagent the PR identity,
-   context section path, worktree path, relevant changed files, section paths
-   and line ranges, and its one question, never whole file contents. Each
-   subagent reads only the brief sections it needs through read_brief, and uses
-   a bounded file read only for changed files it cites or listed guideline
-   documents in the worktree. Never run git diff again or cat whole files.
-   Subagents do not call Triage write tools. You own save_review. Report every
-   distinct grounded finding in the lens.`
+   %s Report every distinct grounded finding in the lens.`, subagentAssignment)
 	default:
-		return `Spawn at most two subagents and cover all five lenses by grouping
+		return fmt.Sprintf(`Spawn at most two subagents and cover all five lenses by grouping
    them across the subagents. No lens may be skipped. Lenses: bugs and
    regressions; mismatch with the context entries; maintainability and tech
-   debt; repository conventions; test coverage. Do not spawn nested
-   orchestrators. Give each subagent the PR identity, context section path,
-   worktree path, relevant changed files, section paths and line ranges, and
-   its one question, never whole file contents. Each subagent reads only the
-   brief sections it needs through read_brief, and uses a bounded file read
-   only for changed files it cites or listed guideline documents in the
-   worktree. Never run git diff again or cat whole files. Subagents do not call
-   Triage write tools. You own save_review. Report every distinct grounded
-   finding in its lenses.`
+   debt; repository conventions; test coverage.
+   %s Report every distinct grounded finding in its lenses.`, subagentAssignment)
 	}
 }
 
