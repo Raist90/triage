@@ -16,6 +16,9 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/Raist90/triage/backend/internal/atomicfile"
+	"github.com/Raist90/triage/backend/internal/storepath"
 )
 
 const (
@@ -27,8 +30,6 @@ const (
 	MaxReadLines = 240
 
 	manifestName = "manifest.json"
-	dirMode      = 0o700
-	fileMode     = 0o600
 )
 
 // Error is a classified brief store failure with an MCP-compatible code.
@@ -123,25 +124,16 @@ func New(root string) *Store {
 }
 
 var (
-	segmentPattern  = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 	shaPattern      = regexp.MustCompile(`^[0-9a-fA-F]{7,64}$`)
 	filenamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 	namePattern     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 )
 
-func validIdentity(owner, repo string, number int) bool {
-	return validSegment(owner) && validSegment(repo) && number > 0
-}
-
-func validSegment(segment string) bool {
-	return segmentPattern.MatchString(segment) && segment != "." && segment != ".."
-}
-
 // Write replaces the PR's brief directory with files for sha and removes any
 // directory for an older head. It returns the brief directory and the manifest
 // sections.
 func (s *Store) Write(owner, repo string, number int, sha string, files []File) (string, []Section, error) {
-	if !validIdentity(owner, repo, number) {
+	if !storepath.ValidIdentity(owner, repo, number) {
 		return "", nil, invalid("invalid pull request identity")
 	}
 	if !shaPattern.MatchString(sha) {
@@ -171,18 +163,18 @@ func (s *Store) Write(owner, repo string, number int, sha string, files []File) 
 	if !s.owns(prDir) || !s.owns(dir) {
 		return "", nil, invalid("brief path is outside the store root")
 	}
-	if err := os.MkdirAll(dir, dirMode); err != nil {
+	if err := os.MkdirAll(dir, atomicfile.DirMode); err != nil {
 		return "", nil, fmt.Errorf("briefstore: create brief directory: %w", err)
 	}
-	if err := os.Chmod(dir, dirMode); err != nil {
+	if err := os.Chmod(dir, atomicfile.DirMode); err != nil {
 		return "", nil, fmt.Errorf("briefstore: chmod brief directory: %w", err)
 	}
 
 	manifest := storedManifest{SHA: sha, Sections: make([]storedSection, 0, len(files))}
 	for _, file := range files {
 		path := filepath.Join(dir, file.Filename)
-		if err := writeAtomic(path, []byte(file.Body)); err != nil {
-			return "", nil, err
+		if err := atomicfile.WriteFile(path, []byte(file.Body)); err != nil {
+			return "", nil, fmt.Errorf("briefstore: write %s: %w", file.Filename, err)
 		}
 		manifest.Sections = append(manifest.Sections, storedSection{
 			Name:      file.Name,
@@ -197,8 +189,8 @@ func (s *Store) Write(owner, repo string, number int, sha string, files []File) 
 	if err != nil {
 		return "", nil, fmt.Errorf("briefstore: encode manifest: %w", err)
 	}
-	if err := writeAtomic(filepath.Join(dir, manifestName), data); err != nil {
-		return "", nil, err
+	if err := atomicfile.WriteFile(filepath.Join(dir, manifestName), data); err != nil {
+		return "", nil, fmt.Errorf("briefstore: write %s: %w", manifestName, err)
 	}
 
 	// The current head replaces any older head directory for this PR.
@@ -233,7 +225,7 @@ func (s *Store) Write(owner, repo string, number int, sha string, files []File) 
 // manifest, starting at the given byte offset. The section name is looked up
 // in the manifest; no model path ever reaches the filesystem.
 func (s *Store) ReadSection(owner, repo string, number int, section string, offset, limit int) (ReadResult, error) {
-	if !validIdentity(owner, repo, number) {
+	if !storepath.ValidIdentity(owner, repo, number) {
 		return ReadResult{}, invalid("invalid pull request identity")
 	}
 	section = strings.TrimSpace(section)
@@ -363,7 +355,7 @@ func (s *Store) ReadSection(owner, repo string, number int, section string, offs
 
 // RemovePR removes the whole brief directory for one pull request.
 func (s *Store) RemovePR(owner, repo string, number int) error {
-	if !validIdentity(owner, repo, number) {
+	if !storepath.ValidIdentity(owner, repo, number) {
 		return invalid("invalid pull request identity")
 	}
 	s.mu.Lock()
@@ -470,34 +462,6 @@ func (s *Store) owns(path string) bool {
 		return false
 	}
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
-}
-
-func writeAtomic(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, dirMode); err != nil {
-		return fmt.Errorf("briefstore: create directory: %w", err)
-	}
-	tmp, err := os.CreateTemp(dir, ".tmp-*")
-	if err != nil {
-		return fmt.Errorf("briefstore: create temp file: %w", err)
-	}
-	name := tmp.Name()
-	defer os.Remove(name)
-	if err := tmp.Chmod(fileMode); err != nil {
-		tmp.Close()
-		return fmt.Errorf("briefstore: chmod file: %w", err)
-	}
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return fmt.Errorf("briefstore: write file: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("briefstore: write file: %w", err)
-	}
-	if err := os.Rename(name, path); err != nil {
-		return fmt.Errorf("briefstore: commit file: %w", err)
-	}
-	return nil
 }
 
 func splitLines(body string) []string {

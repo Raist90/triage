@@ -25,16 +25,16 @@ func TestWriteManifestModesAndStaleHeadCleanup(t *testing.T) {
 	if len(sections) != 2 || sections[0].Name != "instructions" || sections[0].Lines != 3 || sections[0].Bytes != len(files[0].Body) {
 		t.Fatalf("sections = %+v", sections)
 	}
-	if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != dirMode {
-		t.Fatalf("dir mode = %v, want %o", info.Mode().Perm(), dirMode)
+	if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0o700 {
+		t.Fatalf("dir mode = %v, want %o", info.Mode().Perm(), 0o700)
 	}
 	for _, sec := range sections {
 		info, err := os.Stat(sec.Path)
 		if err != nil {
 			t.Fatalf("stat %s: %v", sec.Path, err)
 		}
-		if info.Mode().Perm() != fileMode {
-			t.Fatalf("%s mode = %o, want %o", sec.Path, info.Mode().Perm(), fileMode)
+		if info.Mode().Perm() != 0o600 {
+			t.Fatalf("%s mode = %o, want %o", sec.Path, info.Mode().Perm(), 0o600)
 		}
 	}
 

@@ -10,11 +10,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Raist90/triage/backend/internal/atomicfile"
+	"github.com/Raist90/triage/backend/internal/storepath"
 )
 
 const (
@@ -82,11 +84,9 @@ func NewStore(root string) *Store {
 	return &Store{root: root}
 }
 
-var segmentPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
-
 // List returns the ordered entries for one PR. A missing file is an empty list.
 func (s *Store) List(owner, repo string, number int) ([]Entry, error) {
-	if !validIdentity(owner, repo, number) {
+	if !storepath.ValidIdentity(owner, repo, number) {
 		return nil, invalid("invalid pull request identity")
 	}
 	s.mu.Lock()
@@ -96,7 +96,7 @@ func (s *Store) List(owner, repo string, number int) ([]Entry, error) {
 
 // Add validates and appends one entry, assigning its ID and timestamp.
 func (s *Store) Add(owner, repo string, number int, input Input) (Entry, error) {
-	if !validIdentity(owner, repo, number) {
+	if !storepath.ValidIdentity(owner, repo, number) {
 		return Entry{}, invalid("invalid pull request identity")
 	}
 	entry, err := validate(input)
@@ -135,7 +135,7 @@ func (s *Store) Add(owner, repo string, number int, input Input) (Entry, error) 
 
 // Remove deletes one entry by id and returns the remaining list.
 func (s *Store) Remove(owner, repo string, number int, id string) ([]Entry, error) {
-	if !validIdentity(owner, repo, number) {
+	if !storepath.ValidIdentity(owner, repo, number) {
 		return nil, invalid("invalid pull request identity")
 	}
 	id = strings.TrimSpace(id)
@@ -238,42 +238,11 @@ func (s *Store) write(owner, repo string, number int, entries []Entry) error {
 	if err != nil {
 		return fmt.Errorf("contextstore: encode: %w", err)
 	}
-	path := s.path(owner, repo, number)
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("contextstore: create directory: %w", err)
-	}
-	tmp, err := os.CreateTemp(dir, ".tmp-*")
-	if err != nil {
-		return fmt.Errorf("contextstore: create temp file: %w", err)
-	}
-	name := tmp.Name()
-	defer os.Remove(name)
-	if err := tmp.Chmod(0o600); err != nil {
-		tmp.Close()
-		return fmt.Errorf("contextstore: chmod: %w", err)
-	}
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
+	if err := atomicfile.WriteFile(s.path(owner, repo, number), data); err != nil {
 		return fmt.Errorf("contextstore: write: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("contextstore: write: %w", err)
-	}
-	if err := os.Rename(name, path); err != nil {
-		return fmt.Errorf("contextstore: commit: %w", err)
 	}
 	return nil
 }
-
 func (s *Store) path(owner, repo string, number int) string {
 	return filepath.Join(s.root, owner, repo, strconv.Itoa(number)+".json")
-}
-
-func validIdentity(owner, repo string, number int) bool {
-	return validSegment(owner) && validSegment(repo) && number > 0
-}
-
-func validSegment(segment string) bool {
-	return segmentPattern.MatchString(segment) && segment != "." && segment != ".."
 }

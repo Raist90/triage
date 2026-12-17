@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/Raist90/triage/backend/internal/atomicfile"
 )
 
 // File is the runtime handshake written by the running sidecar.
@@ -37,29 +39,8 @@ func Write(path string, file File) error {
 	if err != nil {
 		return fmt.Errorf("runtimefile: encode: %w", err)
 	}
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("runtimefile: create directory: %w", err)
-	}
-	tmp, err := os.CreateTemp(dir, ".runtime-*")
-	if err != nil {
-		return fmt.Errorf("runtimefile: create temp file: %w", err)
-	}
-	name := tmp.Name()
-	defer os.Remove(name)
-	if err := tmp.Chmod(0o600); err != nil {
-		tmp.Close()
-		return fmt.Errorf("runtimefile: chmod: %w", err)
-	}
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
+	if err := atomicfile.WriteFile(path, data); err != nil {
 		return fmt.Errorf("runtimefile: write: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("runtimefile: write: %w", err)
-	}
-	if err := os.Rename(name, path); err != nil {
-		return fmt.Errorf("runtimefile: commit: %w", err)
 	}
 	return nil
 }

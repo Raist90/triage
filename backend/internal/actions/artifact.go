@@ -13,7 +13,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Raist90/triage/backend/internal/atomicfile"
 	"github.com/Raist90/triage/backend/internal/review"
+	"github.com/Raist90/triage/backend/internal/storepath"
 )
 
 var actionIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
@@ -77,7 +79,7 @@ func (s *Store) Get(owner, repo string, number int, sha, actionID string) (*Arti
 }
 
 func (s *Store) read(owner, repo string, number int, sha, actionID string) (*Artifact, bool) {
-	if !ValidActionID(actionID) || sha == "" {
+	if !storepath.ValidSegment(owner) || !storepath.ValidSegment(repo) || !ValidActionID(actionID) || sha == "" {
 		return nil, false
 	}
 	path := s.path(owner, repo, number, sha, actionID)
@@ -95,7 +97,7 @@ func (s *Store) read(owner, repo string, number int, sha, actionID string) (*Art
 // Latest returns the newest artifact for this PR and action, regardless of SHA.
 // Callers compare SHA to decide whether it is stale.
 func (s *Store) Latest(owner, repo string, number int, actionID string) (*Artifact, bool) {
-	if !ValidActionID(actionID) {
+	if !storepath.ValidSegment(owner) || !storepath.ValidSegment(repo) || !ValidActionID(actionID) {
 		return nil, false
 	}
 	prDir := filepath.Join(s.root, owner, repo, fmt.Sprintf("%d", number))
@@ -172,7 +174,7 @@ func (s *Store) Update(
 
 // write is the lock-free half of Put, shared with Update.
 func (s *Store) write(owner, repo string, number int, artifact Artifact) error {
-	if !ValidActionID(artifact.ActionID) || artifact.SHA == "" {
+	if !storepath.ValidSegment(owner) || !storepath.ValidSegment(repo) || !ValidActionID(artifact.ActionID) || artifact.SHA == "" {
 		return errors.New("actions: invalid artifact identity")
 	}
 	data, err := json.Marshal(artifact)
@@ -180,28 +182,8 @@ func (s *Store) write(owner, repo string, number int, artifact Artifact) error {
 		return fmt.Errorf("actions: encode artifact: %w", err)
 	}
 	path := s.path(owner, repo, number, artifact.SHA, artifact.ActionID)
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("actions: create artifact directory: %w", err)
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
-	if err != nil {
-		return fmt.Errorf("actions: create artifact temp file: %w", err)
-	}
-	tmpName := tmp.Name()
-	defer os.Remove(tmpName)
-	if err := tmp.Chmod(0o600); err != nil {
-		tmp.Close()
-		return fmt.Errorf("actions: chmod artifact: %w", err)
-	}
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
+	if err := atomicfile.WriteFile(path, data); err != nil {
 		return fmt.Errorf("actions: write artifact: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("actions: write artifact: %w", err)
-	}
-	if err := os.Rename(tmpName, path); err != nil {
-		return fmt.Errorf("actions: commit artifact: %w", err)
 	}
 	return nil
 }
@@ -209,7 +191,7 @@ func (s *Store) write(owner, repo string, number int, artifact Artifact) error {
 // Delete removes one artifact for one SHA and action. A missing file is not an
 // error.
 func (s *Store) Delete(owner, repo string, number int, sha, actionID string) error {
-	if !ValidActionID(actionID) || sha == "" {
+	if !storepath.ValidSegment(owner) || !storepath.ValidSegment(repo) || !ValidActionID(actionID) || sha == "" {
 		return errors.New("actions: invalid artifact identity")
 	}
 	s.mu.Lock()
@@ -223,7 +205,7 @@ func (s *Store) Delete(owner, repo string, number int, sha, actionID string) err
 // DeleteAction removes every artifact for one PR and action across all SHAs
 // and returns how many files were removed.
 func (s *Store) DeleteAction(owner, repo string, number int, actionID string) (int, error) {
-	if !ValidActionID(actionID) {
+	if !storepath.ValidSegment(owner) || !storepath.ValidSegment(repo) || !ValidActionID(actionID) {
 		return 0, errors.New("actions: invalid action id")
 	}
 	s.mu.Lock()
