@@ -110,6 +110,9 @@ func Sanitize(r Review, grounding Grounding) Review {
 
 		key := dedupeKey(grounded)
 		if _, duplicate := seen[key]; duplicate {
+			if grounded.Severity == SeverityBlocking {
+				out.UnverifiedBlocking++
+			}
 			out.Omitted++
 			drop(grounded, reasonDuplicate)
 			continue

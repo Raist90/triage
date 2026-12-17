@@ -16,6 +16,8 @@ func TestTruncateAtLine(t *testing.T) {
 		{"fits", "line one", 20, "line one", false},
 		{"newline cut", "line one\nline two", 12, "line one", true},
 		{"no newline", "abcdef", 3, "abc", true},
+		{"multi-byte rune", "éé", 3, "é", true},
+		{"single multi-byte rune", "é", 1, "", true},
 		{"zero limit", "abcdef", 0, "abcdef", false},
 	}
 	for _, tc := range cases {

@@ -1,6 +1,9 @@
 package review
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 const (
 	minPartialBytes  = 4 << 10
@@ -13,11 +16,15 @@ func truncateAtLine(value string, limit int) (string, bool) {
 	if limit <= 0 || len(value) <= limit {
 		return value, false
 	}
-	cut := value[:limit]
-	if index := strings.LastIndexByte(cut, '\n'); index > 0 {
-		cut = cut[:index]
+	cut := limit
+	if index := strings.LastIndexByte(value[:limit], '\n'); index > 0 {
+		cut = index
+	} else {
+		for cut > 0 && !utf8.RuneStart(value[cut]) {
+			cut--
+		}
 	}
-	return cut, true
+	return value[:cut], true
 }
 
 // truncateMarked cuts on a line boundary and appends a truncation marker, all

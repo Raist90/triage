@@ -210,6 +210,23 @@ func TestSanitizeDeduplicatesNormalizedTitles(t *testing.T) {
 	}
 }
 
+func TestSanitizeDuplicateBlockingKeepsVerdictUnsafe(t *testing.T) {
+	findings := []Finding{
+		finding(SeverityWarning, "Same claim", checkoutEvidence),
+		finding(SeverityBlocking, "Same claim", checkoutEvidence),
+	}
+	out := Sanitize(Review{Verdict: Verdict{SafeToMerge: true}, Findings: findings}, fixtureGrounding())
+	if len(out.Findings) != 1 || out.Omitted != 1 {
+		t.Fatalf("findings = %d omitted = %d", len(out.Findings), out.Omitted)
+	}
+	if out.UnverifiedBlocking != 1 {
+		t.Fatalf("unverified blocking = %d, want 1", out.UnverifiedBlocking)
+	}
+	if out.Verdict.SafeToMerge {
+		t.Fatal("a dropped duplicate blocking finding must keep the verdict conservative")
+	}
+}
+
 func TestValidateRejectsOverLimitFieldsWithoutTruncating(t *testing.T) {
 	long := strings.Repeat("x", 2000)
 	item := finding(SeverityWarning, long, long)
