@@ -14,8 +14,9 @@ This file is the index. Detailed conventions live in `.skills/<name>/SKILL.md`
 default path; `.skills` is the only copy. Read the owning skill before editing,
 and every listed skill when a change spans directories. Hard, always-on rules
 are in `.omp/RULES.md`. Product vocabulary belongs to `docs/GLOSSARY.md`: use its
-terms in code, UI copy, issues and agent instructions, and update the entry when
-you introduce or rename a concept.
+terms in code, UI copy, issues and agent instructions, update the entry when you
+introduce or rename one, and let the glossary name win over a skill when they
+differ.
 
 ## Stack
 
@@ -138,7 +139,7 @@ In:
 - GitHub auth via `.env`, identity via `viewer`
 - Sidebar repo selection; tabs My PRs / Review requested / All open
 - PR list with title, author, repo, branch, checks/status, review state
-- PR detail: one screen — identity bar, collapsed Context row, diff strip, one
+- PR detail: one screen — detail bar, collapsed Context row, diff strip, one
   scrolling diff, and a fixed 300px review bar (review state and finding index,
   conversation, explanation). No places or briefing.
 - Inline review findings: each finding renders as a thread on the diff line it
@@ -183,6 +184,6 @@ Out (do not build yet):
 - One owner per rule. Update the owning `.skills/<name>/SKILL.md` when a rule
   changes; this hub only routes.
 - One owner per term. `docs/GLOSSARY.md` defines product and flow vocabulary;
-  skills hold rules and do not redefine terms.
+  skills own rules and may restate terms where a rule needs them.
 - `.omp/RULES.md` intentionally repeats the handful of rules that must survive
   compaction and reach subagents; keep it short and in sync.
