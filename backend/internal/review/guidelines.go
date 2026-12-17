@@ -56,16 +56,16 @@ func GuidelineDocs(ctx context.Context, dir string) ([]GuidelineDoc, error) {
 		if limit <= 0 {
 			return "", nil
 		}
-		body, err := readGuideline(dir, rel, limit)
+		body, raw, err := readGuideline(dir, rel, limit)
 		if err != nil {
 			return "", err
 		}
-		totalBytes += len(body)
+		totalBytes += raw
 		return body, nil
 	}
 	for _, name := range guidelinePaths {
-		if ctx.Err() != nil {
-			return docs, nil
+		if err := ctx.Err(); err != nil {
+			return docs, err
 		}
 		if totalBytes >= maxGuidelineTotalBytes {
 			break
@@ -105,13 +105,12 @@ func GuidelineDocs(ctx context.Context, dir string) ([]GuidelineDoc, error) {
 	sort.Strings(paths)
 	readSkills := 0
 	for _, rel := range paths {
-		if ctx.Err() != nil {
-			return docs, nil
+		if err := ctx.Err(); err != nil {
+			return docs, err
 		}
 		if readSkills >= maxGuidelineSkillDocs || totalBytes >= maxGuidelineTotalBytes {
 			break
 		}
-		readSkills++
 		body, err := read(rel)
 		if err != nil {
 			return docs, err
@@ -119,6 +118,7 @@ func GuidelineDocs(ctx context.Context, dir string) ([]GuidelineDoc, error) {
 		if body == "" {
 			continue
 		}
+		readSkills++
 		docs = append(docs, GuidelineDoc{Path: rel, Body: body})
 	}
 	return docs, nil
@@ -170,48 +170,49 @@ func firstHeading(body string) string {
 	return ""
 }
 
-// readGuideline returns one trimmed document. A missing file or a symlink or
-// non-regular file is absent, not an error. Every component below dir is
-// checked with Lstat so a committed symlink cannot leak host files into the
-// untrusted brief. Existing files that cannot be opened or read return an
-// error so callers do not ground conventions against partial documents.
-func readGuideline(root, rel string, limit int) (string, error) {
+// readGuideline returns one trimmed document and the raw byte count consumed.
+// A missing file or a symlink or non-regular file is absent, not an error.
+// Every component below dir is checked with Lstat so a committed symlink
+// cannot leak host files into the untrusted brief. Existing files that cannot
+// be opened or read return an error so callers do not ground conventions
+// against partial documents.
+func readGuideline(root, rel string, limit int) (string, int, error) {
 	parts := strings.Split(filepath.ToSlash(rel), "/")
 	current := root
 	for index, part := range parts {
 		if part == "" || part == "." || part == ".." {
-			return "", nil
+			return "", 0, nil
 		}
 		current = filepath.Join(current, part)
 		info, err := os.Lstat(current)
 		if err != nil {
 			if os.IsNotExist(err) {
-				return "", nil
+				return "", 0, nil
 			}
-			return "", err
+			return "", 0, err
 		}
 		if index < len(parts)-1 {
 			if !info.IsDir() {
-				return "", nil
+				return "", 0, nil
 			}
 			continue
 		}
 		if !info.Mode().IsRegular() {
-			return "", nil
+			return "", 0, nil
 		}
 	}
 	file, err := os.Open(current)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return "", nil
+			return "", 0, nil
 		}
-		return "", err
+		return "", 0, err
 	}
 	defer file.Close()
 
 	data, err := io.ReadAll(io.LimitReader(file, int64(limit)))
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
-	return strings.TrimSpace(string(data)), nil
+	return strings.TrimSpace(string(data)), len(data), nil
 }

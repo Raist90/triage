@@ -2,10 +2,12 @@ package review
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestGuidelineDocsReadsRootAndSkills(t *testing.T) {
@@ -175,4 +177,113 @@ func TestGuidelineDocsErrorsOnUnreadableFiles(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestGuidelineDocsCountsWhitespaceAgainstTotalBytesCap(t *testing.T) {
+	dir := t.TempDir()
+	whitespace := strings.Repeat(" ", maxGuidelineFileBytes)
+	for index := 0; index < 4; index++ {
+		name := filepath.Join(dir, ".skills", "a-"+string(rune('a'+index)), "SKILL.md")
+		if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(whitespace), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	real := filepath.Join(dir, ".skills", "z-real", "SKILL.md")
+	if err := os.MkdirAll(filepath.Dir(real), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(real, []byte("# Real\n\nrule\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	docs, err := GuidelineDocs(context.Background(), dir)
+	if err != nil {
+		t.Fatalf("GuidelineDocs: %v", err)
+	}
+	if len(docs) != 0 {
+		t.Fatalf("docs = %+v, want whitespace-only skills to exhaust the total-byte cap", docs)
+	}
+}
+
+func TestGuidelineDocsSkipsMissingSkillFilesForCountCap(t *testing.T) {
+	dir := t.TempDir()
+	for index := 0; index < maxGuidelineSkillDocs; index++ {
+		skillDir := filepath.Join(dir, ".skills", "a-"+string(rune('0'+index/10))+string(rune('0'+index%10)))
+		if err := os.MkdirAll(skillDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if index%2 == 0 {
+			if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	real := filepath.Join(dir, ".skills", "z-real", "SKILL.md")
+	if err := os.MkdirAll(filepath.Dir(real), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(real, []byte("# Real\n\nrule\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	docs, err := GuidelineDocs(context.Background(), dir)
+	if err != nil {
+		t.Fatalf("GuidelineDocs: %v", err)
+	}
+	if len(docs) != 1 || docs[0].Path != ".skills/z-real/SKILL.md" {
+		t.Fatalf("docs = %+v, want the real skill after missing and empty directories", docs)
+	}
+}
+
+type cancelAfterContext struct {
+	remaining int
+	err       error
+}
+
+func (c *cancelAfterContext) Deadline() (time.Time, bool) { return time.Time{}, false }
+func (c *cancelAfterContext) Done() <-chan struct{}       { return nil }
+func (c *cancelAfterContext) Value(any) any               { return nil }
+func (c *cancelAfterContext) Err() error {
+	if c.remaining > 0 {
+		c.remaining--
+		return nil
+	}
+	return c.err
+}
+
+func TestGuidelineDocsReturnsErrorOnCanceledContext(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("# Agent guide\n\nUse Bun.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	real := filepath.Join(dir, ".skills", "actions", "SKILL.md")
+	if err := os.MkdirAll(filepath.Dir(real), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(real, []byte("# Actions\n\nrule\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("before read", func(t *testing.T) {
+		ctx := &cancelAfterContext{err: context.Canceled}
+		docs, err := GuidelineDocs(ctx, dir)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("err = %v, want context.Canceled", err)
+		}
+		if len(docs) != 0 {
+			t.Fatalf("docs = %+v, want none", docs)
+		}
+	})
+
+	t.Run("before skills", func(t *testing.T) {
+		ctx := &cancelAfterContext{remaining: len(guidelinePaths), err: context.Canceled}
+		docs, err := GuidelineDocs(ctx, dir)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("err = %v, want context.Canceled", err)
+		}
+		if len(docs) != 1 || docs[0].Path != "AGENTS.md" {
+			t.Fatalf("docs = %+v, want partial root doc with error", docs)
+		}
+	})
 }
