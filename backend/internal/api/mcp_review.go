@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -63,7 +64,7 @@ func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, 
 	}
 	guidelineDocs, err := review.GuidelineDocs(ctx, info.Dir)
 	if err != nil {
-		s.logger.Warn("guideline read failed", "repo", tracked.Owner+"/"+tracked.Name, "number", number, "err", err)
+		return nil, mcp.Errorf("internal_error", "failed to read repository guidelines: %v", err)
 	}
 	files := diff.Parse(unified)
 	budgets := review.BudgetsFor(effort)
@@ -71,7 +72,10 @@ func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, 
 	instructions := review.InstructionsFor(effort)
 	guidelinesText := review.BoundedGuidelines(review.RenderGuidelines(guidelineDocs), budgets)
 
-	resolved := s.resolveContext(tracked.Owner, tracked.Name, number, pr)
+	resolved, err := s.resolveContext(tracked.Owner, tracked.Name, number, pr)
+	if err != nil {
+		return nil, mcp.Errorf("internal_error", "context store failed: %v", err)
+	}
 	contextMarkdown := renderBriefContext(resolved, pr.Description)
 	changedJSON, err := json.MarshalIndent(changed, "", "  ")
 	if err != nil {
@@ -123,21 +127,107 @@ func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, 
 		Notes:    notes,
 	}
 	// The fallback context already carries the PR description; do not repeat it
-	// in PR.Description. Then drop the description or preview the context until
-	// the manifest fits the compact budget.
+	// in PR.Description. Then bound the manifest fields and drop or preview
+	// content until the response fits the compact budget.
 	if result.Context.Fallback && result.Context.Description != "" {
 		result.PR.Description = ""
 	}
-	if manifestBytes(result) >= manifestBudget {
-		result.PR.Description = ""
-		if manifestBytes(result) >= manifestBudget {
-			result.Context = contextPreview(resolved, contextMarkdown)
-		}
-	}
+	compactManifest(&result, resolved, contextMarkdown)
 	return result, nil
 }
 
-const manifestBudget = 8 << 10
+const (
+	manifestBudget              = 8 << 10
+	manifestHardTarget          = manifestBudget - 512
+	manifestMaxTitleRunes       = 200
+	manifestMaxOmittedFiles     = 20
+	manifestMaxOmittedPathRunes = 200
+	manifestMaxNoteRunes        = 400
+	manifestMaxNotes            = 8
+)
+
+// compactManifest bounds every variable field in the compact review manifest,
+// then drops optional content until the whole response fits manifestBudget.
+// Fields that had to be cut are recorded in Notes.
+func compactManifest(result *review.ReviewBrief, resolved review.ResolvedContext, rendered string) {
+	boundManifestFields(result)
+	if manifestBytes(*result) >= manifestBudget {
+		result.PR.Description = ""
+	}
+	if manifestBytes(*result) >= manifestBudget {
+		result.Context = contextPreview(resolved, rendered)
+	}
+	if manifestBytes(*result) >= manifestBudget {
+		result.Notes = nil
+		for index := range result.Sections {
+			result.Sections[index].Omitted = nil
+		}
+		if title, cut := truncateRunes(result.PR.Title, 80); cut {
+			result.PR.Title = title
+		}
+		if result.Context.Preview != "" {
+			result.Context.Preview, _ = truncateRunes(result.Context.Preview, 200)
+		}
+		if manifestBytes(*result) >= manifestBudget {
+			result.Context = review.ResolvedContext{
+				Source:   result.Context.Source,
+				Fallback: result.Context.Fallback,
+			}
+			result.PR.Title, _ = truncateRunes(result.PR.Title, 40)
+			result.PR.Description = ""
+			result.PR.URL = ""
+			result.Context.EntryCount = 0
+		}
+		result.Notes = []string{"manifest trimmed to fit the 8 KB compact budget; dropped notes, omitted lists or context preview are in the brief files"}
+		for manifestBytes(*result) >= manifestBudget && len(result.PR.Title) > 0 {
+			title := []rune(result.PR.Title)
+			result.PR.Title = string(title[:len(title)/2])
+		}
+	}
+}
+
+func boundManifestFields(result *review.ReviewBrief) {
+	if title, cut := truncateRunes(result.PR.Title, manifestMaxTitleRunes); cut {
+		result.PR.Title = title
+		result.Notes = append(result.Notes, fmt.Sprintf("PR title truncated to %d characters", manifestMaxTitleRunes))
+	}
+	for index := range result.Sections {
+		section := &result.Sections[index]
+		if len(section.Omitted) == 0 {
+			continue
+		}
+		total := len(section.Omitted)
+		omitted := make([]string, 0, min(total, manifestMaxOmittedFiles))
+		for _, path := range section.Omitted {
+			if len(omitted) >= manifestMaxOmittedFiles {
+				break
+			}
+			trimmed, _ := truncateRunes(path, manifestMaxOmittedPathRunes)
+			omitted = append(omitted, trimmed)
+		}
+		if len(omitted) < total {
+			section.Omitted = omitted
+			result.Notes = append(result.Notes, fmt.Sprintf("%s omitted list truncated to %d of %d files", section.Name, len(omitted), total))
+		}
+	}
+	if len(result.Notes) > manifestMaxNotes {
+		result.Notes = append(result.Notes[:manifestMaxNotes-1], "... additional notes truncated to fit the compact manifest")
+	}
+	for index, note := range result.Notes {
+		trimmed, cut := truncateRunes(note, manifestMaxNoteRunes)
+		if cut {
+			result.Notes[index] = trimmed
+		}
+	}
+}
+
+func truncateRunes(value string, limit int) (string, bool) {
+	runes := []rune(value)
+	if len(runes) <= limit {
+		return value, false
+	}
+	return string(runes[:limit]) + "…", true
+}
 
 func manifestBytes(brief review.ReviewBrief) int {
 	data, err := json.Marshal(brief)
@@ -329,7 +419,8 @@ func (s *Server) mcpSaveReview(ctx context.Context, raw json.RawMessage) (any, e
 	if s.artifacts == nil {
 		return nil, mcp.Errorf("internal_error", "artifact store is not configured")
 	}
-	if _, exists := s.artifacts.Get(tracked.Owner, tracked.Name, number, pr.HeadSHA, "review"); exists && !args.Replace {
+	previous, exists := s.artifacts.Get(tracked.Owner, tracked.Name, number, pr.HeadSHA, "review")
+	if exists && !args.Replace {
 		return nil, mcp.Errorf("review_exists", "a review already exists for head %s; pass replace: true to overwrite it or run the next cycle on a new head", pr.HeadSHA)
 	}
 	if s.worktrees == nil {
@@ -346,11 +437,14 @@ func (s *Server) mcpSaveReview(ctx context.Context, raw json.RawMessage) (any, e
 	files := parseGroundedFiles(ctx, unified)
 	guidelineDocs, err := review.GuidelineDocs(ctx, info.Dir)
 	if err != nil {
-		s.logger.Warn("guideline read failed", "repo", tracked.Owner+"/"+tracked.Name, "number", number, "err", err)
+		return nil, mcp.Errorf("internal_error", "failed to read repository guidelines: %v", err)
 	}
 	grounding := review.Grounding{Files: files, Guidelines: guidelineDocs}
 
 	sanitized := review.Sanitize(submitted, grounding)
+	if exists && previous != nil && previous.Review != nil {
+		preserveFindingIDs(sanitized.Findings, previous.Review.Findings)
+	}
 	artifact := actions.Artifact{
 		ActionID:  "review",
 		SHA:       pr.HeadSHA,
@@ -573,6 +667,73 @@ func (s *Server) reviewTarget(rawRepo string, number int) (config.Repo, int, err
 		return config.Repo{}, 0, err
 	}
 	return tracked, number, nil
+}
+
+// preserveFindingIDs keeps IDs for findings that already existed in the review
+// being replaced and allocates fresh IDs for new findings. Published comment
+// markers are keyed by finding ID only, so reusing an old ID for a different
+// finding would let publish skip it.
+func preserveFindingIDs(findings []review.Finding, previous []review.Finding) {
+	previousIDs := make(map[string]string, len(previous))
+	used := map[string]bool{}
+	maxID := 0
+	for _, finding := range previous {
+		if number, ok := findingIDNumber(finding.ID); ok && number > maxID {
+			maxID = number
+		}
+		if finding.ID == "" {
+			continue
+		}
+		used[finding.ID] = true
+		key := findingIdentity(finding)
+		if _, exists := previousIDs[key]; !exists {
+			previousIDs[key] = finding.ID
+		}
+	}
+	assigned := make([]string, len(findings))
+	used = map[string]bool{}
+	for index, finding := range findings {
+		if id, ok := previousIDs[findingIdentity(finding)]; ok && !used[id] {
+			assigned[index] = id
+			used[id] = true
+		}
+	}
+	next := maxID + 1
+	for index := range findings {
+		if assigned[index] != "" {
+			continue
+		}
+		for used[fmt.Sprintf("F%d", next)] {
+			next++
+		}
+		id := fmt.Sprintf("F%d", next)
+		next++
+		assigned[index] = id
+		used[id] = true
+	}
+	for index := range findings {
+		findings[index].ID = assigned[index]
+	}
+}
+
+func findingIdentity(finding review.Finding) string {
+	return strings.Join([]string{
+		finding.File,
+		strings.ToLower(strings.TrimSpace(finding.Entity)),
+		string(finding.Category),
+		strings.ToLower(strings.Join(strings.Fields(finding.Title), " ")),
+	}, "\x00")
+}
+
+func findingIDNumber(id string) (int, bool) {
+	if !strings.HasPrefix(id, "F") {
+		return 0, false
+	}
+	number, err := strconv.Atoi(strings.TrimPrefix(id, "F"))
+	if err != nil || number <= 0 {
+		return 0, false
+	}
+	return number, true
 }
 
 func parseGroundedFiles(ctx context.Context, unified []byte) []diff.File {

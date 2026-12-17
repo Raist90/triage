@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -33,6 +34,7 @@ const (
 
 type fakeProvider struct {
 	head        string
+	title       string
 	graphqlHit  atomic.Int32
 	diff        string
 	description string
@@ -41,7 +43,7 @@ type fakeProvider struct {
 
 func newFakeProvider(t *testing.T, head string, diff string) *fakeProvider {
 	t.Helper()
-	fp := &fakeProvider{head: head, diff: diff}
+	fp := &fakeProvider{head: head, diff: diff, title: "Test PR"}
 	fp.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/pulls/") {
 			w.Header().Set("ETag", `"diff-1"`)
@@ -54,31 +56,36 @@ func newFakeProvider(t *testing.T, head string, diff string) *fakeProvider {
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		w.Header().Set("Content-Type", "application/json")
+		title := fp.title
+		if title == "" {
+			title = "Test PR"
+		}
 		if strings.Contains(req.Query, "search(") {
-			fmt.Fprintf(w, `{"data":{"viewer":{"login":"viewer"},"r0":{"nodes":[{"__typename":"PullRequest","number":1,"title":"Test PR","url":"https://github.com/acme/web/pull/1","updatedAt":"2026-06-15T10:00:00Z","isDraft":false,"state":"OPEN","headRefName":"feat","headRefOid":%q,"reviewDecision":"","additions":1,"deletions":0,"changedFiles":1,"author":{"login":"author"},"repository":{"nameWithOwner":"acme/web"},"commits":{"totalCount":1,"nodes":[]},"reviewRequests":{"nodes":[]}}]}}}`, fp.head)
+			fmt.Fprintf(w, `{"data":{"viewer":{"login":"viewer"},"r0":{"nodes":[{"__typename":"PullRequest","number":1,"title":%q,"url":"https://github.com/acme/web/pull/1","updatedAt":"2026-06-15T10:00:00Z","isDraft":false,"state":"OPEN","headRefName":"feat","headRefOid":%q,"reviewDecision":"","additions":1,"deletions":0,"changedFiles":1,"author":{"login":"author"},"repository":{"nameWithOwner":"acme/web"},"commits":{"totalCount":1,"nodes":[]},"reviewRequests":{"nodes":[]}}]}}}`, title, fp.head)
 			return
 		}
 		body := fp.description
 		if body == "" {
 			body = "PR description body"
 		}
-		fmt.Fprintf(w, `{"data":{"viewer":{"login":"viewer"},"repository":{"pullRequest":{"number":1,"title":"Test PR","url":"https://github.com/acme/web/pull/1","body":%q,"state":"OPEN","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","headRefName":"feat","headRefOid":%q,"baseRefName":"main","reviewDecision":"","createdAt":"2026-06-15T09:00:00Z","updatedAt":"2026-06-15T10:00:00Z","additions":1,"deletions":0,"changedFiles":1,"author":{"login":"author"},"repository":{"nameWithOwner":"acme/web","squashMergeAllowed":true},"commits":{"totalCount":1,"nodes":[]},"comments":{"nodes":[]},"reviews":{"nodes":[]},"pendingReviews":{"nodes":[]},"reviewThreads":{"nodes":[]}}}}}`, body, fp.head)
+		fmt.Fprintf(w, `{"data":{"viewer":{"login":"viewer"},"repository":{"pullRequest":{"number":1,"title":%q,"url":"https://github.com/acme/web/pull/1","body":%q,"state":"OPEN","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","headRefName":"feat","headRefOid":%q,"baseRefName":"main","reviewDecision":"","createdAt":"2026-06-15T09:00:00Z","updatedAt":"2026-06-15T10:00:00Z","additions":1,"deletions":0,"changedFiles":1,"author":{"login":"author"},"repository":{"nameWithOwner":"acme/web","squashMergeAllowed":true},"commits":{"totalCount":1,"nodes":[]},"comments":{"nodes":[]},"reviews":{"nodes":[]},"pendingReviews":{"nodes":[]},"reviewThreads":{"nodes":[]}}}}}`, title, body, fp.head)
 	}))
 	t.Cleanup(fp.server.Close)
 	return fp
 }
 
 type testAPI struct {
-	server   *Server
-	store    *actions.Store
-	context  *contextstore.Store
-	repo     config.Repo
-	work     string
-	root     string
-	briefs   *briefstore.Store
-	briefDir string
-	head     string
-	provider *fakeProvider
+	server     *Server
+	store      *actions.Store
+	context    *contextstore.Store
+	repo       config.Repo
+	work       string
+	root       string
+	briefs     *briefstore.Store
+	briefDir   string
+	contextDir string
+	head       string
+	provider   *fakeProvider
 }
 
 func newTestAPI(t *testing.T) *testAPI {
@@ -143,7 +150,7 @@ func newTestAPI(t *testing.T) *testAPI {
 	cfg.Repos = []config.Repo{{Owner: "acme", Name: "web", Path: clone}}
 	gh := github.NewClientWithBaseURL("test", provider.server.URL+"/graphql", provider.server.URL)
 	server := NewServer(cfg, c, gh, artifacts, contexts, briefs, worktrees, "token", nil)
-	return &testAPI{server: server, store: artifacts, context: contexts, repo: cfg.Repos[0], work: clone, root: root, briefs: briefs, briefDir: briefDir, head: head, provider: provider}
+	return &testAPI{server: server, store: artifacts, context: contexts, repo: cfg.Repos[0], work: clone, root: root, briefs: briefs, briefDir: briefDir, contextDir: contextDir, head: head, provider: provider}
 }
 
 func callTool(t *testing.T, service *mcp.Service, name string, args any) (map[string]any, bool) {
@@ -1247,5 +1254,224 @@ func TestWorktreePruneRemovesLeftovers(t *testing.T) {
 	}
 	if _, err := os.Stat(brief["briefDir"].(string)); !os.IsNotExist(err) {
 		t.Fatalf("brief survived prune: %v", err)
+	}
+}
+
+func TestSameHeadReplacePreservesMatchingIDsAndAllocatesFreshIDs(t *testing.T) {
+	api := newTestAPI(t)
+	if _, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1}); isErr {
+		t.Fatal("start_review failed")
+	}
+	save := func(findings []map[string]any, replace bool) map[string]any {
+		t.Helper()
+		out, isErr := callTool(t, api.server.mcp, "save_review", map[string]any{
+			"repo": "acme/web", "number": 1, "headSHA": api.head, "replace": replace,
+			"verdict":  map[string]any{"safeToMerge": true, "summary": "ok"},
+			"findings": findings,
+		})
+		if isErr {
+			t.Fatalf("save_review error = %v", out)
+		}
+		return out
+	}
+	finding := func(title string) map[string]any {
+		return map[string]any{
+			"severity": "warning", "category": "risk", "title": title,
+			"claim": "claim", "file": "README.md", "evidence": "head",
+		}
+	}
+	first := save([]map[string]any{finding("Old finding")}, false)
+	oldID := first["findings"].([]any)[0].(map[string]any)["id"].(string)
+	if oldID != "F1" {
+		t.Fatalf("first finding id = %q, want F1", oldID)
+	}
+
+	// Publishing the old review created a comment marker for F1. Replacing the
+	// review at the same head with a different finding must not reuse F1.
+	second := save([]map[string]any{finding("New finding")}, true)
+	newID := second["findings"].([]any)[0].(map[string]any)["id"].(string)
+	if newID == oldID {
+		t.Fatalf("replacement finding reused published id %q", newID)
+	}
+	published := publishedFindingIDs([]github.InlineComment{
+		{Body: "<!-- triage:finding:" + oldID + " -->\n\n**warning** Old finding"},
+	})
+	if _, done := published[newID]; done {
+		t.Fatalf("replacement finding %s suppressed by old published marker %s", newID, oldID)
+	}
+
+	// Replacing with the same finding keeps its ID, and a new finding gets a
+	// fresh non-colliding ID.
+	third := save([]map[string]any{finding("New finding"), finding("Third finding")}, true)
+	saved := third["findings"].([]any)
+	ids := map[string]string{}
+	for _, raw := range saved {
+		item := raw.(map[string]any)
+		ids[item["title"].(string)] = item["id"].(string)
+	}
+	if ids["New finding"] != newID {
+		t.Fatalf("matching finding id = %q, want preserved %q", ids["New finding"], newID)
+	}
+	if ids["Third finding"] == "" || ids["Third finding"] == oldID || ids["Third finding"] == newID {
+		t.Fatalf("new finding id = %q, want fresh id", ids["Third finding"])
+	}
+}
+
+func TestGetArtifactPropagatesProviderFailure(t *testing.T) {
+	api := newTestAPI(t)
+	if err := api.store.Put("acme", "web", 1, actions.Artifact{
+		ActionID: "explain", SHA: "oldsha", CreatedAt: time.Now().UTC(), Markdown: "old",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	api.provider.server.Close()
+	resp, err := api.server.getArtifact(context.Background(), &artifactInput{
+		PRPath: PRPath{RepoPath: RepoPath{Owner: "acme", Repo: "web"}, Number: 1},
+		Kind:   "explain",
+	})
+	if err == nil {
+		t.Fatalf("getArtifact = %+v, want provider error instead of claiming old artifact", resp)
+	}
+	var apiErr *apiError
+	if !errors.As(err, &apiErr) || apiErr.status != http.StatusBadGateway {
+		t.Fatalf("getArtifact error = %v, want 502 apiError", err)
+	}
+}
+
+func TestMCPStartReviewEffortSchemaCoversAllFiveLenses(t *testing.T) {
+	api := newTestAPI(t)
+	raw, respond := api.server.mcp.Handle(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	if !respond {
+		t.Fatal("tools/list did not respond")
+	}
+	var frame struct {
+		Result struct {
+			Tools []struct {
+				Name        string         `json:"name"`
+				InputSchema map[string]any `json:"inputSchema"`
+			} `json:"tools"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(raw, &frame); err != nil {
+		t.Fatalf("decode tools/list: %v", err)
+	}
+	for _, tool := range frame.Result.Tools {
+		if tool.Name != "start_review" {
+			continue
+		}
+		props, _ := tool.InputSchema["properties"].(map[string]any)
+		effort, _ := props["effort"].(map[string]any)
+		description, _ := effort["description"].(string)
+		if !strings.Contains(description, "all five lenses") {
+			t.Fatalf("effort description = %q, want all five lenses", description)
+		}
+		if strings.Contains(description, "at most two lenses") {
+			t.Fatalf("effort description = %q, must not limit balanced to two lenses", description)
+		}
+		return
+	}
+	t.Fatal("start_review tool not listed")
+}
+
+func TestMCPContextReadFailureSurfacesInReviewTools(t *testing.T) {
+	api := newTestAPI(t)
+	if _, err := api.context.Add("acme", "web", 1, contextstore.Input{
+		Source: "note", Title: "Stored", Body: "Requirement",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(api.contextDir, "acme", "web", "1.json")
+	if err := os.WriteFile(path, []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range []string{"get_pr", "start_review"} {
+		out, isErr := callTool(t, api.server.mcp, tool, map[string]any{"repo": "acme/web", "number": 1})
+		if !isErr || toolErrorCode(t, out) != "internal_error" {
+			t.Fatalf("%s result = %v isErr=%v, want internal_error", tool, out, isErr)
+		}
+	}
+	// PR detail keeps additive degradation for a corrupt context file.
+	recorder := serveRequest(api.server.Handler(), "GET", "/pr/acme/web/1", "", "Bearer token")
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("PR detail status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestMCPGuidelineReadFailureFailsReviewTools(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	api := newTestAPI(t)
+	briefOut, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1})
+	if isErr {
+		t.Fatalf("start_review error = %v", briefOut)
+	}
+	work := briefOut["worktree"].(string)
+	skillsDir := filepath.Join(work, ".skills")
+	if err := os.Chmod(skillsDir, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(skillsDir, 0o755) })
+
+	out, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1})
+	if !isErr || toolErrorCode(t, out) != "internal_error" {
+		t.Fatalf("start_review with unreadable guidelines = %v isErr=%v, want internal_error", out, isErr)
+	}
+	saveOut, isErr := callTool(t, api.server.mcp, "save_review", map[string]any{
+		"repo": "acme/web", "number": 1, "headSHA": api.head,
+		"verdict": map[string]any{"safeToMerge": true, "summary": "ok"},
+		"findings": []any{map[string]any{
+			"severity": "warning", "category": "risk", "title": "Finding",
+			"claim": "claim", "file": "README.md", "evidence": "head",
+		}},
+	})
+	if !isErr || toolErrorCode(t, saveOut) != "internal_error" {
+		t.Fatalf("save_review with unreadable guidelines = %v isErr=%v, want internal_error", saveOut, isErr)
+	}
+	if _, ok := api.store.Get("acme", "web", 1, api.head, "review"); ok {
+		t.Fatal("review artifact stored despite guideline read failure")
+	}
+}
+
+func TestMCPStartReviewManifestBoundsOmittedAndTitle(t *testing.T) {
+	api := newTestAPI(t)
+	api.provider.title = strings.Repeat("Long PR title ", 100)
+	var diffText strings.Builder
+	for index := 0; index < 400; index++ {
+		name := fmt.Sprintf("generated/very/long/path/component/file-%03d.ts", index)
+		fmt.Fprintf(&diffText, "diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1 +1 @@\n-old\n+new line %d padding padding padding padding padding padding padding\n", name, name, name, name, index)
+	}
+	api.provider.diff = diffText.String()
+	briefOut, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{
+		"repo": "acme/web", "number": 1, "effort": "low",
+	})
+	if isErr {
+		t.Fatalf("start_review error = %v", briefOut)
+	}
+	encoded, _ := json.Marshal(briefOut)
+	if len(encoded) >= manifestBudget {
+		t.Fatalf("start_review result = %d bytes, want under %d", len(encoded), manifestBudget)
+	}
+	title := briefOut["pr"].(map[string]any)["title"].(string)
+	if len([]rune(title)) > manifestMaxTitleRunes+1 {
+		t.Fatalf("manifest title = %d runes, want at most %d", len([]rune(title)), manifestMaxTitleRunes+1)
+	}
+	var diffSection map[string]any
+	for _, raw := range briefOut["sections"].([]any) {
+		section := raw.(map[string]any)
+		if section["name"] == "diff" {
+			diffSection = section
+		}
+	}
+	if diffSection == nil {
+		t.Fatal("diff section missing from manifest")
+	}
+	omitted, _ := diffSection["omitted"].([]any)
+	if len(omitted) > manifestMaxOmittedFiles {
+		t.Fatalf("omitted list = %d entries, want at most %d", len(omitted), manifestMaxOmittedFiles)
+	}
+	notes, _ := json.Marshal(briefOut["notes"])
+	if !strings.Contains(string(notes), "truncated") && !strings.Contains(string(notes), "trimmed") {
+		t.Fatalf("manifest notes = %s, want truncation note", notes)
 	}
 }

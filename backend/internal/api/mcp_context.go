@@ -38,33 +38,48 @@ func (s *Server) requireNumber(number int) error {
 // contextEntries reads stored context for display. A store failure degrades to
 // an empty slice; context is additive to the PR detail response.
 func (s *Server) contextEntries(owner, repo string, number int) []contextstore.Entry {
-	if s.context == nil {
-		return []contextstore.Entry{}
-	}
-	entries, err := s.context.List(owner, repo, number)
+	entries, err := s.loadContextEntries(owner, repo, number)
 	if err != nil {
 		s.logger.Warn("context read failed", "repo", owner+"/"+repo, "number", number, "err", err)
-		return []contextstore.Entry{}
-	}
-	if entries == nil {
 		return []contextstore.Entry{}
 	}
 	return entries
 }
 
+// loadContextEntries distinguishes an empty store from a read failure so MCP
+// review tools can surface a corrupt or unreadable context file instead of
+// silently falling back to the PR description.
+func (s *Server) loadContextEntries(owner, repo string, number int) ([]contextstore.Entry, error) {
+	if s.context == nil {
+		return []contextstore.Entry{}, nil
+	}
+	entries, err := s.context.List(owner, repo, number)
+	if err != nil {
+		return nil, err
+	}
+	if entries == nil {
+		return []contextstore.Entry{}, nil
+	}
+	return entries, nil
+}
+
 // resolveContext returns stored entries when present and the PR description as
-// a marked fallback when none exist.
-func (s *Server) resolveContext(owner, repo string, number int, pr github.PR) review.ResolvedContext {
-	entries := s.contextEntries(owner, repo, number)
+// a marked fallback when none exist. A store read failure is returned, not
+// treated as an empty store.
+func (s *Server) resolveContext(owner, repo string, number int, pr github.PR) (review.ResolvedContext, error) {
+	entries, err := s.loadContextEntries(owner, repo, number)
+	if err != nil {
+		return review.ResolvedContext{}, err
+	}
 	if len(entries) > 0 {
-		return review.ResolvedContext{Source: "entries", Entries: entries}
+		return review.ResolvedContext{Source: "entries", Entries: entries}, nil
 	}
 	return review.ResolvedContext{
 		Source:      "pr_description",
 		Fallback:    true,
 		Entries:     []contextstore.Entry{},
 		Description: pr.Description,
-	}
+	}, nil
 }
 
 type contextArgs struct {

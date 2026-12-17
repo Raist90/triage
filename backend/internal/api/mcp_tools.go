@@ -138,9 +138,13 @@ func (s *Server) mcpGetPR(ctx context.Context, raw json.RawMessage) (any, error)
 	if err != nil {
 		return nil, mcpToolError(s.providerError(err))
 	}
+	resolved, err := s.resolveContext(tracked.Owner, tracked.Name, args.Number, pr)
+	if err != nil {
+		return nil, mcp.Errorf("internal_error", "context store failed: %v", err)
+	}
 	result := mcpGetPRResult{
 		PR:      pr,
-		Context: s.resolveContext(tracked.Owner, tracked.Name, args.Number, pr),
+		Context: resolved,
 	}
 	if s.artifacts != nil {
 		if artifact, stale, found := s.artifacts.Resolve(tracked.Owner, tracked.Name, args.Number, pr.HeadSHA, "review"); found && artifact.Review != nil {

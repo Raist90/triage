@@ -288,9 +288,19 @@ func BuildBoundedDiff(files []diff.File, unified []byte, budgets Budgets) ([]Bri
 	ordered := append(primary, secondary...)
 	body, omitted, truncated := fitNamedFiles(ordered, budgets.Diff)
 	if len(omitted) > 0 {
-		notes = append(notes, "diff omitted files: "+strings.Join(omitted, ", "))
+		notes = append(notes, omittedFilesNote(omitted))
 	}
 	return changed, BoundedText{Text: body, Bytes: len(body), Truncated: truncated, Omitted: omitted}, notes
+}
+
+// omittedFilesNote names a few omitted files and counts the rest so the note
+// itself stays bounded when a PR changes hundreds of files.
+func omittedFilesNote(omitted []string) string {
+	const maxNamed = 5
+	if len(omitted) <= maxNamed {
+		return "diff omitted files: " + strings.Join(omitted, ", ")
+	}
+	return fmt.Sprintf("diff omitted files: %s and %d more", strings.Join(omitted[:maxNamed], ", "), len(omitted)-maxNamed)
 }
 
 func fitNamedFiles(files []diff.File, budget int) (string, []string, bool) {

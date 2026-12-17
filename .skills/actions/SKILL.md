@@ -42,9 +42,11 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   `~/.triage/briefs/<owner>/<repo>/<number>/<sha>/` (mode `0700` directories,
   `0600` files) and returns a compact `ReviewBrief` manifest with the version 6
   guide in `internal/review/guide.go`, PR metadata, worktree and brief paths,
-  context (full when small, preview plus entry count when over 4 KB) and a
-  `sections` list of `instructions`, `guidelines`, `context`, `changed-files`
-  and `diff` files with byte, line, truncated and omitted metadata. Per-effort
+  context (full when it fits the compact 8 KB manifest budget, otherwise a
+  preview plus entry count) and a `sections` list of `instructions`,
+  `guidelines`, `context`, `changed-files` and `diff` files with byte, line,
+  truncated and omitted metadata. The manifest bounds the PR title, notes and
+  omitted file lists, and records anything it had to cut in `notes`. Per-effort
   budgets are guidelines / diff: low 8/40 KB, balanced 16/72 KB, high
   12/144 KB. `get_diff` keeps the high budgets. The `diff` section is the real
   unified git diff, with source patches ordered before generated output and
@@ -60,7 +62,9 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   `CONTRIBUTING.md`, `.github/CONTRIBUTING.md` and every
   `.skills/<name>/SKILL.md` sorted by path, each file capped at 64 KB.
   `guidelines.md` starts with the path and first heading of every document,
-  then the rendered documents within the effort budget.
+  then the rendered documents within the effort budget. `start_review` and
+  `save_review` fail with `internal_error` when the repository guidelines cannot
+  be read instead of grounding conventions against partial documents.
 - **Validation.** `save_review` checks field length limits with
   `review.Validate` and returns `invalid_input` listing every over-limit field;
   it never truncates finding text. It then checks the head SHA (`head_moved` on
@@ -77,7 +81,10 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   artifact. `save_review` returns only `safeToMerge`, `summary`, `kept`,
   `dropped`, `unverified`, distinct `droppedReasons` and kept finding
   summaries with IDs. A second save at the same head returns `review_exists`
-  unless `replace` is true. `delete_finding` keeps remaining IDs stable,
+  unless `replace` is true. Replacing a review preserves IDs for findings that
+  match the previous review and allocates fresh non-colliding IDs for new
+  findings, so published comment markers never suppress a replacement.
+  `delete_finding` keeps remaining IDs stable,
   reapplies `review.ApplyVerdictRule` and returns `removed`, `kept`,
   `safeToMerge` and `overridden`.
 - **Worktrees and briefs.** Worktree root is
@@ -96,8 +103,10 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   32 KB of bodies, 8 KB per body, 40-rune source, 200-rune title and an
   `http`/`https` URL up to 500 characters; cap violations are errors, not silent
   truncation. `get_pr` and `start_review` use stored entries when present and
-  the PR description as a marked fallback otherwise. Context is independent of
-  the head and survives cache invalidation and artifact clearing.
+  the PR description as a marked fallback otherwise; an unreadable context file
+  fails those tools with `internal_error` rather than silently degrading, while
+  PR detail still degrades to an empty list. Context is independent of the head
+  and survives cache invalidation and artifact clearing.
 - **Artifacts.** `~/.triage/artifacts/<owner>/<repo>/<number>/<sha>/<action>.json`
   with action ids `review` and `explain`. MCP artifacts set `origin: "mcp"`,
   an optional display-only `signature` (trimmed, 80 runes), an empty model and
@@ -105,7 +114,8 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   their model and prompt version and an empty origin reads as `app`.
 - **HTTP.** `GET /pr/{owner}/{repo}/{n}/artifacts/{kind}` (review or explain)
   returns the current-head artifact, the latest stale one with `stale: true`,
-  or an empty object. `POST .../review/draft` takes only `replace` and reads the
+  or an empty object. A provider failure while resolving the head is returned
+  as an error instead of claiming an older artifact is current. `POST .../review/draft` takes only `replace` and reads the
   current-head review artifact directly. `DELETE .../review/draft` discards the
   pending review; `POST /artifacts/clear` and `POST /worktrees/clear` clear
   runtime state.

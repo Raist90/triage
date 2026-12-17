@@ -59,7 +59,7 @@ func (s *Server) newMCPService() *mcp.Service {
 			map[string]any{
 				"repo":   stringSchema("Tracked owner/name repository."),
 				"number": integerSchema("Pull request number."),
-				"effort": stringEnumSchema([]string{"low", "balanced", "high"}, "Review effort: low (single pass), balanced (default, at most two lenses) or high (five lenses)."),
+				"effort": stringEnumSchema([]string{"low", "balanced", "high"}, "Review effort: low (single pass covering all five lenses, no subagents), balanced (default, up to two subagents covering all five lenses) or high (one subagent per lens)."),
 			},
 			"repo", "number",
 		),

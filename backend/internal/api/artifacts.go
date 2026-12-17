@@ -24,9 +24,11 @@ func (s *Server) getArtifact(ctx context.Context, in *artifactInput) (*artifactO
 	}
 	sha := ""
 	if s.github != nil {
-		if pr, err := s.prMetadata(ctx, tracked.Owner, tracked.Name, in.Number, in.Refresh); err == nil {
-			sha = pr.HeadSHA
+		pr, err := s.prMetadata(ctx, tracked.Owner, tracked.Name, in.Number, in.Refresh)
+		if err != nil {
+			return nil, s.providerError(err)
 		}
+		sha = pr.HeadSHA
 	}
 	if artifact, stale, found := s.artifacts.Resolve(tracked.Owner, tracked.Name, in.Number, sha, in.Kind); found {
 		return &artifactOutput{Body: artifactResponse{Artifact: artifact, Stale: stale}}, nil
