@@ -154,7 +154,7 @@ In:
   the current head commit, and you can delete your own
 - Harness-driven review over MCP: the user's harness calls Triage tools for a
   bounded brief, disposable worktree, validated findings, stored context and
-  explain answers; the bar displays artifacts and publishes findings to a draft
+  artifacts; the bar displays them and publishes findings to a draft
 - Linear link + issue metadata panel (read-only)
 - Settings: tracked repos, cache invalidation, clear artifacts, clear worktrees
 - Aggressive caching
