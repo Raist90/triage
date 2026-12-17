@@ -1,6 +1,5 @@
 import { StatusIcon } from "../../../components/StatusBadge";
 import { cx } from "../../../lib/cx";
-import { formatRelative } from "../../../lib/time";
 import type {
   ActionArtifact,
   InlineComment,
@@ -9,6 +8,7 @@ import type {
   ReviewSeverity,
 } from "../../../lib/types";
 import { PublishDraft } from "../review/PublishDraft";
+import { artifactProvenance } from "./artifact";
 import { ReviewVerdict } from "../review/ReviewVerdict";
 
 const SEVERITY_RAIL: Record<ReviewSeverity, string> = {
@@ -38,19 +38,7 @@ export function ReviewSection({
   onFocusFinding: (finding: ReviewFinding) => void;
 }) {
   const current = stale ? undefined : artifact?.review;
-  const provenance = !artifact
-    ? "via MCP"
-    : artifact.origin === "mcp"
-      ? [
-          "via MCP",
-          ...(artifact.signature ? [artifact.signature] : []),
-          formatRelative(artifact.createdAt),
-        ]
-          .filter(Boolean)
-          .join(" · ")
-      : [artifact.model, formatRelative(artifact.createdAt)]
-          .filter(Boolean)
-          .join(" · ");
+  const provenance = artifactProvenance(artifact);
 
   return (
     <section aria-label="Review">

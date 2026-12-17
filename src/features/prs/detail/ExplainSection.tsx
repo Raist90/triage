@@ -1,6 +1,6 @@
 import { Markdown } from "../../../components/Markdown";
-import { formatRelative } from "../../../lib/time";
 import type { ActionArtifact } from "../../../lib/types";
+import { artifactProvenance } from "./artifact";
 
 /** Explain as a read-only bar section populated by the user's harness. */
 export function ExplainSection({
@@ -10,18 +10,7 @@ export function ExplainSection({
   artifact: ActionArtifact | undefined;
   stale: boolean;
 }) {
-  const provenance =
-    artifact?.origin === "mcp"
-      ? [
-          "via MCP",
-          ...(artifact.signature ? [artifact.signature] : []),
-          formatRelative(artifact.createdAt),
-        ].join(" · ")
-      : artifact
-        ? [artifact.model, formatRelative(artifact.createdAt)]
-            .filter(Boolean)
-            .join(" · ")
-        : "via MCP";
+  const provenance = artifactProvenance(artifact);
 
   return (
     <section aria-label="Explain">
