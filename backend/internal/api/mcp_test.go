@@ -323,6 +323,75 @@ func TestMCPListPRsAndGetPRCacheAndContext(t *testing.T) {
 	}
 }
 
+func TestMCPGetPRReviewSummaryCurrentAndStale(t *testing.T) {
+	api := newTestAPI(t)
+	current := actions.Artifact{
+		ActionID:  "review",
+		SHA:       api.head,
+		CreatedAt: time.Now().UTC(),
+		Origin:    "mcp",
+		Signature: "Banana",
+		Review: &review.Review{
+			Verdict: review.Verdict{SafeToMerge: false, Summary: "Needs work."},
+			Findings: []review.Finding{
+				{ID: "F1", Severity: review.SeverityBlocking, Category: review.CategoryRisk, Title: "One", Claim: "c", File: "README.md", Line: 1, Anchored: true},
+				{ID: "F2", Severity: review.SeverityWarning, Category: review.CategoryRisk, Title: "Two", Claim: "c", File: "README.md", Line: 1, Anchored: true},
+			},
+		},
+	}
+	if err := api.store.Put("acme", "web", 1, current); err != nil {
+		t.Fatal(err)
+	}
+	out, isErr := callTool(t, api.server.mcp, "get_pr", map[string]any{"repo": "acme/web", "number": 1})
+	if isErr {
+		t.Fatalf("get_pr error = %v", out)
+	}
+	summary, ok := out["review"].(map[string]any)
+	if !ok {
+		t.Fatalf("get_pr review = %v, want summary", out["review"])
+	}
+	if summary["status"] != "current" || summary["sha"] != api.head || summary["origin"] != "mcp" || summary["signature"] != "Banana" {
+		t.Fatalf("current review summary = %v", summary)
+	}
+	if int(summary["findingCount"].(float64)) != 2 {
+		t.Fatalf("current findingCount = %v, want 2", summary["findingCount"])
+	}
+	verdict := summary["verdict"].(map[string]any)
+	if verdict["safeToMerge"] != false || verdict["summary"] != "Needs work." {
+		t.Fatalf("current verdict = %v", verdict)
+	}
+
+	older := actions.Artifact{
+		ActionID:  "review",
+		SHA:       "oldsha",
+		CreatedAt: time.Now().UTC().Add(time.Hour),
+		Origin:    "mcp",
+		Review: &review.Review{
+			Verdict: review.Verdict{SafeToMerge: true, Summary: "Old verdict."},
+			Findings: []review.Finding{
+				{ID: "F1", Severity: review.SeverityNitpick, Category: review.CategoryTests, Title: "Old", Claim: "c", File: "README.md", Line: 1, Anchored: true},
+			},
+		},
+	}
+	if err := api.store.Put("acme", "web", 1, older); err != nil {
+		t.Fatal(err)
+	}
+	if err := api.store.Delete("acme", "web", 1, api.head, "review"); err != nil {
+		t.Fatal(err)
+	}
+	out, isErr = callTool(t, api.server.mcp, "get_pr", map[string]any{"repo": "acme/web", "number": 1})
+	if isErr {
+		t.Fatalf("get_pr stale error = %v", out)
+	}
+	summary, ok = out["review"].(map[string]any)
+	if !ok {
+		t.Fatalf("get_pr stale review = %v, want summary", out["review"])
+	}
+	if summary["status"] != "stale" || summary["sha"] != "oldsha" || int(summary["findingCount"].(float64)) != 1 {
+		t.Fatalf("stale review summary = %v", summary)
+	}
+}
+
 func TestMCPContextToolsAndCaps(t *testing.T) {
 	api := newTestAPI(t)
 	out, isErr := callTool(t, api.server.mcp, "add_context", map[string]any{
