@@ -27,6 +27,7 @@ var guidelinePaths = []string{
 	"CLAUDE.md",
 	"CONTRIBUTING.md",
 	".github/CONTRIBUTING.md",
+	"docs/GLOSSARY.md",
 }
 
 // GuidelineDoc is one repository convention document, keyed by its

@@ -26,6 +26,7 @@ func TestGuidelineDocsReadsRootAndSkills(t *testing.T) {
 	write(".skills/zeta/SKILL.md", "# Zeta\n\nZeta rules.\n")
 	write(".skills/actions/SKILL.md", "# Actions\n\nActions rules.\n")
 	write("CLAUDE.md", "   \n")
+	write("docs/GLOSSARY.md", "# Glossary\n\nUse canonical terms.\n")
 
 	docs, err := GuidelineDocs(context.Background(), dir)
 	if err != nil {
@@ -35,12 +36,12 @@ func TestGuidelineDocsReadsRootAndSkills(t *testing.T) {
 	for _, doc := range docs {
 		got = append(got, doc.Path)
 	}
-	want := []string{"AGENTS.md", ".skills/actions/SKILL.md", ".skills/zeta/SKILL.md"}
+	want := []string{"AGENTS.md", "docs/GLOSSARY.md", ".skills/actions/SKILL.md", ".skills/zeta/SKILL.md"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("paths = %v, want %v", got, want)
 	}
 	index := GuidelineIndex(docs)
-	for _, wantLine := range []string{"AGENTS.md: Agent guide", ".skills/actions/SKILL.md: Actions"} {
+	for _, wantLine := range []string{"AGENTS.md: Agent guide", "docs/GLOSSARY.md: Glossary", ".skills/actions/SKILL.md: Actions"} {
 		if !strings.Contains(index, wantLine) {
 			t.Fatalf("index %q missing %q", index, wantLine)
 		}
