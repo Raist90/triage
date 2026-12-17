@@ -96,6 +96,35 @@ func TestArtifactStoreLatestAndDeleteAction(t *testing.T) {
 	}
 }
 
+func TestArtifactStoreResolve(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if _, stale, found := store.Resolve("owner", "name", 5, "aaaaaaa", "review"); found || stale {
+		t.Fatalf("empty resolve = found %v stale %v", found, stale)
+	}
+	older := sampleArtifact()
+	older.SHA = "aaaaaaa"
+	older.CreatedAt = time.Now().UTC().Add(-time.Hour)
+	current := sampleArtifact()
+	current.SHA = "bbbbbbb"
+	for _, artifact := range []Artifact{older, current} {
+		if err := store.Put("owner", "name", 5, artifact); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, stale, found := store.Resolve("owner", "name", 5, "bbbbbbb", "review")
+	if !found || stale || got.SHA != "bbbbbbb" {
+		t.Fatalf("current resolve = %+v stale %v found %v", got, stale, found)
+	}
+	got, stale, found = store.Resolve("owner", "name", 5, "ccccccc", "review")
+	if !found || !stale || got.SHA != "bbbbbbb" {
+		t.Fatalf("stale resolve = %+v stale %v found %v", got, stale, found)
+	}
+	got, stale, found = store.Resolve("owner", "name", 5, "", "review")
+	if !found || stale || got.SHA != "bbbbbbb" {
+		t.Fatalf("unknown-head resolve = %+v stale %v found %v", got, stale, found)
+	}
+}
+
 func TestArtifactStoreClear(t *testing.T) {
 	base := t.TempDir()
 	root := filepath.Join(base, "artifacts")

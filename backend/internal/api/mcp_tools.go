@@ -87,15 +87,14 @@ func (s *Server) reviewStatus(owner, repo string, number int, headSHA string) st
 	if s.artifacts == nil || owner == "" || repo == "" {
 		return "none"
 	}
-	if headSHA != "" {
-		if _, ok := s.artifacts.Get(owner, repo, number, headSHA, "review"); ok {
-			return "current"
-		}
+	_, stale, found := s.artifacts.Resolve(owner, repo, number, headSHA, "review")
+	if !found {
+		return "none"
 	}
-	if _, ok := s.artifacts.Latest(owner, repo, number, "review"); ok {
+	if stale {
 		return "stale"
 	}
-	return "none"
+	return "current"
 }
 
 type prArgs struct {
@@ -144,14 +143,14 @@ func (s *Server) mcpGetPR(ctx context.Context, raw json.RawMessage) (any, error)
 		Context: s.resolveContext(tracked.Owner, tracked.Name, args.Number, pr),
 	}
 	if s.artifacts != nil {
-		if artifact, ok := s.artifacts.Get(tracked.Owner, tracked.Name, args.Number, pr.HeadSHA, "review"); ok && artifact.Review != nil {
-			result.Review = reviewSummary("current", artifact)
-		} else if artifact, ok := s.artifacts.Latest(tracked.Owner, tracked.Name, args.Number, "review"); ok && artifact.Review != nil {
-			result.Review = reviewSummary("stale", artifact)
+		if artifact, stale, found := s.artifacts.Resolve(tracked.Owner, tracked.Name, args.Number, pr.HeadSHA, "review"); found && artifact.Review != nil {
+			status := "current"
+			if stale {
+				status = "stale"
+			}
+			result.Review = reviewSummary(status, artifact)
 		}
-		if _, ok := s.artifacts.Get(tracked.Owner, tracked.Name, args.Number, pr.HeadSHA, "explain"); ok {
-			result.HasExplain = true
-		} else if _, ok := s.artifacts.Latest(tracked.Owner, tracked.Name, args.Number, "explain"); ok {
+		if _, _, found := s.artifacts.Resolve(tracked.Owner, tracked.Name, args.Number, pr.HeadSHA, "explain"); found {
 			result.HasExplain = true
 		}
 	}

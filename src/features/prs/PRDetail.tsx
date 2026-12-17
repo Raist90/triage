@@ -16,6 +16,7 @@ import { PRDetailContext } from "./detail/PRDetailContext";
 import { PRStatePanel } from "./detail/PRStatePanel";
 import { PRSummary } from "./detail/PRSummary";
 import { ReviewBar } from "./detail/ReviewBar";
+import { isArtifactStale } from "./detail/artifact";
 import { useArtifact } from "./detail/useArtifact";
 import { usePRMutations } from "./detail/usePRMutations";
 import { useReview } from "./detail/useReview";
@@ -235,16 +236,15 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
   // reviewSummary (detail responses do not carry it).
   const artifact = reviewArtifactQuery.artifact;
   const artifactReview = artifact?.review;
-  const reviewStale = Boolean(
-    artifact &&
-    (reviewArtifactQuery.stale ||
-      (pr?.headSHA !== "" && artifact.sha !== pr?.headSHA)),
+  const reviewStale = isArtifactStale(
+    artifact,
+    reviewArtifactQuery.stale,
+    pr?.headSHA,
   );
-  const explainStale = Boolean(
-    explainArtifactQuery.artifact &&
-    (explainArtifactQuery.stale ||
-      (pr?.headSHA !== "" &&
-        explainArtifactQuery.artifact.sha !== pr?.headSHA)),
+  const explainStale = isArtifactStale(
+    explainArtifactQuery.artifact,
+    explainArtifactQuery.stale,
+    pr?.headSHA,
   );
   const currentReview = reviewStale ? undefined : artifactReview;
 

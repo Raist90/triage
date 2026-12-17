@@ -28,13 +28,8 @@ func (s *Server) getArtifact(ctx context.Context, in *artifactInput) (*artifactO
 			sha = pr.HeadSHA
 		}
 	}
-	if sha != "" {
-		if artifact, found := s.artifacts.Get(tracked.Owner, tracked.Name, in.Number, sha, in.Kind); found {
-			return &artifactOutput{Body: artifactResponse{Artifact: artifact}}, nil
-		}
-	}
-	if artifact, found := s.artifacts.Latest(tracked.Owner, tracked.Name, in.Number, in.Kind); found {
-		return &artifactOutput{Body: artifactResponse{Artifact: artifact, Stale: artifact.SHA != sha}}, nil
+	if artifact, stale, found := s.artifacts.Resolve(tracked.Owner, tracked.Name, in.Number, sha, in.Kind); found {
+		return &artifactOutput{Body: artifactResponse{Artifact: artifact, Stale: stale}}, nil
 	}
 	return &artifactOutput{Body: artifactResponse{}}, nil
 }

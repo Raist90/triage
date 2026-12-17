@@ -119,6 +119,25 @@ func (s *Store) Latest(owner, repo string, number int, actionID string) (*Artifa
 	return newest, newest != nil
 }
 
+// Resolve picks the current artifact for headSHA when one exists, otherwise
+// the latest artifact marked stale relative to a known head. An unknown head
+// (empty headSHA) returns the latest artifact without claiming it is stale.
+func (s *Store) Resolve(owner, repo string, number int, headSHA, actionID string) (artifact *Artifact, stale bool, found bool) {
+	if !ValidActionID(actionID) {
+		return nil, false, false
+	}
+	if headSHA != "" {
+		if current, ok := s.Get(owner, repo, number, headSHA, actionID); ok {
+			return current, false, true
+		}
+	}
+	latest, ok := s.Latest(owner, repo, number, actionID)
+	if !ok {
+		return nil, false, false
+	}
+	return latest, headSHA != "" && latest.SHA != headSHA, true
+}
+
 // Put writes an artifact atomically.
 func (s *Store) Put(owner, repo string, number int, artifact Artifact) error {
 	s.mu.Lock()
