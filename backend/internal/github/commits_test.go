@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -273,6 +274,37 @@ func TestListPRCommitsEmptyPR(t *testing.T) {
 	}
 	if len(*befores) != 1 {
 		t.Fatalf("before cursors = %v, want one request", *befores)
+	}
+}
+
+func TestListPRCommitsMapsNotFoundTo404(t *testing.T) {
+	cases := []struct {
+		name     string
+		response string
+	}{
+		{
+			name:     "GraphQL field error",
+			response: `{"errors":[{"message":"Could not resolve to a PullRequest","type":"NOT_FOUND"}]}`,
+		},
+		{
+			name:     "null pull request",
+			response: `{"data":{"repository":{"pullRequest":null}}}`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			client, _ := commitsGQLClient(t, func(before string, req commitsGQLRequest) string {
+				return tc.response
+			})
+			_, err := client.ListPRCommits(context.Background(), "acme", "web", 42)
+			var apiErr *gql.APIError
+			if !errors.As(err, &apiErr) {
+				t.Fatalf("error = %v, want *gql.APIError", err)
+			}
+			if apiErr.Status != 404 {
+				t.Fatalf("status = %d, want 404", apiErr.Status)
+			}
+		})
 	}
 }
 
