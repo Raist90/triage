@@ -270,6 +270,27 @@ func TestValidateRejectsOverLimitFieldsWithoutTruncating(t *testing.T) {
 	}
 }
 
+func TestValidateRejectsMissingRequiredFindingFields(t *testing.T) {
+	valid := finding(SeverityWarning, "Title", checkoutEvidence)
+	valid.Claim = "Claim"
+	missingTitle := valid
+	missingTitle.Title = "   "
+	missingClaim := valid
+	missingClaim.Claim = ""
+	err := Validate(Review{
+		Verdict:  Verdict{SafeToMerge: true, Summary: "ok"},
+		Findings: []Finding{missingTitle, missingClaim},
+	})
+	if err == nil {
+		t.Fatal("Validate accepted findings without required title or claim")
+	}
+	for _, field := range []string{"findings[0].title is required", "findings[1].claim is required"} {
+		if !strings.Contains(err.Error(), field) {
+			t.Fatalf("Validate error %q missing %q", err, field)
+		}
+	}
+}
+
 func TestSanitizePreservesFindingText(t *testing.T) {
 	long := strings.Repeat("x", 500)
 	item := finding(SeverityWarning, long, checkoutEvidence)

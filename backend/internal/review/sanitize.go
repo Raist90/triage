@@ -280,6 +280,12 @@ func Validate(r Review) error {
 	check("verdict.summary", strings.TrimSpace(r.Verdict.Summary), MaxSummaryRunes)
 	for index, finding := range r.Findings {
 		prefix := fmt.Sprintf("findings[%d]", index)
+		if strings.TrimSpace(finding.Title) == "" {
+			problems = append(problems, prefix+".title is required")
+		}
+		if strings.TrimSpace(finding.Claim) == "" {
+			problems = append(problems, prefix+".claim is required")
+		}
 		check(prefix+".title", finding.Title, MaxTitleRunes)
 		check(prefix+".claim", finding.Claim, MaxClaimRunes)
 		check(prefix+".suggestion", finding.Suggestion, MaxSuggestionRunes)

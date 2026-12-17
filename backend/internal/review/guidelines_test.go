@@ -101,3 +101,78 @@ func TestGuidelineDocsCapsPerFile(t *testing.T) {
 		t.Fatalf("body was not read from the start")
 	}
 }
+
+func TestGuidelineDocsCapsSkillCountAndTotalBytes(t *testing.T) {
+	t.Run("skill count", func(t *testing.T) {
+		dir := t.TempDir()
+		for index := 0; index < maxGuidelineSkillDocs+10; index++ {
+			name := filepath.Join(dir, ".skills", "skill-"+string(rune('a'+index%26))+strings.Repeat("x", index/26), "SKILL.md")
+			if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(name, []byte("# Skill\n\nrule\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		docs, err := GuidelineDocs(context.Background(), dir)
+		if err != nil {
+			t.Fatalf("GuidelineDocs: %v", err)
+		}
+		if len(docs) != maxGuidelineSkillDocs {
+			t.Fatalf("docs = %d, want capped at %d", len(docs), maxGuidelineSkillDocs)
+		}
+	})
+
+	t.Run("total bytes", func(t *testing.T) {
+		dir := t.TempDir()
+		body := strings.Repeat("rule line\n", 6000)
+		for index := 0; index < 8; index++ {
+			name := filepath.Join(dir, ".skills", "skill-"+string(rune('a'+index)), "SKILL.md")
+			if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(name, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		docs, err := GuidelineDocs(context.Background(), dir)
+		if err != nil {
+			t.Fatalf("GuidelineDocs: %v", err)
+		}
+		if len(docs) == 0 || len(docs) >= 8 {
+			t.Fatalf("docs = %d, want fewer than all 8 skill documents", len(docs))
+		}
+		total := 0
+		for _, doc := range docs {
+			total += len(doc.Body)
+		}
+		if total > maxGuidelineTotalBytes {
+			t.Fatalf("total body bytes = %d, cap %d", total, maxGuidelineTotalBytes)
+		}
+	})
+}
+
+func TestGuidelineDocsErrorsOnUnreadableFiles(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores file permissions")
+	}
+	for _, rel := range []string{"AGENTS.md", ".skills/actions/SKILL.md"} {
+		t.Run(rel, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, filepath.FromSlash(rel))
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte("# Guide\n\nrule\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(path, 0o000); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(path, 0o600) })
+			if _, err := GuidelineDocs(context.Background(), dir); err == nil {
+				t.Fatalf("GuidelineDocs accepted unreadable %s", rel)
+			}
+		})
+	}
+}

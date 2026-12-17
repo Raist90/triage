@@ -13,6 +13,11 @@ const (
 	// maxGuidelineFileBytes caps how much of one document is read before the
 	// shared budget applies. A pathological file must not exhaust memory.
 	maxGuidelineFileBytes = 64 << 10
+	// maxGuidelineSkillDocs and maxGuidelineTotalBytes bound how many skill
+	// documents and how much text GuidelineDocs reads from .skills, so a PR
+	// cannot force large allocations before the brief budget truncates them.
+	maxGuidelineSkillDocs  = 64
+	maxGuidelineTotalBytes = 256 << 10
 )
 
 // guidelinePaths is the fixed reading order. It matches the repository docs the
@@ -33,18 +38,42 @@ type GuidelineDoc struct {
 
 // GuidelineDocs reads the repository's own convention documents from dir:
 // fixed root files first, then every .skills/<name>/SKILL.md sorted by path.
-// Missing documents are not an error: many repositories have none and the
-// review still runs. Each document is capped per file.
+// Missing documents and symlinks are not an error: many repositories have none
+// and the review still runs. Each document is capped per file, and the .skills
+// scan is capped by document count and total bytes. Existing documents that
+// cannot be read are returned as an error.
 func GuidelineDocs(ctx context.Context, dir string) ([]GuidelineDoc, error) {
 	if dir == "" {
 		return nil, nil
 	}
 	docs := make([]GuidelineDoc, 0, len(guidelinePaths))
+	totalBytes := 0
+	read := func(rel string) (string, error) {
+		limit := maxGuidelineFileBytes
+		if left := maxGuidelineTotalBytes - totalBytes; left < limit {
+			limit = left
+		}
+		if limit <= 0 {
+			return "", nil
+		}
+		body, err := readGuideline(dir, rel, limit)
+		if err != nil {
+			return "", err
+		}
+		totalBytes += len(body)
+		return body, nil
+	}
 	for _, name := range guidelinePaths {
 		if ctx.Err() != nil {
 			return docs, nil
 		}
-		body := readGuideline(dir, name)
+		if totalBytes >= maxGuidelineTotalBytes {
+			break
+		}
+		body, err := read(name)
+		if err != nil {
+			return docs, err
+		}
 		if body == "" {
 			continue
 		}
@@ -59,6 +88,9 @@ func GuidelineDocs(ctx context.Context, dir string) ([]GuidelineDoc, error) {
 	if statErr != nil || !info.IsDir() {
 		return docs, nil
 	}
+	if totalBytes >= maxGuidelineTotalBytes {
+		return docs, nil
+	}
 	entries, err := os.ReadDir(skillRoot)
 	if err != nil {
 		return docs, err
@@ -71,11 +103,19 @@ func GuidelineDocs(ctx context.Context, dir string) ([]GuidelineDoc, error) {
 		paths = append(paths, ".skills/"+entry.Name()+"/SKILL.md")
 	}
 	sort.Strings(paths)
+	readSkills := 0
 	for _, rel := range paths {
 		if ctx.Err() != nil {
 			return docs, nil
 		}
-		body := readGuideline(dir, rel)
+		if readSkills >= maxGuidelineSkillDocs || totalBytes >= maxGuidelineTotalBytes {
+			break
+		}
+		readSkills++
+		body, err := read(rel)
+		if err != nil {
+			return docs, err
+		}
 		if body == "" {
 			continue
 		}
@@ -130,41 +170,48 @@ func firstHeading(body string) string {
 	return ""
 }
 
-// readGuideline returns one trimmed document, or an empty string when it is
-// absent, unreadable, a symlink, or not a regular file. Every component below
-// dir is checked with Lstat so a committed symlink cannot leak host files into
-// the untrusted brief.
-func readGuideline(root, rel string) string {
+// readGuideline returns one trimmed document. A missing file or a symlink or
+// non-regular file is absent, not an error. Every component below dir is
+// checked with Lstat so a committed symlink cannot leak host files into the
+// untrusted brief. Existing files that cannot be opened or read return an
+// error so callers do not ground conventions against partial documents.
+func readGuideline(root, rel string, limit int) (string, error) {
 	parts := strings.Split(filepath.ToSlash(rel), "/")
 	current := root
 	for index, part := range parts {
 		if part == "" || part == "." || part == ".." {
-			return ""
+			return "", nil
 		}
 		current = filepath.Join(current, part)
 		info, err := os.Lstat(current)
 		if err != nil {
-			return ""
+			if os.IsNotExist(err) {
+				return "", nil
+			}
+			return "", err
 		}
 		if index < len(parts)-1 {
 			if !info.IsDir() {
-				return ""
+				return "", nil
 			}
 			continue
 		}
 		if !info.Mode().IsRegular() {
-			return ""
+			return "", nil
 		}
 	}
 	file, err := os.Open(current)
 	if err != nil {
-		return ""
+		if os.IsNotExist(err) {
+			return "", nil
+		}
+		return "", err
 	}
 	defer file.Close()
 
-	data, err := io.ReadAll(io.LimitReader(file, maxGuidelineFileBytes))
+	data, err := io.ReadAll(io.LimitReader(file, int64(limit)))
 	if err != nil {
-		return ""
+		return "", err
 	}
-	return strings.TrimSpace(string(data))
+	return strings.TrimSpace(string(data)), nil
 }
