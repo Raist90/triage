@@ -1338,6 +1338,29 @@ func TestGetArtifactPropagatesProviderFailure(t *testing.T) {
 	}
 }
 
+func TestGetArtifactRejectsMissingHeadSHA(t *testing.T) {
+	api := newTestAPI(t)
+	if err := api.store.Put("acme", "web", 1, actions.Artifact{
+		ActionID: "explain", SHA: "oldsha", CreatedAt: time.Now().UTC(), Markdown: "old",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	api.provider.head = ""
+	api.server.invalidatePR("acme", "web", 1)
+	resp, err := api.server.getArtifact(context.Background(), &artifactInput{
+		PRPath:  PRPath{RepoPath: RepoPath{Owner: "acme", Repo: "web"}, Number: 1},
+		Kind:    "explain",
+		Refresh: true,
+	})
+	if err == nil {
+		t.Fatalf("getArtifact = %+v, want error for missing head SHA", resp)
+	}
+	var apiErr *apiError
+	if !errors.As(err, &apiErr) || apiErr.status != http.StatusBadGateway || apiErr.ErrorEnvelope.Error.Code != codeGitHub {
+		t.Fatalf("getArtifact error = %v, want 502 github_error", err)
+	}
+}
+
 func TestMCPStartReviewEffortSchemaCoversAllFiveLenses(t *testing.T) {
 	api := newTestAPI(t)
 	raw, respond := api.server.mcp.Handle(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))

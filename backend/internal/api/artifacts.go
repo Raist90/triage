@@ -28,6 +28,9 @@ func (s *Server) getArtifact(ctx context.Context, in *artifactInput) (*artifactO
 		if err != nil {
 			return nil, s.providerError(err)
 		}
+		if pr.HeadSHA == "" {
+			return nil, errorf(http.StatusBadGateway, codeGitHub, "GitHub did not report the head commit")
+		}
 		sha = pr.HeadSHA
 	}
 	if artifact, stale, found := s.artifacts.Resolve(tracked.Owner, tracked.Name, in.Number, sha, in.Kind); found {
