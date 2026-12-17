@@ -15,7 +15,7 @@ export function isArtifactStale(
 export function artifactProvenance(
   artifact: ActionArtifact | undefined,
 ): string {
-  if (!artifact) return "via MCP";
+  if (!artifact) return "";
   const parts =
     artifact.origin === "mcp"
       ? ["via MCP", artifact.signature ?? ""]

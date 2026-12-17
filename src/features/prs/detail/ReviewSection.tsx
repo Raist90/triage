@@ -53,9 +53,11 @@ export function ReviewSection({
         <span className="text-micro font-medium tracking-[0.08em] text-fg-faint uppercase">
           Review
         </span>
-        <span className="ml-auto min-w-0 shrink-0 truncate font-mono text-micro text-fg-faint">
-          {provenance}
-        </span>
+        {provenance ? (
+          <span className="ml-auto min-w-0 shrink-0 truncate font-mono text-micro text-fg-faint">
+            {provenance}
+          </span>
+        ) : null}
       </div>
 
       {pr.reviewState !== "none" ? (

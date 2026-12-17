@@ -60,6 +60,21 @@ func TestAddListRemoveAndStableIDs(t *testing.T) {
 	}
 }
 
+func TestURLCharacterCap(t *testing.T) {
+	store := NewStore(t.TempDir())
+	// 320 runes but 620 bytes: allowed because the cap counts characters.
+	valid := "https://example.com/" + strings.Repeat("é", 300)
+	if _, err := store.Add("acme", "web", 1, Input{Source: "url", Title: "Long", URL: valid}); err != nil {
+		t.Fatalf("Add multibyte URL under character cap: %v", err)
+	}
+	tooLong := "https://example.com/" + strings.Repeat("a", maxURLChars)
+	_, err := store.Add("acme", "web", 1, Input{Source: "url", Title: "Too long", URL: tooLong})
+	var typed *Error
+	if !errors.As(err, &typed) || typed.Code != CodeInvalid {
+		t.Fatalf("over-cap URL error = %v, want invalid_input", err)
+	}
+}
+
 func TestValidationAndCaps(t *testing.T) {
 	store := NewStore(t.TempDir())
 	cases := []struct {

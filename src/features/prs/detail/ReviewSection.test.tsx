@@ -167,6 +167,7 @@ describe("ReviewSection", () => {
     expect(
       screen.getByText(/Ask your harness to run a Triage review/),
     ).toBeDefined();
+    expect(screen.queryByText(/via MCP/)).toBeNull();
     expect(screen.queryByRole("button", { name: /Start review/ })).toBeNull();
   });
 });

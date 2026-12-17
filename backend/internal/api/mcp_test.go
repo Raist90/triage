@@ -399,6 +399,37 @@ func TestMCPGetPRReviewSummaryCurrentAndStale(t *testing.T) {
 	}
 }
 
+func TestMCPEmptyHeadSHANeverReportsOlderReviewAsCurrent(t *testing.T) {
+	api := newTestAPI(t)
+	if err := api.store.Put("acme", "web", 1, actions.Artifact{
+		ActionID:  "review",
+		SHA:       api.head,
+		CreatedAt: time.Now().UTC(),
+		Origin:    "mcp",
+		Review:    &review.Review{Verdict: review.Verdict{SafeToMerge: true}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	api.provider.head = ""
+
+	out, isErr := callTool(t, api.server.mcp, "list_prs", map[string]any{"repo": "acme/web"})
+	if isErr {
+		t.Fatalf("list_prs error = %v", out)
+	}
+	pr := out["prs"].([]any)[0].(map[string]any)
+	if pr["triageReviewStatus"] != "none" {
+		t.Fatalf("status = %v, want none when the head SHA is empty", pr["triageReviewStatus"])
+	}
+
+	out, isErr = callTool(t, api.server.mcp, "get_pr", map[string]any{"repo": "acme/web", "number": 1})
+	if !isErr {
+		t.Fatalf("get_pr with empty head = %v, want error", out)
+	}
+	if code := toolErrorCode(t, out); code != "github_error" {
+		t.Fatalf("get_pr error code = %q, want github_error", code)
+	}
+}
+
 func TestMCPContextToolsAndCaps(t *testing.T) {
 	api := newTestAPI(t)
 	out, isErr := callTool(t, api.server.mcp, "add_context", map[string]any{

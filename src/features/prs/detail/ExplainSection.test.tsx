@@ -61,8 +61,9 @@ describe("ExplainSection", () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
-  test("an empty response shows the harness hint", () => {
+  test("an empty response shows the harness hint without provenance", () => {
     renderSection({ current: null });
     expect(screen.getByText(/No explanation on this commit yet/)).toBeDefined();
+    expect(screen.queryByText(/via MCP/)).toBeNull();
   });
 });

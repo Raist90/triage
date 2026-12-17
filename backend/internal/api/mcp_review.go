@@ -138,7 +138,6 @@ func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, 
 
 const (
 	manifestBudget              = 8 << 10
-	manifestHardTarget          = manifestBudget - 512
 	manifestMaxTitleRunes       = 200
 	manifestMaxOmittedFiles     = 20
 	manifestMaxOmittedPathRunes = 200

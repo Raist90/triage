@@ -84,7 +84,7 @@ func splitRepoName(repo string) (string, string) {
 }
 
 func (s *Server) reviewStatus(owner, repo string, number int, headSHA string) string {
-	if s.artifacts == nil || owner == "" || repo == "" {
+	if s.artifacts == nil || owner == "" || repo == "" || headSHA == "" {
 		return "none"
 	}
 	_, stale, found := s.artifacts.Resolve(owner, repo, number, headSHA, "review")
@@ -137,6 +137,9 @@ func (s *Server) mcpGetPR(ctx context.Context, raw json.RawMessage) (any, error)
 	pr, err := s.prMetadata(ctx, tracked.Owner, tracked.Name, args.Number, false)
 	if err != nil {
 		return nil, mcpToolError(s.providerError(err))
+	}
+	if pr.HeadSHA == "" {
+		return nil, mcp.Errorf("github_error", "GitHub did not report the head commit")
 	}
 	resolved, err := s.resolveContext(tracked.Owner, tracked.Name, args.Number, pr)
 	if err != nil {

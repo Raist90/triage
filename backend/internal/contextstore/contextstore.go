@@ -185,7 +185,7 @@ func validate(input Input) (Entry, error) {
 	}
 	link := strings.TrimSpace(input.URL)
 	if link != "" {
-		if len(link) > maxURLChars {
+		if len([]rune(link)) > maxURLChars {
 			return Entry{}, invalid("url is limited to %d characters", maxURLChars)
 		}
 		parsed, err := url.Parse(link)
