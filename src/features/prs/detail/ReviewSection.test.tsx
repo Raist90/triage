@@ -49,20 +49,31 @@ function renderSection({
   artifact: current = artifact,
   review: currentReview = review,
   stale = false,
+  loading = false,
+  error = null,
+  onRetry = () => {},
   onFocusFinding = () => {},
 }: {
-  artifact?: ActionArtifact;
+  artifact?: ActionArtifact | null;
   review?: ReviewDocument;
   stale?: boolean;
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   onFocusFinding?: (finding: ReviewFinding) => void;
 } = {}) {
   return renderWithQuery(
     <ReviewSection
       pr={makePR({ reviewState: "changes_requested" })}
       artifact={
-        current === artifact ? { ...current, review: currentReview } : current
+        current === artifact
+          ? { ...current, review: currentReview }
+          : (current ?? undefined)
       }
       stale={stale}
+      loading={loading}
+      error={error}
+      onRetry={onRetry}
       comments={[]}
       onFocusFinding={onFocusFinding}
     />,
@@ -115,12 +126,40 @@ describe("ReviewSection", () => {
     expect(screen.queryByRole("button", { name: /Re-run/ })).toBeNull();
   });
 
+  test("loading shows a loading state instead of the harness hint", () => {
+    renderSection({ artifact: null, loading: true });
+    expect(screen.getByText("Loading review…")).toBeDefined();
+    expect(
+      screen.queryByText(/Ask your harness to run a Triage review/),
+    ).toBeNull();
+  });
+
+  test("a failed load shows an error with retry instead of the harness hint", () => {
+    const onRetry = mock(() => {});
+    renderSection({
+      artifact: null,
+      error: "GitHub request failed",
+      onRetry,
+    });
+    expect(screen.getByRole("alert").textContent).toContain(
+      "GitHub request failed",
+    );
+    expect(
+      screen.queryByText(/Ask your harness to run a Triage review/),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
   test("a fresh head with no artifact shows the harness hint", () => {
     renderWithQuery(
       <ReviewSection
         pr={makePR()}
         artifact={undefined}
         stale={false}
+        loading={false}
+        error={null}
+        onRetry={() => {}}
         comments={[]}
         onFocusFinding={() => {}}
       />,

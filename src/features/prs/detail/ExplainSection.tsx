@@ -1,4 +1,5 @@
 import { Markdown } from "../../../components/Markdown";
+import { Button } from "../../../components/ui";
 import type { ActionArtifact } from "../../../lib/types";
 import { artifactProvenance } from "./artifact";
 
@@ -6,9 +7,15 @@ import { artifactProvenance } from "./artifact";
 export function ExplainSection({
   artifact,
   stale,
+  loading,
+  error,
+  onRetry,
 }: {
   artifact: ActionArtifact | undefined;
   stale: boolean;
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
 }) {
   const provenance = artifactProvenance(artifact);
 
@@ -31,6 +38,19 @@ export function ExplainSection({
             </p>
           ) : null}
           <Markdown>{artifact.markdown}</Markdown>
+        </div>
+      ) : loading ? (
+        <p className="text-meta leading-4.5 text-fg-faint">
+          Loading explanation…
+        </p>
+      ) : error ? (
+        <div role="alert" className="flex flex-col gap-1">
+          <p className="text-meta leading-4.5 text-fg-faint">
+            Can’t load this explanation. {error}
+          </p>
+          <Button variant="outline" className="self-start" onClick={onRetry}>
+            Retry
+          </Button>
         </div>
       ) : (
         <p className="text-meta leading-4.5 text-fg-faint">

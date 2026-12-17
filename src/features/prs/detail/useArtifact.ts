@@ -11,7 +11,14 @@ export function useArtifact(
   number: number,
   kind: "review" | "explain",
   enabled: boolean,
-): { artifact: ActionArtifact | undefined; stale: boolean } {
+): {
+  artifact: ActionArtifact | undefined;
+  stale: boolean;
+  isPending: boolean;
+  isError: boolean;
+  error: unknown;
+  refetch: () => unknown;
+} {
   // A live re-read must see GitHub's current head, so the next fetch bypasses
   // the server TTLs by reading this flag.
   const liveRefetch = useRef(false);
@@ -31,5 +38,9 @@ export function useArtifact(
   return {
     artifact: query.data?.artifact,
     stale: query.data?.stale ?? false,
+    isPending: query.isPending,
+    isError: query.isError,
+    error: query.error,
+    refetch: query.refetch,
   };
 }

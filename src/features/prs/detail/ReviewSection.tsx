@@ -1,4 +1,5 @@
 import { StatusIcon } from "../../../components/StatusBadge";
+import { Button } from "../../../components/ui";
 import { cx } from "../../../lib/cx";
 import type {
   ActionArtifact,
@@ -26,6 +27,9 @@ export function ReviewSection({
   pr,
   artifact,
   stale,
+  loading,
+  error,
+  onRetry,
   comments,
   onFocusFinding,
 }: {
@@ -33,6 +37,9 @@ export function ReviewSection({
   artifact: ActionArtifact | undefined;
   /** Includes the artifact/head comparison owned by PRDetail. */
   stale: boolean;
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
   /** Submitted and pending review comments. */
   comments: InlineComment[];
   onFocusFinding: (finding: ReviewFinding) => void;
@@ -123,6 +130,17 @@ export function ReviewSection({
             />
           ) : null}
         </>
+      ) : loading ? (
+        <p className="text-meta leading-4.5 text-fg-faint">Loading review…</p>
+      ) : error ? (
+        <div role="alert" className="flex flex-col gap-1">
+          <p className="text-meta leading-4.5 text-fg-faint">
+            Can’t load this review. {error}
+          </p>
+          <Button variant="outline" className="self-start" onClick={onRetry}>
+            Retry
+          </Button>
+        </div>
       ) : (
         <p className="text-meta leading-4.5 text-fg-faint">
           No review for{" "}

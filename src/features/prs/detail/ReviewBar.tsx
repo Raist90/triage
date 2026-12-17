@@ -20,6 +20,12 @@ export function ReviewBar({
   explainArtifact,
   reviewStale,
   explainStale,
+  reviewLoading,
+  reviewError,
+  explainLoading,
+  explainError,
+  onRetryReview,
+  onRetryExplain,
   onFocusFinding,
   inlineComments,
   onFocusComment,
@@ -30,6 +36,12 @@ export function ReviewBar({
   explainArtifact: ActionArtifact | undefined;
   reviewStale: boolean;
   explainStale: boolean;
+  reviewLoading: boolean;
+  reviewError: string | null;
+  explainLoading: boolean;
+  explainError: string | null;
+  onRetryReview: () => void;
+  onRetryExplain: () => void;
   onFocusFinding: (finding: ReviewFinding) => void;
   /** Submitted and pending review comments, newest source of truth. */
   inlineComments: InlineComment[];
@@ -53,6 +65,9 @@ export function ReviewBar({
           pr={pr}
           artifact={reviewArtifact}
           stale={reviewStale}
+          loading={reviewLoading}
+          error={reviewError}
+          onRetry={onRetryReview}
           comments={inlineComments}
           onFocusFinding={onFocusFinding}
         />
@@ -66,7 +81,13 @@ export function ReviewBar({
         </div>
         <div className="mt-3 border-t border-line" />
         <div className="mt-3">
-          <ExplainSection artifact={explainArtifact} stale={explainStale} />
+          <ExplainSection
+            artifact={explainArtifact}
+            stale={explainStale}
+            loading={explainLoading}
+            error={explainError}
+            onRetry={onRetryExplain}
+          />
         </div>
       </div>
     </aside>

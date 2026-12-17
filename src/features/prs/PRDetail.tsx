@@ -247,6 +247,12 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
     pr?.headSHA,
   );
   const currentReview = reviewStale ? undefined : artifactReview;
+  const reviewError = reviewArtifactQuery.isError
+    ? describeError(reviewArtifactQuery.error)
+    : null;
+  const explainError = explainArtifactQuery.isError
+    ? describeError(explainArtifactQuery.error)
+    : null;
 
   // One value for the bar and the body. Stable as long as the PR and the two
   // memoized controllers are, so an unrelated pane render wakes no consumer.
@@ -339,6 +345,12 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
                   explainArtifact={explainArtifactQuery.artifact}
                   reviewStale={reviewStale}
                   explainStale={explainStale}
+                  reviewLoading={reviewArtifactQuery.isPending}
+                  reviewError={reviewError}
+                  explainLoading={explainArtifactQuery.isPending}
+                  explainError={explainError}
+                  onRetryReview={() => void reviewArtifactQuery.refetch()}
+                  onRetryExplain={() => void explainArtifactQuery.refetch()}
                   onFocusFinding={focusFinding}
                   inlineComments={diffComments.comments}
                   onFocusComment={focusComment}

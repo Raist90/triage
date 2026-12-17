@@ -25,9 +25,14 @@ mock.module("../../../lib/api", () => ({
 const { useArtifact } = await import("./useArtifact");
 
 function Probe() {
-  const { artifact, stale } = useArtifact("acme/web", 1, "review", true);
+  const { artifact, stale, isPending, isError } = useArtifact(
+    "acme/web",
+    1,
+    "review",
+    true,
+  );
   return (
-    <div>{`${artifact ? "has" : "empty"}:${stale ? "stale" : "fresh"}`}</div>
+    <div>{`${isPending ? "pending" : isError ? "error" : "ready"}:${artifact ? "has" : "empty"}:${stale ? "stale" : "fresh"}`}</div>
   );
 }
 
@@ -86,5 +91,17 @@ test("exposes the server stale flag with the artifact", async () => {
     },
   }));
   renderWithQuery(<Probe />);
-  expect(await screen.findByText("has:stale")).toBeDefined();
+  expect(await screen.findByText("ready:has:stale")).toBeDefined();
+});
+
+test("exposes a pending state before the artifact resolves", async () => {
+  getArtifact.mockImplementation(() => new Promise<ArtifactResponse>(() => {}));
+  renderWithQuery(<Probe />);
+  expect(await screen.findByText("pending:empty:fresh")).toBeDefined();
+});
+
+test("exposes an error state when getArtifact rejects", async () => {
+  getArtifact.mockRejectedValue(new Error("boom"));
+  renderWithQuery(<Probe />);
+  expect(await screen.findByText("error:empty:fresh")).toBeDefined();
 });
