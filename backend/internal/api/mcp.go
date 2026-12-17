@@ -110,7 +110,6 @@ func (s *Server) newMCPService() *mcp.Service {
 							"suggestion":     stringSchema("Optional fix."),
 							"file":           stringSchema("Changed file path."),
 							"evidence":       stringSchema("One exact changed line copied from the diff."),
-							"entity":         stringSchema("Optional changed entity name."),
 							"guideline":      stringSchema("Optional guideline file."),
 							"guidelineQuote": stringSchema("Exact rule quoted from the guidelines for conventions findings."),
 						},

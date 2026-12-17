@@ -10,7 +10,7 @@ import (
 
 // ReviewGuideVersion identifies the procedure returned by start_review. Bump
 // it whenever Instructions or the brief contract changes.
-const ReviewGuideVersion = "7"
+const ReviewGuideVersion = "8"
 
 // Effort selects the review guide, source access and section budgets.
 type Effort string
@@ -128,7 +128,7 @@ type ReviewBrief struct {
 
 // InstructionsFor returns the versioned review procedure for one effort level.
 func InstructionsFor(effort Effort) string {
-	guide := `Triage review guide (version 7)
+	guide := `Triage review guide (version 8)
 
 You are reviewing one pull request for Triage. Triage owns the PR metadata,
 worktree, validation and artifacts; you own the model loop, findings and
@@ -169,8 +169,8 @@ only because no explicit context was provided.
 
 Findings:
 Each submitted finding has: severity, category, title, claim, optional
-suggestion, file, required evidence, optional entity, and for convention
-findings guidelineQuote plus optional guideline.
+suggestion, file, required evidence, and for convention findings guidelineQuote
+plus optional guideline.
 - evidence must be one exact changed line copied from the diff. The server
   resolves the line from that quote. A consideration without an anchored
   changed line is dropped.
@@ -180,7 +180,7 @@ findings guidelineQuote plus optional guideline.
   documents and is never blocking.
 - Return concise findings with a verdict. The server owns line numbers, IDs,
   dedupe and the safe-to-merge rule.
-- Field limits in characters: title %d, claim %d, suggestion %d, entity %d,
+- Field limits in characters: title %d, claim %d, suggestion %d,
   evidence %d, guideline %d, guidelineQuote %d and verdict summary %d. Fields
   over a limit fail save_review with invalid_input. Finding text is never
   truncated, so keep fields within these limits.
@@ -210,7 +210,7 @@ clear_review. Publishing findings to GitHub and managing drafts stays in the
 Triage UI; MCP tools never write to GitHub.
 `
 	return fmt.Sprintf(guide, effortWorkflow(effort),
-		MaxTitleRunes, MaxClaimRunes, MaxSuggestionRunes, MaxEntityRunes,
+		MaxTitleRunes, MaxClaimRunes, MaxSuggestionRunes,
 		MaxEvidenceRunes, MaxGuidelineRunes, MaxGuidelineQuoteRunes, MaxSummaryRunes)
 }
 

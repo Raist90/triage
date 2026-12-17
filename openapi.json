@@ -517,9 +517,6 @@
             "format": "int64",
             "type": "integer"
           },
-          "entity": {
-            "type": "string"
-          },
           "evidence": {
             "type": "string"
           },

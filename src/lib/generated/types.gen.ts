@@ -186,7 +186,6 @@ export type Finding = {
   category: "risk" | "design" | "architecture" | "conventions" | "tests";
   claim: string;
   endLine?: number;
-  entity?: string;
   evidence?: string;
   file: string;
   guideline?: string;

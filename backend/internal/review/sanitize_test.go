@@ -249,7 +249,6 @@ func TestValidateRejectsOverLimitFieldsWithoutTruncating(t *testing.T) {
 	item := finding(SeverityWarning, long, long)
 	item.Claim = long
 	item.Suggestion = long
-	item.Entity = long
 	item.Guideline = long
 	item.GuidelineQuote = long
 	review := Review{Verdict: Verdict{SafeToMerge: true, Summary: long}, Findings: []Finding{item}}
@@ -259,7 +258,7 @@ func TestValidateRejectsOverLimitFieldsWithoutTruncating(t *testing.T) {
 	}
 	for _, field := range []string{
 		"verdict.summary", "findings[0].title", "findings[0].claim", "findings[0].suggestion",
-		"findings[0].entity", "findings[0].evidence", "findings[0].guideline", "findings[0].guidelineQuote",
+		"findings[0].evidence", "findings[0].guideline", "findings[0].guidelineQuote",
 	} {
 		if !strings.Contains(err.Error(), field) {
 			t.Fatalf("Validate error %q missing %s", err, field)
@@ -340,50 +339,6 @@ func TestSanitizeHidesUngroundedFindings(t *testing.T) {
 		if !reasons[want] {
 			t.Fatalf("missing dropped reason %q in %+v", want, out.Dropped)
 		}
-	}
-}
-
-func TestSanitizeClearsEntityOutsideEvidence(t *testing.T) {
-	files := fixtureFiles()
-	files[0].Semantic = []diff.SemanticChange{
-		{EntityName: "checkout", ChangeType: "modified", StartLine: 1, EndLine: 2},
-	}
-	item := finding(SeverityWarning, "outside entity", checkoutEvidence)
-	item.Entity = "checkout"
-	out := Sanitize(Review{Verdict: Verdict{SafeToMerge: true}, Findings: []Finding{item}}, Grounding{Files: files})
-
-	if len(out.Findings) != 1 {
-		t.Fatalf("findings = %+v, dropped = %+v", out.Findings, out.Dropped)
-	}
-	if out.Findings[0].Entity != "" || out.Findings[0].Line != 3 {
-		t.Fatalf("finding = %+v, want the evidence anchor and no entity", out.Findings[0])
-	}
-}
-
-func TestSanitizeEntityContainsEvidence(t *testing.T) {
-	files := fixtureFiles()
-	files[0].Semantic = []diff.SemanticChange{
-		{EntityName: "checkout", ChangeType: "modified", StartLine: 3, EndLine: 4},
-	}
-	item := finding(SeverityWarning, "inside entity", checkoutEvidence)
-	item.Entity = "helper / checkout"
-	out := Sanitize(Review{Verdict: Verdict{SafeToMerge: true}, Findings: []Finding{item}}, Grounding{Files: files})
-
-	if len(out.Findings) != 1 {
-		t.Fatalf("findings = %+v, dropped = %+v", out.Findings, out.Dropped)
-	}
-	if out.Findings[0].Entity != "checkout" || out.Findings[0].Line != 3 {
-		t.Fatalf("finding = %+v", out.Findings[0])
-	}
-}
-
-func TestSanitizeUnknownEntityIsCleared(t *testing.T) {
-	item := finding(SeverityWarning, "unknown entity", checkoutEvidence)
-	item.Entity = "helper not in sem"
-	out := Sanitize(Review{Verdict: Verdict{SafeToMerge: true}, Findings: []Finding{item}}, fixtureGrounding())
-
-	if len(out.Findings) != 1 || out.Findings[0].Entity != "" {
-		t.Fatalf("findings = %+v", out.Findings)
 	}
 }
 
