@@ -128,6 +128,7 @@ bun run backend:dev   # Go sidecar only
 bun run typecheck
 bun run test          # frontend tests (Bun + happy-dom)
 bun run lint
+bun run knip          # unused files, exports and dependencies
 ```
 
 Go checks:
