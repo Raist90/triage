@@ -373,6 +373,20 @@ describe("PRDetail document", () => {
     expect(screen.queryByRole("button", { name: /Re-run/ })).toBeNull();
   });
 
+  test("a stale explain artifact shows the older-commit notice", async () => {
+    getArtifact.mockImplementation(async ({ kind }) =>
+      kind === "explain"
+        ? { artifact: explainArtifact.artifact, stale: true }
+        : {},
+    );
+    await renderDetail();
+
+    expect(
+      await screen.findByText(/This answer is from an older commit/),
+    ).toBeDefined();
+    expect(screen.getByText("This PR adds a checkout line.")).toBeDefined();
+  });
+
   test("review and explain show via MCP provenance with the signature", async () => {
     getArtifact.mockImplementation(async ({ kind }) =>
       kind === "review" ? reviewArtifact : explainArtifact,

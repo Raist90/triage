@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, expect, jest, mock, test } from "bun:test";
-import { act, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import * as actualApi from "../../../lib/api";
 import { LIVE_BASE_MS } from "../../../lib/liveRefresh";
 import type { ArtifactResponse } from "../../../lib/types";
@@ -25,8 +25,10 @@ mock.module("../../../lib/api", () => ({
 const { useArtifact } = await import("./useArtifact");
 
 function Probe() {
-  const { artifact } = useArtifact("acme/web", 1, "review", true);
-  return <div>{artifact ? "has" : "empty"}</div>;
+  const { artifact, stale } = useArtifact("acme/web", 1, "review", true);
+  return (
+    <div>{`${artifact ? "has" : "empty"}:${stale ? "stale" : "fresh"}`}</div>
+  );
 }
 
 beforeEach(() => {
@@ -66,4 +68,23 @@ test("artifact live refresh polls with refresh", async () => {
     jest.useRealTimers();
     document.hasFocus = originalHasFocus;
   }
+});
+
+test("exposes the server stale flag with the artifact", async () => {
+  getArtifact.mockImplementation(async () => ({
+    stale: true,
+    artifact: {
+      action: "review",
+      origin: "mcp",
+      signature: "Banana",
+      createdAt: "2026-06-15T12:00:00Z",
+      markdown: "",
+      model: "",
+      promptVersion: "",
+      sha: "abc1234def5678",
+      usage: { inputTokens: 0, outputTokens: 0, totalCostUsd: 0 },
+    },
+  }));
+  renderWithQuery(<Probe />);
+  expect(await screen.findByText("has:stale")).toBeDefined();
 });
