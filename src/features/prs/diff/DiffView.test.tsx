@@ -707,6 +707,66 @@ describe("DiffView", () => {
     expect(within(dialog).getByText("a.ts")).toBeDefined();
   });
 
+  test("an empty pane from hidden kinds offers Clear filters and restores the files", () => {
+    const a = fileA();
+    a.kinds = ["test"];
+    renderDiff({ files: [a] });
+    const dialog = openFiles();
+    fireEvent.click(
+      within(dialog).getByRole("button", {
+        name: "Tests, 1 file, shown",
+      }),
+    );
+
+    expect(screen.getByText("All files are hidden by filters.")).toBeDefined();
+    expect(screen.queryByText("alpha added")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+
+    expect(screen.queryByText("All files are hidden by filters.")).toBeNull();
+    expect(screen.getByText("alpha added")).toBeDefined();
+    expect(useUIStore.getState().hiddenFileKinds).toEqual([]);
+  });
+
+  test("an empty pane of cosmetic-only files offers Show them", () => {
+    const a = fileA();
+    a.semantic = [
+      {
+        changeType: "modified",
+        entityType: "rule",
+        entityName: ".a",
+        cosmetic: true,
+      },
+    ];
+    renderDiff({ files: [a] });
+
+    expect(screen.getByText("All files are cosmetic-only.")).toBeDefined();
+    expect(screen.queryByText("alpha added")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show them" }));
+
+    expect(screen.getByText("alpha added")).toBeDefined();
+  });
+
+  test("an empty step shows the no-hunks notice", () => {
+    const walkthrough: Walkthrough = {
+      steps: [
+        {
+          id: "empty",
+          title: "No matching file",
+          additions: 0,
+          deletions: 0,
+          files: [{ path: "src/missing.ts", hunks: [0] }],
+        },
+      ],
+    };
+    renderDiff({ files: [fileA()], walkthrough, mode: "path" });
+
+    expect(
+      screen.getByText("This step has no renderable hunks."),
+    ).toBeDefined();
+  });
+
   test("low-focus files can be hidden from the popover", () => {
     const a = fileA();
     a.review = { band: "low", score: 10, changes: {}, signals: {} };
