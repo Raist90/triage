@@ -3,8 +3,6 @@ package api
 import (
 	"context"
 	"net/http"
-
-	"github.com/Raist90/triage/backend/internal/actions"
 )
 
 type artifactInput struct {
@@ -17,9 +15,6 @@ type artifactInput struct {
 // the current-head artifact, or the latest stale artifact with stale: true, or
 // an empty object when none exists. It never consults the action registry.
 func (s *Server) getArtifact(ctx context.Context, in *artifactInput) (*artifactOutput, error) {
-	if !actions.ValidActionID(in.Kind) || (in.Kind != "review" && in.Kind != "explain") {
-		return nil, errorf(http.StatusBadRequest, codeBadRequest, "kind must be review or explain")
-	}
 	tracked, ok := s.findRepo(in.Owner, in.Repo)
 	if !ok {
 		return nil, errorf(http.StatusBadRequest, codeRepoNotConfigured, "repository is not tracked")
