@@ -138,14 +138,14 @@ func TestBudgetsForEffort(t *testing.T) {
 }
 
 func TestInstructionsForEffort(t *testing.T) {
-	if ReviewGuideVersion != "6" {
-		t.Fatalf("ReviewGuideVersion = %q, want 6", ReviewGuideVersion)
+	if ReviewGuideVersion != "7" {
+		t.Fatalf("ReviewGuideVersion = %q, want 7", ReviewGuideVersion)
 	}
 	low := InstructionsFor(EffortLow)
 	balanced := InstructionsFor(EffortBalanced)
 	high := InstructionsFor(EffortHigh)
 	for name, guide := range map[string]string{"low": low, "balanced": balanced, "high": high} {
-		if !strings.Contains(guide, "version 6") || !strings.Contains(guide, "read_brief") {
+		if !strings.Contains(guide, "version 7") || !strings.Contains(guide, "read_brief") {
 			t.Fatalf("%s guide missing version or read_brief: %q", name, guide)
 		}
 		if !strings.Contains(guide, "Pass their returned findings directly") ||
@@ -179,6 +179,9 @@ func TestInstructionsForEffort(t *testing.T) {
 	}
 	if !strings.Contains(low, "guidelines, diff, changed-files and context") {
 		t.Fatalf("low guide should include guidelines section: %q", low)
+	}
+	if !strings.Contains(low, "Do not explore the worktree") || strings.Contains(low, "unless a changed line") {
+		t.Fatalf("low guide must not allow worktree reads: %q", low)
 	}
 	if !strings.Contains(balanced, "at most two subagents") || !strings.Contains(balanced, "cover all five lenses") {
 		t.Fatalf("balanced guide must cover all five lenses with at most two subagents: %q", balanced)

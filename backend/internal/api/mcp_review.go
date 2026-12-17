@@ -150,11 +150,25 @@ const (
 // Fields that had to be cut are recorded in Notes.
 func compactManifest(result *review.ReviewBrief, resolved review.ResolvedContext, rendered string) {
 	boundManifestFields(result)
-	if manifestBytes(*result) >= manifestBudget {
-		result.PR.Description = ""
+	appendNote := func(note string) {
+		if len(result.Notes) >= manifestMaxNotes {
+			result.Notes = append(result.Notes[:manifestMaxNotes-1], "... additional notes truncated to fit the compact manifest")
+			return
+		}
+		result.Notes = append(result.Notes, note)
 	}
 	if manifestBytes(*result) >= manifestBudget {
+		if result.PR.Description != "" {
+			result.PR.Description = ""
+			appendNote("PR description omitted from manifest; full text is in the context section")
+		}
+	}
+	if manifestBytes(*result) >= manifestBudget {
+		hadFullContext := len(result.Context.Entries) > 0 || result.Context.Description != ""
 		result.Context = contextPreview(resolved, rendered)
+		if hadFullContext {
+			appendNote("context replaced with a preview; full context is in the context section")
+		}
 	}
 	if manifestBytes(*result) >= manifestBudget {
 		result.Notes = nil

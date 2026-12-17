@@ -1,8 +1,27 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { fireEvent, screen } from "@testing-library/react";
 import type { ContextEntry } from "../../../lib/types";
+import * as actualOpen from "../../../lib/open";
 import { renderWithQuery } from "../../../test/render";
-import { ContextRow } from "./ContextRow";
+
+const openExternal = mock(async (href: string): Promise<void> => {
+  void href;
+});
+
+mock.module("../../../lib/open", () => ({
+  ...actualOpen,
+  openExternal,
+}));
+
+const { ContextRow } = await import("./ContextRow");
+
+beforeEach(() => {
+  openExternal.mockClear();
+});
+
+afterAll(() => {
+  mock.module("../../../lib/open", () => actualOpen);
+});
 
 const entries: ContextEntry[] = [
   {
@@ -85,6 +104,10 @@ describe("ContextRow", () => {
     ).toBeDefined();
     const link = screen.getByRole("link");
     expect(link.getAttribute("href")).toBe(
+      "https://linear.app/acme/issue/ENG-123",
+    );
+    fireEvent.click(link);
+    expect(openExternal).toHaveBeenCalledWith(
       "https://linear.app/acme/issue/ENG-123",
     );
   });

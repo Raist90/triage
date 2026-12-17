@@ -8,6 +8,7 @@ import type {
   PRDetailResponse,
   PRDiffResponse,
   PRListResponse,
+  ReviewDraftResponse,
   ReviewEvent,
 } from "./types";
 
@@ -201,12 +202,6 @@ export function deletePRComment({
     { method: "DELETE" },
   );
 }
-
-export type ReviewDraftResponse = {
-  ok: boolean;
-  reviewID: number;
-  comments: number;
-};
 
 /**
  * Turn a review's findings into one pending review on GitHub. GitHub keeps the

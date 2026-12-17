@@ -28,6 +28,7 @@ export type {
   OkResponse as HealthResponse,
   Pr as PR,
   PrDetailResponse as PRDetailResponse,
+  PublishDraftResponse as ReviewDraftResponse,
   RepoView,
   Response as PRDiffResponse,
   Review as ReviewDocument,

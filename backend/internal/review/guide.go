@@ -10,7 +10,7 @@ import (
 
 // ReviewGuideVersion identifies the procedure returned by start_review. Bump
 // it whenever Instructions or the brief contract changes.
-const ReviewGuideVersion = "6"
+const ReviewGuideVersion = "7"
 
 // Effort selects the review guide, source access and section budgets.
 type Effort string
@@ -128,7 +128,7 @@ type ReviewBrief struct {
 
 // InstructionsFor returns the versioned review procedure for one effort level.
 func InstructionsFor(effort Effort) string {
-	guide := `Triage review guide (version 6)
+	guide := `Triage review guide (version 7)
 
 You are reviewing one pull request for Triage. Triage owns the PR metadata,
 worktree, validation and artifacts; you own the model loop, findings and
@@ -230,8 +230,9 @@ func effortWorkflow(effort Effort) string {
    debt; repository conventions; test coverage. Review only the supplied
    sections in the manifest: guidelines, diff, changed-files and context. Use
    read_brief for slices of those sections. Quote the listed guideline documents
-   for conventions findings. Do not explore the worktree unless a changed line
-   cannot be judged from the diff. Report every distinct grounded finding.`
+   for conventions findings. Do not explore the worktree or read repository
+   files; rely on the supplied sections and report any omitted or unclear files
+   instead. Report every distinct grounded finding.`
 	case EffortHigh:
 		return fmt.Sprintf(`Spawn focused subagents in parallel, at most five, one lens each:
    - bugs and regressions;

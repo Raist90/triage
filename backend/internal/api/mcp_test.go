@@ -430,6 +430,75 @@ func TestMCPEmptyHeadSHANeverReportsOlderReviewAsCurrent(t *testing.T) {
 	}
 }
 
+func TestMCPRPCRouteAuthAndNotification(t *testing.T) {
+	api := newTestAPI(t)
+	handler := api.server.Handler()
+	const initialize = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`
+
+	unauthorized := serveRequest(handler, "POST", "/mcp/rpc", initialize, "")
+	if unauthorized.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated /mcp/rpc status = %d, body = %s", unauthorized.Code, unauthorized.Body.String())
+	}
+
+	initialized := serveRequest(handler, "POST", "/mcp/rpc", initialize, "Bearer token")
+	if initialized.Code != http.StatusOK {
+		t.Fatalf("initialize status = %d, body = %s", initialized.Code, initialized.Body.String())
+	}
+	if contentType := initialized.Header().Get("Content-Type"); contentType != "application/json" {
+		t.Fatalf("initialize Content-Type = %q, want application/json", contentType)
+	}
+	var initFrame struct {
+		JSONRPC string         `json:"jsonrpc"`
+		ID      int            `json:"id"`
+		Result  map[string]any `json:"result"`
+		Error   any            `json:"error"`
+	}
+	if err := json.Unmarshal(initialized.Body.Bytes(), &initFrame); err != nil {
+		t.Fatalf("decode initialize response: %v", err)
+	}
+	if initFrame.JSONRPC != "2.0" || initFrame.ID != 1 || initFrame.Result == nil || initFrame.Error != nil {
+		t.Fatalf("initialize frame = %+v", initFrame)
+	}
+
+	callBody, _ := json.Marshal(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      2,
+		"method":  "tools/call",
+		"params":  map[string]any{"name": "list_prs", "arguments": map[string]any{"repo": "acme/web"}},
+	})
+	called := serveRequest(handler, "POST", "/mcp/rpc", string(callBody), "Bearer token")
+	if called.Code != http.StatusOK {
+		t.Fatalf("tools/call status = %d, body = %s", called.Code, called.Body.String())
+	}
+	var callFrame struct {
+		ID     int `json:"id"`
+		Result struct {
+			IsError bool `json:"isError"`
+			Content []struct {
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"result"`
+		Error any `json:"error"`
+	}
+	if err := json.Unmarshal(called.Body.Bytes(), &callFrame); err != nil {
+		t.Fatalf("decode tools/call response: %v", err)
+	}
+	if callFrame.ID != 2 || callFrame.Error != nil || callFrame.Result.IsError || len(callFrame.Result.Content) != 1 {
+		t.Fatalf("tools/call frame = %+v", callFrame)
+	}
+	if !strings.Contains(callFrame.Result.Content[0].Text, "acme/web") {
+		t.Fatalf("list_prs content = %q, want acme/web", callFrame.Result.Content[0].Text)
+	}
+
+	notification := serveRequest(handler, "POST", "/mcp/rpc", `{"jsonrpc":"2.0","method":"notifications/initialized"}`, "Bearer token")
+	if notification.Code != http.StatusNoContent {
+		t.Fatalf("notification status = %d, want 204, body = %s", notification.Code, notification.Body.String())
+	}
+	if notification.Body.Len() != 0 {
+		t.Fatalf("notification body = %q, want empty", notification.Body.String())
+	}
+}
+
 func TestMCPContextToolsAndCaps(t *testing.T) {
 	api := newTestAPI(t)
 	out, isErr := callTool(t, api.server.mcp, "add_context", map[string]any{
@@ -1511,6 +1580,41 @@ func TestBoundManifestFieldsTruncatesLongOmittedPaths(t *testing.T) {
 	if !strings.Contains(notes, "omitted paths truncated") {
 		t.Fatalf("notes = %q, want omitted path truncation note", notes)
 	}
+}
+
+func TestCompactManifestRecordsFieldCuts(t *testing.T) {
+	t.Run("description", func(t *testing.T) {
+		context := review.ResolvedContext{Source: "pr_description", Fallback: true}
+		brief := review.ReviewBrief{
+			PR:      review.BriefPR{Title: "Title", Description: strings.Repeat("d", manifestBudget)},
+			Context: context,
+		}
+		compactManifest(&brief, context, "")
+		if brief.PR.Description != "" {
+			t.Fatalf("description survived compaction: %d chars", len(brief.PR.Description))
+		}
+		if notes := strings.Join(brief.Notes, "\n"); !strings.Contains(notes, "PR description omitted") {
+			t.Fatalf("notes = %q, want description cut note", notes)
+		}
+	})
+
+	t.Run("context preview", func(t *testing.T) {
+		context := review.ResolvedContext{
+			Source:  "entries",
+			Entries: []contextstore.Entry{{ID: "C1", Source: "note", Title: "T", Body: strings.Repeat("c", manifestBudget)}},
+		}
+		brief := review.ReviewBrief{
+			PR:      review.BriefPR{Title: "Title"},
+			Context: context,
+		}
+		compactManifest(&brief, context, strings.Repeat("r", manifestBudget))
+		if len(brief.Context.Entries) != 0 || len(brief.Context.Preview) == 0 {
+			t.Fatalf("context was not replaced with a preview: %+v", brief.Context)
+		}
+		if notes := strings.Join(brief.Notes, "\n"); !strings.Contains(notes, "context replaced with a preview") {
+			t.Fatalf("notes = %q, want context cut note", notes)
+		}
+	})
 }
 
 func TestMCPGuidelineFileReadFailureFailsReviewTools(t *testing.T) {

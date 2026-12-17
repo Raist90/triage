@@ -32,15 +32,16 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   missing or empty means `balanced`, and any other value is `invalid_input`.
   Every effort covers all five review lenses and reports every distinct
   grounded finding, with no per-lens or per-pass finding cap. Low is one
-  orchestrator pass with server-only sections and no subagents. Balanced allows
-  at most 2 subagents, server sections plus targeted reads, and groups all five
-  lenses across them. High gives each lens its own subagent and allows
-  worktree reads. The harness should ask the user or read the user's harness
-  setting and pass `effort` to `start_review`. Triage does not run the model.
+  orchestrator pass with server-only sections, no subagents and no worktree
+  reads. Balanced allows at most 2 subagents, server sections plus targeted
+  reads, and groups all five lenses across them. High gives each lens its own
+  subagent and allows worktree reads. The harness should ask the user or read
+  the user's harness setting and pass `effort` to `start_review`. Triage does
+  not run the model.
 - **Review brief.** `start_review` refreshes PR metadata, ensures the worktree
   at the current head, writes the untrusted data sections under
   `~/.triage/briefs/<owner>/<repo>/<number>/<sha>/` (mode `0700` directories,
-  `0600` files) and returns a compact `ReviewBrief` manifest with the version 6
+  `0600` files) and returns a compact `ReviewBrief` manifest with the version 7
   guide in `internal/review/guide.go`, PR metadata, worktree and brief paths,
   context (full when it fits the compact 8 KB manifest budget, otherwise a
   preview plus entry count) and a `sections` list of `instructions`,

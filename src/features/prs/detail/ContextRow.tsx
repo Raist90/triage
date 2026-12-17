@@ -2,6 +2,7 @@ import { ChevronDown } from "lucide-react";
 import { useId } from "react";
 import { Markdown } from "../../../components/Markdown";
 import { cx } from "../../../lib/cx";
+import { openExternal } from "../../../lib/open";
 import { formatRelative } from "../../../lib/time";
 import type { ContextEntry } from "../../../lib/types";
 
@@ -104,6 +105,10 @@ export function ContextRow({
                       href={entry.url}
                       target="_blank"
                       rel="noreferrer"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        if (entry.url) void openExternal(entry.url);
+                      }}
                       className="ml-auto shrink-0 font-mono text-micro text-accent hover:underline"
                     >
                       {linkLabel(entry.url)}
