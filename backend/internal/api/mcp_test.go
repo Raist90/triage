@@ -523,6 +523,59 @@ func TestMCPStartReviewSaveReviewAndWorktreeLifecycle(t *testing.T) {
 	}
 }
 
+func TestMCPSaveReviewInvalidInputKeepsBriefAndWorktree(t *testing.T) {
+	api := newTestAPI(t)
+	briefOut, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1})
+	if isErr {
+		t.Fatalf("start_review error = %v", briefOut)
+	}
+	work := briefOut["worktree"].(string)
+	briefDir := briefOut["briefDir"].(string)
+
+	invalidOut, isErr := callTool(t, api.server.mcp, "save_review", map[string]any{
+		"repo": "acme/web", "number": 1, "headSHA": api.head,
+		"verdict": map[string]any{"safeToMerge": true, "summary": "ok"},
+		"findings": []any{map[string]any{
+			"severity": "warning", "category": "risk",
+			"title": strings.Repeat("t", review.MaxTitleRunes+1), "claim": "claim",
+			"file": "README.md", "evidence": "head",
+		}},
+	})
+	if !isErr || toolErrorCode(t, invalidOut) != "invalid_input" {
+		t.Fatalf("over-limit result = %v isErr=%v, want invalid_input", invalidOut, isErr)
+	}
+	if _, err := os.Stat(work); err != nil {
+		t.Fatalf("worktree removed on invalid save: %v", err)
+	}
+	if _, err := os.Stat(briefDir); err != nil {
+		t.Fatalf("brief removed on invalid save: %v", err)
+	}
+	if _, ok := api.store.Get("acme", "web", 1, api.head, "review"); ok {
+		t.Fatal("invalid save stored a review artifact")
+	}
+
+	saveOut, isErr := callTool(t, api.server.mcp, "save_review", map[string]any{
+		"repo": "acme/web", "number": 1, "headSHA": api.head,
+		"verdict": map[string]any{"safeToMerge": true, "summary": "ok"},
+		"findings": []any{map[string]any{
+			"severity": "warning", "category": "risk", "title": "Valid finding",
+			"claim": "claim", "file": "README.md", "evidence": "head",
+		}},
+	})
+	if isErr {
+		t.Fatalf("valid save after invalid input error = %v", saveOut)
+	}
+	if int(saveOut["kept"].(float64)) != 1 {
+		t.Fatalf("kept = %v, want 1", saveOut["kept"])
+	}
+	if _, err := os.Stat(work); !os.IsNotExist(err) {
+		t.Fatalf("worktree survived successful save: %v", err)
+	}
+	if _, err := os.Stat(briefDir); !os.IsNotExist(err) {
+		t.Fatalf("brief survived successful save: %v", err)
+	}
+}
+
 func TestMCPSaveReviewKeepsAllValidatedFindings(t *testing.T) {
 	api := newTestAPI(t)
 	if _, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1}); isErr {
