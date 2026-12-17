@@ -5,7 +5,7 @@ import type {
 } from "../../../lib/types";
 import type { DiffMode } from "../../../stores/ui";
 import type { CommitView } from "./commits";
-import type { DiffFileEntry } from "./diffSelection";
+import type { DiffFileEntry, DiffSelection } from "./diffSelection";
 import { pathEntries, type PathFileEntry } from "./walkthrough";
 
 export type StepNavigation = {
@@ -149,7 +149,7 @@ export function selectDiffPane({
   };
 }
 
-export type EmptyNotice = "no-hunks" | "filters" | "cosmetic";
+export type EmptyNotice = "no-hunks" | "filters" | "cosmetic" | "low-focus";
 
 /**
  * Picks the placeholder for an empty pane. Commits mode renders its own
@@ -157,12 +157,14 @@ export type EmptyNotice = "no-hunks" | "filters" | "cosmetic";
  */
 export function selectEmptyNotice(
   model: DiffPaneModel,
-  kindFilteredCount: number,
+  selection: Pick<DiffSelection, "kindFiltered" | "lowCount">,
 ): EmptyNotice | null {
   if (model.kind === "commits") return null;
   if (model.entries.length > 0) return null;
   if (model.kind === "steps") return "no-hunks";
-  return kindFilteredCount === 0 ? "filters" : "cosmetic";
+  if (selection.kindFiltered.length === 0) return "filters";
+  if (selection.lowCount > 0) return "low-focus";
+  return "cosmetic";
 }
 
 function stepPager(

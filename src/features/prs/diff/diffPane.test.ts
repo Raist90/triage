@@ -214,14 +214,28 @@ describe("selectEmptyNotice", () => {
     onSelectCommit: () => {},
   };
 
+  const selectionFor = (kindCount: number, lowCount = 0) => ({
+    kindFiltered: files.slice(0, kindCount),
+    lowCount,
+  });
+
   test("picks the filter or cosmetic notice for an empty files pane", () => {
     const model = selectDiffPane({
       ...baseInput,
       diffMode: "files",
       visible: [],
     });
-    expect(selectEmptyNotice(model, 0)).toBe("filters");
-    expect(selectEmptyNotice(model, 2)).toBe("cosmetic");
+    expect(selectEmptyNotice(model, selectionFor(0))).toBe("filters");
+    expect(selectEmptyNotice(model, selectionFor(1))).toBe("cosmetic");
+  });
+
+  test("picks the low-focus notice when every remaining file is low-focus", () => {
+    const model = selectDiffPane({
+      ...baseInput,
+      diffMode: "files",
+      visible: [],
+    });
+    expect(selectEmptyNotice(model, selectionFor(4, 1))).toBe("low-focus");
   });
 
   test("picks the no-hunks notice for an empty step", () => {
@@ -236,7 +250,7 @@ describe("selectEmptyNotice", () => {
         steps: [step("first", "First", "src/a.ts")],
       },
     });
-    expect(selectEmptyNotice(model, 0)).toBe("no-hunks");
+    expect(selectEmptyNotice(model, selectionFor(0))).toBe("no-hunks");
   });
 
   test("leaves non-empty panes and commits mode alone", () => {
@@ -255,7 +269,7 @@ describe("selectEmptyNotice", () => {
         activeSHA: null,
       }),
     });
-    expect(selectEmptyNotice(filesModel, 1)).toBeNull();
-    expect(selectEmptyNotice(commitsModel, 0)).toBeNull();
+    expect(selectEmptyNotice(filesModel, selectionFor(1))).toBeNull();
+    expect(selectEmptyNotice(commitsModel, selectionFor(0))).toBeNull();
   });
 });

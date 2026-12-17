@@ -89,6 +89,7 @@ export function DiffView({
   const clearFileKinds = useUIStore((state) => state.clearFileKinds);
   const diffSort = useUIStore((state) => state.diffSort);
   const hideLowPriority = useUIStore((state) => state.hideLowPriority);
+  const toggleLowPriority = useUIStore((state) => state.toggleLowPriority);
   const showSemanticRail = useUIStore((state) => state.showSemanticRail);
   const toggleSemanticRail = useUIStore((state) => state.toggleSemanticRail);
   const showDiffComments = useUIStore((state) => state.showDiffComments);
@@ -128,7 +129,7 @@ export function DiffView({
       }),
     [files, hiddenKinds, hideCosmetic, hideLowPriority, diffSort],
   );
-  const { kindFiltered, visible } = selection;
+  const { visible } = selection;
 
   // Search narrows the popover list and the keyboard walk, never the pane:
   // typing must not close the patch being reviewed.
@@ -345,7 +346,7 @@ export function DiffView({
       : null;
   const commitStatus =
     model.kind === "commits" ? selectCommitPaneStatus(commits) : undefined;
-  const emptyNotice = selectEmptyNotice(model, kindFiltered.length);
+  const emptyNotice = selectEmptyNotice(model, selection);
 
   return (
     <ReviewFindingsContext value={commitMode ? EMPTY_FINDINGS : outerFindings}>
@@ -424,6 +425,7 @@ export function DiffView({
                   kind={emptyNotice}
                   onClearFileKinds={clearFileKinds}
                   onShowCosmetic={() => setShowCosmetic(true)}
+                  onShowLowFocus={toggleLowPriority}
                 />
               ) : null}
 

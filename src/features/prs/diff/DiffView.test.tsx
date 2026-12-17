@@ -767,6 +767,27 @@ describe("DiffView", () => {
     ).toBeDefined();
   });
 
+  test("an empty pane from the low-focus filter offers to show those files", () => {
+    const a = fileA();
+    a.review = { band: "low", score: 10, changes: {}, signals: {} };
+    renderDiff({ files: [a] });
+    const dialog = openFiles();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: /Low focus/ }));
+
+    expect(
+      screen.getByText("All files are hidden by the low-focus filter."),
+    ).toBeDefined();
+    expect(screen.queryByText("alpha added")).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Show low-focus files" }),
+    );
+
+    expect(screen.getByText("alpha added")).toBeDefined();
+    expect(useUIStore.getState().hideLowPriority).toBe(false);
+  });
+
   test("low-focus files can be hidden from the popover", () => {
     const a = fileA();
     a.review = { band: "low", score: 10, changes: {}, signals: {} };

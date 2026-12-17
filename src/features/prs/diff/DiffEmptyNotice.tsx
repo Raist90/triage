@@ -11,10 +11,12 @@ export function DiffEmptyNotice({
   kind,
   onClearFileKinds,
   onShowCosmetic,
+  onShowLowFocus,
 }: {
   kind: EmptyNotice;
   onClearFileKinds: () => void;
   onShowCosmetic: () => void;
+  onShowLowFocus: () => void;
 }) {
   switch (kind) {
     case "no-hunks":
@@ -54,6 +56,20 @@ export function DiffEmptyNotice({
           action={
             <Button variant="outline" onClick={onShowCosmetic} className="mt-1">
               Show them
+            </Button>
+          }
+        />
+      );
+    case "low-focus":
+      return (
+        <StateView
+          layout="inline"
+          icon={Inbox}
+          className="border-b border-line px-6"
+          title="All files are hidden by the low-focus filter."
+          action={
+            <Button variant="outline" onClick={onShowLowFocus} className="mt-1">
+              Show low-focus files
             </Button>
           }
         />
