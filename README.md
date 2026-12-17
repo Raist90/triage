@@ -97,7 +97,7 @@ Run them from the repo root with `make`:
 | ------------------ | --------------------------------------------------- |
 | `make app`         | Go sidecar + Tauri desktop shell                    |
 | `make dev`         | Go sidecar + Vite in a browser                      |
-| `make check`       | typecheck, lint, `go build`, `go vet`               |
+| `make check`       | typecheck, lint, knip, `go build`, `go vet`         |
 | `make test`        | frontend and Go tests                               |
 | `make fix`         | ESLint `--fix` and Prettier write                   |
 | `make build`       | frontend bundle, Go binary and staged sidecar       |
