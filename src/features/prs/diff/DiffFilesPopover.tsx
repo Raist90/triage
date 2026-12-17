@@ -374,7 +374,7 @@ export function DiffFilesPopover({
                 }
                 title={`${commit.sha} · ${commit.committedAt}`}
                 className={cx(
-                  "flex w-full items-start gap-2 px-2 py-1.5 text-left transition-colors",
+                  "flex w-full items-start gap-2 px-2 py-1 text-left transition-colors",
                   commit.sha === activeCommitSHA
                     ? "bg-surface"
                     : "hover:bg-surface/60",
