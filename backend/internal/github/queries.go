@@ -55,6 +55,7 @@ const convertToDraftMutation = `mutation ConvertToDraft($id: ID!) {
 const prCommitsQuery = `query PRCommits($owner: String!, $name: String!, $number: Int!, $before: String) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
+      headRefOid
       commits(last: 100, before: $before) {
         totalCount
         pageInfo { hasPreviousPage startCursor }

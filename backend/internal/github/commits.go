@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 
@@ -67,6 +68,7 @@ func (c *Client) ListPRCommits(ctx context.Context, owner, repo string, number i
 	commits := make([]PRCommit, 0)
 	truncated := false
 	before := ""
+	headSHA := ""
 	for {
 		vars := struct {
 			Owner  string  `json:"owner"`
@@ -81,7 +83,8 @@ func (c *Client) ListPRCommits(ctx context.Context, owner, repo string, number i
 		var data struct {
 			Repository struct {
 				PullRequest *struct {
-					Commits prCommitsConnection `json:"commits"`
+					HeadRefOid string              `json:"headRefOid"`
+					Commits    prCommitsConnection `json:"commits"`
 				} `json:"pullRequest"`
 			} `json:"repository"`
 		}
@@ -98,6 +101,13 @@ func (c *Client) ListPRCommits(ctx context.Context, owner, repo string, number i
 		}
 		if data.Repository.PullRequest == nil {
 			return PRCommits{}, &gql.APIError{Status: 404, Message: "pull request not found"}
+		}
+
+		pageHead := strings.ToLower(strings.TrimSpace(data.Repository.PullRequest.HeadRefOid))
+		if headSHA == "" {
+			headSHA = pageHead
+		} else if pageHead != "" && pageHead != headSHA {
+			return PRCommits{}, &gql.APIError{Status: http.StatusConflict, Message: "pull request head changed while loading commits"}
 		}
 
 		conn := data.Repository.PullRequest.Commits
@@ -121,7 +131,7 @@ func (c *Client) ListPRCommits(ctx context.Context, owner, repo string, number i
 		}
 		before = conn.PageInfo.StartCursor
 	}
-	return PRCommits{Commits: commits, Truncated: truncated}, nil
+	return PRCommits{HeadSHA: headSHA, Commits: commits, Truncated: truncated}, nil
 }
 
 func (n commitNode) toPRCommit() PRCommit {

@@ -95,6 +95,26 @@ func emptyCommitsPage() string {
 	return commitsPage(0, nil, false, "")
 }
 
+func TestListPRCommitsReportsGitHubHeadRef(t *testing.T) {
+	head := strings.Repeat("A", 40)
+	client, _ := commitsGQLClient(t, func(before string, req commitsGQLRequest) string {
+		if !strings.Contains(req.Query, "headRefOid") {
+			t.Errorf("query = %q, want headRefOid", req.Query)
+		}
+		return fmt.Sprintf(
+			`{"data":{"repository":{"pullRequest":{"headRefOid":%q,"commits":{"totalCount":0,"pageInfo":{"hasPreviousPage":false,"startCursor":""},"nodes":[]}}}}}`,
+			head,
+		)
+	})
+	result, err := client.ListPRCommits(context.Background(), "acme", "web", 42)
+	if err != nil {
+		t.Fatalf("ListPRCommits: %v", err)
+	}
+	if result.HeadSHA != strings.ToLower(head) {
+		t.Fatalf("HeadSHA = %q, want %q", result.HeadSHA, strings.ToLower(head))
+	}
+}
+
 func TestListPRCommitsPaginatesFromHeadAndStopsOnShortPage(t *testing.T) {
 	client, befores := commitsGQLClient(t, func(before string, req commitsGQLRequest) string {
 		if !strings.Contains(req.Query, "PRCommits") {

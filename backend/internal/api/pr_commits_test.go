@@ -26,6 +26,7 @@ type fakeCommitsProvider struct {
 	listCalls   int
 	diffCalls   map[string]int
 	commitLists map[string][]github.PRCommit
+	commitsHead string
 }
 
 func (f *fakeCommitsProvider) GetPR(ctx context.Context, owner, repo string, number int) (github.PR, error) {
@@ -34,11 +35,15 @@ func (f *fakeCommitsProvider) GetPR(ctx context.Context, owner, repo string, num
 
 func (f *fakeCommitsProvider) ListPRCommits(ctx context.Context, owner, repo string, number int) (github.PRCommits, error) {
 	f.listCalls++
-	commits := f.commits
-	if f.commitLists != nil && f.commitLists[f.pr.HeadSHA] != nil {
-		commits = f.commitLists[f.pr.HeadSHA]
+	head := f.pr.HeadSHA
+	if f.commitsHead != "" {
+		head = f.commitsHead
 	}
-	return github.PRCommits{Commits: commits, Truncated: f.truncated}, nil
+	commits := f.commits
+	if f.commitLists != nil && f.commitLists[head] != nil {
+		commits = f.commitLists[head]
+	}
+	return github.PRCommits{HeadSHA: head, Commits: commits, Truncated: f.truncated}, nil
 }
 
 func (f *fakeCommitsProvider) CommitDiff(ctx context.Context, owner, repo, sha, etag string) (github.DiffResult, error) {
@@ -97,6 +102,45 @@ func TestGetPRCommitsReturnsHeadAndEmptyList(t *testing.T) {
 	}
 	if got.HeadSHA != testSHA('a') || len(got.Commits) != 0 {
 		t.Fatalf("response = %+v", got)
+	}
+}
+
+func TestGetPRCommitsDoesNotCacheMovedHeadUnderOldKey(t *testing.T) {
+	oldSHA, newSHA := testSHA('a'), testSHA('b')
+	provider := &fakeCommitsProvider{
+		pr:          github.PR{HeadSHA: oldSHA},
+		commitsHead: newSHA,
+		commitLists: map[string][]github.PRCommit{
+			newSHA: {{SHA: newSHA, Title: "moved", Author: "octocat"}},
+		},
+	}
+	server, handler := newCommitsTestServer(t, provider)
+
+	recorder := serve(handler, http.MethodGet, "/pr/acme/web/42/commits", "")
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+	var got commitsResponse
+	if err := json.Unmarshal(recorder.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.HeadSHA != newSHA {
+		t.Fatalf("headSHA = %q, want actual head %q", got.HeadSHA, newSHA)
+	}
+
+	oldKey, err := cache.Key("github", prCommitsRoute, prCommitsVars{Owner: "acme", Repo: "web", Number: 42, HeadSHA: oldSHA})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entry, ok := server.cache.Lookup(oldKey); ok {
+		t.Fatalf("commit list cached under the stale head: %+v", entry)
+	}
+	newKey, err := cache.Key("github", prCommitsRoute, prCommitsVars{Owner: "acme", Repo: "web", Number: 42, HeadSHA: newSHA})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := server.cache.Lookup(newKey); !ok {
+		t.Fatal("commit list not cached under the head it describes")
 	}
 }
 

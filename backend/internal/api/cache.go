@@ -31,7 +31,7 @@ const prCommentsRoute = "pr-comments-v2"
 
 // prCommitsRoute is the cache route for one PR head's commit list. The head
 // is part of the key, so a moved head is a different entry.
-const prCommitsRoute = "pr-commits-v1"
+const prCommitsRoute = "pr-commits-v2"
 
 // commitDiffRoute is the cache route for one immutable commit diff, keyed by
 // SHA.
