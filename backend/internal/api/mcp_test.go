@@ -781,6 +781,47 @@ func TestMCPStartReviewBoundsLargeDescription(t *testing.T) {
 	}
 }
 
+func TestMCPStartReviewCompactMediumDescription(t *testing.T) {
+	api := newTestAPI(t)
+	description := strings.Repeat("d", 3000) + "\nlast line\n"
+	api.provider.description = description
+	briefOut, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1})
+	if isErr {
+		t.Fatalf("start_review error = %v", briefOut)
+	}
+	encoded, _ := json.Marshal(briefOut)
+	if len(encoded) >= 8<<10 {
+		t.Fatalf("start_review result is %d bytes, want under 8 KB", len(encoded))
+	}
+	pr := briefOut["pr"].(map[string]any)
+	if pr["description"] != "" {
+		t.Fatalf("pr.description should not duplicate the fallback context: %d bytes", len(pr["description"].(string)))
+	}
+	ctx := briefOut["context"].(map[string]any)
+	if description, _ := ctx["description"].(string); description != "" {
+		t.Fatalf("context.description should be previewed for a medium description: %d bytes", len(description))
+	}
+	if preview, _ := ctx["preview"].(string); preview == "" {
+		t.Fatal("medium description context should carry a preview")
+	}
+	contextPath := ""
+	for _, section := range briefOut["sections"].([]any) {
+		if section.(map[string]any)["name"] == "context" {
+			contextPath = section.(map[string]any)["path"].(string)
+		}
+	}
+	if contextPath == "" {
+		t.Fatal("context section missing from manifest")
+	}
+	data, err := os.ReadFile(contextPath)
+	if err != nil {
+		t.Fatalf("read context section: %v", err)
+	}
+	if !strings.Contains(string(data), description) {
+		t.Fatal("full PR description missing from context section")
+	}
+}
+
 func TestMCPStartReviewLargeDescriptionWithStoredEntries(t *testing.T) {
 	api := newTestAPI(t)
 	api.provider.description = strings.Repeat("d", 5000) + "\nlast line\n"

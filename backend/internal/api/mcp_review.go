@@ -73,15 +73,6 @@ func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, 
 
 	resolved := s.resolveContext(tracked.Owner, tracked.Name, number, pr)
 	contextMarkdown := renderBriefContext(resolved, pr.Description)
-	inlineContext := resolved
-	if data, err := json.Marshal(resolved); err == nil && len(data) > 4<<10 {
-		inlineContext = contextPreview(resolved, contextMarkdown)
-	}
-	description := pr.Description
-	if len(description) > 4<<10 {
-		// The full description stays in context.md; keep the manifest compact.
-		description = ""
-	}
 	changedJSON, err := json.MarshalIndent(changed, "", "  ")
 	if err != nil {
 		return nil, mcp.Errorf("internal_error", "failed to encode changed files: %v", err)
@@ -109,7 +100,7 @@ func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, 
 			Lines:     sec.Lines,
 		})
 	}
-	return review.ReviewBrief{
+	result := review.ReviewBrief{
 		GuideVersion: review.ReviewGuideVersion,
 		Effort:       effort,
 		Instructions: instructions,
@@ -121,16 +112,39 @@ func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, 
 			URL:         pr.URL,
 			Branch:      pr.Branch,
 			BaseBranch:  pr.BaseBranch,
-			Description: description,
+			Description: pr.Description,
 		},
 		HeadSHA:  pr.HeadSHA,
 		BaseSHA:  info.BaseSHA,
 		Worktree: info.Dir,
 		BriefDir: dir,
-		Context:  inlineContext,
+		Context:  resolved,
 		Sections: sections,
 		Notes:    notes,
-	}, nil
+	}
+	// The fallback context already carries the PR description; do not repeat it
+	// in PR.Description. Then drop the description or preview the context until
+	// the manifest fits the compact budget.
+	if result.Context.Fallback && result.Context.Description != "" {
+		result.PR.Description = ""
+	}
+	if manifestBytes(result) >= manifestBudget {
+		result.PR.Description = ""
+		if manifestBytes(result) >= manifestBudget {
+			result.Context = contextPreview(resolved, contextMarkdown)
+		}
+	}
+	return result, nil
+}
+
+const manifestBudget = 8 << 10
+
+func manifestBytes(brief review.ReviewBrief) int {
+	data, err := json.Marshal(brief)
+	if err != nil {
+		return 0
+	}
+	return len(data)
 }
 
 func renderBriefContext(c review.ResolvedContext, description string) string {
