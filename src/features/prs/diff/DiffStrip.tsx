@@ -5,7 +5,7 @@ import {
   EyeOff,
   MessageSquare,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { StatusIcon } from "../../../components/StatusBadge";
 import { Button, IconButton } from "../../../components/ui";
 import { cx } from "../../../lib/cx";
@@ -107,7 +107,43 @@ export function DiffStrip({
 
   const checks = pr.checkStatus as CheckState;
   const showChecks = checks !== "none";
-  const facts = stats ?? pr;
+  // Commits mode only shows facts for a loaded commit diff, never the PR totals.
+  const facts = mode === "commits" ? stats : pr;
+  const factNodes: ReactNode[] = [];
+  if (facts) {
+    if (facts.changedFiles > 0) {
+      factNodes.push(
+        <span key="files">
+          {facts.changedFiles} {facts.changedFiles === 1 ? "file" : "files"}
+        </span>,
+      );
+    }
+    factNodes.push(
+      <span key="changes">
+        <span className="text-accent">+{facts.additions}</span>{" "}
+        <span className="text-danger">−{facts.deletions}</span>
+      </span>,
+    );
+  }
+  if (pr.commitCount > 0) {
+    factNodes.push(
+      <span key="commits">
+        {pr.commitCount} {pr.commitCount === 1 ? "commit" : "commits"}
+      </span>,
+    );
+  }
+  if (showChecks) {
+    factNodes.push(
+      <StatusIcon key="checks" kind="check" state={checks} withLabel />,
+    );
+  }
+  if (pr.headSHA) {
+    factNodes.push(
+      <span key="head" className="text-fg-faint">
+        {pr.headSHA.slice(0, 7)}
+      </span>,
+    );
+  }
 
   function closePopover() {
     setOpen(false);
@@ -116,36 +152,12 @@ export function DiffStrip({
   return (
     <div className="flex h-11 shrink-0 items-center gap-2 border-y border-line bg-surface/50 px-6">
       <p className="flex min-w-0 items-center gap-2 overflow-hidden font-mono text-micro whitespace-nowrap text-fg-muted tabular-nums">
-        {facts.changedFiles > 0 ? (
-          <span>
-            {facts.changedFiles} {facts.changedFiles === 1 ? "file" : "files"}
-          </span>
-        ) : null}
-        {facts.changedFiles > 0 ? <Dot /> : null}
-        <span>
-          <span className="text-accent">+{facts.additions}</span>{" "}
-          <span className="text-danger">−{facts.deletions}</span>
-        </span>
-        {pr.commitCount > 0 ? (
-          <>
-            <Dot />
-            <span>
-              {pr.commitCount} {pr.commitCount === 1 ? "commit" : "commits"}
-            </span>
-          </>
-        ) : null}
-        {showChecks ? (
-          <>
-            <Dot />
-            <StatusIcon kind="check" state={checks} withLabel />
-          </>
-        ) : null}
-        {pr.headSHA ? (
-          <>
-            <Dot />
-            <span className="text-fg-faint">{pr.headSHA.slice(0, 7)}</span>
-          </>
-        ) : null}
+        {factNodes.map((node, index) => (
+          <Fragment key={index}>
+            {index > 0 ? <Dot /> : null}
+            {node}
+          </Fragment>
+        ))}
       </p>
 
       <div className="ml-auto flex shrink-0 items-center gap-1">

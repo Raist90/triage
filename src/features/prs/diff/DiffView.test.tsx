@@ -1661,6 +1661,22 @@ describe("DiffView", () => {
     expect(facts?.textContent).not.toContain("−4");
   });
 
+  test("Commits mode strip hides diff facts until the active commit diff loads", () => {
+    const sha = "a".repeat(40);
+    const commits = makeCommitsController({
+      commits: [makeCommit({ sha })],
+      activeSHA: sha,
+      diff: undefined,
+      diffLoading: true,
+    });
+    renderDiff({ commits, mode: "commits" });
+
+    const facts = screen.getByText("3 commits").closest("p");
+    expect(facts?.textContent).not.toContain("file");
+    expect(facts?.textContent).not.toContain("+12");
+    expect(facts?.textContent).not.toContain("−4");
+  });
+
   test("Commits popover filters by title and short SHA, selects with Enter, and marks truncation", () => {
     const shaA = "a".repeat(40);
     const shaB = "b".repeat(40);
