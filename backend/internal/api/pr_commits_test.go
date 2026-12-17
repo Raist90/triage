@@ -27,6 +27,10 @@ type fakeCommitsProvider struct {
 	diffCalls   map[string]int
 	commitLists map[string][]github.PRCommit
 	commitsHead string
+	prDiffBody  string
+	prDiffETag  string
+	prDiffCalls int
+	prDiffEtags []string
 }
 
 func (f *fakeCommitsProvider) GetPR(ctx context.Context, owner, repo string, number int) (github.PR, error) {
@@ -63,6 +67,15 @@ func (f *fakeCommitsProvider) CommitDiff(ctx context.Context, owner, repo, sha, 
 		responseETag = f.etags[sha]
 	}
 	return github.DiffResult{Body: []byte(f.diffs[sha]), ETag: responseETag}, nil
+}
+
+func (f *fakeCommitsProvider) Diff(ctx context.Context, owner, repo string, number int, etag string) (github.DiffResult, error) {
+	f.prDiffCalls++
+	f.prDiffEtags = append(f.prDiffEtags, etag)
+	if f.prDiffETag != "" && etag == f.prDiffETag {
+		return github.DiffResult{NotModified: true, ETag: etag}, nil
+	}
+	return github.DiffResult{Body: []byte(f.prDiffBody), ETag: f.prDiffETag}, nil
 }
 
 func newCommitsTestServer(t *testing.T, provider *fakeCommitsProvider) (*Server, http.Handler) {
@@ -354,6 +367,51 @@ func TestGetPRCommitDiffRevalidatesRefreshWithETag(t *testing.T) {
 	gotEtags := provider.etagCalls[sha]
 	if len(gotEtags) != 2 || gotEtags[0] != "" || gotEtags[1] != `"v1"` {
 		t.Fatalf("if-none-match etags = %q, want [empty, \"v1\"]", gotEtags)
+	}
+}
+
+func TestGetPRDiffRevalidatesStaleCacheWithETag(t *testing.T) {
+	sha := testSHA('a')
+	provider := &fakeCommitsProvider{
+		pr:         github.PR{HeadSHA: sha},
+		prDiffBody: sampleDiff,
+		prDiffETag: `"v1"`,
+	}
+	server, handler := newCommitsTestServer(t, provider)
+	key, err := cache.Key("github", "diff", prVars{Owner: "acme", Repo: "web", Number: 42})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := server.cache.Put(key, cache.Entry{
+		Body:      encodeRawDiff([]byte(sampleDiff)),
+		ETag:      `"v1"`,
+		SHA:       sha,
+		FetchedAt: time.Now().Add(-time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	stale := serve(handler, http.MethodGet, "/pr/acme/web/42/diff", "")
+	if stale.Code != http.StatusOK {
+		t.Fatalf("stale = %d %s", stale.Code, stale.Body.String())
+	}
+	var got struct {
+		HeadSHA string `json:"headSHA"`
+		Files   []struct {
+			Path string `json:"path"`
+		} `json:"files"`
+	}
+	if err := json.Unmarshal(stale.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.HeadSHA != sha || len(got.Files) != 1 || got.Files[0].Path != "src/app.test.ts" {
+		t.Fatalf("stale response = %+v (body %s)", got, stale.Body.String())
+	}
+	if provider.prDiffCalls != 1 {
+		t.Fatalf("diff calls = %d, want 1 revalidation", provider.prDiffCalls)
+	}
+	if len(provider.prDiffEtags) != 1 || provider.prDiffEtags[0] != `"v1"` {
+		t.Fatalf("if-none-match etags = %q, want [\"v1\"]", provider.prDiffEtags)
 	}
 }
 
