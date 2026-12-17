@@ -46,7 +46,9 @@ Go sidecar  ──►  GitHub GraphQL / REST
   as a single line to stdout on startup, and requires `Authorization: Bearer <token>`
   on every request. Tauri reads the handshake, forwards it to the webview, and kills
   the process on exit.
-- No secrets ever reach the webview. Tokens live in the Go process only.
+- No secrets ever reach the webview. Provider tokens live in the Go process only;
+  the local handshake token is written to `~/.triage/runtime.json` (mode `0600`)
+  for the MCP stdio bridge.
 - All GitHub/Linear traffic goes through the Go server. The frontend never calls
   `api.github.com` or `api.linear.app` directly.
 - In dev the Go server runs as a normal process next to Vite. In production it is
@@ -54,44 +56,46 @@ Go sidecar  ──►  GitHub GraphQL / REST
 
 ## Repository layout
 
-| Path                                                              | Owns                                                           | Rules                     |
-| ----------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------- |
-| `src/`                                                            | React app: shell, panes, features, stores, test helpers        | `frontend`                |
-| `src/lib/api.ts`                                                  | the only fetch layer                                           | `frontend`                |
-| `src/lib/types.ts`                                                | app-facing facade over the generated types                     | `frontend`                |
-| `src/lib/generated/`                                              | OpenAPI-generated contract, never hand-edited                  | `backend`                 |
-| `backend/cmd/triage-server/`                                      | config, tokens, handshake, HTTP server                         | `backend`, `config-cache` |
-| `backend/internal/api/`                                           | Huma routes, request/response types, error envelope, SSE route | `backend`                 |
-| `backend/internal/gql/`, `github/`, `linear/`, `diff/`, `plugin/` | providers and domain logic                                     | `backend`                 |
-| `backend/internal/config/`, `cache/`                              | settings, tokens, TTLs, invalidation                           | `config-cache`            |
-| `backend/internal/actions/`, `review/`, `worktree/`               | Explain/Review, SSE, artifacts, review worktrees               | `actions`                 |
-| `src-tauri/`                                                      | Tauri shell, plugin permissions                                | — (thin glue)             |
-| `openapi.json`                                                    | generated from the Go routes; committed                        | `backend`                 |
+| Path                                                                                                        | Owns                                                                            | Rules                     |
+| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------- |
+| `src/`                                                                                                      | React app: shell, panes, features, stores, test helpers                         | `frontend`                |
+| `src/lib/api.ts`                                                                                            | the only fetch layer                                                            | `frontend`                |
+| `src/lib/types.ts`                                                                                          | app-facing facade over the generated types                                      | `frontend`                |
+| `src/lib/generated/`                                                                                        | OpenAPI-generated contract, never hand-edited                                   | `backend`                 |
+| `backend/cmd/triage-server/`                                                                                | config, tokens, handshake, HTTP server                                          | `backend`, `config-cache` |
+| `backend/internal/api/`                                                                                     | Huma routes, request/response types, error envelope, MCP tools                  | `backend`                 |
+| `backend/internal/gql/`, `github/`, `linear/`, `diff/`, `plugin/`                                           | providers and domain logic                                                      | `backend`                 |
+| `backend/internal/config/`, `cache/`                                                                        | settings, tokens, TTLs, invalidation                                            | `config-cache`            |
+| `backend/internal/actions/`, `briefstore/`, `review/`, `worktree/`, `mcp/`, `contextstore/`, `runtimefile/` | artifacts, brief files, review brief/validation, worktrees, MCP bridge, context | `actions`                 |
+| `src-tauri/`                                                                                                | Tauri shell, plugin permissions                                                 | — (thin glue)             |
+| `openapi.json`                                                                                              | generated from the Go routes; committed                                         | `backend`                 |
 
 Runtime state lives outside the repo: `~/.triage/config.json` (settings),
 `~/.triage/cache` (provider responses), `~/.triage/artifacts` (Explain and Review
-answers), `~/.triage/worktrees` (app-owned review checkouts).
+answers), `~/.triage/context` (stored PR context), `~/.triage/briefs` (review
+brief sections), `~/.triage/worktrees` (app-owned review checkouts),
+`~/.triage/runtime.json` (loopback handshake for the MCP bridge).
 
 ## Commands
 
 Day-to-day, use the Makefile from the repo root:
 
-| Command           | Does                                             |
-| ----------------- | ------------------------------------------------ |
-| `make dev`        | backend + frontend (browser), Ctrl-C stops both  |
-| `make app`        | backend + Tauri desktop shell, Ctrl-C stops both |
-| `make backend`    | Go sidecar only                                  |
-| `make frontend`   | Vite only                                        |
-| `make check`      | typecheck + lint + go build/vet + verify-api     |
-| `make test`       | frontend + Go tests                              |
-| `make api`        | regenerate `openapi.json` + `src/lib/generated`  |
-| `make verify-api` | fail when the committed contract is stale        |
-| `make fix`        | ESLint --fix + Prettier write                    |
-| `make build`      | frontend bundle, Go binary and staged sidecar    |
-| `make bundle`     | release `Triage.app` with the sidecar inside     |
+| Command            | Does                                                |
+| ------------------ | --------------------------------------------------- |
+| `make dev`         | backend + frontend (browser), Ctrl-C stops both     |
+| `make app`         | backend + Tauri desktop shell, Ctrl-C stops both    |
+| `make backend`     | Go sidecar only                                     |
+| `make frontend`    | Vite only                                           |
+| `make check`       | typecheck + lint + go build/vet + verify-api        |
+| `make test`        | frontend + Go tests                                 |
+| `make api`         | regenerate `openapi.json` + `src/lib/generated`     |
+| `make verify-api`  | fail when the committed contract is stale           |
+| `make fix`         | ESLint --fix + Prettier write                       |
+| `make build`       | frontend bundle, Go binary and staged sidecar       |
+| `make bundle`      | release `Triage.app` with the sidecar inside        |
 | `make install-app` | build, replace `/Applications/Triage.app`, relaunch |
-| `make clean`      | remove build artifacts and dev handshake         |
-| `make help`       | list targets                                     |
+| `make clean`       | remove build artifacts and dev handshake            |
+| `make help`        | list targets                                        |
 
 Raw commands, for debugging one side or when make is not available:
 
@@ -145,8 +149,9 @@ In:
   merging behind a confirmation bar. The list refreshes after a short delay.
 - Inline diff comments on any open PR, including your own; comments anchor to
   the current head commit, and you can delete your own
-- Automatic review: a structured, on-demand review of the PR head in a
-  disposable worktree, with anchored findings and jump to the diff
+- Harness-driven review over MCP: the user's harness calls Triage tools for a
+  bounded brief, disposable worktree, validated findings, stored context and
+  explain answers; the bar displays artifacts and publishes findings to a draft
 - Linear link + issue metadata panel (read-only)
 - Settings: tracked repos, cache invalidation, clear artifacts, clear worktrees
 - Aggressive caching

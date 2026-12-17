@@ -5,6 +5,8 @@
 // provider.
 package review
 
+import "slices"
+
 // Severity is how much a finding should hold up the merge.
 type Severity string
 
@@ -15,14 +17,22 @@ const (
 	SeverityPraise   Severity = "praise"
 )
 
+var severityValues = []Severity{
+	SeverityBlocking, SeverityWarning, SeverityNitpick, SeverityPraise,
+}
+
+// SeverityValues lists every valid severity as strings for tool schemas.
+func SeverityValues() []string {
+	values := make([]string, len(severityValues))
+	for index, value := range severityValues {
+		values[index] = string(value)
+	}
+	return values
+}
+
 // Valid reports whether s is one of the known severities.
 func (s Severity) Valid() bool {
-	switch s {
-	case SeverityBlocking, SeverityWarning, SeverityNitpick, SeverityPraise:
-		return true
-	default:
-		return false
-	}
+	return slices.Contains(severityValues, s)
 }
 
 // Category is what kind of review point a finding makes.
@@ -36,14 +46,22 @@ const (
 	CategoryTests        Category = "tests"
 )
 
+var categoryValues = []Category{
+	CategoryRisk, CategoryDesign, CategoryArchitecture, CategoryConventions, CategoryTests,
+}
+
+// CategoryValues lists every valid category as strings for tool schemas.
+func CategoryValues() []string {
+	values := make([]string, len(categoryValues))
+	for index, value := range categoryValues {
+		values[index] = string(value)
+	}
+	return values
+}
+
 // Valid reports whether c is one of the known categories.
 func (c Category) Valid() bool {
-	switch c {
-	case CategoryRisk, CategoryDesign, CategoryArchitecture, CategoryConventions, CategoryTests:
-		return true
-	default:
-		return false
-	}
+	return slices.Contains(categoryValues, c)
 }
 
 // Verdict is the review's overall call. Overridden marks a verdict the user
@@ -88,11 +106,11 @@ type DroppedFinding struct {
 	Reason         string   `json:"reason"`
 }
 
-// Review is one review document. Omitted counts findings dropped to stay inside
-// the output budget. Unverified counts findings hidden because they did not
-// match the changed code. UnverifiedBlocking keeps the verdict conservative
-// when one of the hidden findings claimed to block the merge. Dropped carries
-// the audit trail for every hidden finding.
+// Review is one review document. Omitted counts dropped duplicates. Unverified
+// counts findings hidden because they did not match the changed code.
+// UnverifiedBlocking keeps the verdict conservative when one of the hidden
+// findings claimed to block the merge. Dropped carries the audit trail for
+// every hidden finding.
 type Review struct {
 	Verdict            Verdict          `json:"verdict"`
 	Findings           []Finding        `json:"findings"`

@@ -133,6 +133,10 @@ func ensureFile(path string) error {
 	return nil
 }
 
+func isDotSegment(segment string) bool {
+	return segment == "." || segment == ".."
+}
+
 // parseRepos turns owner/name strings into Repo values. Malformed entries are
 // dropped and named in the returned problem; valid ones still load.
 func parseRepos(raw []string) ([]Repo, string) {
@@ -143,7 +147,7 @@ func parseRepos(raw []string) ([]Repo, string) {
 	for i, entry := range raw {
 		owner, name, ok := strings.Cut(strings.TrimSpace(entry), "/")
 		owner, name = strings.TrimSpace(owner), strings.TrimSpace(name)
-		if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
+		if !ok || owner == "" || name == "" || strings.Contains(name, "/") || isDotSegment(owner) || isDotSegment(name) {
 			problems = append(problems, fmt.Sprintf("repos[%d] %q is not owner/name", i, entry))
 			continue
 		}
@@ -179,7 +183,7 @@ func parseRepoPaths(raw map[string]string) (map[string]string, string) {
 	for _, entry := range keys {
 		owner, name, ok := strings.Cut(strings.TrimSpace(entry), "/")
 		owner, name = strings.TrimSpace(owner), strings.TrimSpace(name)
-		if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
+		if !ok || owner == "" || name == "" || strings.Contains(name, "/") || isDotSegment(owner) || isDotSegment(name) {
 			problems = append(problems, fmt.Sprintf("repoPaths[%q] is not owner/name", entry))
 			continue
 		}

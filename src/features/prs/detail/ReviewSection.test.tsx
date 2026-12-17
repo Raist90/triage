@@ -7,17 +7,26 @@ import type {
 } from "../../../lib/types";
 import { makePR } from "../../../test/fixtures";
 import { renderWithQuery } from "../../../test/render";
-import type { ActionController } from "../action/useAction";
 import { ReviewSection } from "./ReviewSection";
 
 const artifact: ActionArtifact = {
   action: "review",
+  origin: "mcp",
+  signature: "Banana",
   createdAt: "2026-06-15T12:00:00Z",
   markdown: "",
+  model: "",
+  promptVersion: "",
+  sha: "abc1234def5678",
+  usage: { inputTokens: 0, outputTokens: 0, totalCostUsd: 0 },
+};
+
+const legacyArtifact: ActionArtifact = {
+  ...artifact,
+  origin: undefined,
+  signature: undefined,
   model: "haiku",
   promptVersion: "1",
-  sha: "abc1234def5678",
-  usage: { inputTokens: 1, outputTokens: 1, totalCostUsd: 0.1 },
 };
 
 const finding: ReviewFinding = {
@@ -36,77 +45,65 @@ const review: ReviewDocument = {
   verdict: { safeToMerge: false, summary: "One blocking finding." },
 };
 
-function controller(
-  overrides: Partial<ActionController> = {},
-): ActionController {
-  const base: ActionController = {
-    kind: "review",
-    enabled: true,
-    action: { id: "review-1", kind: "review", label: "Review" },
-    job: undefined,
-    phase: "done",
-    artifact: undefined,
-    review: undefined,
-    stale: false,
-    running: false,
-    liveText: "",
-    error: null,
-    run: () => {},
-    cancel: () => {},
-  };
-  return { ...base, ...overrides };
-}
-
-function renderSection(
-  overrides: Partial<ActionController> = {},
-  options: {
-    unavailable?: boolean;
-    onFocusFinding?: (finding: ReviewFinding) => void;
-    models?: { id: string; label: string }[];
-    model?: string;
-    onModelChange?: (model: string) => void;
-  } = {},
-) {
+function renderSection({
+  artifact: current = artifact,
+  review: currentReview = review,
+  stale = false,
+  loading = false,
+  error = null,
+  onRetry = () => {},
+  onFocusFinding = () => {},
+}: {
+  artifact?: ActionArtifact | null;
+  review?: ReviewDocument;
+  stale?: boolean;
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
+  onFocusFinding?: (finding: ReviewFinding) => void;
+} = {}) {
   return renderWithQuery(
     <ReviewSection
       pr={makePR({ reviewState: "changes_requested" })}
-      controller={controller(overrides)}
-      models={options.models}
-      model={options.model}
-      onModelChange={options.onModelChange}
-      reviewAvailable={!options.unavailable}
-      unavailableReason={options.unavailable ? "No local clone." : undefined}
-      configPath="/Users/test/.triage/config.json"
+      artifact={
+        current === artifact
+          ? { ...current, review: currentReview }
+          : (current ?? undefined)
+      }
+      stale={stale}
+      loading={loading}
+      error={error}
+      onRetry={onRetry}
       comments={[]}
-      onFocusFinding={options.onFocusFinding ?? (() => {})}
+      onFocusFinding={onFocusFinding}
     />,
   );
 }
 
 describe("ReviewSection", () => {
-  test("shows GitHub review state and the artifact meta", () => {
-    renderSection({ artifact, review });
+  test("shows GitHub review state and via MCP provenance with signature", () => {
+    renderSection();
     expect(screen.getByText("Changes requested")).toBeDefined();
+    expect(screen.getByText(/via MCP · Banana/)).toBeDefined();
+  });
+
+  test("shows via MCP without a signature", () => {
+    renderSection({
+      artifact: { ...artifact, signature: undefined },
+    });
+    expect(screen.getByText(/via MCP · /)).toBeDefined();
+    expect(screen.queryByText(/Banana/)).toBeNull();
+  });
+
+  test("older artifacts keep the model label", () => {
+    renderSection({
+      artifact: { ...legacyArtifact, review },
+    });
     expect(screen.getByText(/haiku/)).toBeDefined();
   });
 
-  test("labels a review that came from another model", () => {
-    renderSection(
-      { artifact, review },
-      {
-        models: [
-          { id: "haiku", label: "Claude Haiku" },
-          { id: "deepseek", label: "DeepSeek" },
-        ],
-        model: "deepseek",
-        onModelChange: () => {},
-      },
-    );
-    expect(screen.getByText(/last: Claude Haiku/)).toBeDefined();
-  });
-
   test("renders the verdict, counts and one index row per finding", () => {
-    renderSection({ artifact, review });
+    renderSection();
     expect(screen.getByText("Needs work")).toBeDefined();
     expect(screen.getByText(/1 blocking/)).toBeDefined();
     expect(screen.getByText("src/app.ts:2")).toBeDefined();
@@ -115,41 +112,62 @@ describe("ReviewSection", () => {
 
   test("clicking an index row asks the diff to focus that finding", () => {
     const onFocusFinding = mock(() => {});
-    renderSection({ artifact, review }, { onFocusFinding });
+    renderSection({ onFocusFinding });
 
     fireEvent.click(screen.getByText("src/app.ts:2"));
 
     expect(onFocusFinding).toHaveBeenCalledWith(finding);
   });
 
-  test("running review shows the live stages", () => {
-    renderSection({ running: true, phase: "running" });
-    expect(screen.getByText("Automatic review")).toBeDefined();
-  });
-
-  test("a stale artifact says so and hides the index", () => {
-    renderSection({ artifact, review, stale: true });
+  test("a stale artifact says so and hides the index without a rerun button", () => {
+    renderSection({ stale: true });
     expect(screen.getByText(/older commit/)).toBeDefined();
     expect(screen.queryByText("Skipped commit")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Re-run/ })).toBeNull();
   });
 
-  test("an unavailable review explains repoPaths", () => {
-    renderSection({}, { unavailable: true });
+  test("loading shows a loading state instead of the harness hint", () => {
+    renderSection({ artifact: null, loading: true });
+    expect(screen.getByText("Loading review…")).toBeDefined();
     expect(
-      screen.getByText(/Automatic review needs a local clone/),
-    ).toBeDefined();
-    expect(screen.getByText(/No local clone/)).toBeDefined();
+      screen.queryByText(/Ask your harness to run a Triage review/),
+    ).toBeNull();
   });
 
-  test("a failed review keeps its message visible", () => {
-    renderSection({ error: "Claude exited with code 1" });
+  test("a failed load shows an error with retry instead of the harness hint", () => {
+    const onRetry = mock(() => {});
+    renderSection({
+      artifact: null,
+      error: "GitHub request failed",
+      onRetry,
+    });
     expect(screen.getByRole("alert").textContent).toContain(
-      "Claude exited with code 1",
+      "GitHub request failed",
     );
+    expect(
+      screen.queryByText(/Ask your harness to run a Triage review/),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
-  test("a fresh head with no artifact invites a run", () => {
-    renderSection({});
-    expect(screen.getByText(/No automatic review on/)).toBeDefined();
+  test("a fresh head with no artifact shows the harness hint", () => {
+    renderWithQuery(
+      <ReviewSection
+        pr={makePR()}
+        artifact={undefined}
+        stale={false}
+        loading={false}
+        error={null}
+        onRetry={() => {}}
+        comments={[]}
+        onFocusFinding={() => {}}
+      />,
+    );
+    expect(
+      screen.getByText(/Ask your harness to run a Triage review/),
+    ).toBeDefined();
+    expect(screen.queryByText(/via MCP/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Start review/ })).toBeNull();
   });
 });

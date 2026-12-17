@@ -1,5 +1,5 @@
-// Package actions runs Claude Code over a pull request's diff and stores the
-// resulting markdown artifacts under ~/.triage/artifacts.
+// Package actions stores review and explain artifacts produced by the user's
+// harness under ~/.triage/artifacts.
 package actions
 
 import (
@@ -13,7 +13,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Raist90/triage/backend/internal/atomicfile"
 	"github.com/Raist90/triage/backend/internal/review"
+	"github.com/Raist90/triage/backend/internal/storepath"
 )
 
 var actionIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
@@ -42,6 +44,8 @@ type Artifact struct {
 	Markdown      string         `json:"markdown"`
 	Usage         Usage          `json:"usage"`
 	Review        *review.Review `json:"review,omitempty"`
+	Origin        string         `json:"origin,omitempty" enum:"app,mcp" doc:"Who produced the artifact; empty means an older in-app artifact"`
+	Signature     string         `json:"signature,omitempty" doc:"Optional reviewer name supplied through MCP for display"`
 }
 
 // Store is a directory of artifact files.
@@ -75,7 +79,7 @@ func (s *Store) Get(owner, repo string, number int, sha, actionID string) (*Arti
 }
 
 func (s *Store) read(owner, repo string, number int, sha, actionID string) (*Artifact, bool) {
-	if !ValidActionID(actionID) || sha == "" {
+	if !storepath.ValidSegment(owner) || !storepath.ValidSegment(repo) || !ValidActionID(actionID) || sha == "" {
 		return nil, false
 	}
 	path := s.path(owner, repo, number, sha, actionID)
@@ -93,7 +97,7 @@ func (s *Store) read(owner, repo string, number int, sha, actionID string) (*Art
 // Latest returns the newest artifact for this PR and action, regardless of SHA.
 // Callers compare SHA to decide whether it is stale.
 func (s *Store) Latest(owner, repo string, number int, actionID string) (*Artifact, bool) {
-	if !ValidActionID(actionID) {
+	if !storepath.ValidSegment(owner) || !storepath.ValidSegment(repo) || !ValidActionID(actionID) {
 		return nil, false
 	}
 	prDir := filepath.Join(s.root, owner, repo, fmt.Sprintf("%d", number))
@@ -115,6 +119,25 @@ func (s *Store) Latest(owner, repo string, number int, actionID string) (*Artifa
 		}
 	}
 	return newest, newest != nil
+}
+
+// Resolve picks the current artifact for headSHA when one exists, otherwise
+// the latest artifact marked stale relative to a known head. An unknown head
+// (empty headSHA) returns the latest artifact without claiming it is stale.
+func (s *Store) Resolve(owner, repo string, number int, headSHA, actionID string) (artifact *Artifact, stale bool, found bool) {
+	if !ValidActionID(actionID) {
+		return nil, false, false
+	}
+	if headSHA != "" {
+		if current, ok := s.Get(owner, repo, number, headSHA, actionID); ok {
+			return current, false, true
+		}
+	}
+	latest, ok := s.Latest(owner, repo, number, actionID)
+	if !ok {
+		return nil, false, false
+	}
+	return latest, headSHA != "" && latest.SHA != headSHA, true
 }
 
 // Put writes an artifact atomically.
@@ -151,7 +174,7 @@ func (s *Store) Update(
 
 // write is the lock-free half of Put, shared with Update.
 func (s *Store) write(owner, repo string, number int, artifact Artifact) error {
-	if !ValidActionID(artifact.ActionID) || artifact.SHA == "" {
+	if !storepath.ValidSegment(owner) || !storepath.ValidSegment(repo) || !ValidActionID(artifact.ActionID) || artifact.SHA == "" {
 		return errors.New("actions: invalid artifact identity")
 	}
 	data, err := json.Marshal(artifact)
@@ -159,30 +182,59 @@ func (s *Store) write(owner, repo string, number int, artifact Artifact) error {
 		return fmt.Errorf("actions: encode artifact: %w", err)
 	}
 	path := s.path(owner, repo, number, artifact.SHA, artifact.ActionID)
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("actions: create artifact directory: %w", err)
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
-	if err != nil {
-		return fmt.Errorf("actions: create artifact temp file: %w", err)
-	}
-	tmpName := tmp.Name()
-	defer os.Remove(tmpName)
-	if err := tmp.Chmod(0o600); err != nil {
-		tmp.Close()
-		return fmt.Errorf("actions: chmod artifact: %w", err)
-	}
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
+	if err := atomicfile.WriteFile(path, data); err != nil {
 		return fmt.Errorf("actions: write artifact: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("actions: write artifact: %w", err)
-	}
-	if err := os.Rename(tmpName, path); err != nil {
-		return fmt.Errorf("actions: commit artifact: %w", err)
 	}
 	return nil
+}
+
+// Delete removes one artifact for one SHA and action. A missing file is not an
+// error.
+func (s *Store) Delete(owner, repo string, number int, sha, actionID string) error {
+	if !storepath.ValidSegment(owner) || !storepath.ValidSegment(repo) || !ValidActionID(actionID) || sha == "" {
+		return errors.New("actions: invalid artifact identity")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := os.Remove(s.path(owner, repo, number, sha, actionID)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("actions: delete artifact: %w", err)
+	}
+	return nil
+}
+
+// DeleteAction removes every artifact for one PR and action across all SHAs
+// and returns how many files were removed.
+func (s *Store) DeleteAction(owner, repo string, number int, actionID string) (int, error) {
+	if !storepath.ValidSegment(owner) || !storepath.ValidSegment(repo) || !ValidActionID(actionID) {
+		return 0, errors.New("actions: invalid action id")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	prDir := filepath.Join(s.root, owner, repo, fmt.Sprintf("%d", number))
+	entries, err := os.ReadDir(prDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("actions: read artifact directory: %w", err)
+	}
+	removed := 0
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		path := filepath.Join(prDir, entry.Name(), actionID+".json")
+		if err := os.Remove(path); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return removed, fmt.Errorf("actions: delete artifact: %w", err)
+		}
+		removed++
+		_ = os.Remove(filepath.Join(prDir, entry.Name()))
+	}
+	_ = os.Remove(prDir)
+	return removed, nil
 }
 
 // Clear removes every artifact and reports how many files were removed.

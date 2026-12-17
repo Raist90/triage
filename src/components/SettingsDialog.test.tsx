@@ -50,7 +50,7 @@ describe("SettingsDialog", () => {
     expect(invalidate).toHaveBeenCalledWith();
   });
 
-  test("clearing artifacts invalidates cached action queries", async () => {
+  test("clearing artifacts invalidates cached artifact queries", async () => {
     const { client } = renderDialog();
     const invalidate = mock(client.invalidateQueries.bind(client));
     client.invalidateQueries = invalidate;
@@ -58,7 +58,7 @@ describe("SettingsDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: /Clear artifacts/ }));
 
     expect(await screen.findByText("Cleared 3 artifacts.")).toBeDefined();
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["pr-action"] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["pr-artifact"] });
   });
 
   test("a failed command surfaces the server message", async () => {
@@ -98,34 +98,19 @@ describe("SettingsDialog", () => {
     expect(closed).toBe(1);
   });
 
-  test("summarizes review availability and names blocked repos", () => {
+  test("lists configured repositories without action availability", () => {
     const config = makeConfig({
       repos: [
-        {
-          owner: "acme",
-          name: "web",
-          actions: true,
-          review: { available: true },
-        },
-        {
-          owner: "acme",
-          name: "api",
-          actions: false,
-          review: {
-            available: false,
-            reason: "No local path configured",
-          },
-        },
+        { owner: "acme", name: "web" },
+        { owner: "acme", name: "api" },
       ],
     });
     renderWithQuery(<SettingsDialog open config={config} onClose={() => {}} />);
 
     expect(screen.getByText("/Users/test/.triage/config.json")).toBeDefined();
-    expect(
-      screen.getByText("Review is available in 1 of 2 repositories."),
-    ).toBeDefined();
-    expect(screen.getByText("No local path configured")).toBeDefined();
-    expect(screen.queryByText("Review ready")).toBeNull();
+    expect(screen.getByText("acme/web")).toBeDefined();
+    expect(screen.getByText("acme/api")).toBeDefined();
+    expect(screen.queryByText(/Action CLI/)).toBeNull();
   });
 
   test("renders nothing while closed", () => {

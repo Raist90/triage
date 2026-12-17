@@ -1,9 +1,6 @@
 import { getHandshake } from "./handshake";
 import type {
-  ActionArtifact,
-  ActionResponse,
-  ActionStatus,
-  ActionStreamEvent,
+  ArtifactResponse,
   Config,
   HealthResponse,
   InvalidateCacheResponse,
@@ -11,6 +8,7 @@ import type {
   PRDetailResponse,
   PRDiffResponse,
   PRListResponse,
+  ReviewDraftResponse,
   ReviewEvent,
 } from "./types";
 
@@ -205,12 +203,6 @@ export function deletePRComment({
   );
 }
 
-export type ReviewDraftResponse = {
-  ok: boolean;
-  reviewID: number;
-  comments: number;
-};
-
 /**
  * Turn a review's findings into one pending review on GitHub. GitHub keeps the
  * draft private until the review is submitted. `replace` discards a draft
@@ -219,15 +211,13 @@ export type ReviewDraftResponse = {
 export function publishReviewDraft({
   repo,
   number,
-  actionID,
   replace = false,
 }: PROptions & {
-  actionID: string;
   replace?: boolean;
 }): Promise<ReviewDraftResponse> {
   return request<ReviewDraftResponse>(`${prPath(repo, number)}/review/draft`, {
     method: "POST",
-    body: { actionID, replace },
+    body: { replace },
   });
 }
 
@@ -241,183 +231,19 @@ export function discardReviewDraft({
   });
 }
 
-type ActionOptions = PROptions & {
-  actionID: string;
-};
-
-export function runAction({
+export function getArtifact({
   repo,
   number,
-  actionID,
-  model,
-}: ActionOptions & { model?: string }): Promise<ActionResponse> {
-  return request<ActionResponse>(actionPath(repo, number, actionID), {
-    method: "POST",
-    body: model === undefined ? undefined : { model },
-  });
-}
-
-/** GET returns null when the action has never run for this PR. */
-export async function getAction({
-  repo,
-  number,
-  actionID,
-}: ActionOptions): Promise<ActionResponse | null> {
-  try {
-    return await request<ActionResponse>(actionPath(repo, number, actionID));
-  } catch (error) {
-    if (error instanceof ApiError && error.code === "not_found") return null;
-    throw error;
-  }
-}
-
-export function cancelAction({
-  repo,
-  number,
-  actionID,
-}: ActionOptions): Promise<ActionResponse> {
-  return request<ActionResponse>(
-    `${actionPath(repo, number, actionID)}/cancel`,
-    { method: "POST" },
+  kind,
+  refresh = false,
+}: PROptions & {
+  kind: "review" | "explain";
+  refresh?: boolean;
+}): Promise<ArtifactResponse> {
+  const query = refresh ? "?refresh=1" : "";
+  return request<ArtifactResponse>(
+    `${prPath(repo, number)}/artifacts/${kind}${query}`,
   );
-}
-
-type StreamOptions = ActionOptions & {
-  signal?: AbortSignal;
-  onEvent: (event: ActionStreamEvent) => void;
-};
-
-/**
- * SSE over `fetch` because EventSource cannot send the bearer token. Frames are
- * `event: <type>` plus one `data:` JSON line, separated by a blank line.
- */
-export async function streamAction({
-  repo,
-  number,
-  actionID,
-  signal,
-  onEvent,
-}: StreamOptions): Promise<void> {
-  let base: string;
-  let token: string;
-  try {
-    const handshake = await getHandshake();
-    base = `http://127.0.0.1:${handshake.port}`;
-    token = handshake.token;
-  } catch (error) {
-    throw new ApiError(
-      "handshake_failed",
-      error instanceof Error
-        ? error.message
-        : "The Triage server handshake is unavailable",
-      0,
-    );
-  }
-
-  let response: Response;
-  try {
-    response = await fetch(
-      `${base}${actionPath(repo, number, actionID)}/stream`,
-      {
-        headers: {
-          Accept: "text/event-stream",
-          Authorization: `Bearer ${token}`,
-        },
-        signal,
-      },
-    );
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") return;
-    throw new ApiError("network_error", "Cannot reach the Triage server", 0);
-  }
-
-  if (!response.ok) {
-    const envelope = errorEnvelope(await readBody(response));
-    throw new ApiError(
-      envelope?.code ?? "request_failed",
-      envelope?.message ?? `Request failed (HTTP ${response.status})`,
-      response.status,
-    );
-  }
-  if (!response.body) {
-    throw new ApiError(
-      "invalid_response",
-      "The Triage server returned no stream",
-      response.status,
-    );
-  }
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let boundary = buffer.indexOf("\n\n");
-    while (boundary >= 0) {
-      const frame = buffer.slice(0, boundary);
-      buffer = buffer.slice(boundary + 2);
-      const event = parseStreamFrame(frame);
-      if (event) {
-        onEvent(event);
-        if (event.type === "done" || event.type === "error") {
-          await reader.cancel().catch(() => undefined);
-          return;
-        }
-      }
-      boundary = buffer.indexOf("\n\n");
-    }
-  }
-}
-
-function parseStreamFrame(frame: string): ActionStreamEvent | null {
-  let type = "";
-  const data: string[] = [];
-  for (const line of frame.split("\n")) {
-    if (line.startsWith("event:")) type = line.slice(6).trim();
-    else if (line.startsWith("data:")) data.push(line.slice(5).trim());
-  }
-  if (!type || data.length === 0) return null;
-  let payload: unknown;
-  try {
-    payload = JSON.parse(data.join("\n")) as unknown;
-  } catch {
-    return null;
-  }
-  if (!isRecord(payload)) return null;
-  switch (type) {
-    case "status":
-      return typeof payload.status === "string"
-        ? { type, status: payload.status as ActionStatus }
-        : null;
-    case "delta":
-      return typeof payload.text === "string"
-        ? { type, text: payload.text }
-        : null;
-    case "done":
-      return isRecord(payload.artifact)
-        ? {
-            type,
-            artifact: payload.artifact as unknown as ActionArtifact,
-          }
-        : null;
-    case "error":
-      return {
-        type,
-        code: typeof payload.code === "string" ? payload.code : "action_failed",
-        message:
-          typeof payload.message === "string"
-            ? payload.message
-            : "Action failed",
-      };
-    default:
-      return null;
-  }
-}
-
-function actionPath(repo: string, number: number, actionID: string): string {
-  return `${prPath(repo, number)}/actions/${encodeURIComponent(actionID)}`;
 }
 
 function prPath(repo: string, number: number): string {

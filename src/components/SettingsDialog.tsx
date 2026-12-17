@@ -64,7 +64,7 @@ export function SettingsDialog({ open, config, onClose }: SettingsDialogProps) {
     setMessage(null);
     try {
       const result = await clearArtifacts();
-      await queryClient.invalidateQueries({ queryKey: ["pr-action"] });
+      await queryClient.invalidateQueries({ queryKey: ["pr-artifact"] });
       setMessage(
         `Cleared ${result.cleared} artifact${result.cleared === 1 ? "" : "s"}.`,
       );
@@ -92,10 +92,7 @@ export function SettingsDialog({ open, config, onClose }: SettingsDialogProps) {
     }
   }
 
-  const actionsReady = (config?.actions.length ?? 0) > 0;
   const repos = config?.repos ?? [];
-  const readyCount = repos.filter((repo) => repo.review.available).length;
-  const blockedRepos = repos.filter((repo) => !repo.review.available);
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/80 p-6"
@@ -142,59 +139,24 @@ export function SettingsDialog({ open, config, onClose }: SettingsDialogProps) {
           </section>
 
           <section className="mt-6">
-            <MicroLabel>Actions</MicroLabel>
-            <p className="mt-2 text-meta text-fg-muted">
-              {actionsReady ? (
-                <span className="text-accent">Action CLI found.</span>
-              ) : (
-                <span>
-                  {config?.actionsReason ??
-                    "Claude Code or a supported OpenCode CLI not found."}
-                </span>
-              )}
-            </p>
-          </section>
-
-          <section className="mt-6">
             <MicroLabel>Repositories</MicroLabel>
             {repos.length === 0 ? (
               <p className="mt-2 text-meta text-fg-faint">
                 No repositories configured.
               </p>
             ) : (
-              <>
-                <p className="mt-2 text-meta text-fg-muted">
-                  {readyCount === repos.length
-                    ? `Review is available in all ${repos.length} ${
-                        repos.length === 1 ? "repository" : "repositories"
-                      }.`
-                    : `Review is available in ${readyCount} of ${repos.length} repositories.`}
-                </p>
-                {blockedRepos.length > 0 ? (
-                  <div className="mt-2 rounded-sm border border-line">
-                    {blockedRepos.map((repo) => (
-                      <div
-                        key={`${repo.owner}/${repo.name}`}
-                        className="border-b border-line px-3 py-2 last:border-b-0"
-                      >
-                        <div className="flex items-center justify-between gap-3 text-meta">
-                          <span className="truncate font-mono text-fg-body">
-                            {repo.owner}/{repo.name}
-                          </span>
-                          <span className="shrink-0 text-fg-faint">
-                            Review off
-                          </span>
-                        </div>
-                        {repo.review.reason ? (
-                          <p className="mt-1 text-meta text-fg-faint">
-                            {repo.review.reason}
-                          </p>
-                        ) : null}
-                      </div>
-                    ))}
+              <div className="mt-2 rounded-sm border border-line">
+                {repos.map((repo) => (
+                  <div
+                    key={`${repo.owner}/${repo.name}`}
+                    className="border-b border-line px-3 py-2 last:border-b-0"
+                  >
+                    <span className="truncate font-mono text-meta text-fg-body">
+                      {repo.owner}/{repo.name}
+                    </span>
                   </div>
-                ) : null}
-              </>
+                ))}
+              </div>
             )}
           </section>
 

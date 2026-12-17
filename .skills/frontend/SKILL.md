@@ -93,11 +93,12 @@ stay side by side; reviewing is the only flow that matters.
   user asks, never silently.
 - **PR detail:** open PRs are one screen, not places or tabs. 44px detail bar
   (`repo#number`, branch, fullscreen, Manage, GitHub; a review-bar toggle below
-  `wide`) → a collapsed 40px Context row (PR body, expands in place) → the 44px
+  `wide`) → a collapsed 40px Context row (stored entries or PR body fallback, expands in place) → the 44px
   diff strip → one scrolling diff. A fixed 300px review bar holds the review
   state badge, verdict, counts and finding index, then conversation and
-  explanation, with one primary action in its footer (`Start review` /
-  `Re-run review`, `Cancel` while running). The bar is 300px at `wide`
+  explanation. Harnesses drive reviews and explanations; the bar shows
+  read-only artifacts (via MCP, optional signature, time) and empty hints, with
+  no run, cancel or model controls. The bar is 300px at `wide`
   (1400px) and hidden below it unless toggled (`reviewBarOpen`). No PR title,
   author, branch, review state twice, briefing or footer links. The review form
   mounts at the top of the bar when open. Escape precedence: confirmation →
@@ -145,9 +146,9 @@ stay side by side; reviewing is the only flow that matters.
   direct children read the same loaded object plus its controllers
   (`PRDetailContext`: the PR and its mutation and review controllers). One or
   two scalars stay props: the detail bar takes `repo` and `number` directly.
-  The review bar is a direct child, so it takes the loaded `pr`, both action
-  controllers (`review`, `explain`) and its availability flags
-  (`reviewAvailable`, `reviewConfigured`, `stale`, `open`). Mount the loaded
+  The review bar is a direct child, so it takes the loaded `pr`, the review
+  and explain artifacts with their stale flags, the focus handlers, the inline
+  comments and `open`. Mount the loaded
   kind only where the data exists, so the value is non-optional and consumers
   never re-check it. Memoize the value and
   keep its controllers referentially stable; a context change re-renders
@@ -156,9 +157,10 @@ stay side by side; reviewing is the only flow that matters.
   nothing; state stays in `useState` or the store.
 - API calls live in `src/lib/api.ts`; components never `fetch` directly.
 - Types come from the generated contract. `src/lib/types.ts` re-exports them
-  under the names the app uses and keeps only what OpenAPI cannot express, such
-  as `ActionStreamEvent`. Never hand-write a response shape; change the Go type
-  and run `make api`. Never edit `src/lib/generated` by hand.
+  under the names the app uses; OpenAPI covers every server response and request
+  shape now, and local types remain only for shapes it does not describe (the
+  shell handshake and `Repo`). Never hand-write a response shape; change the Go
+  type and run `make api`. Never edit `src/lib/generated` by hand.
 - Components: named exports. Type props inline in the component's parameter
   list (`function Row({ id }: { id: string })`); never add a separate `XProps`
   type for one component. A named props type is only for a shape shared by more

@@ -17,7 +17,7 @@ const testToken = "test-token"
 // through it.
 func testHandler(t *testing.T) http.Handler {
 	t.Helper()
-	return NewServer(config.Default(), nil, nil, nil, nil, nil, testToken, nil).Handler()
+	return NewServer(config.Default(), nil, nil, nil, nil, nil, nil, testToken, nil).Handler()
 }
 
 // serve sends the bearer token so the request reaches the operation.

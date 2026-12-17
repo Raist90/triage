@@ -2,7 +2,6 @@ package api
 
 import (
 	"net/http"
-	"regexp"
 
 	"github.com/Raist90/triage/backend/internal/diff"
 	"github.com/Raist90/triage/backend/internal/github"
@@ -16,10 +15,6 @@ type RepoPath struct {
 	Repo  string `path:"repo" pattern:"^[A-Za-z0-9_.-]+$" doc:"Repository name"`
 }
 
-// repoSegmentPattern is the same expression the owner and repo tags carry. The
-// hand-written SSE route validates through it because it bypasses Huma's tags.
-var repoSegmentPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
-
 // PRPath adds the pull request number.
 type PRPath struct {
 	RepoPath
@@ -28,18 +23,14 @@ type PRPath struct {
 
 // Output wrappers. Huma documents the Body field as the success response.
 type (
-	okOutput        struct{ Body okResponse }
-	clearedOutput   struct{ Body clearedResponse }
-	configOutput    struct{ Body configResponse }
-	prListOutput    struct{ Body github.ListResult }
-	prDetailOutput  struct{ Body prDetailResponse }
-	diffOutput      struct{ Body diff.Response }
-	commentsOutput  struct{ Body commentsResponse }
-	actionOutput    struct{ Body actionResponse }
-	actionRunOutput struct {
-		Status int
-		Body   actionResponse
-	}
+	okOutput       struct{ Body okResponse }
+	clearedOutput  struct{ Body clearedResponse }
+	configOutput   struct{ Body configResponse }
+	prListOutput   struct{ Body github.ListResult }
+	prDetailOutput struct{ Body prDetailResponse }
+	diffOutput     struct{ Body diff.Response }
+	commentsOutput struct{ Body commentsResponse }
+	artifactOutput struct{ Body artifactResponse }
 )
 
 // registerRoutes declares every operation. Inputs, query and body tags are the
@@ -190,31 +181,10 @@ func (s *Server) registerRoutes(api huma.API) {
 	}, s.deleteComment)
 
 	huma.Register(api, huma.Operation{
-		OperationID:   "run-action",
-		Method:        http.MethodPost,
-		Path:          "/pr/{owner}/{repo}/{number}/actions/{actionID}",
-		Summary:       "Start Explain or Review, or return the current artifact",
-		Description:   "Returns 200 with an existing artifact, or 202 with the started job.",
-		DefaultStatus: http.StatusOK,
-		Errors:        []int{http.StatusNotFound, http.StatusBadRequest, http.StatusServiceUnavailable, http.StatusBadGateway, http.StatusGatewayTimeout},
-		Tags:          []string{"actions"},
-	}, s.runAction)
-
-	huma.Register(api, huma.Operation{
-		OperationID: "get-action",
+		OperationID: "get-artifact",
 		Method:      http.MethodGet,
-		Path:        "/pr/{owner}/{repo}/{number}/actions/{actionID}",
-		Summary:     "Current job and artifact for one action",
-		Errors:      []int{http.StatusNotFound, http.StatusBadRequest, http.StatusServiceUnavailable},
+		Path:        "/pr/{owner}/{repo}/{number}/artifacts/{kind}",
+		Summary:     "Current or latest stale review or explain artifact",
 		Tags:        []string{"actions"},
-	}, s.getAction)
-
-	huma.Register(api, huma.Operation{
-		OperationID: "cancel-action",
-		Method:      http.MethodPost,
-		Path:        "/pr/{owner}/{repo}/{number}/actions/{actionID}/cancel",
-		Summary:     "Cancel the running job",
-		Errors:      []int{http.StatusNotFound, http.StatusBadRequest, http.StatusServiceUnavailable},
-		Tags:        []string{"actions"},
-	}, s.cancelAction)
+	}, s.getArtifact)
 }

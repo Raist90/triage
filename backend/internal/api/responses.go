@@ -4,6 +4,7 @@ package api
 import (
 	"github.com/Raist90/triage/backend/internal/actions"
 	"github.com/Raist90/triage/backend/internal/config"
+	"github.com/Raist90/triage/backend/internal/contextstore"
 	"github.com/Raist90/triage/backend/internal/github"
 )
 
@@ -18,7 +19,8 @@ type clearedResponse struct {
 }
 
 type prDetailResponse struct {
-	PR github.PR `json:"pr"`
+	PR      github.PR            `json:"pr"`
+	Context []contextstore.Entry `json:"context" doc:"Stored context entries for this pull request"`
 }
 
 // reviewRequest is the POST body for a review. Event is APPROVE,
@@ -53,46 +55,22 @@ type commentsResponse struct {
 	Comments []github.InlineComment `json:"comments"`
 }
 
-// repoReviewView says whether an automatic review can run for one repo.
-type repoReviewView struct {
-	Available bool   `json:"available"`
-	Reason    string `json:"reason,omitempty" doc:"Why review is unavailable, when it is"`
-}
-
 // repoView is the webview-safe repo entry.
 type repoView struct {
-	Owner   string         `json:"owner"`
-	Name    string         `json:"name"`
-	Actions bool           `json:"actions"`
-	Review  repoReviewView `json:"review"`
-}
-
-type actionView struct {
-	ID           string      `json:"id"`
-	Label        string      `json:"label"`
-	Kind         string      `json:"kind" enum:"explain,review"`
-	Models       []modelView `json:"models,omitempty" doc:"Selectable models whose backend CLI is installed"`
-	DefaultModel string      `json:"defaultModel,omitempty" doc:"Model id used when the request omits one"`
-}
-
-type modelView struct {
-	ID    string `json:"id" doc:"Model id sent back in the run request"`
-	Label string `json:"label"`
+	Owner string `json:"owner"`
+	Name  string `json:"name"`
 }
 
 type configResponse struct {
-	User          config.UserConfig   `json:"user"`
-	Repos         []repoView          `json:"repos"`
-	Tabs          []config.TabConfig  `json:"tabs"`
-	Linear        config.LinearConfig `json:"linear"`
-	Actions       []actionView        `json:"actions"`
-	ActionsReason string              `json:"actionsReason,omitempty" doc:"Why the action list is empty, when it is"`
-	ConfigPath    string              `json:"configPath" doc:"Absolute path of the config file the server read"`
-	ConfigError   string              `json:"configError,omitempty" doc:"Set when the config file could not be read or parsed"`
+	User        config.UserConfig   `json:"user"`
+	Repos       []repoView          `json:"repos"`
+	Tabs        []config.TabConfig  `json:"tabs"`
+	Linear      config.LinearConfig `json:"linear"`
+	ConfigPath  string              `json:"configPath" doc:"Absolute path of the config file the server read"`
+	ConfigError string              `json:"configError,omitempty" doc:"Set when the config file could not be read or parsed"`
 }
 
-type actionResponse struct {
-	Job      *actions.Job      `json:"job,omitempty"`
+type artifactResponse struct {
 	Artifact *actions.Artifact `json:"artifact,omitempty"`
 	Stale    bool              `json:"stale,omitempty" doc:"The artifact was produced for an older commit"`
 }

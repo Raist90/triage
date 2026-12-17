@@ -30,11 +30,13 @@ xcode-select --install
 curl -fsSL https://bun.sh/install | bash
 ```
 
-Two optional CLIs:
+Optional setup:
 
 - `sem` adds semantic diff annotations. Without it the app falls back to a plain
   unified diff.
-- `claude` enables the Explain action. Without it the PR tab has no AI panel.
+- A harness (such as Claude Code or OpenCode) connected to `triage-server mcp`
+  drives review and explanation; Triage displays the validated artifacts and
+  publishes findings to a draft.
 
 ## Setup
 
@@ -79,8 +81,8 @@ Two optional CLIs:
    }
    ```
 
-   `repoPaths` maps a tracked repo to its local checkout, which automatic review
-   reads. Values must be absolute; a leading `~` expands to your home directory.
+   `repoPaths` maps a tracked repo to its local checkout, which harness-driven
+   review checks out in a disposable worktree. Values must be absolute; a leading `~` expands to your home directory.
    Entries for repos not listed in `repos` are ignored. Empty or relative paths
    are dropped and named in Settings, like malformed repo entries.
 
@@ -114,9 +116,8 @@ worktrees survive. The bundle identifier stays `com.triage.app`, so macOS treats
 the replacement as the same app.
 
 The app resolves your login shell's `PATH` before starting the sidecar, so
-`git`, `gh`, `sem`, `claude` and `opencode` are found even from a Finder launch.
-Startup logs `git_available`, `sem_available`, `claude_available` and
-`opencode_available`; check them when a tool silently disables.
+`git`, `gh` and `sem` are found even from a Finder launch. Startup logs
+`git_available` and `sem_available`; check them when a tool silently degrades.
 
 Raw scripts, for debugging one side:
 
@@ -145,18 +146,32 @@ src/                  React app
   stores/             Zustand UI state
 backend/              Go module
   cmd/triage-server/  entrypoint, handshake, HTTP server
-  internal/api/       routes and response types
+  internal/api/       routes, response types and MCP tool handlers
   internal/github/    GitHub GraphQL and REST
   internal/diff/      diff parsing, highlighting, sem annotations
-  internal/actions/   Explain action, prompt, artifacts
+  internal/mcp/       JSON-RPC subset and stdio bridge
+  internal/review/    review brief, guide and finding validation
+  internal/worktree/  disposable review checkouts
+  internal/contextstore/ per-PR context entries
+  internal/runtimefile/  loopback runtime handshake
+  internal/actions/   artifact store
   internal/config/    config file, defaults, tokens
   internal/cache/     on-disk response cache
 src-tauri/            Tauri shell
 ```
 
 The Go sidecar binds `127.0.0.1` on a random port and prints one handshake line
-(`{"port":...,"token":...}`) on stdout. Every request needs that bearer token.
-Tokens stay in the Go process and never reach the webview.
+(`{"port":...,"token":...}`) on stdout. Every request needs that bearer token,
+and the same handshake is written to `~/.triage/runtime.json` (mode `0600`) for
+the `triage-server mcp` stdio bridge a harness runs. Provider tokens stay in
+the Go process and never reach the webview; the local handshake token is kept
+in the owner-only `0600` runtime file.
+
+Connect a harness with the command:
+
+```sh
+/path/to/triage-server mcp
+```
 
 ## Plugins
 

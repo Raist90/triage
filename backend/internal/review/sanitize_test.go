@@ -1,7 +1,6 @@
 package review
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -36,11 +35,10 @@ const (
 	checkoutSecondEvidence = "// Keep the retry bounded."
 )
 
-const guidelinesFixture = `## AGENTS.md
-
-Use Bun.
-Do not add dependencies.
-`
+var guidelinesFixture = []GuidelineDoc{{
+	Path: "AGENTS.md",
+	Body: "Use Bun.\nDo not add dependencies.",
+}}
 
 func fixtureFiles() []diff.File {
 	return diff.Parse([]byte(checkoutPatch))
@@ -58,82 +56,6 @@ func finding(severity Severity, title, evidence string) Finding {
 		Claim:    "claim",
 		File:     "api/checkout.go",
 		Evidence: evidence,
-	}
-}
-
-func TestParseStructedOutputWins(t *testing.T) {
-	structured := json.RawMessage(`{"verdict":{"safeToMerge":true,"summary":"ok"},"findings":[]}`)
-	parsed, err := Parse(structured, `{"verdict":{"safeToMerge":false,"summary":"text"},"findings":[]}`)
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	if !parsed.Verdict.SafeToMerge || parsed.Verdict.Summary != "ok" {
-		t.Fatalf("parsed = %+v", parsed)
-	}
-}
-
-func TestParseFencedResult(t *testing.T) {
-	text := "Here is the review:\n```json\n{\"verdict\":{\"safeToMerge\":false,\"summary\":\"fix it\"},\"findings\":[]}\n```\n"
-	parsed, err := Parse(nil, text)
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	if parsed.Verdict.SafeToMerge || parsed.Verdict.Summary != "fix it" {
-		t.Fatalf("parsed = %+v", parsed)
-	}
-}
-
-func TestParseProseAroundObject(t *testing.T) {
-	text := `{"verdict":{"safeToMerge":true,"summary":"ok"},"findings":[]} thanks`
-	parsed, err := Parse(json.RawMessage("null"), text)
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	if !parsed.Verdict.SafeToMerge {
-		t.Fatalf("parsed = %+v", parsed)
-	}
-}
-
-func TestParseRejectsInvalidOutput(t *testing.T) {
-	if _, err := Parse(nil, "not json at all"); err == nil {
-		t.Fatal("expected an error")
-	}
-	if _, err := Parse(json.RawMessage(`{broken`), ""); err == nil {
-		t.Fatal("expected an error for broken structured output")
-	}
-}
-
-func TestParseRequiresVerdictAndFindings(t *testing.T) {
-	cases := []struct {
-		name string
-		text string
-	}{
-		{
-			name: "no verdict",
-			text: `{"findings":[{"severity":"blocking","evidence":"return a - b;","message":"subtracts"}]}`,
-		},
-		{
-			name: "no findings",
-			text: `{"verdict":{"safeToMerge":true,"summary":"ok"}}`,
-		},
-		{
-			name: "no safeToMerge",
-			text: `{"verdict":{"summary":"ok"},"findings":[]}`,
-		},
-		{
-			name: "findings not an array",
-			text: `{"verdict":{"safeToMerge":true,"summary":"ok"},"findings":{}}`,
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if _, err := Parse(nil, tc.text); err == nil {
-				t.Fatal("expected an error")
-			}
-			if _, err := Parse(json.RawMessage(tc.text), ""); err == nil {
-				t.Fatal("expected an error for structured output too")
-			}
-		})
 	}
 }
 
@@ -173,36 +95,36 @@ func TestSanitizeNormalizesEvidenceWhitespace(t *testing.T) {
 	}
 }
 
-func TestSanitizeCapsAndOrders(t *testing.T) {
-	findings := make([]Finding, 0, 15)
+func TestSanitizeKeepsAllFindingsAndOrders(t *testing.T) {
+	findings := make([]Finding, 0, 50)
 	findings = append(findings, finding(SeverityBlocking, "last blocking", checkoutEvidence))
-	for index := 0; index < 14; index++ {
+	for index := 0; index < 49; index++ {
 		findings = append(findings, finding(SeverityWarning, fmt.Sprintf("warning %d", index), checkoutEvidence))
 	}
 	out := Sanitize(Review{Verdict: Verdict{SafeToMerge: true, Summary: "ok"}, Findings: findings}, fixtureGrounding())
 
-	if len(out.Findings) != maxFindings {
-		t.Fatalf("findings = %d, want %d", len(out.Findings), maxFindings)
+	if len(out.Findings) != 50 {
+		t.Fatalf("findings = %d, want 50", len(out.Findings))
 	}
-	if out.Omitted != 3 {
-		t.Fatalf("omitted = %d, want 3", out.Omitted)
+	if out.Omitted != 0 || len(out.Dropped) != 0 {
+		t.Fatalf("omitted = %d, dropped = %d, want none", out.Omitted, len(out.Dropped))
 	}
 	if out.Findings[0].Severity != SeverityBlocking {
 		t.Fatalf("blocking should sort first: %+v", out.Findings[0])
 	}
-	if out.Findings[0].ID != "F1" || out.Findings[len(out.Findings)-1].ID != "F12" {
-		t.Fatalf("ids = %q..%q", out.Findings[0].ID, out.Findings[len(out.Findings)-1].ID)
+	if out.Findings[0].ID != "F1" || out.Findings[49].ID != "F50" {
+		t.Fatalf("ids = %q..%q", out.Findings[0].ID, out.Findings[49].ID)
 	}
 }
 
-func TestSanitizeCapsPraise(t *testing.T) {
+func TestSanitizeKeepsAllPraise(t *testing.T) {
 	findings := []Finding{
 		finding(SeverityPraise, "one", checkoutEvidence),
 		finding(SeverityPraise, "two", checkoutEvidence),
 		finding(SeverityPraise, "three", checkoutEvidence),
 	}
 	out := Sanitize(Review{Verdict: Verdict{SafeToMerge: true, Summary: "ok"}, Findings: findings}, fixtureGrounding())
-	if len(out.Findings) != 2 || out.Omitted != 1 {
+	if len(out.Findings) != 3 || out.Omitted != 0 {
 		t.Fatalf("findings = %d omitted = %d", len(out.Findings), out.Omitted)
 	}
 }
@@ -224,6 +146,55 @@ func TestSanitizeEmptyUnsafeBecomesSafe(t *testing.T) {
 	out := Sanitize(Review{Verdict: Verdict{SafeToMerge: false, Summary: "looks risky"}, Findings: []Finding{}}, fixtureGrounding())
 	if !out.Verdict.SafeToMerge || !out.Verdict.Overridden {
 		t.Fatalf("verdict = %+v", out.Verdict)
+	}
+}
+
+func TestSanitizeDroppedUnverifiedKeepsUnsafeVerdict(t *testing.T) {
+	item := finding(SeverityWarning, "not grounded", "func missing() {}")
+	out := Sanitize(Review{
+		Verdict:  Verdict{SafeToMerge: false, Summary: "Needs work."},
+		Findings: []Finding{item},
+	}, fixtureGrounding())
+	if len(out.Findings) != 0 || out.Unverified != 1 {
+		t.Fatalf("findings = %+v unverified = %d", out.Findings, out.Unverified)
+	}
+	if out.Verdict.SafeToMerge {
+		t.Fatal("a dropped unverified finding must not turn the verdict safe")
+	}
+	if out.Verdict.Overridden {
+		t.Fatal("an unsafe verdict kept after drops must not be marked overridden")
+	}
+}
+
+func TestSanitizeDroppedBlockingKeepsVerdictUnsafe(t *testing.T) {
+	invalid := finding(SeverityBlocking, "bad category", checkoutEvidence)
+	invalid.Category = Category("style")
+	conventions := finding(SeverityBlocking, "style blocker", checkoutEvidence)
+	conventions.Category = CategoryConventions
+	conventions.GuidelineQuote = "Use Bun."
+	for _, tc := range []struct {
+		name    string
+		finding Finding
+		reason  string
+	}{
+		{name: "invalid field", finding: invalid, reason: reasonInvalidField},
+		{name: "severity rule", finding: conventions, reason: reasonSeverityRule},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := Sanitize(Review{Verdict: Verdict{SafeToMerge: true}, Findings: []Finding{tc.finding}}, fixtureGrounding())
+			if len(out.Findings) != 0 {
+				t.Fatalf("findings = %+v", out.Findings)
+			}
+			if len(out.Dropped) != 1 || out.Dropped[0].Reason != tc.reason {
+				t.Fatalf("dropped = %+v", out.Dropped)
+			}
+			if out.UnverifiedBlocking != 1 {
+				t.Fatalf("unverified blocking = %d, want 1", out.UnverifiedBlocking)
+			}
+			if out.Verdict.SafeToMerge {
+				t.Fatal("a dropped blocking finding must keep the verdict conservative")
+			}
+		})
 	}
 }
 
@@ -256,53 +227,82 @@ func TestSanitizeDeduplicatesNormalizedTitles(t *testing.T) {
 	}
 }
 
-func TestSanitizeClampsStrings(t *testing.T) {
+func TestSanitizeDuplicateBlockingKeepsVerdictUnsafe(t *testing.T) {
+	findings := []Finding{
+		finding(SeverityWarning, "Same claim", checkoutEvidence),
+		finding(SeverityBlocking, "Same claim", checkoutEvidence),
+	}
+	out := Sanitize(Review{Verdict: Verdict{SafeToMerge: true}, Findings: findings}, fixtureGrounding())
+	if len(out.Findings) != 1 || out.Omitted != 1 {
+		t.Fatalf("findings = %d omitted = %d", len(out.Findings), out.Omitted)
+	}
+	if out.UnverifiedBlocking != 1 {
+		t.Fatalf("unverified blocking = %d, want 1", out.UnverifiedBlocking)
+	}
+	if out.Verdict.SafeToMerge {
+		t.Fatal("a dropped duplicate blocking finding must keep the verdict conservative")
+	}
+}
+
+func TestValidateRejectsOverLimitFieldsWithoutTruncating(t *testing.T) {
+	long := strings.Repeat("x", 2000)
+	item := finding(SeverityWarning, long, long)
+	item.Claim = long
+	item.Suggestion = long
+	item.Entity = long
+	item.Guideline = long
+	item.GuidelineQuote = long
+	review := Review{Verdict: Verdict{SafeToMerge: true, Summary: long}, Findings: []Finding{item}}
+	err := Validate(review)
+	if err == nil {
+		t.Fatal("Validate accepted over-limit fields")
+	}
+	for _, field := range []string{
+		"verdict.summary", "findings[0].title", "findings[0].claim", "findings[0].suggestion",
+		"findings[0].entity", "findings[0].evidence", "findings[0].guideline", "findings[0].guidelineQuote",
+	} {
+		if !strings.Contains(err.Error(), field) {
+			t.Fatalf("Validate error %q missing %s", err, field)
+		}
+	}
+	if Validate(Review{Verdict: Verdict{SafeToMerge: true, Summary: "ok"}, Findings: []Finding{finding("Short", checkoutEvidence, "")}}) != nil {
+		t.Fatal("Validate rejected a valid review")
+	}
+}
+
+func TestValidateRejectsMissingRequiredFindingFields(t *testing.T) {
+	valid := finding(SeverityWarning, "Title", checkoutEvidence)
+	valid.Claim = "Claim"
+	missingTitle := valid
+	missingTitle.Title = "   "
+	missingClaim := valid
+	missingClaim.Claim = ""
+	err := Validate(Review{
+		Verdict:  Verdict{SafeToMerge: true, Summary: "ok"},
+		Findings: []Finding{missingTitle, missingClaim},
+	})
+	if err == nil {
+		t.Fatal("Validate accepted findings without required title or claim")
+	}
+	for _, field := range []string{"findings[0].title is required", "findings[1].claim is required"} {
+		if !strings.Contains(err.Error(), field) {
+			t.Fatalf("Validate error %q missing %q", err, field)
+		}
+	}
+}
+
+func TestSanitizePreservesFindingText(t *testing.T) {
 	long := strings.Repeat("x", 500)
 	item := finding(SeverityWarning, long, checkoutEvidence)
 	item.Claim = long
 	item.Suggestion = long
 	out := Sanitize(Review{Verdict: Verdict{SafeToMerge: true, Summary: long}, Findings: []Finding{item}}, fixtureGrounding())
-	if len(out.Findings) != 1 {
+	if len(out.Findings) != 1 || len(out.Dropped) != 0 {
 		t.Fatalf("findings = %+v, dropped = %+v", out.Findings, out.Dropped)
 	}
 	got := out.Findings[0]
-	if len([]rune(got.Title)) != maxTitleRunes || len([]rune(got.Claim)) != maxClaimRunes ||
-		len([]rune(got.Suggestion)) != maxSuggestionRunes {
-		t.Fatalf("clamp = %d/%d/%d", len([]rune(got.Title)), len([]rune(got.Claim)), len([]rune(got.Suggestion)))
-	}
-	if len([]rune(out.Verdict.Summary)) > maxSummaryRunes {
-		t.Fatalf("summary = %d runes", len([]rune(out.Verdict.Summary)))
-	}
-	if !strings.HasSuffix(got.Title, "…") || !strings.HasSuffix(got.Claim, "…") ||
-		!strings.HasSuffix(got.Suggestion, "…") || !strings.HasSuffix(out.Verdict.Summary, "…") {
-		t.Fatalf("clamped strings must mark the cut: %q / %q / %q / %q",
-			got.Title, got.Claim, got.Suggestion, out.Verdict.Summary)
-	}
-}
-
-func TestClampRunesEndsAtSentenceBoundary(t *testing.T) {
-	cases := []struct {
-		name  string
-		value string
-		limit int
-		want  string
-	}{
-		{"fits", "Keep.", 10, "Keep."},
-		{"sentence", "First sentence. Second sentence is longer.", 22, "First sentence. …"},
-		{"newline", "First line\nsecond line that runs on", 18, "First line …"},
-		{"no boundary", strings.Repeat("x", 20), 10, "xxxxxxxxx…"},
-		{"one rune", strings.Repeat("x", 20), 1, "…"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := clampRunes(tc.value, tc.limit)
-			if got != tc.want {
-				t.Fatalf("clampRunes(%q, %d) = %q, want %q", tc.value, tc.limit, got, tc.want)
-			}
-			if len([]rune(got)) > tc.limit {
-				t.Fatalf("result is %d runes, limit %d", len([]rune(got)), tc.limit)
-			}
-		})
+	if got.Title != long || got.Claim != long || got.Suggestion != long || out.Verdict.Summary != long {
+		t.Fatalf("Sanitize truncated finding text: %q / %q / %q / %q", got.Title, got.Claim, got.Suggestion, out.Verdict.Summary)
 	}
 }
 
@@ -423,6 +423,23 @@ func TestSanitizeHidesInventedGuideline(t *testing.T) {
 	}
 	if len(out.Dropped) != 1 || out.Dropped[0].Reason != reasonGuidelineMismatch {
 		t.Fatalf("dropped = %+v", out.Dropped)
+	}
+}
+
+func TestSanitizeResolvesGuidelineFromSkillsDoc(t *testing.T) {
+	docs := append(append([]GuidelineDoc{}, guidelinesFixture...), GuidelineDoc{
+		Path: ".skills/actions/SKILL.md",
+		Body: "# Review rules\n\nNever call a write tool from a subagent.\n",
+	})
+	item := finding(SeverityWarning, "write tool", checkoutEvidence)
+	item.Category = CategoryConventions
+	item.GuidelineQuote = "Never call a write tool from a subagent."
+	out := Sanitize(Review{Verdict: Verdict{SafeToMerge: true}, Findings: []Finding{item}}, Grounding{Files: fixtureFiles(), Guidelines: docs})
+	if len(out.Findings) != 1 {
+		t.Fatalf("findings = %+v, dropped = %+v", out.Findings, out.Dropped)
+	}
+	if out.Findings[0].Guideline != ".skills/actions/SKILL.md" {
+		t.Fatalf("guideline = %q, want the skills doc path", out.Findings[0].Guideline)
 	}
 }
 

@@ -7,7 +7,7 @@ import (
 )
 
 func TestOpenAPIContract(t *testing.T) {
-	doc := NewServer(config.Default(), nil, nil, nil, nil, nil, "", nil).OpenAPI()
+	doc := NewServer(config.Default(), nil, nil, nil, nil, nil, nil, "", nil).OpenAPI()
 
 	if doc.Info == nil || doc.Info.Title != apiTitle {
 		t.Fatalf("info = %+v, want title %q", doc.Info, apiTitle)
@@ -43,7 +43,7 @@ func TestOpenAPIContract(t *testing.T) {
 		"/pr/{owner}/{repo}/{number}/review",
 		"/pr/{owner}/{repo}/{number}/review/draft",
 		"/pr/{owner}/{repo}/{number}/comments/{commentID}",
-		"/pr/{owner}/{repo}/{number}/actions/{actionID}",
+		"/pr/{owner}/{repo}/{number}/artifacts/{kind}",
 		"/cache/invalidate",
 	} {
 		if doc.Paths[path] == nil {
@@ -51,9 +51,9 @@ func TestOpenAPIContract(t *testing.T) {
 		}
 	}
 
-	// The SSE stream stays hand-written: Huma cannot describe long-lived frames.
-	if doc.Paths["/pr/{owner}/{repo}/{number}/actions/{actionID}/stream"] != nil {
-		t.Fatal("SSE stream must not be in the spec")
+	// MCP is not part of the webview OpenAPI contract.
+	if doc.Paths["/mcp/rpc"] != nil {
+		t.Fatal("/mcp/rpc must not be in the spec")
 	}
 }
 

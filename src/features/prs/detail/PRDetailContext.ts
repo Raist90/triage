@@ -9,8 +9,8 @@ import type { ReviewController } from "./useReview";
  * it. Scoped to `PRDetailBody`, which remounts per PR, so nothing here can
  * leak from one pull request into the next.
  *
- * Deliberately not part of this value: action run state (`useAction`)
- * and the diff. Those belong to the place that runs or renders them.
+ * Deliberately not part of this value: artifact read state (`useArtifact`)
+ * and the diff. Those belong to the place that reads or renders them.
  */
 export type PRDetailValue = {
   pr: PR;

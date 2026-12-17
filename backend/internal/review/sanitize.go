@@ -8,19 +8,20 @@ import (
 	"github.com/Raist90/triage/backend/internal/diff"
 )
 
+// Field limits in runes enforced by Validate and documented in the guide.
 const (
-	maxFindings = 12
-	maxPraise   = 2
-
-	maxTitleRunes          = 80
-	maxClaimRunes          = 320
-	maxSuggestionRunes     = 480
-	maxEntityRunes         = 120
-	maxEvidenceRunes       = 400
-	maxGuidelineRunes      = 120
-	maxGuidelineQuoteRunes = 400
-	maxSummaryRunes        = 240
+	MaxTitleRunes          = 120
+	MaxClaimRunes          = 800
+	MaxSuggestionRunes     = 1000
+	MaxEntityRunes         = 160
+	MaxEvidenceRunes       = 1000
+	MaxGuidelineRunes      = 200
+	MaxGuidelineQuoteRunes = 600
+	MaxSummaryRunes        = 400
 )
+
+// MaxSignatureRunes caps the optional display signature on MCP artifacts.
+const MaxSignatureRunes = 80
 
 // Reasons a finding is hidden. They are part of the artifact and stable on
 // purpose: changing one is a contract change, not a wording tweak.
@@ -32,21 +33,21 @@ const (
 	reasonNoEvidence         = "no_evidence"
 	reasonEvidenceNotChanged = "evidence_not_changed"
 	reasonDuplicate          = "duplicate"
-	reasonCap                = "cap"
 )
 
 // Grounding is the server-side truth a review is checked against. Files is the
-// parsed pull request diff, including sem's entity ranges. Guidelines is the
-// exact text read from the repository's convention documents.
+// parsed pull request diff, including sem's entity ranges. Guidelines are the
+// exact documents read from the repository's convention files.
 type Grounding struct {
 	Files      []diff.File
-	Guidelines string
+	Guidelines []GuidelineDoc
 }
 
 // Sanitize enforces the output contract on a parsed review: known enums, string
-// limits, dedupe, the 12-finding and 2-praise caps, evidence grounding against
-// the real diff and sem's changed entities, server-owned lines and IDs, and the
-// verdict override.
+// limits, dedupe, evidence grounding against the real diff and sem's changed
+// entities, server-owned lines and IDs, and the verdict override. Every
+// validated, distinct finding is kept; only duplicates and ungrounded findings
+// are dropped.
 //
 // The model never supplies a line number. It quotes a changed line, and the
 // server resolves the line from that quote. A finding whose quote is not on the
@@ -72,26 +73,26 @@ func Sanitize(r Review, grounding Grounding) Review {
 	}
 
 	for _, finding := range r.Findings {
-		finding.Title = clampRunes(finding.Title, maxTitleRunes)
-		finding.Claim = clampRunes(finding.Claim, maxClaimRunes)
-		finding.Suggestion = clampRunes(finding.Suggestion, maxSuggestionRunes)
-		finding.Entity = clampRunes(finding.Entity, maxEntityRunes)
-		finding.Evidence = clampRunes(finding.Evidence, maxEvidenceRunes)
-		finding.Guideline = clampRunes(finding.Guideline, maxGuidelineRunes)
-		finding.GuidelineQuote = clampRunes(finding.GuidelineQuote, maxGuidelineQuoteRunes)
 		finding.File = normalizeFindingPath(finding.File)
 
 		if !finding.Severity.Valid() || !finding.Category.Valid() {
+			if finding.Severity == SeverityBlocking {
+				out.UnverifiedBlocking++
+			}
 			drop(finding, reasonInvalidField)
 			continue
 		}
 		if finding.Category == CategoryConventions && finding.Severity == SeverityBlocking {
+			out.UnverifiedBlocking++
 			drop(finding, reasonSeverityRule)
 			continue
 		}
 		if finding.Category == CategoryConventions {
 			path, ok := resolveGuidelineQuote(grounding.Guidelines, finding.GuidelineQuote)
 			if !ok {
+				if finding.Severity == SeverityBlocking {
+					out.UnverifiedBlocking++
+				}
 				drop(finding, reasonGuidelineMismatch)
 				continue
 			}
@@ -110,6 +111,9 @@ func Sanitize(r Review, grounding Grounding) Review {
 
 		key := dedupeKey(grounded)
 		if _, duplicate := seen[key]; duplicate {
+			if grounded.Severity == SeverityBlocking {
+				out.UnverifiedBlocking++
+			}
 			out.Omitted++
 			drop(grounded, reasonDuplicate)
 			continue
@@ -133,42 +137,16 @@ func Sanitize(r Review, grounding Grounding) Review {
 		}
 		return left.Title < right.Title
 	})
-	if len(kept) > maxFindings {
-		for _, finding := range kept[maxFindings:] {
-			out.Omitted++
-			drop(finding, reasonCap)
-		}
-		kept = kept[:maxFindings]
-	}
+	findings := kept
 
-	// Praise is the most common noise, so it is capped after the severity sort
-	// has already put the useful findings first.
-	praise := 0
-	findings := make([]Finding, 0, len(kept))
-	for _, finding := range kept {
-		if finding.Severity == SeverityPraise {
-			praise++
-			if praise > maxPraise {
-				out.Omitted++
-				drop(finding, reasonCap)
-				continue
-			}
-		}
-		findings = append(findings, finding)
-	}
-
-	blocking := false
 	for index := range findings {
 		findings[index].ID = fmt.Sprintf("F%d", index+1)
 		findings[index].Anchored = true
-		if findings[index].Severity == SeverityBlocking {
-			blocking = true
-		}
 	}
 	out.Findings = findings
 
 	out.Verdict.SafeToMerge = r.Verdict.SafeToMerge
-	out.Verdict.Summary = clampRunes(strings.TrimSpace(r.Verdict.Summary), maxSummaryRunes)
+	out.Verdict.Summary = strings.TrimSpace(r.Verdict.Summary)
 	if out.Verdict.Summary == "" {
 		switch {
 		case len(findings) == 0 && out.UnverifiedBlocking > 0:
@@ -180,21 +158,35 @@ func Sanitize(r Review, grounding Grounding) Review {
 		}
 	}
 
-	// The server owns safeToMerge: a blocking finding always wins, and an empty
-	// review with a false verdict is contradictory because nothing is actionable.
-	// A hidden blocking finding is different: the model still called it blocking,
-	// so the verdict stays conservative instead of flipping to safe.
-	if blocking || out.UnverifiedBlocking > 0 {
-		if out.Verdict.SafeToMerge {
-			out.Verdict.Overridden = true
-		}
-		out.Verdict.SafeToMerge = false
-	}
-	if len(findings) == 0 && !out.Verdict.SafeToMerge && out.UnverifiedBlocking == 0 {
-		out.Verdict.SafeToMerge = true
-		out.Verdict.Overridden = true
-	}
+	ApplyVerdictRule(&out)
 	return out
+}
+
+// ApplyVerdictRule enforces the server-owned safeToMerge rule. A blocking
+// finding or an unverified blocking finding always wins; an empty review with
+// nothing blocking may become safe only when no submitted finding was dropped
+// or left unverified. A partial review keeps the model's unsafe verdict.
+// delete_finding calls it after removing a finding so the verdict stays
+// consistent without reparsing the diff.
+func ApplyVerdictRule(r *Review) {
+	blocking := false
+	for _, finding := range r.Findings {
+		if finding.Severity == SeverityBlocking {
+			blocking = true
+			break
+		}
+	}
+	if blocking || r.UnverifiedBlocking > 0 {
+		if r.Verdict.SafeToMerge {
+			r.Verdict.Overridden = true
+		}
+		r.Verdict.SafeToMerge = false
+	}
+	clean := len(r.Findings) == 0 && len(r.Dropped) == 0 && r.Unverified == 0 && r.UnverifiedBlocking == 0
+	if clean && !r.Verdict.SafeToMerge {
+		r.Verdict.SafeToMerge = true
+		r.Verdict.Overridden = true
+	}
 }
 
 func severityRank(severity Severity) int {
@@ -227,39 +219,20 @@ func fallbackSummary(findings []Finding) string {
 	return fmt.Sprintf("Review found %s.", strings.Join(parts, ", "))
 }
 
-// resolveGuidelineQuote finds the guideline section that contains the quoted
-// rule and returns its path. The quote is the evidence: a model that names the
-// wrong file or formats the path differently still keeps a real rule, while an
-// invented rule is rejected. The first section in reading order wins.
-func resolveGuidelineQuote(guidelines, raw string) (string, bool) {
+// resolveGuidelineQuote finds the guideline document that contains the quoted
+// rule and returns its repo-relative path. The quote is the evidence: a model
+// that names the wrong file or formats the path differently still keeps a real
+// rule, while an invented rule is rejected. The first document in reading order
+// wins.
+func resolveGuidelineQuote(guidelines []GuidelineDoc, raw string) (string, bool) {
 	quote := normalizeWhitespace(raw)
 	if quote == "" {
 		return "", false
 	}
-	var (
-		path  string
-		body  []string
-		check = func() bool {
-			return path != "" &&
-				strings.Contains(normalizeWhitespace(strings.Join(body, "\n")), quote)
+	for _, doc := range guidelines {
+		if strings.Contains(normalizeWhitespace(doc.Body), quote) {
+			return normalizeFindingPath(doc.Path), true
 		}
-	)
-	for _, line := range strings.Split(guidelines, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "## ") {
-			if check() {
-				return path, true
-			}
-			path = normalizeFindingPath(strings.TrimPrefix(trimmed, "## "))
-			body = body[:0]
-			continue
-		}
-		if path != "" {
-			body = append(body, line)
-		}
-	}
-	if check() {
-		return path, true
 	}
 	return "", false
 }
@@ -294,41 +267,35 @@ func dedupeKey(finding Finding) string {
 	}, "\x00")
 }
 
-// clampRunes cuts value to at most limit runes and marks the cut with an
-// ellipsis. It keeps the last complete sentence that fits, so a clamped finding
-// ends where a reader expects instead of mid-word. A value with no sentence
-// boundary in range falls back to a hard cut at the limit.
-func clampRunes(value string, limit int) string {
-	if limit <= 0 {
-		return ""
-	}
-	runes := []rune(value)
-	if len(runes) <= limit {
-		return value
-	}
-	if limit == 1 {
-		return "…"
-	}
-	// " …" costs two runes, so a sentence cut must land by limit-3.
-	window := runes[:limit-2]
-	for index := len(window) - 1; index >= limit/2; index-- {
-		if !isSentenceEnd(window[index]) {
-			continue
-		}
-		if window[index] != '\n' && index+1 < len(runes) && !isSpace(runes[index+1]) {
-			continue
-		}
-		if prefix := strings.TrimSpace(string(runes[:index+1])); prefix != "" {
-			return prefix + " …"
+// Validate rejects fields over their contract limits. It returns every
+// violation so the caller can report them in one tool error; finding text is
+// never silently truncated.
+func Validate(r Review) error {
+	var problems []string
+	check := func(label, value string, limit int) {
+		if count := len([]rune(value)); count > limit {
+			problems = append(problems, fmt.Sprintf("%s is %d characters; the limit is %d", label, count, limit))
 		}
 	}
-	return strings.TrimSpace(string(runes[:limit-1])) + "…"
-}
-
-func isSentenceEnd(r rune) bool {
-	return r == '.' || r == '!' || r == '?' || r == '\n'
-}
-
-func isSpace(r rune) bool {
-	return r == ' ' || r == '\t' || r == '\n' || r == '\r'
+	check("verdict.summary", strings.TrimSpace(r.Verdict.Summary), MaxSummaryRunes)
+	for index, finding := range r.Findings {
+		prefix := fmt.Sprintf("findings[%d]", index)
+		if strings.TrimSpace(finding.Title) == "" {
+			problems = append(problems, prefix+".title is required")
+		}
+		if strings.TrimSpace(finding.Claim) == "" {
+			problems = append(problems, prefix+".claim is required")
+		}
+		check(prefix+".title", finding.Title, MaxTitleRunes)
+		check(prefix+".claim", finding.Claim, MaxClaimRunes)
+		check(prefix+".suggestion", finding.Suggestion, MaxSuggestionRunes)
+		check(prefix+".entity", finding.Entity, MaxEntityRunes)
+		check(prefix+".evidence", finding.Evidence, MaxEvidenceRunes)
+		check(prefix+".guideline", finding.Guideline, MaxGuidelineRunes)
+		check(prefix+".guidelineQuote", finding.GuidelineQuote, MaxGuidelineQuoteRunes)
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("%s", strings.Join(problems, "; "))
+	}
+	return nil
 }

@@ -1,16 +1,15 @@
-import { CircleSlash, FolderGit } from "lucide-react";
 import { StatusIcon } from "../../../components/StatusBadge";
+import { Button } from "../../../components/ui";
 import { cx } from "../../../lib/cx";
-import { formatRelative } from "../../../lib/time";
 import type {
+  ActionArtifact,
   InlineComment,
   PR,
   ReviewFinding,
   ReviewSeverity,
 } from "../../../lib/types";
-import type { ActionController } from "../action/useAction";
 import { PublishDraft } from "../review/PublishDraft";
-import { ReviewStages } from "../review/ReviewStages";
+import { artifactProvenance } from "./artifact";
 import { ReviewVerdict } from "../review/ReviewVerdict";
 
 const SEVERITY_RAIL: Record<ReviewSeverity, string> = {
@@ -26,45 +25,27 @@ const SEVERITY_RAIL: Record<ReviewSeverity, string> = {
  */
 export function ReviewSection({
   pr,
-  controller,
-  models,
-  model,
-  onModelChange,
-  reviewAvailable,
-  stale: staleOverride,
-  unavailableReason,
-  configPath,
+  artifact,
+  stale,
+  loading,
+  error,
+  onRetry,
   comments,
   onFocusFinding,
 }: {
   pr: PR;
-  controller: ActionController;
-  /** Selectable models; one entry means no picker. */
-  models?: { id: string; label: string }[];
-  model?: string;
-  onModelChange?: (model: string) => void;
-  /** True when the repository has a local clone the action can use. */
-  reviewAvailable: boolean;
+  artifact: ActionArtifact | undefined;
   /** Includes the artifact/head comparison owned by PRDetail. */
-  stale?: boolean;
-  unavailableReason?: string;
-  configPath?: string;
+  stale: boolean;
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
   /** Submitted and pending review comments. */
   comments: InlineComment[];
   onFocusFinding: (finding: ReviewFinding) => void;
 }) {
-  const { artifact, error, phase, review, running } = controller;
-  const stale = staleOverride ?? controller.stale;
-  const current = stale ? undefined : review;
-  const canceled = !running && phase === "canceled";
-  const configFile = configPath ?? "~/.triage/config.json";
-  const showPicker = (models?.length ?? 0) > 1 && onModelChange !== undefined;
-  const activeModel = model ?? models?.[0]?.id ?? "";
-  const artifactLabel =
-    models?.find((option) => option.id === artifact?.model)?.label ??
-    artifact?.model;
-  const artifactFromOtherModel =
-    showPicker && artifact !== undefined && artifact.model !== activeModel;
+  const current = stale ? undefined : artifact?.review;
+  const provenance = artifactProvenance(artifact);
 
   return (
     <section aria-label="Review">
@@ -72,34 +53,11 @@ export function ReviewSection({
         <span className="text-micro font-medium tracking-[0.08em] text-fg-faint uppercase">
           Review
         </span>
-        <span className="ml-auto flex min-w-0 shrink-0 items-center gap-1 font-mono text-micro text-fg-faint">
-          {showPicker ? (
-            <select
-              aria-label="Review model"
-              value={activeModel}
-              onChange={(event) => onModelChange?.(event.target.value)}
-              disabled={running}
-              title={activeModel}
-              className="max-w-40 truncate rounded-sm border border-line bg-surface px-1 py-0.5 font-mono text-micro text-fg-faint disabled:opacity-60"
-            >
-              {(models ?? []).map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          ) : artifact ? (
-            <span title={artifact.model}>{artifactLabel}</span>
-          ) : (
-            <span>on demand</span>
-          )}
-          {artifact ? (
-            <span title={artifact.model}>
-              {artifactFromOtherModel ? `last: ${artifactLabel} · ` : "· "}
-              {formatRelative(artifact.createdAt)}
-            </span>
-          ) : null}
-        </span>
+        {provenance ? (
+          <span className="ml-auto min-w-0 shrink-0 truncate font-mono text-micro text-fg-faint">
+            {provenance}
+          </span>
+        ) : null}
       </div>
 
       {pr.reviewState !== "none" ? (
@@ -108,41 +66,13 @@ export function ReviewSection({
         </div>
       ) : null}
 
-      {!reviewAvailable ? (
-        <>
-          <p className="flex items-start gap-2 text-meta leading-4.5 text-fg-faint">
-            <FolderGit className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-            <span>
-              Automatic review needs a local clone. Add this to{" "}
-              <span className="font-mono">{configFile}</span>, then restart.
-            </span>
-          </p>
-          <pre className="mt-2 overflow-x-auto rounded-sm border border-line bg-surface px-2 py-1.5 font-mono text-micro text-fg-body select-all">
-            {`  "repoPaths": { "${pr.repo}": "/path/to/clone" }`}
-          </pre>
-          {unavailableReason ? (
-            <p className="mt-1 text-micro text-fg-faint">{unavailableReason}</p>
-          ) : null}
-        </>
-      ) : error ? (
-        <div
-          role="alert"
-          className="flex items-start gap-2 text-meta text-danger"
-        >
-          <CircleSlash className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-          <span>Review failed. {error}</span>
-        </div>
-      ) : running ? (
-        <ReviewStages phase={phase} number={pr.number} />
+      {stale && artifact ? (
+        <p className="text-meta text-fg-faint">
+          This review is from an older commit.
+        </p>
       ) : current ? (
         <>
-          {stale ? (
-            <p className="mb-2 text-meta text-fg-faint">
-              This review is from an older commit. Re-run to refresh it.
-            </p>
-          ) : (
-            <ReviewVerdict review={current} />
-          )}
+          <ReviewVerdict review={current} />
 
           {current.findings.length > 0 ? (
             <div className="mt-2 flex flex-col">
@@ -177,8 +107,8 @@ export function ReviewSection({
 
           {current.omitted ? (
             <p className="mt-2 text-micro text-fg-faint">
-              {current.omitted} finding{current.omitted === 1 ? "" : "s"}{" "}
-              omitted to keep the page short.
+              {current.omitted} duplicate finding
+              {current.omitted === 1 ? "" : "s"} skipped.
             </p>
           ) : null}
           {current.unverified ? (
@@ -192,28 +122,32 @@ export function ReviewSection({
             </p>
           ) : null}
 
-          {pr.state === "open" && controller.action ? (
+          {pr.state === "open" ? (
             <PublishDraft
               repo={pr.repo}
               number={pr.number}
-              actionID={controller.action.id}
               findings={current.findings}
               comments={comments}
               pending={pr.pendingReview === true}
             />
           ) : null}
         </>
-      ) : stale || canceled ? (
-        <p className="text-meta text-fg-faint">
-          {canceled
-            ? "Review canceled."
-            : "This review is from an older commit. Re-run to refresh it."}
-        </p>
+      ) : loading ? (
+        <p className="text-meta leading-4.5 text-fg-faint">Loading review…</p>
+      ) : error ? (
+        <div role="alert" className="flex flex-col gap-1">
+          <p className="text-meta leading-4.5 text-fg-faint">
+            Can’t load this review. {error}
+          </p>
+          <Button variant="outline" className="self-start" onClick={onRetry}>
+            Retry
+          </Button>
+        </div>
       ) : (
         <p className="text-meta leading-4.5 text-fg-faint">
-          No automatic review on{" "}
-          <span className="font-mono">{pr.headSHA.slice(0, 7)}</span> yet. Start
-          review to anchor findings as comments on the diff.
+          No review for{" "}
+          <span className="font-mono">{pr.headSHA.slice(0, 7)}</span> yet. Ask
+          your harness to run a Triage review on this PR.
         </p>
       )}
     </section>
