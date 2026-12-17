@@ -6,7 +6,7 @@ export type DeckBucketID =
 
 export type DeckSeverity = "blocked" | "warn" | "wait";
 
-export type DeckBucket = {
+type DeckBucket = {
   id: DeckBucketID;
   label: string;
   /** Rows in this bucket, already ordered. */
@@ -14,7 +14,7 @@ export type DeckBucket = {
 };
 
 /** A rendered row in cursor order. */
-export type DeckRowRef = {
+type DeckRowRef = {
   pr: PR;
   bucket: DeckBucketID;
 };
@@ -86,11 +86,11 @@ export function prKey(pr: Pick<PR, "repo" | "number">): string {
   return `${pr.repo}#${pr.number}`;
 }
 
-export function isDraft(pr: PR): boolean {
+function isDraft(pr: PR): boolean {
   return pr.isDraft;
 }
 
-export function isMine(pr: PR, viewer: string): boolean {
+function isMine(pr: PR, viewer: string): boolean {
   return viewer !== "" && pr.author.toLowerCase() === viewer.toLowerCase();
 }
 

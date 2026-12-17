@@ -86,7 +86,7 @@ Day-to-day, use the Makefile from the repo root:
 | `make app`         | backend + Tauri desktop shell, Ctrl-C stops both    |
 | `make backend`     | Go sidecar only                                     |
 | `make frontend`    | Vite only                                           |
-| `make check`       | typecheck + lint + go build/vet + verify-api        |
+| `make check`       | typecheck + lint + knip + go build/vet + verify-api |
 | `make test`        | frontend + Go tests                                 |
 | `make api`         | regenerate `openapi.json` + `src/lib/generated`     |
 | `make verify-api`  | fail when the committed contract is stale           |

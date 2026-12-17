@@ -22,7 +22,7 @@ function subscribeWindow(onChange: () => void): () => void {
  * looking. Both checks matter: a blurred window can still be visible, and a
  * background webview can still report focus.
  */
-export function liveWindowActive(): boolean {
+function liveWindowActive(): boolean {
   return document.visibilityState === "visible" && document.hasFocus();
 }
 

@@ -46,16 +46,18 @@ app: ## run backend + Tauri desktop shell
 	trap 'kill -- -$$backend 2>/dev/null' EXIT INT TERM; \
 	$(BUN) run tauri dev
 
-check: verify-api ## typecheck, lint, go build + vet, contract freshness
+check: verify-api ## typecheck, lint, knip, go build + vet, contract freshness
 	@set -e; \
 	if [ src/index.css -nt $(ESLINT_CACHE) ]; then rm -f $(ESLINT_CACHE); fi; \
 	$(BUN) run typecheck & p1=$$!; \
 	$(BUN) run lint & p2=$$!; \
-	(cd backend && $(GO) build ./... && $(GO) vet ./...) & p3=$$!; \
+	$(BUN) run knip & p3=$$!; \
+	(cd backend && $(GO) build ./... && $(GO) vet ./...) & p4=$$!; \
 	status=0; \
 	wait $$p1 || status=1; \
 	wait $$p2 || status=1; \
 	wait $$p3 || status=1; \
+	wait $$p4 || status=1; \
 	exit $$status
 
 test: test-frontend test-backend ## run frontend and Go tests

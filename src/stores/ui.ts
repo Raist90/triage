@@ -13,13 +13,13 @@ export type PRFilterSection = "review" | "checks" | "authors" | "repos";
 export type DiffSort = "priority" | "path";
 
 /** The diff lists files or walks the deterministic review path. */
-export type DiffMode = "files" | "path";
+type DiffMode = "files" | "path";
 
 /**
  * A row click that must open the document with Context collapsed. The token
  * re-applies on the same PR.
  */
-export type DetailIntent = {
+type DetailIntent = {
   prKey: string;
   /** Re-triggers the same collapse for two actions on one PR. */
   token: number;
