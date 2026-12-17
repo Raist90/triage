@@ -12,7 +12,7 @@ export type ConversationEntry = {
   comment?: InlineComment;
 };
 
-export function verdictFor(state: string): string {
+function verdictFor(state: string): string {
   switch (state) {
     case "approved":
       return "approved these changes";

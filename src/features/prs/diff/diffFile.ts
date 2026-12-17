@@ -18,7 +18,7 @@ export function isCosmeticFile(file: DiffFile): boolean {
 }
 
 /** Deterministic focus rank from the Go side. 0 means unranked. */
-export function focusScore(file: DiffFile): number {
+function focusScore(file: DiffFile): number {
   return file.review?.score ?? 0;
 }
 

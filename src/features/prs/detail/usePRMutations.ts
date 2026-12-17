@@ -5,7 +5,7 @@ import { closePR, describeError, mergePR, setPRDraft } from "../../../lib/api";
 /** GitHub's search index lags a merge, close or draft change by a moment. */
 const LIST_REFRESH_DELAY_MS = 1500;
 
-export type PRStateAction = "draft" | "merge" | "close";
+type PRStateAction = "draft" | "merge" | "close";
 
 export type PRMutationController = {
   pending: boolean;

@@ -3,7 +3,7 @@ import { getPR, getPRDiff } from "./api";
 import type { PR, PRDetailResponse, PRDiffResponse } from "./types";
 
 /** A diff response described a commit other than the one requested. */
-export class HeadMovedError extends Error {
+class HeadMovedError extends Error {
   constructor() {
     super("The pull request moved while loading its diff.");
     this.name = "HeadMovedError";

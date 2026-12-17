@@ -3,7 +3,7 @@ import type { AriaRole, ReactNode } from "react";
 import { cx } from "../lib/cx";
 import { Kbd } from "./ui";
 
-export type StateHint = {
+type StateHint = {
   keys: string[];
   label: string;
 };

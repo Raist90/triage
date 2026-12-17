@@ -4,7 +4,7 @@ function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
-export function isHttpUrl(href: string | undefined): href is string {
+function isHttpUrl(href: string | undefined): href is string {
   if (!href) return false;
   try {
     const url = new URL(href);

@@ -1,14 +1,14 @@
 import type { CheckState, PR, ReviewState } from "../../lib/types";
 import type { PRFilterSection, PRFilters } from "../../stores/ui";
 
-export const REVIEW_LABEL: Record<ReviewState, string> = {
+const REVIEW_LABEL: Record<ReviewState, string> = {
   approved: "Approved",
   changes_requested: "Changes requested",
   review_required: "Review required",
   none: "No review",
 };
 
-export const CHECK_LABEL: Record<CheckState, string> = {
+const CHECK_LABEL: Record<CheckState, string> = {
   success: "Passing",
   failure: "Failing",
   pending: "Pending",

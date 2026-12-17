@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState, type RefObject } from "react";
 
-export type OverlaySide = "up" | "down";
+type OverlaySide = "up" | "down";
 
 type Placement = {
   side: OverlaySide;

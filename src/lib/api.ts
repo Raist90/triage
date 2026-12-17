@@ -13,7 +13,7 @@ import type {
 } from "./types";
 
 /** The only module that calls `fetch`. */
-export class ApiError extends Error {
+class ApiError extends Error {
   readonly code: string;
   readonly status: number;
 

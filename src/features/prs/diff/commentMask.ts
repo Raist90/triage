@@ -84,7 +84,7 @@ const MARKUP_EXTENSIONS = new Set([
 const CSS_EXTENSIONS = new Set(["css"]);
 
 /** Maps a path to the fallback comment syntax, or null when it masks nothing. */
-export function commentSyntax(path: string): CommentSyntax | null {
+function commentSyntax(path: string): CommentSyntax | null {
   const base = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
   if (base === "dockerfile" || base === "makefile" || base === "justfile") {
     return HASH;
