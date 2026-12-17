@@ -92,6 +92,22 @@ export type CommentsResponse = {
   comments: Array<InlineComment>;
 };
 
+export type CommitDiffResponse = {
+  additions: number;
+  deletions: number;
+  files: Array<File>;
+  sha: string;
+};
+
+export type CommitsResponse = {
+  commits: Array<PrCommit>;
+  headSHA: string;
+  /**
+   * True when the PR has more commits than the cap
+   */
+  truncated?: boolean;
+};
+
 export type Complexity = {
   /**
    * Review effort band derived from the score
@@ -390,6 +406,13 @@ export type Pr = {
    * The viewer's latest review, when they have one
    */
   viewerReview?: string;
+};
+
+export type PrCommit = {
+  author: string;
+  committedAt: string;
+  sha: string;
+  title: string;
 };
 
 export type PrDetailResponse = {
@@ -1065,6 +1088,99 @@ export type DeleteCommentResponses = {
 
 export type DeleteCommentResponse =
   DeleteCommentResponses[keyof DeleteCommentResponses];
+
+export type GetPrCommitsData = {
+  body?: never;
+  path: {
+    /**
+     * Repository owner
+     */
+    owner: string;
+    /**
+     * Repository name
+     */
+    repo: string;
+    /**
+     * Pull request number
+     */
+    number: number;
+  };
+  query?: {
+    /**
+     * Bypass the cached commit list
+     */
+    refresh?: boolean;
+  };
+  url: "/pr/{owner}/{repo}/{number}/commits";
+};
+
+export type GetPrCommitsErrors = {
+  /**
+   * Error
+   */
+  default: ApiError;
+};
+
+export type GetPrCommitsError = GetPrCommitsErrors[keyof GetPrCommitsErrors];
+
+export type GetPrCommitsResponses = {
+  /**
+   * OK
+   */
+  200: CommitsResponse;
+};
+
+export type GetPrCommitsResponse =
+  GetPrCommitsResponses[keyof GetPrCommitsResponses];
+
+export type GetPrCommitDiffData = {
+  body?: never;
+  path: {
+    /**
+     * Repository owner
+     */
+    owner: string;
+    /**
+     * Repository name
+     */
+    repo: string;
+    /**
+     * Pull request number
+     */
+    number: number;
+    /**
+     * Full commit SHA from the PR commit list
+     */
+    sha: string;
+  };
+  query?: {
+    /**
+     * Bypass the cached commit diff
+     */
+    refresh?: boolean;
+  };
+  url: "/pr/{owner}/{repo}/{number}/commits/{sha}";
+};
+
+export type GetPrCommitDiffErrors = {
+  /**
+   * Error
+   */
+  default: ApiError;
+};
+
+export type GetPrCommitDiffError =
+  GetPrCommitDiffErrors[keyof GetPrCommitDiffErrors];
+
+export type GetPrCommitDiffResponses = {
+  /**
+   * OK
+   */
+  200: CommitDiffResponse;
+};
+
+export type GetPrCommitDiffResponse =
+  GetPrCommitDiffResponses[keyof GetPrCommitDiffResponses];
 
 export type GetPrDiffData = {
   body?: never;

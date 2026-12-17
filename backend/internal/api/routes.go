@@ -28,15 +28,17 @@ type PRPath struct {
 
 // Output wrappers. Huma documents the Body field as the success response.
 type (
-	okOutput        struct{ Body okResponse }
-	clearedOutput   struct{ Body clearedResponse }
-	configOutput    struct{ Body configResponse }
-	prListOutput    struct{ Body github.ListResult }
-	prDetailOutput  struct{ Body prDetailResponse }
-	diffOutput      struct{ Body diff.Response }
-	commentsOutput  struct{ Body commentsResponse }
-	actionOutput    struct{ Body actionResponse }
-	actionRunOutput struct {
+	okOutput         struct{ Body okResponse }
+	clearedOutput    struct{ Body clearedResponse }
+	configOutput     struct{ Body configResponse }
+	prListOutput     struct{ Body github.ListResult }
+	prDetailOutput   struct{ Body prDetailResponse }
+	diffOutput       struct{ Body diff.Response }
+	commitsOutput    struct{ Body commitsResponse }
+	commitDiffOutput struct{ Body commitDiffResponse }
+	commentsOutput   struct{ Body commentsResponse }
+	actionOutput     struct{ Body actionResponse }
+	actionRunOutput  struct {
 		Status int
 		Body   actionResponse
 	}
@@ -109,6 +111,22 @@ func (s *Server) registerRoutes(api huma.API) {
 		Summary:     "Per-file unified diff with semantic annotations",
 		Tags:        []string{"prs"},
 	}, s.getPRDiff)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "get-pr-commits",
+		Method:      http.MethodGet,
+		Path:        "/pr/{owner}/{repo}/{number}/commits",
+		Summary:     "Pull request commits, oldest first",
+		Tags:        []string{"prs"},
+	}, s.getPRCommits)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "get-pr-commit-diff",
+		Method:      http.MethodGet,
+		Path:        "/pr/{owner}/{repo}/{number}/commits/{sha}",
+		Summary:     "Per-file diff for one pull request commit",
+		Tags:        []string{"prs"},
+	}, s.getPRCommitDiff)
 
 	huma.Register(api, huma.Operation{
 		OperationID:  "submit-review",

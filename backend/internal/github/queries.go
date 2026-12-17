@@ -49,6 +49,30 @@ const convertToDraftMutation = `mutation ConvertToDraft($id: ID!) {
 }
 `
 
+// prCommitsQuery fetches one page of a pull request's commits, newest page
+// first by paging backwards from the head. The page holds the newest 100
+// commits not newer than the cursor.
+const prCommitsQuery = `query PRCommits($owner: String!, $name: String!, $number: Int!, $before: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      headRefOid
+      commits(last: 100, before: $before) {
+        totalCount
+        pageInfo { hasPreviousPage startCursor }
+        nodes {
+          commit {
+            oid
+            message
+            committedDate
+            author { name user { login } }
+          }
+        }
+      }
+    }
+  }
+}
+`
+
 // detailQuery fetches everything the detail header needs. Diffs come from REST.
 const detailQuery = `query PRDetail($owner: String!, $name: String!, $number: Int!) {
   viewer { login }

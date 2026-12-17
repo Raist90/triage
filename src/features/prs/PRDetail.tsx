@@ -21,6 +21,7 @@ import { usePRMutations } from "./detail/usePRMutations";
 import { useReview } from "./detail/useReview";
 import type { DiffTarget } from "./diff/diffSelection";
 import { ReviewFindingsContext } from "./diff/ReviewFindingsContext";
+import { useCommits } from "./diff/useCommits";
 import { useDiffComments } from "./diff/useDiffComments";
 
 type PRDetailProps = {
@@ -49,6 +50,7 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
   const [contextOpen, setContextOpen] = useState(false);
   // A diff jump owned by the bar; the token re-triggers the same target.
   const [diffTarget, setDiffTarget] = useState<DiffTarget | null>(null);
+  const [targetHeadSHA, setTargetHeadSHA] = useState("");
 
   // A row click lands on the document with Context collapsed. Apply it during
   // render (the React "adjust state when props change" pattern), then clear the
@@ -95,6 +97,13 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
   });
 
   const headSHA = pr?.headSHA ?? "";
+  // A jump targets the head that was on screen when it was clicked. Drop it
+  // when the head moves so a remount cannot replay the old target.
+  if (targetHeadSHA !== headSHA) {
+    setTargetHeadSHA(headSHA);
+    if (diffTarget !== null) setDiffTarget(null);
+  }
+  const activeDiffTarget = targetHeadSHA === headSHA ? diffTarget : null;
   const queryClient = useQueryClient();
   const diffQuery = useQuery({
     // A diff only describes one commit. Keying by SHA makes a moved head a
@@ -153,6 +162,13 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
 
   // The diff is the document; comments only load while the PR is open.
   const diffComments = useDiffComments(repo, number, Boolean(isOpen));
+  const diffMode = useUIStore((state) => state.diffMode);
+  const commits = useCommits(
+    repo,
+    number,
+    headSHA,
+    Boolean(isOpen) && diffMode === "commits",
+  );
 
   // A published finding is rendered by its GitHub comment, so the index jump
   // targets that comment instead of a finding thread that no longer exists.
@@ -354,7 +370,8 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
                     prKey={prKey}
                     diffQuery={diffQuery}
                     comments={diffComments}
-                    focusTarget={diffTarget ?? undefined}
+                    commits={commits}
+                    focusTarget={activeDiffTarget ?? undefined}
                   />
                 </div>
                 <ReviewBar

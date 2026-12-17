@@ -5,15 +5,35 @@ import {
   EyeOff,
   MessageSquare,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { StatusIcon } from "../../../components/StatusBadge";
 import { Button, IconButton } from "../../../components/ui";
 import { cx } from "../../../lib/cx";
 import type { CheckState, PR } from "../../../lib/types";
 import type { DiffSelection } from "./diffSelection";
 
-type DiffStripProps = {
+/**
+ * The one band between Context and code. It owns every PR-level diff fact and
+ * the view controls; no second toolbar exists below it.
+ */
+export function DiffStrip({
+  pr,
+  stats,
+  selection,
+  showComments,
+  onToggleComments,
+  stripComments,
+  onToggleStripComments,
+  hideCosmetic,
+  openRequest,
+  onToggleHideCosmetic,
+  mode,
+  pager,
+  renderFilesPopover,
+}: {
   pr: PR;
+  /** Facts for the diff on screen: the active commit in Commits mode. */
+  stats?: { changedFiles: number; additions: number; deletions: number };
   selection: DiffSelection;
   showComments: boolean;
   onToggleComments: () => void;
@@ -23,36 +43,23 @@ type DiffStripProps = {
   /** Bumped by `/`; opens the popover without owning its state here. */
   openRequest: number;
   onToggleHideCosmetic: () => void;
-  /** Present in Steps mode: the current step and its neighbours. */
-  stepPager?: {
-    /** Zero-based index of the active step. */
+  /** Active grouped mode: drives the Files trigger label and pager copy. */
+  mode: "files" | "steps" | "commits";
+  /** Present in grouped modes: the active group and its neighbours. */
+  pager?: {
+    kind: "steps" | "commits";
+    /** Zero-based index of the active group. */
     index: number;
     count: number;
     title: string;
+    /** Short SHA label in Commits mode. */
+    sha?: string;
     onPrevious: () => void;
     onNext: () => void;
   };
   /** Rendered next to the Files trigger; receives the close callback. */
   renderFilesPopover: (close: () => void) => ReactNode;
-};
-
-/**
- * The one band between Context and code. It owns every PR-level diff fact and
- * the view controls; no second toolbar exists below it.
- */
-export function DiffStrip({
-  pr,
-  selection,
-  showComments,
-  onToggleComments,
-  stripComments,
-  onToggleStripComments,
-  hideCosmetic,
-  openRequest,
-  onToggleHideCosmetic,
-  stepPager,
-  renderFilesPopover,
-}: DiffStripProps) {
+}) {
   const [open, setOpen] = useState(false);
   const lastOpenRequest = useRef(openRequest);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -100,6 +107,43 @@ export function DiffStrip({
 
   const checks = pr.checkStatus as CheckState;
   const showChecks = checks !== "none";
+  // Commits mode only shows facts for a loaded commit diff, never the PR totals.
+  const facts = mode === "commits" ? stats : pr;
+  const factNodes: ReactNode[] = [];
+  if (facts) {
+    if (facts.changedFiles > 0) {
+      factNodes.push(
+        <span key="files">
+          {facts.changedFiles} {facts.changedFiles === 1 ? "file" : "files"}
+        </span>,
+      );
+    }
+    factNodes.push(
+      <span key="changes">
+        <span className="text-accent">+{facts.additions}</span>{" "}
+        <span className="text-danger">−{facts.deletions}</span>
+      </span>,
+    );
+  }
+  if (pr.commitCount > 0) {
+    factNodes.push(
+      <span key="commits">
+        {pr.commitCount} {pr.commitCount === 1 ? "commit" : "commits"}
+      </span>,
+    );
+  }
+  if (showChecks) {
+    factNodes.push(
+      <StatusIcon key="checks" kind="check" state={checks} withLabel />,
+    );
+  }
+  if (pr.headSHA) {
+    factNodes.push(
+      <span key="head" className="text-fg-faint">
+        {pr.headSHA.slice(0, 7)}
+      </span>,
+    );
+  }
 
   function closePopover() {
     setOpen(false);
@@ -108,49 +152,31 @@ export function DiffStrip({
   return (
     <div className="flex h-11 shrink-0 items-center gap-2 border-y border-line bg-surface/50 px-6">
       <p className="flex min-w-0 items-center gap-2 overflow-hidden font-mono text-micro whitespace-nowrap text-fg-muted tabular-nums">
-        {pr.changedFiles > 0 ? (
-          <span>
-            {pr.changedFiles} {pr.changedFiles === 1 ? "file" : "files"}
-          </span>
-        ) : null}
-        {pr.changedFiles > 0 ? <Dot /> : null}
-        <span>
-          <span className="text-accent">+{pr.additions}</span>{" "}
-          <span className="text-danger">−{pr.deletions}</span>
-        </span>
-        {pr.commitCount > 0 ? (
-          <>
-            <Dot />
-            <span>
-              {pr.commitCount} {pr.commitCount === 1 ? "commit" : "commits"}
-            </span>
-          </>
-        ) : null}
-        {showChecks ? (
-          <>
-            <Dot />
-            <StatusIcon kind="check" state={checks} withLabel />
-          </>
-        ) : null}
-        {pr.headSHA ? (
-          <>
-            <Dot />
-            <span className="text-fg-faint">{pr.headSHA.slice(0, 7)}</span>
-          </>
-        ) : null}
+        {factNodes.map((node, index) => (
+          <Fragment key={index}>
+            {index > 0 ? <Dot /> : null}
+            {node}
+          </Fragment>
+        ))}
       </p>
 
       <div className="ml-auto flex shrink-0 items-center gap-1">
-        {stepPager && stepPager.count > 1 ? (
+        {pager && pager.count > 1 ? (
           <div
             role="group"
-            aria-label="Walkthrough steps"
+            aria-label={
+              pager.kind === "commits" ? "Commits" : "Walkthrough steps"
+            }
             className="flex items-center gap-0.5"
           >
             <IconButton
-              label="Previous step (k)"
-              disabled={stepPager.index === 0}
-              onClick={stepPager.onPrevious}
+              label={
+                pager.kind === "commits"
+                  ? "Previous commit (k)"
+                  : "Previous step (k)"
+              }
+              disabled={pager.index === 0}
+              onClick={pager.onPrevious}
             >
               <ChevronLeft className="size-4" aria-hidden />
             </IconButton>
@@ -158,18 +184,25 @@ export function DiffStrip({
               variant="ghost"
               aria-haspopup="dialog"
               aria-expanded={open}
-              title={stepPager.title}
+              title={pager.title}
               onClick={() => setOpen(true)}
             >
               <span className="font-mono text-micro text-fg-faint tabular-nums">
-                {stepPager.index + 1}/{stepPager.count}
+                {pager.index + 1}/{pager.count}
               </span>
-              <span className="max-w-56 truncate">{stepPager.title}</span>
+              {pager.kind === "commits" && pager.sha ? (
+                <span className="font-mono text-micro text-fg-muted tabular-nums">
+                  {pager.sha.slice(0, 7)}
+                </span>
+              ) : null}
+              <span className="max-w-56 truncate">{pager.title}</span>
             </Button>
             <IconButton
-              label="Next step (j)"
-              disabled={stepPager.index === stepPager.count - 1}
-              onClick={stepPager.onNext}
+              label={
+                pager.kind === "commits" ? "Next commit (j)" : "Next step (j)"
+              }
+              disabled={pager.index === pager.count - 1}
+              onClick={pager.onNext}
             >
               <ChevronRight className="size-4" aria-hidden />
             </IconButton>
@@ -191,13 +224,17 @@ export function DiffStrip({
         >
           <Eraser className="size-4" aria-hidden />
         </IconButton>
-        <IconButton
-          label={showComments ? "Hide inline comments" : "Show inline comments"}
-          active={showComments}
-          onClick={onToggleComments}
-        >
-          <MessageSquare className="size-4" aria-hidden />
-        </IconButton>
+        {mode === "commits" ? null : (
+          <IconButton
+            label={
+              showComments ? "Hide inline comments" : "Show inline comments"
+            }
+            active={showComments}
+            onClick={onToggleComments}
+          >
+            <MessageSquare className="size-4" aria-hidden />
+          </IconButton>
+        )}
         <div ref={wrapRef} className="relative">
           <Button
             ref={triggerRef}
@@ -207,9 +244,17 @@ export function DiffStrip({
             onClick={() => setOpen((current) => !current)}
             className={cx(open && "bg-surface text-fg")}
           >
-            {stepPager ? "Steps" : "Files"}
+            {mode === "steps"
+              ? "Steps"
+              : mode === "commits"
+                ? "Commits"
+                : "Files"}
             <span className="font-mono text-micro text-fg-faint tabular-nums">
-              {stepPager ? stepPager.count : selection.visible.length}
+              {mode === "steps"
+                ? (pager?.count ?? 0)
+                : mode === "commits"
+                  ? (pager?.count ?? pr.commitCount)
+                  : selection.visible.length}
             </span>
           </Button>
           {open ? renderFilesPopover(closePopover) : null}

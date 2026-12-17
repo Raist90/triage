@@ -10,6 +10,8 @@ import * as actualApi from "../../lib/api";
 import type { ActionResponse, PRCommentsResponse } from "../../lib/types";
 import { useUIStore } from "../../stores/ui";
 import {
+  makeCommit,
+  makeCommitDiff,
   makeConfig,
   makeDiffResponse,
   makeFile,
@@ -110,6 +112,13 @@ const reviewArtifact: ActionResponse = {
 const getConfig = mock(async () => makeConfig());
 const getPR = mock(async () => ({ pr }));
 const getPRDiff = mock(async () => diff);
+const getPRCommits = mock(async () => ({
+  headSHA: pr.headSHA,
+  commits: [] as ReturnType<typeof makeCommit>[],
+}));
+const getPRCommitDiff = mock(async ({ sha }: { sha: string }) =>
+  makeCommitDiff(sha, []),
+);
 const getAction = mock(async (): Promise<ActionResponse | null> => null);
 const getPRComments = mock(async (): Promise<PRCommentsResponse> => ({
   comments: [],
@@ -121,6 +130,8 @@ mock.module("../../lib/api", () => ({
   getConfig,
   getPR,
   getPRDiff,
+  getPRCommits,
+  getPRCommitDiff,
   getAction,
   getPRComments,
   mergePR,
@@ -144,12 +155,21 @@ beforeEach(() => {
   getConfig.mockClear();
   getPR.mockClear();
   getPRDiff.mockClear();
+  getPRCommits.mockClear();
+  getPRCommitDiff.mockClear();
   getAction.mockClear();
   getPRComments.mockClear();
   mergePR.mockClear();
   getConfig.mockImplementation(async () => makeConfig());
   getPR.mockImplementation(async () => ({ pr }));
   getPRDiff.mockImplementation(async () => diff);
+  getPRCommits.mockImplementation(async () => ({
+    headSHA: pr.headSHA,
+    commits: [],
+  }));
+  getPRCommitDiff.mockImplementation(async ({ sha }: { sha: string }) =>
+    makeCommitDiff(sha, []),
+  );
   getAction.mockImplementation(async () => null);
   getPRComments.mockImplementation(async () => ({ comments: [] }));
 });
@@ -198,6 +218,143 @@ describe("PRDetail document", () => {
     expect(screen.getByText("2 files")).toBeDefined();
     expect(await screen.findByText("added line")).toBeDefined();
     expect(screen.getByRole("button", { name: "Start review" })).toBeDefined();
+  });
+
+  test("Commits mode loads the list only on entry and the diff only for the active SHA", async () => {
+    const firstSHA = "a".repeat(40);
+    const secondSHA = "b".repeat(40);
+    getPRCommits.mockImplementation(async () => ({
+      headSHA: pr.headSHA,
+      commits: [
+        makeCommit({ sha: firstSHA, title: "First commit" }),
+        makeCommit({ sha: secondSHA, title: "Second commit" }),
+      ],
+    }));
+    getPRCommitDiff.mockImplementation(async ({ sha }: { sha: string }) =>
+      makeCommitDiff(sha, [
+        makeFile({
+          path: "src/commit.ts",
+          hunks: [
+            makeHunk({
+              header: "@@ -1,1 +1,2 @@",
+              lines: [
+                makeLine({
+                  kind: "add",
+                  newNumber: 2,
+                  text: `change from ${sha.slice(0, 7)}`,
+                }),
+              ],
+            }),
+          ],
+        }),
+      ]),
+    );
+    await renderDetail();
+
+    expect(getPRCommits).not.toHaveBeenCalled();
+    expect(getPRCommitDiff).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Files/ }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Diff files" })).getByRole(
+        "button",
+        { name: "Commits" },
+      ),
+    );
+
+    expect(await screen.findByText("change from aaaaaaa")).toBeDefined();
+    expect(getPRCommits).toHaveBeenCalledTimes(1);
+    expect(getPRCommitDiff).toHaveBeenCalledTimes(1);
+    expect(getPRCommitDiff).toHaveBeenCalledWith({
+      repo: "acme/web",
+      number: 42,
+      sha: firstSHA,
+    });
+
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Diff files" })).getByRole(
+        "button",
+        { name: /Second commit/ },
+      ),
+    );
+
+    expect(await screen.findByText("change from bbbbbbb")).toBeDefined();
+    expect(getPRCommitDiff.mock.calls.map(([input]) => input.sha)).toEqual([
+      firstSHA,
+      secondSHA,
+    ]);
+    expect(getPRCommits).toHaveBeenCalledTimes(1);
+  });
+
+  test("a head move in Commits mode keeps Commits instead of replaying an old finding jump", async () => {
+    getConfig.mockImplementation(async () =>
+      makeConfig({ actions: [reviewAction] }),
+    );
+    getAction.mockImplementation(async () => reviewArtifact);
+    const movedSHA = "fedcba9876543";
+    const movedPR = { ...pr, headSHA: movedSHA };
+    const movedFile = makeFile({
+      path: "src/moved.ts",
+      hunks: [
+        makeHunk({
+          header: "@@ -1,1 +1,2 @@",
+          lines: [makeLine({ kind: "add", newNumber: 2, text: "moved line" })],
+        }),
+      ],
+    });
+    const movedDiff = makeDiffResponse([movedFile], { headSHA: movedSHA });
+    let currentPR = pr;
+    getPR.mockImplementation(async () => ({ pr: currentPR }));
+    getPRDiff.mockImplementation(async () =>
+      currentPR.headSHA === pr.headSHA ? diff : movedDiff,
+    );
+    getPRCommits.mockImplementation(async () => ({
+      headSHA: currentPR.headSHA,
+      commits: [makeCommit({ sha: currentPR.headSHA, title: "Current head" })],
+    }));
+    getPRCommitDiff.mockImplementation(async ({ sha }: { sha: string }) =>
+      makeCommitDiff(sha, [
+        makeFile({
+          path: "src/commit.ts",
+          hunks: [
+            makeHunk({
+              header: "@@ -1,1 +1,2 @@",
+              lines: [
+                makeLine({
+                  kind: "add",
+                  newNumber: 2,
+                  text: `change from ${sha.slice(0, 7)}`,
+                }),
+              ],
+            }),
+          ],
+        }),
+      ]),
+    );
+    const { client } = await renderDetail();
+
+    fireEvent.click(await screen.findByTitle("src/app.ts:2 · Skipped commit"));
+    fireEvent.click(screen.getByRole("button", { name: /^Files/ }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Diff files" })).getByRole(
+        "button",
+        { name: "Commits" },
+      ),
+    );
+    expect(
+      await screen.findByText(`change from ${pr.headSHA.slice(0, 7)}`),
+    ).toBeDefined();
+    expect(useUIStore.getState().diffMode).toBe("commits");
+
+    currentPR = movedPR;
+    await act(() =>
+      client.invalidateQueries({ queryKey: ["pr", "acme/web", 42] }),
+    );
+
+    expect(
+      await screen.findByText(`change from ${movedSHA.slice(0, 7)}`),
+    ).toBeDefined();
+    expect(useUIStore.getState().diffMode).toBe("commits");
   });
 
   test("Context starts collapsed, expands in place and closes first on Escape", async () => {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { findHunkIndex } from "./diffFile";
+import type { StepNavigation } from "./diffPane";
 import type { DiffFileEntry, DiffTarget } from "./diffSelection";
 import {
   activeSectionKey,
@@ -36,12 +37,8 @@ type UseDiffNavigationOptions = {
   focusMode: boolean;
   /** Open the Files popover so `/` can focus its search input. */
   openFilter: () => void;
-  /** Present in the grouped path view: `j`/`k` move between steps, not files. */
-  stepNavigation?: {
-    ids: string[];
-    activeID: string | null;
-    onSelect: (id: string) => void;
-  };
+  /** Present in grouped modes: `j`/`k` move between steps or commits. */
+  stepNavigation?: StepNavigation;
   focusTarget?: DiffTarget;
 };
 
@@ -106,7 +103,14 @@ export function useDiffNavigation({
     if (previousFocusMode.current === focusMode) return;
     previousFocusMode.current = focusMode;
     if (focusMode) {
-      const keep = activeKeyRef.current ?? firstVisibleKey;
+      // Leaving a grouped mode can leave a selection key owned by that mode's
+      // file list; only keep an active file the current list still renders.
+      const active = activeKeyRef.current;
+      const keep =
+        active !== null &&
+        visibleRef.current.some((entry) => entry.key === active)
+          ? active
+          : firstVisibleKey;
       setExpanded(keep ? new Set([keep]) : new Set());
     } else {
       setExpanded(new Set(visibleRef.current.map(({ key }) => key)));

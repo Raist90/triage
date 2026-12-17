@@ -8,6 +8,8 @@ import type {
   HealthResponse,
   InvalidateCacheResponse,
   PRCommentsResponse,
+  PRCommitDiffResponse,
+  PRCommitsResponse,
   PRDetailResponse,
   PRDiffResponse,
   PRListResponse,
@@ -98,6 +100,25 @@ export function getPRDiff({
 }: PROptions & { refresh?: boolean }): Promise<PRDiffResponse> {
   const params = refresh ? "?refresh=1" : "";
   return request<PRDiffResponse>(`${prPath(repo, number)}/diff${params}`);
+}
+
+export function getPRCommits({
+  repo,
+  number,
+  refresh = false,
+}: PROptions & { refresh?: boolean }): Promise<PRCommitsResponse> {
+  const params = refresh ? "?refresh=1" : "";
+  return request<PRCommitsResponse>(`${prPath(repo, number)}/commits${params}`);
+}
+
+export function getPRCommitDiff({
+  repo,
+  number,
+  sha,
+}: PROptions & { sha: string }): Promise<PRCommitDiffResponse> {
+  return request<PRCommitDiffResponse>(
+    `${prPath(repo, number)}/commits/${encodeURIComponent(sha)}`,
+  );
 }
 
 type SubmitReviewOptions = PROptions & {

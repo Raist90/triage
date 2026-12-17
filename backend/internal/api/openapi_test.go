@@ -40,6 +40,8 @@ func TestOpenAPIContract(t *testing.T) {
 		"/prs",
 		"/pr/{owner}/{repo}/{number}",
 		"/pr/{owner}/{repo}/{number}/diff",
+		"/pr/{owner}/{repo}/{number}/commits",
+		"/pr/{owner}/{repo}/{number}/commits/{sha}",
 		"/pr/{owner}/{repo}/{number}/review",
 		"/pr/{owner}/{repo}/{number}/review/draft",
 		"/pr/{owner}/{repo}/{number}/comments/{commentID}",

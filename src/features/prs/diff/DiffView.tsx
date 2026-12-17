@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cx } from "../../../lib/cx";
-import type {
-  DiffFile,
-  PR,
-  Walkthrough,
-  WalkthroughStep,
-} from "../../../lib/types";
+import type { DiffFile, PR, PRCommit, Walkthrough } from "../../../lib/types";
 import { scrollEdgeClass, useScrollEdges } from "../../../lib/useScrollEdges";
 import { useUIStore } from "../../../stores/ui";
+import { CommitPaneNotice } from "./CommitPaneNotice";
 import { DiffCommentsContext } from "./DiffCommentsContext";
-import { findHunkIndex, isCosmeticFile } from "./diffFile";
+import { DiffEmptyNotice } from "./DiffEmptyNotice";
+import { isCosmeticFile } from "./diffFile";
 import { DiffFileSection } from "./DiffFileSection";
 import { DiffFilesPopover } from "./DiffFilesPopover";
 import {
@@ -18,33 +15,34 @@ import {
   type DiffTarget,
 } from "./diffSelection";
 import { DiffStrip } from "./DiffStrip";
+import { selectCommitPaneStatus, selectCommitView } from "./commits";
+import { selectDiffPane, selectEmptyNotice, selectPathView } from "./diffPane";
+import {
+  ReviewFindingsContext,
+  useReviewFindings,
+} from "./ReviewFindingsContext";
 import { SemanticRail } from "./SemanticRail";
+import type { CommitsController } from "./useCommits";
 import type { DiffCommentsController } from "./useDiffComments";
+import { useDiffFocusTarget } from "./useDiffFocusTarget";
+import { useDiffMounts, canLazyMount } from "./useDiffMounts";
+import { useDiffModeToggles } from "./useDiffModes";
 import { useDiffNavigation } from "./useDiffNavigation";
-import { pathEntries } from "./walkthrough";
 import type { PathFileEntry } from "./walkthrough";
 
 export type { DiffTarget } from "./diffSelection";
 
-/**
- * Whether the environment can observe viewport proximity. When it cannot, the
- * diff falls back to mounting every open body, which is what tests and any
- * odd webview expect.
- */
-const canLazyMount = typeof IntersectionObserver !== "undefined";
-
-type DiffViewProps = {
-  pr: PR;
-  files: DiffFile[];
-  semanticAvailable: boolean;
-  walkthrough?: Walkthrough;
-  comments: DiffCommentsController;
-  headSHA: string;
-  canComment: boolean;
-  viewerLogin?: string;
-  /** Open this file and hunk once. The token re-triggers the same target. */
-  focusTarget?: DiffTarget;
+const EMPTY_FILES: DiffFile[] = [];
+const EMPTY_COMMITS: PRCommit[] = [];
+const EMPTY_COMMENTS_CONTROLLER: DiffCommentsController = {
+  comments: [],
+  pending: false,
+  deletingID: null,
+  submit: async () => null,
+  remove: async () => null,
 };
+const EMPTY_FINDINGS = { stale: false };
+const NOOP_SELECT = () => {};
 
 /**
  * One scroll: the strip, then every file as a 44px sticky header. The old file
@@ -56,22 +54,26 @@ export function DiffView({
   semanticAvailable,
   walkthrough,
   comments,
+  commits,
   headSHA,
   canComment,
   viewerLogin,
   focusTarget,
-}: DiffViewProps) {
+}: {
+  pr: PR;
+  files: DiffFile[];
+  semanticAvailable: boolean;
+  walkthrough?: Walkthrough;
+  comments: DiffCommentsController;
+  /** Present when PRDetail owns the per-PR commit walkthrough controller. */
+  commits?: CommitsController;
+  headSHA: string;
+  canComment: boolean;
+  viewerLogin?: string;
+  /** Open this file and hunk once. The token re-triggers the same target. */
+  focusTarget?: DiffTarget;
+}) {
   const [draft, setDraft] = useState<string | null>(null);
-  // Bodies mounted once and kept: unmounting would lose an open comment
-  // composer and force a re-measure of every section below it.
-  const [mounted, setMounted] = useState<ReadonlySet<string>>(
-    () => new Set<string>(),
-  );
-  const bodyObserver = useRef<IntersectionObserver | null>(null);
-  // Sections currently inside the observer's margin. A mode change resets the
-  // mounted set to this, so re-expanding after a full read mounts what is on
-  // screen instead of every body the user ever scrolled past.
-  const nearSections = useRef<ReadonlySet<string>>(new Set<string>());
   // Null means "no explicit choice": cosmetic files stay hidden unless the
   // focused finding lives in one, in which case its file must be reachable.
   const [showCosmetic, setShowCosmetic] = useState<boolean | null>(null);
@@ -87,6 +89,7 @@ export function DiffView({
   const clearFileKinds = useUIStore((state) => state.clearFileKinds);
   const diffSort = useUIStore((state) => state.diffSort);
   const hideLowPriority = useUIStore((state) => state.hideLowPriority);
+  const toggleLowPriority = useUIStore((state) => state.toggleLowPriority);
   const showSemanticRail = useUIStore((state) => state.showSemanticRail);
   const toggleSemanticRail = useUIStore((state) => state.toggleSemanticRail);
   const showDiffComments = useUIStore((state) => state.showDiffComments);
@@ -97,6 +100,7 @@ export function DiffView({
   );
   const diffMode = useUIStore((state) => state.diffMode);
   const setDiffMode = useUIStore((state) => state.setDiffMode);
+  const outerFindings = useReviewFindings();
 
   // A finding clicked in the review bar must land on its thread even when the
   // default cosmetic filter hid the file. That default is not an explicit
@@ -125,7 +129,7 @@ export function DiffView({
       }),
     [files, hiddenKinds, hideCosmetic, hideLowPriority, diffSort],
   );
-  const { kindFiltered, visible } = selection;
+  const { visible } = selection;
 
   // Search narrows the popover list and the keyboard walk, never the pane:
   // typing must not close the patch being reviewed.
@@ -135,39 +139,65 @@ export function DiffView({
   );
 
   const [activeStepID, setActiveStepID] = useState<string | null>(null);
-  // Last finding click whose step switch was applied. The token re-arms it.
-  const [appliedFocusToken, setAppliedFocusToken] = useState<number | null>(
-    null,
+  const pathView = useMemo(
+    () => selectPathView(files, walkthrough, activeStepID),
+    [files, walkthrough, activeStepID],
   );
-  const activeStep =
-    walkthrough?.steps.find((step) => step.id === activeStepID) ??
-    walkthrough?.steps[0];
-  const pathFiles = useMemo(
-    () => pathEntries(files, activeStep),
-    [files, activeStep],
+  const hasPath = pathView.steps.length > 0;
+  const activeSHA = commits?.activeSHA ?? null;
+  const commitList = commits?.commits ?? EMPTY_COMMITS;
+  const commitFiles = commits?.diff?.files ?? EMPTY_FILES;
+  const commitView = useMemo(
+    () =>
+      selectCommitView({
+        commits: commitList,
+        files: commitFiles,
+        activeSHA,
+      }),
+    [commitList, commitFiles, activeSHA],
   );
-  const hasPath = (walkthrough?.steps.length ?? 0) > 0;
-  const pathMode = diffMode === "path" && hasPath;
-  const paneEntries = pathMode ? pathFiles : visible;
-  const navEntries = pathMode ? pathFiles : matched;
-  const navSignature = pathMode
-    ? `${activeStep?.id ?? ""}\u0000${pathFiles.map((entry) => entry.key).join("\u0000")}`
-    : matched.map((entry) => entry.key).join("\u0000");
-  const navFirstKey = navEntries[0]?.key ?? null;
-  const stepNavigation = pathMode
+  const hasCommitController = commits !== undefined;
+  const selectCommit = commits?.selectCommit ?? NOOP_SELECT;
+  const model = useMemo(
+    () =>
+      selectDiffPane({
+        diffMode,
+        commitCount: pr.commitCount,
+        visible,
+        matched,
+        pathView,
+        onSelectStep: setActiveStepID,
+        commitView: hasCommitController ? commitView : undefined,
+        onSelectCommit: selectCommit,
+      }),
+    [
+      diffMode,
+      pr.commitCount,
+      visible,
+      matched,
+      pathView,
+      setActiveStepID,
+      hasCommitController,
+      commitView,
+      selectCommit,
+    ],
+  );
+  const commitMode = model.kind === "commits";
+  const pathMode = model.kind === "steps";
+  const commitDiff =
+    commitMode && commits?.diff && commits.diff.sha === activeSHA
+      ? commits.diff
+      : undefined;
+  const commitStats = commitDiff
     ? {
-        ids: walkthrough?.steps.map((step) => step.id) ?? [],
-        activeID: activeStep?.id ?? null,
-        onSelect: setActiveStepID,
+        changedFiles: commitDiff.files.length,
+        additions: commitDiff.additions,
+        deletions: commitDiff.deletions,
       }
     : undefined;
-  const stepIndex = activeStep
-    ? (walkthrough?.steps.indexOf(activeStep) ?? -1)
-    : -1;
-  const selectStepAt = (index: number) => {
-    const step = walkthrough?.steps[index];
-    if (step) setActiveStepID(step.id);
-  };
+  const paneEntries = model.entries;
+  const navFirstKey = model.navEntries[0]?.key ?? null;
+  const hasCommits = pr.commitCount > 0;
 
   const {
     activeKey,
@@ -183,61 +213,82 @@ export function DiffView({
     handleScroll,
     releaseScrollLock,
   } = useDiffNavigation({
-    visible: navEntries,
-    visibleSignature: navSignature,
+    visible: model.navEntries,
+    visibleSignature: model.signature,
     firstVisibleKey: navFirstKey,
-    focusModeApplies: !pathMode,
+    focusModeApplies: model.focusModeApplies,
     focusMode,
     openFilter: openFiles,
-    stepNavigation,
+    stepNavigation: model.stepNavigation,
     focusTarget,
   });
-
-  // A finding in the review bar can cite a file another step owns, and one
-  // path can span two steps with different hunks (a move group, then the rest
-  // of the file's changes). Follow the step that owns the finding's hunk once
-  // per click: matching only the path can select a step whose body does not
-  // render that hunk, so the jump lands with no thread on screen.
-  const focusToken = focusTarget?.token;
-  const focusPath = focusTarget?.path;
-  const focusHunkIndex =
-    focusTargetFile !== undefined
-      ? findHunkIndex(focusTargetFile, focusTarget?.line)
-      : undefined;
-  const stepOwnsFocus = (step: WalkthroughStep) =>
-    step.files.some((reference) => {
-      const ownsPath =
-        focusTargetFile !== undefined
-          ? reference.path === focusTargetFile.path ||
-            reference.path === focusTargetFile.oldPath
-          : reference.path === focusPath;
-      if (!ownsPath) return false;
-      return (
-        focusHunkIndex === undefined || reference.hunks.includes(focusHunkIndex)
-      );
+  const { mounted, resetMounts, onSectionRef, onBodySettled } = useDiffMounts(
+    paneRef,
+    sectionRefs,
+  );
+  const leaveCommitsForFocus = useCallback(() => {
+    setFilter("");
+    setDiffMode("files");
+  }, [setDiffMode]);
+  useDiffFocusTarget({
+    focusTarget,
+    focusTargetFile,
+    walkthrough,
+    activeStep: model.kind === "steps" ? model.activeStep : undefined,
+    commitMode,
+    onSelectStep: setActiveStepID,
+    onLeaveCommits: leaveCommitsForFocus,
+    resetMounts,
+  });
+  const { toggleFocusMode, toggleStepsMode, toggleCommitsMode } =
+    useDiffModeToggles({
+      kind: model.kind,
+      focusMode,
+      visible,
+      setDiffMode,
+      setFilter,
+      setFocusMode,
+      expandFiles,
+      resetMounts,
     });
 
-  if (
-    focusToken !== undefined &&
-    focusPath !== undefined &&
-    focusToken !== appliedFocusToken
-  ) {
-    setAppliedFocusToken(focusToken);
-    if (pathMode && activeStep !== undefined && !stepOwnsFocus(activeStep)) {
-      const owner = walkthrough?.steps.find(stepOwnsFocus);
-      if (owner) setActiveStepID(owner.id);
-    }
-  }
-
-  // A step is a commit, so opening it always shows its files together. Focus
-  // mode is a file-list policy and does not apply here; the user can still
-  // collapse individual files afterwards.
-  const stepID = activeStep?.id;
+  // Focus mode is a navigation policy, so its expand/collapse runs in a
+  // passive effect inside useDiffNavigation. Reset mounts in a later effect so
+  // the layout measurement sees the expanded file heights, not collapsed
+  // headers that fit inside the observer margin.
+  const previousFocusMode = useRef(focusMode);
   useEffect(() => {
-    if (!pathMode) return;
-    expandFiles(pathFiles.map((entry) => entry.key));
+    if (previousFocusMode.current === focusMode) return;
+    previousFocusMode.current = focusMode;
+    if (model.kind === "files") resetMounts();
+  }, [focusMode, model.kind, resetMounts]);
+
+  // A step is a grouped unit, so opening it always shows its files together.
+  // Focus mode is a file-list policy and does not apply here; the user can
+  // still collapse individual files afterwards.
+  const stepID = model.kind === "steps" ? model.activeStep?.id : undefined;
+  useEffect(() => {
+    if (model.kind !== "steps") return;
+    expandFiles(pathView.entries.map((entry) => entry.key));
     if (paneRef.current) paneRef.current.scrollTop = 0;
-  }, [pathMode, stepID, pathFiles, expandFiles, paneRef]);
+    resetMounts();
+  }, [model.kind, stepID, pathView.entries, expandFiles, paneRef, resetMounts]);
+
+  // A commit opens with every file expanded and the pane at the top. The
+  // effect re-runs when the active commit or its file list changes.
+  useEffect(() => {
+    if (model.kind !== "commits") return;
+    expandFiles(commitView.entries.map((entry) => entry.key));
+    if (paneRef.current) paneRef.current.scrollTop = 0;
+    resetMounts();
+  }, [
+    model.kind,
+    activeSHA,
+    commitView.entries,
+    expandFiles,
+    paneRef,
+    resetMounts,
+  ]);
 
   const scrollEdges = useScrollEdges(paneRef);
 
@@ -253,110 +304,37 @@ export function DiffView({
   );
   const hasSemantic = useMemo(
     () =>
+      !commitMode &&
       semanticAvailable &&
       files.some((file) => (file.semantic?.length ?? 0) > 0),
-    [semanticAvailable, files],
+    [commitMode, semanticAvailable, files],
   );
   const visibleSemantic = useMemo(
     () =>
+      !commitMode &&
       hasSemantic &&
       paneEntries.some(({ file }) => (file.semantic?.length ?? 0) > 0),
-    [hasSemantic, paneEntries],
+    [commitMode, hasSemantic, paneEntries],
   );
 
   const commentsValue = useMemo(
-    () => ({
-      comments,
-      headSHA,
-      canComment,
-      viewerLogin,
-      showComments: showDiffComments,
-    }),
-    [comments, headSHA, canComment, viewerLogin, showDiffComments],
-  );
-
-  // Mount a body shortly before it reaches the viewport. Expanding every file
-  // at once then costs a few mounts, not the whole PR.
-  useEffect(() => {
-    const pane = paneRef.current;
-    if (!pane || !canLazyMount) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const near = new Set(nearSections.current);
-        const entered: string[] = [];
-        for (const entry of entries) {
-          const key = (entry.target as HTMLElement).dataset.diffFile;
-          if (key === undefined) continue;
-          if (entry.isIntersecting) {
-            near.add(key);
-            entered.push(key);
-          } else {
-            near.delete(key);
+    () =>
+      commitMode
+        ? {
+            comments: EMPTY_COMMENTS_CONTROLLER,
+            headSHA: "",
+            canComment: false,
+            viewerLogin: undefined,
+            showComments: false,
           }
-        }
-        nearSections.current = near;
-        if (entered.length === 0) return;
-        setMounted((current) => {
-          let next: Set<string> | null = null;
-          for (const key of entered) {
-            if (current.has(key)) continue;
-            next ??= new Set(current);
-            next.add(key);
-          }
-          return next ?? current;
-        });
-      },
-      { root: pane, rootMargin: "800px 0px" },
-    );
-    bodyObserver.current = observer;
-    for (const element of sectionRefs.current.values()) {
-      observer.observe(element);
-    }
-    return () => {
-      observer.disconnect();
-      bodyObserver.current = null;
-    };
-  }, [paneRef, sectionRefs]);
-
-  // Stable registration so a memoized section owns its own ref callback.
-  // Must be referentially stable: a fresh closure here would invalidate every
-  // memoized section and re-render the whole diff on each selection change.
-  const onSectionRef = useCallback(
-    (key: string, element: HTMLElement | null) => {
-      const previous = sectionRefs.current.get(key);
-      if (previous !== undefined && previous !== element) {
-        bodyObserver.current?.unobserve(previous);
-      }
-      if (element) {
-        sectionRefs.current.set(key, element);
-        bodyObserver.current?.observe(element);
-      } else {
-        sectionRefs.current.delete(key);
-      }
-    },
-    [sectionRefs],
-  );
-
-  // Mounted bodies stay mounted while scrolling so their state survives, but a
-  // mode change must not remount a body the user scrolled past ten screens ago.
-  const resetMounts = useCallback(() => {
-    setMounted(new Set(nearSections.current));
-  }, []);
-
-  // A placeholder is a floor, not the exact height: comment threads, finding
-  // patches and open semantic rows add rows. When such a body mounts above the
-  // viewport, shift the scroll by the difference so the visible rows stay put.
-  const onBodySettled = useCallback(
-    (key: string, delta: number) => {
-      const pane = paneRef.current;
-      const section = sectionRefs.current.get(key);
-      if (!pane || !section) return;
-      const paneTop = pane.getBoundingClientRect().top;
-      if (section.getBoundingClientRect().top < paneTop) {
-        pane.scrollTop += delta;
-      }
-    },
-    [paneRef, sectionRefs],
+        : {
+            comments,
+            headSHA,
+            canComment,
+            viewerLogin,
+            showComments: showDiffComments,
+          },
+    [commitMode, comments, headSHA, canComment, viewerLogin, showDiffComments],
   );
 
   // Only the section that owns the open composer needs the draft key. The key
@@ -366,160 +344,136 @@ export function DiffView({
     draft !== null && draftSeparator >= 0
       ? draft.slice(0, draftSeparator)
       : null;
+  const commitStatus =
+    model.kind === "commits" ? selectCommitPaneStatus(commits) : undefined;
+  const emptyNotice = selectEmptyNotice(model, selection);
 
   return (
-    <DiffCommentsContext value={commentsValue}>
-      <div className="flex h-full min-h-0 flex-col">
-        <DiffStrip
-          pr={pr}
-          selection={selection}
-          showComments={showDiffComments}
-          onToggleComments={toggleDiffComments}
-          stripComments={stripCodeComments}
-          onToggleStripComments={toggleStripCodeComments}
-          hideCosmetic={hideCosmetic}
-          openRequest={openFilesRequest}
-          onToggleHideCosmetic={() => setShowCosmetic(hideCosmetic)}
-          stepPager={
-            pathMode && activeStep && stepIndex >= 0
-              ? {
-                  index: stepIndex,
-                  count: walkthrough?.steps.length ?? 0,
-                  title: activeStep.title,
-                  onPrevious: () => selectStepAt(stepIndex - 1),
-                  onNext: () => selectStepAt(stepIndex + 1),
-                }
-              : undefined
-          }
-          renderFilesPopover={(close) => (
-            <DiffFilesPopover
-              files={files}
-              matched={matched}
-              selection={selection}
-              filter={filter}
-              filterInputRef={filterInputRef}
-              activeKey={activeKey}
-              focusMode={focusMode}
-              hasSemantic={hasSemantic}
-              showSemanticRail={showSemanticRail}
-              hasPath={hasPath}
-              pathMode={pathMode}
-              steps={walkthrough?.steps ?? []}
-              activeStepID={activeStep?.id}
-              onFilterChange={setFilter}
-              onSelectFile={selectFile}
-              onSelectStep={setActiveStepID}
-              onToggleFocusMode={() => {
-                resetMounts();
-                setFocusMode((current) => !current);
-              }}
-              onTogglePathMode={() => {
-                resetMounts();
-                // The search string is shared, but a file query must not
-                // silently filter walkthrough steps (or vice versa).
-                setFilter("");
-                if (pathMode) {
-                  setDiffMode("files");
-                  return;
-                }
-                // Steps are reviewed one commit at a time, so selecting them
-                // also turns on the single-file mode and locks it.
-                setDiffMode("path");
-                setFocusMode(true);
-              }}
-              onToggleSemanticRail={toggleSemanticRail}
-              onClearFileKinds={clearFileKinds}
-              onClose={close}
-            />
-          )}
-        />
-
-        <div className="flex min-h-0 flex-1">
-          <div
-            ref={paneRef}
-            onScroll={handleScroll}
-            onWheel={releaseScrollLock}
-            onTouchStart={releaseScrollLock}
-            onPointerDown={releaseScrollLock}
-            className={cx(
-              "min-w-0 flex-1 overflow-y-auto",
-              scrollEdgeClass(scrollEdges),
+    <ReviewFindingsContext value={commitMode ? EMPTY_FINDINGS : outerFindings}>
+      <DiffCommentsContext value={commentsValue}>
+        <div className="flex h-full min-h-0 flex-col">
+          <DiffStrip
+            pr={pr}
+            stats={commitMode ? commitStats : undefined}
+            selection={selection}
+            showComments={showDiffComments}
+            onToggleComments={toggleDiffComments}
+            stripComments={stripCodeComments}
+            onToggleStripComments={toggleStripCodeComments}
+            hideCosmetic={hideCosmetic}
+            openRequest={openFilesRequest}
+            onToggleHideCosmetic={() => setShowCosmetic(hideCosmetic)}
+            mode={model.kind}
+            pager={model.pager}
+            renderFilesPopover={(close) => (
+              <DiffFilesPopover
+                files={files}
+                matched={matched}
+                selection={selection}
+                filter={filter}
+                filterInputRef={filterInputRef}
+                activeKey={activeKey}
+                focusMode={focusMode}
+                hasSemantic={hasSemantic}
+                showSemanticRail={showSemanticRail}
+                hasPath={hasPath}
+                hasCommits={hasCommits}
+                pathMode={pathMode}
+                commitMode={commitMode}
+                steps={pathView.steps}
+                activeStepID={pathView.activeStep?.id}
+                commits={commitList}
+                commitsTruncated={commits?.truncated ?? false}
+                commitsLoading={commits?.commitsLoading ?? false}
+                commitsError={commits?.commitsError ?? null}
+                activeCommitSHA={activeSHA}
+                onFilterChange={setFilter}
+                onSelectFile={selectFile}
+                onSelectStep={setActiveStepID}
+                onSelectCommit={selectCommit}
+                onToggleFocusMode={toggleFocusMode}
+                onTogglePathMode={toggleStepsMode}
+                onToggleCommitMode={toggleCommitsMode}
+                onRetryCommits={commits?.retryCommits ?? NOOP_SELECT}
+                onToggleSemanticRail={toggleSemanticRail}
+                onClearFileKinds={clearFileKinds}
+                onClose={close}
+              />
             )}
-          >
-            {paneEntries.length === 0 ? (
-              pathMode ? (
-                <p className="border-b border-line p-3 text-meta text-fg-faint">
-                  This step has no renderable hunks.
-                </p>
-              ) : kindFiltered.length === 0 ? (
-                <p className="border-b border-line p-3 text-meta text-fg-faint">
-                  All files are hidden by filters.{" "}
-                  <button
-                    type="button"
-                    onClick={clearFileKinds}
-                    className="text-fg-muted underline decoration-line-strong underline-offset-2 transition-colors hover:text-fg"
-                  >
-                    Clear filters
-                  </button>
-                </p>
-              ) : (
-                <p className="border-b border-line p-3 text-meta text-fg-faint">
-                  All files are cosmetic-only.{" "}
-                  <button
-                    type="button"
-                    onClick={() => setShowCosmetic(true)}
-                    className="text-fg-muted underline decoration-line-strong underline-offset-2 transition-colors hover:text-fg"
-                  >
-                    Show them
-                  </button>
-                </p>
-              )
-            ) : null}
+          />
 
-            {paneEntries.map((entry) => {
-              const hunks = pathMode
-                ? (entry as PathFileEntry).hunks
-                : undefined;
-              return (
-                <DiffFileSection
-                  key={entry.key}
-                  file={entry.file}
-                  fileKey={entry.key}
-                  hunks={hunks}
-                  open={expanded.has(entry.key)}
-                  onToggle={toggleFile}
-                  onSectionRef={onSectionRef}
-                  draft={draftPath === entry.file.path ? draft : null}
-                  onDraftChange={setDraft}
-                  mount={
-                    !canLazyMount ||
-                    mounted.has(entry.key) ||
-                    entry.key === activeKey ||
-                    draftPath === entry.file.path
-                  }
-                  onBodySettled={onBodySettled}
-                  flash={
-                    flash !== null && flash.key === entry.key
-                      ? flash.label
-                      : null
-                  }
+          <div className="flex min-h-0 flex-1">
+            <div
+              ref={paneRef}
+              onScroll={handleScroll}
+              onWheel={releaseScrollLock}
+              onTouchStart={releaseScrollLock}
+              onPointerDown={releaseScrollLock}
+              className={cx(
+                "min-w-0 flex-1 overflow-y-auto",
+                scrollEdgeClass(scrollEdges),
+              )}
+            >
+              {commitStatus ? (
+                <CommitPaneNotice
+                  status={commitStatus}
+                  onRetryCommits={commits?.retryCommits ?? NOOP_SELECT}
+                  onRetryDiff={commits?.retryDiff ?? NOOP_SELECT}
                 />
-              );
-            })}
-          </div>
+              ) : emptyNotice ? (
+                <DiffEmptyNotice
+                  kind={emptyNotice}
+                  onClearFileKinds={clearFileKinds}
+                  onShowCosmetic={() => setShowCosmetic(true)}
+                  onShowLowFocus={toggleLowPriority}
+                />
+              ) : null}
 
-          {visibleSemantic && showSemanticRail ? (
-            <SemanticRail
-              paneRef={paneRef}
-              files={paneEntries}
-              expanded={expanded}
-              singleFile={!pathMode && focusMode}
-              layoutKey={railLayoutKey}
-              onJump={selectHunk}
-            />
-          ) : null}
+              {paneEntries.map((entry) => {
+                const hunks = pathMode
+                  ? (entry as PathFileEntry).hunks
+                  : undefined;
+                return (
+                  <DiffFileSection
+                    key={entry.key}
+                    file={entry.file}
+                    fileKey={entry.key}
+                    hunks={hunks}
+                    open={expanded.has(entry.key)}
+                    onToggle={toggleFile}
+                    onSectionRef={onSectionRef}
+                    draft={draftPath === entry.file.path ? draft : null}
+                    onDraftChange={setDraft}
+                    mount={
+                      !canLazyMount() ||
+                      mounted.has(entry.key) ||
+                      entry.key === activeKey ||
+                      draftPath === entry.file.path
+                    }
+                    onBodySettled={onBodySettled}
+                    flash={
+                      flash !== null && flash.key === entry.key
+                        ? flash.label
+                        : null
+                    }
+                  />
+                );
+              })}
+            </div>
+
+            {visibleSemantic && showSemanticRail ? (
+              <SemanticRail
+                paneRef={paneRef}
+                files={paneEntries}
+                expanded={expanded}
+                singleFile={!pathMode && !commitMode && focusMode}
+                layoutKey={railLayoutKey}
+                onJump={selectHunk}
+              />
+            ) : null}
+          </div>
         </div>
-      </div>
-    </DiffCommentsContext>
+      </DiffCommentsContext>
+    </ReviewFindingsContext>
   );
 }

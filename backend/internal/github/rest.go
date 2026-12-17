@@ -52,22 +52,29 @@ func newWebClient(token string) *webClient {
 // carrying GitHub's own message (e.g. "Can not approve your own pull request"),
 // trimmed to a bounded single line.
 func (c *Client) doJSON(ctx context.Context, method, path string, payload, out any) error {
+	_, err := c.doJSONWithHeaders(ctx, method, path, payload, out)
+	return err
+}
+
+// doJSONWithHeaders is doJSON returning the response headers for callers that
+// need pagination links.
+func (c *Client) doJSONWithHeaders(ctx context.Context, method, path string, payload, out any) (http.Header, error) {
 	if !c.Configured() {
-		return &gql.APIError{Message: "GitHub is not configured"}
+		return nil, &gql.APIError{Message: "GitHub is not configured"}
 	}
 
 	var body io.Reader
 	if payload != nil {
 		encoded, err := json.Marshal(payload)
 		if err != nil {
-			return &gql.APIError{Message: "could not encode request"}
+			return nil, &gql.APIError{Message: "could not encode request"}
 		}
 		body = bytes.NewReader(encoded)
 	}
 
 	req, err := http.NewRequestWithContext(ctx, method, c.web.baseURL+path, body)
 	if err != nil {
-		return &gql.APIError{Message: "could not build request"}
+		return nil, &gql.APIError{Message: "could not build request"}
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
@@ -79,24 +86,24 @@ func (c *Client) doJSON(ctx context.Context, method, path string, payload, out a
 	resp, err := c.web.http.Do(req)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return err
+			return nil, err
 		}
-		return &gql.APIError{Message: "request to provider failed"}
+		return nil, &gql.APIError{Message: "request to provider failed"}
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 200 && resp.StatusCode <= 299 {
 		if out == nil {
 			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxJSONBytes))
-			return nil
+			return resp.Header, nil
 		}
 		if err := json.NewDecoder(io.LimitReader(resp.Body, maxJSONBytes)).Decode(out); err != nil {
-			return &gql.APIError{Status: resp.StatusCode, Message: "provider returned an unexpected response"}
+			return nil, &gql.APIError{Status: resp.StatusCode, Message: "provider returned an unexpected response"}
 		}
-		return nil
+		return resp.Header, nil
 	}
 
-	return &gql.APIError{Status: resp.StatusCode, Message: restErrorMessage(resp.Body, resp.StatusCode)}
+	return nil, &gql.APIError{Status: resp.StatusCode, Message: restErrorMessage(resp.Body, resp.StatusCode)}
 }
 
 // restErrorMessage extracts GitHub's error message without echoing the body.
@@ -166,18 +173,24 @@ func (c *Client) MergeSquash(ctx context.Context, owner, repo string, number int
 
 // Diff fetches a PR diff. When etag is non-empty it is sent as If-None-Match.
 func (c *Client) Diff(ctx context.Context, owner, repo string, number int, etag string) (DiffResult, error) {
+	endpoint := fmt.Sprintf("%s/repos/%s/%s/pulls/%d",
+		c.web.baseURL, url.PathEscape(owner), url.PathEscape(repo), number)
+	return c.fetchDiff(ctx, endpoint, diffMediaType, etag, "pull request not found")
+}
+
+// fetchDiff requests one unified diff endpoint with the shared headers, ETag
+// handling, size bound and provider errors. Both the PR diff and per-commit
+// diffs go through it.
+func (c *Client) fetchDiff(ctx context.Context, endpoint, accept, etag, notFound string) (DiffResult, error) {
 	if !c.Configured() {
 		return DiffResult{}, &gql.APIError{Message: "GitHub is not configured"}
 	}
-
-	endpoint := fmt.Sprintf("%s/repos/%s/%s/pulls/%d",
-		c.web.baseURL, url.PathEscape(owner), url.PathEscape(repo), number)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return DiffResult{}, &gql.APIError{Message: "could not build request"}
 	}
-	req.Header.Set("Accept", diffMediaType)
+	req.Header.Set("Accept", accept)
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
@@ -205,7 +218,7 @@ func (c *Client) Diff(ctx context.Context, owner, repo string, number int, etag 
 		}
 		return DiffResult{Body: body, ETag: resp.Header.Get("ETag")}, nil
 	case resp.StatusCode == http.StatusNotFound:
-		return DiffResult{}, &gql.APIError{Status: resp.StatusCode, Message: "pull request not found"}
+		return DiffResult{}, &gql.APIError{Status: resp.StatusCode, Message: notFound}
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 		return DiffResult{}, &gql.APIError{Status: resp.StatusCode, Message: "provider rejected credentials"}
 	case resp.StatusCode == http.StatusTooManyRequests:
