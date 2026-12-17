@@ -245,6 +245,7 @@ type saveReviewArgs struct {
 	Number     int                `json:"number"`
 	HeadSHA    string             `json:"headSHA"`
 	ReviewedBy string             `json:"reviewedBy"`
+	Replace    bool               `json:"replace"`
 	Verdict    *review.Verdict    `json:"verdict"`
 	Findings   []submittedFinding `json:"findings"`
 }
@@ -313,6 +314,9 @@ func (s *Server) mcpSaveReview(ctx context.Context, raw json.RawMessage) (any, e
 	}
 	if s.artifacts == nil {
 		return nil, mcp.Errorf("internal_error", "artifact store is not configured")
+	}
+	if _, exists := s.artifacts.Get(tracked.Owner, tracked.Name, number, pr.HeadSHA, "review"); exists && !args.Replace {
+		return nil, mcp.Errorf("review_exists", "a review already exists for head %s; pass replace: true to overwrite it or run the next cycle on a new head", pr.HeadSHA)
 	}
 	if s.worktrees == nil {
 		return nil, mcp.Errorf("worktree_failed", "The worktree manager is not configured")

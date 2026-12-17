@@ -80,13 +80,14 @@ func (s *Server) newMCPService() *mcp.Service {
 	})
 	service.Register(mcp.Tool{
 		Name:        "save_review",
-		Description: "Validate findings against the changed lines and store a review for the current head. Rejects over-limit fields with invalid_input instead of truncating text. Replaces any existing review at that head. Returns counts, drop reasons and kept finding IDs without finding bodies.",
+		Description: "Validate findings against the changed lines and store a review for the current head. Rejects over-limit fields with invalid_input instead of truncating text. Keeps every validated finding. Returns review_exists when a review already exists at that head unless replace is true. Returns counts, drop reasons and kept finding summaries without finding bodies.",
 		InputSchema: objectSchema(
 			map[string]any{
 				"repo":       stringSchema("Tracked owner/name repository."),
 				"number":     integerSchema("Pull request number."),
 				"headSHA":    stringSchema("Head SHA returned by start_review."),
 				"reviewedBy": stringSchema("Optional display signature, capped at 80 characters."),
+				"replace":    map[string]any{"type": "boolean", "description": "Overwrite an existing review at this head instead of returning review_exists."},
 				"verdict": map[string]any{
 					"type": "object",
 					"properties": map[string]any{

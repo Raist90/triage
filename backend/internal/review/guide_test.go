@@ -138,14 +138,14 @@ func TestBudgetsForEffort(t *testing.T) {
 }
 
 func TestInstructionsForEffort(t *testing.T) {
-	if ReviewGuideVersion != "5" {
-		t.Fatalf("ReviewGuideVersion = %q, want 5", ReviewGuideVersion)
+	if ReviewGuideVersion != "6" {
+		t.Fatalf("ReviewGuideVersion = %q, want 6", ReviewGuideVersion)
 	}
 	low := InstructionsFor(EffortLow)
 	balanced := InstructionsFor(EffortBalanced)
 	high := InstructionsFor(EffortHigh)
 	for name, guide := range map[string]string{"low": low, "balanced": balanced, "high": high} {
-		if !strings.Contains(guide, "version 5") || !strings.Contains(guide, "read_brief") {
+		if !strings.Contains(guide, "version 6") || !strings.Contains(guide, "read_brief") {
 			t.Fatalf("%s guide missing version or read_brief: %q", name, guide)
 		}
 		if !strings.Contains(guide, "Pass their returned findings directly") ||
@@ -155,8 +155,14 @@ func TestInstructionsForEffort(t *testing.T) {
 		if !strings.Contains(guide, "Finding text is never") {
 			t.Fatalf("%s guide missing field limit contract: %q", name, guide)
 		}
-		if !strings.Contains(guide, "at most 3 findings") && !strings.Contains(guide, "at most 5\n   findings") {
-			t.Fatalf("%s guide missing output cap", name)
+		if !strings.Contains(guide, "Do not cap the number of findings") {
+			t.Fatalf("%s guide missing completeness rule", name)
+		}
+		if strings.Contains(guide, "at most 3 findings") || strings.Contains(guide, "at most 5\n   findings") {
+			t.Fatalf("%s guide still caps findings: %q", name, guide)
+		}
+		if !strings.Contains(guide, "review_exists") {
+			t.Fatalf("%s guide missing same-head replace rule: %q", name, guide)
 		}
 		if !strings.Contains(guide, "wait for them to return") {
 			t.Fatalf("%s guide missing wait-for-subagents rule: %q", name, guide)
@@ -168,16 +174,16 @@ func TestInstructionsForEffort(t *testing.T) {
 			t.Fatalf("%s guide still references semantic or uncovered sections: %q", name, guide)
 		}
 	}
-	if strings.Contains(strings.ToLower(low), "five") || strings.Contains(strings.ToLower(low), "subagent") && !strings.Contains(low, "no subagents") {
-		t.Fatalf("low guide still fans out: %q", low)
+	if strings.Contains(low, "Spawn") || !strings.Contains(low, "no subagents") || !strings.Contains(low, "all five lenses") {
+		t.Fatalf("low guide must stay a single pass covering all five lenses: %q", low)
 	}
 	if !strings.Contains(low, "guidelines, diff, changed-files and context") {
 		t.Fatalf("low guide should include guidelines section: %q", low)
 	}
-	if strings.Contains(strings.ToLower(balanced), "five") || !strings.Contains(balanced, "at most two subagents") {
-		t.Fatalf("balanced guide must not mandate five lenses: %q", balanced)
+	if !strings.Contains(balanced, "at most two subagents") || !strings.Contains(balanced, "cover all five lenses") {
+		t.Fatalf("balanced guide must cover all five lenses with at most two subagents: %q", balanced)
 	}
-	if !strings.Contains(high, "at most five") || !strings.Contains(high, "test coverage") {
+	if !strings.Contains(high, "at most five") || !strings.Contains(high, "test coverage") || !strings.Contains(high, "one lens each") {
 		t.Fatalf("high guide should keep the five lenses: %q", high)
 	}
 }

@@ -95,36 +95,36 @@ func TestSanitizeNormalizesEvidenceWhitespace(t *testing.T) {
 	}
 }
 
-func TestSanitizeCapsAndOrders(t *testing.T) {
-	findings := make([]Finding, 0, 15)
+func TestSanitizeKeepsAllFindingsAndOrders(t *testing.T) {
+	findings := make([]Finding, 0, 50)
 	findings = append(findings, finding(SeverityBlocking, "last blocking", checkoutEvidence))
-	for index := 0; index < 14; index++ {
+	for index := 0; index < 49; index++ {
 		findings = append(findings, finding(SeverityWarning, fmt.Sprintf("warning %d", index), checkoutEvidence))
 	}
 	out := Sanitize(Review{Verdict: Verdict{SafeToMerge: true, Summary: "ok"}, Findings: findings}, fixtureGrounding())
 
-	if len(out.Findings) != maxFindings {
-		t.Fatalf("findings = %d, want %d", len(out.Findings), maxFindings)
+	if len(out.Findings) != 50 {
+		t.Fatalf("findings = %d, want 50", len(out.Findings))
 	}
-	if out.Omitted != 3 {
-		t.Fatalf("omitted = %d, want 3", out.Omitted)
+	if out.Omitted != 0 || len(out.Dropped) != 0 {
+		t.Fatalf("omitted = %d, dropped = %d, want none", out.Omitted, len(out.Dropped))
 	}
 	if out.Findings[0].Severity != SeverityBlocking {
 		t.Fatalf("blocking should sort first: %+v", out.Findings[0])
 	}
-	if out.Findings[0].ID != "F1" || out.Findings[len(out.Findings)-1].ID != "F12" {
-		t.Fatalf("ids = %q..%q", out.Findings[0].ID, out.Findings[len(out.Findings)-1].ID)
+	if out.Findings[0].ID != "F1" || out.Findings[49].ID != "F50" {
+		t.Fatalf("ids = %q..%q", out.Findings[0].ID, out.Findings[49].ID)
 	}
 }
 
-func TestSanitizeCapsPraise(t *testing.T) {
+func TestSanitizeKeepsAllPraise(t *testing.T) {
 	findings := []Finding{
 		finding(SeverityPraise, "one", checkoutEvidence),
 		finding(SeverityPraise, "two", checkoutEvidence),
 		finding(SeverityPraise, "three", checkoutEvidence),
 	}
 	out := Sanitize(Review{Verdict: Verdict{SafeToMerge: true, Summary: "ok"}, Findings: findings}, fixtureGrounding())
-	if len(out.Findings) != 2 || out.Omitted != 1 {
+	if len(out.Findings) != 3 || out.Omitted != 0 {
 		t.Fatalf("findings = %d omitted = %d", len(out.Findings), out.Omitted)
 	}
 }
@@ -146,6 +146,23 @@ func TestSanitizeEmptyUnsafeBecomesSafe(t *testing.T) {
 	out := Sanitize(Review{Verdict: Verdict{SafeToMerge: false, Summary: "looks risky"}, Findings: []Finding{}}, fixtureGrounding())
 	if !out.Verdict.SafeToMerge || !out.Verdict.Overridden {
 		t.Fatalf("verdict = %+v", out.Verdict)
+	}
+}
+
+func TestSanitizeDroppedUnverifiedKeepsUnsafeVerdict(t *testing.T) {
+	item := finding(SeverityWarning, "not grounded", "func missing() {}")
+	out := Sanitize(Review{
+		Verdict:  Verdict{SafeToMerge: false, Summary: "Needs work."},
+		Findings: []Finding{item},
+	}, fixtureGrounding())
+	if len(out.Findings) != 0 || out.Unverified != 1 {
+		t.Fatalf("findings = %+v unverified = %d", out.Findings, out.Unverified)
+	}
+	if out.Verdict.SafeToMerge {
+		t.Fatal("a dropped unverified finding must not turn the verdict safe")
+	}
+	if out.Verdict.Overridden {
+		t.Fatal("an unsafe verdict kept after drops must not be marked overridden")
 	}
 }
 

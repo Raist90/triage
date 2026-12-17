@@ -10,7 +10,7 @@ import (
 
 // ReviewGuideVersion identifies the procedure returned by start_review. Bump
 // it whenever Instructions or the brief contract changes.
-const ReviewGuideVersion = "5"
+const ReviewGuideVersion = "6"
 
 // Effort selects the review guide, source access and section budgets.
 type Effort string
@@ -128,7 +128,7 @@ type ReviewBrief struct {
 
 // InstructionsFor returns the versioned review procedure for one effort level.
 func InstructionsFor(effort Effort) string {
-	guide := `Triage review guide (version 5)
+	guide := `Triage review guide (version 6)
 
 You are reviewing one pull request for Triage. Triage owns the PR metadata,
 worktree, validation and artifacts; you own the model loop, findings and
@@ -148,8 +148,9 @@ Procedure:
    Subagents must return complete findings, including evidence and any
    guidelineQuote.
 3. Do not run extra review rounds after all lenses return. Call save_review
-   once. If save_review drops findings, report the dropped count and reasons to
-   the user instead of looping to rework them.
+   once with every lens's findings. Report dropped counts and reasons to the
+   user instead of looping to rework them. A second save for the same head
+   returns review_exists unless replace is true; run new cycles on new heads.
 4. If the head moved during the review, save_review returns head_moved with the
    new head SHA. Report that the review is stale and do not save findings
    against the new commit.
@@ -178,29 +179,28 @@ findings guidelineQuote plus optional guideline.
 - A conventions finding must quote an exact rule from the listed guideline
   documents and is never blocking.
 - Return concise findings with a verdict. The server owns line numbers, IDs,
-  caps, dedupe and the safe-to-merge rule.
+  dedupe and the safe-to-merge rule.
 - Field limits in characters: title %d, claim %d, suggestion %d, entity %d,
   evidence %d, guideline %d, guidelineQuote %d and verdict summary %d. Fields
   over a limit fail save_review with invalid_input. Finding text is never
   truncated, so keep fields within these limits.
 
-Output caps:
-Each lens returns at most 3 findings (5 for the single low-effort pass) and no
-praise-only entries. Keep findings concise and anchored to a changed line. The
-conventions lens reads the listed guideline documents and may quote any of
-them.
+Completeness:
+Every effort level checks all five lenses, and each lens reports every distinct
+grounded finding. Do not cap the number of findings per lens or per pass. Do not
+submit praise-only entries. Keep findings concise and anchored to a changed
+line. The conventions lens quotes the listed guideline documents. The server
+keeps every validated finding; only unverified, duplicate or invalid findings
+are dropped.
 
 Cost and safety:
-Subagents read only. They do not edit files, commit, push, install
-dependencies or run builds or test suites unless the user asked for that
-separately. Ask for concise findings. Respect the brief budgets; use read_brief
-and bounded file reads, and do not fetch or print unbounded files. Pass the
-nextOffset from a read_brief result to continue, including inside a long line.
-The diff
-section is the real git diff, ordered with source changes before generated
-output and lockfiles. Patches that do not fit are listed in the diff section's
-omitted metadata; if one matters, inspect that file in the worktree instead of
-refetching the diff with git.
+Subagents read only and do not edit, commit, push, install or run builds or
+tests unless the user asked. Respect the brief budgets; use read_brief and
+bounded file reads, and do not fetch or print unbounded files. Pass nextOffset
+from read_brief to continue, including inside a long line. The diff
+section is the real git diff, with source changes before generated output and
+lockfiles. Files that do not fit are listed in the diff omitted metadata;
+inspect one that matters in the worktree instead of refetching it with git.
 
 Worktrees:
 The only paths Triage gives you are the worktree under ~/.triage/worktrees and
@@ -217,11 +217,13 @@ Triage UI; MCP tools never write to GitHub.
 func effortWorkflow(effort Effort) string {
 	switch effort {
 	case EffortLow:
-		return `One pass in the orchestrator, no subagents. Review only the supplied
+		return `One orchestrator pass, no subagents. Check all five lenses: bugs and
+   regressions; mismatch with the context entries; maintainability and tech
+   debt; repository conventions; test coverage. Review only the supplied
    sections in the manifest: guidelines, diff, changed-files and context. Use
    read_brief for slices of those sections. Quote the listed guideline documents
    for conventions findings. Do not explore the worktree unless a changed line
-   cannot be judged from the diff. Report at most 5 findings.`
+   cannot be judged from the diff. Report every distinct grounded finding.`
 	case EffortHigh:
 		return `Spawn focused subagents in parallel, at most five, one lens each:
    - bugs and regressions;
@@ -229,25 +231,27 @@ func effortWorkflow(effort Effort) string {
    - maintainability and tech debt;
    - repository conventions;
    - test coverage.
-   Skip lenses that do not apply to a small diff. Do not spawn nested
+   Do not spawn nested orchestrators. Give each subagent the PR identity,
+   context section path, worktree path, relevant changed files, section paths
+   and line ranges, and its one question, never whole file contents. Each
+   subagent reads only the brief sections it needs through read_brief, and uses
+   a bounded file read only for changed files it cites or listed guideline
+   documents in the worktree. Never run git diff again or cat whole files.
+   Subagents do not call Triage write tools. You own save_review. Report every
+   distinct grounded finding in the lens.`
+	default:
+		return `Spawn at most two subagents and cover all five lenses by grouping
+   them across the subagents. No lens may be skipped. Lenses: bugs and
+   regressions; mismatch with the context entries; maintainability and tech
+   debt; repository conventions; test coverage. Do not spawn nested
    orchestrators. Give each subagent the PR identity, context section path,
    worktree path, relevant changed files, section paths and line ranges, and
    its one question, never whole file contents. Each subagent reads only the
    brief sections it needs through read_brief, and uses a bounded file read
    only for changed files it cites or listed guideline documents in the
    worktree. Never run git diff again or cat whole files. Subagents do not call
-   Triage write tools. You own save_review. Report at most 3 findings per lens.`
-	default:
-		return `Spawn at most two subagents. Pick the two lenses that fit the PR and say
-   why. Choose from: bugs and regressions; mismatch with the context entries;
-   maintainability and tech debt; repository conventions; test coverage. Do not
-   spawn nested orchestrators. Give each subagent the PR identity, context
-   section path, worktree path, relevant changed files, section paths and line
-   ranges, and its one question, never whole file contents. Each subagent reads
-   only the brief sections it needs through read_brief, and uses a bounded file
-   read only for changed files it cites or listed guideline documents in the
-   worktree. Never run git diff again or cat whole files. Subagents do not call
-   Triage write tools. You own save_review. Report at most 3 findings per lens.`
+   Triage write tools. You own save_review. Report every distinct grounded
+   finding in its lenses.`
 	}
 }
 

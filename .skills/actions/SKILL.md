@@ -30,16 +30,17 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   merges or otherwise writes to GitHub.
 - **Effort.** `start_review` takes `effort` as `low`, `balanced` or `high`;
   missing or empty means `balanced`, and any other value is `invalid_input`.
-  Low is one orchestrator pass with server-only sections and at most 5
-  findings. Balanced allows at most 2 subagents, server sections plus targeted
-  reads and at most 3 findings per lens. High keeps the five lenses, worktree
-  reads and at most 3 findings per lens. The harness should ask the user or read
-  the user's harness setting and pass `effort` to `start_review`. Triage does
-  not run the model.
+  Every effort covers all five review lenses and reports every distinct
+  grounded finding, with no per-lens or per-pass finding cap. Low is one
+  orchestrator pass with server-only sections and no subagents. Balanced allows
+  at most 2 subagents, server sections plus targeted reads, and groups all five
+  lenses across them. High gives each lens its own subagent and allows
+  worktree reads. The harness should ask the user or read the user's harness
+  setting and pass `effort` to `start_review`. Triage does not run the model.
 - **Review brief.** `start_review` refreshes PR metadata, ensures the worktree
   at the current head, writes the untrusted data sections under
   `~/.triage/briefs/<owner>/<repo>/<number>/<sha>/` (mode `0700` directories,
-  `0600` files) and returns a compact `ReviewBrief` manifest with the version 5
+  `0600` files) and returns a compact `ReviewBrief` manifest with the version 6
   guide in `internal/review/guide.go`, PR metadata, worktree and brief paths,
   context (full when small, preview plus entry count when over 4 KB) and a
   `sections` list of `instructions`, `guidelines`, `context`, `changed-files`
@@ -67,11 +68,16 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   the submitted review through `review.Sanitize` with `review.Grounding`. A
   convention finding may quote an exact rule from any guideline document; the
   server labels the matched path. The model supplies one exact changed line as
-  `evidence`; the server resolves the line, assigns IDs, enforces
-  caps/dedupe/guideline quotes and owns `safeToMerge`. Dropped findings and
-  reasons stay in the artifact. `save_review` returns only `safeToMerge`,
-  `summary`, `kept`, `dropped`, `unverified`, distinct `droppedReasons` and
-  kept finding summaries with IDs. `delete_finding` keeps remaining IDs stable,
+  `evidence`; the server resolves the line, assigns IDs, dedupes and verifies
+  guideline quotes, and owns `safeToMerge`. Every validated, distinct finding
+  is kept with no finding-count cap; only duplicates and ungrounded or invalid
+  findings are dropped. A dropped finding that claimed to block keeps the
+  verdict unsafe, and an empty review only becomes safe when nothing was
+  dropped or left unverified. Dropped findings and reasons stay in the
+  artifact. `save_review` returns only `safeToMerge`, `summary`, `kept`,
+  `dropped`, `unverified`, distinct `droppedReasons` and kept finding
+  summaries with IDs. A second save at the same head returns `review_exists`
+  unless `replace` is true. `delete_finding` keeps remaining IDs stable,
   reapplies `review.ApplyVerdictRule` and returns `removed`, `kept`,
   `safeToMerge` and `overridden`.
 - **Worktrees and briefs.** Worktree root is

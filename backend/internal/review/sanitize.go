@@ -9,9 +9,6 @@ import (
 )
 
 const (
-	maxFindings = 12
-	maxPraise   = 2
-
 	maxTitleRunes          = 120
 	maxClaimRunes          = 800
 	maxSuggestionRunes     = 1000
@@ -32,7 +29,6 @@ const (
 	reasonNoEvidence         = "no_evidence"
 	reasonEvidenceNotChanged = "evidence_not_changed"
 	reasonDuplicate          = "duplicate"
-	reasonCap                = "cap"
 )
 
 // Grounding is the server-side truth a review is checked against. Files is the
@@ -44,9 +40,10 @@ type Grounding struct {
 }
 
 // Sanitize enforces the output contract on a parsed review: known enums, string
-// limits, dedupe, the 12-finding and 2-praise caps, evidence grounding against
-// the real diff and sem's changed entities, server-owned lines and IDs, and the
-// verdict override.
+// limits, dedupe, evidence grounding against the real diff and sem's changed
+// entities, server-owned lines and IDs, and the verdict override. Every
+// validated, distinct finding is kept; only duplicates and ungrounded findings
+// are dropped.
 //
 // The model never supplies a line number. It quotes a changed line, and the
 // server resolves the line from that quote. A finding whose quote is not on the
@@ -136,29 +133,7 @@ func Sanitize(r Review, grounding Grounding) Review {
 		}
 		return left.Title < right.Title
 	})
-	if len(kept) > maxFindings {
-		for _, finding := range kept[maxFindings:] {
-			out.Omitted++
-			drop(finding, reasonCap)
-		}
-		kept = kept[:maxFindings]
-	}
-
-	// Praise is the most common noise, so it is capped after the severity sort
-	// has already put the useful findings first.
-	praise := 0
-	findings := make([]Finding, 0, len(kept))
-	for _, finding := range kept {
-		if finding.Severity == SeverityPraise {
-			praise++
-			if praise > maxPraise {
-				out.Omitted++
-				drop(finding, reasonCap)
-				continue
-			}
-		}
-		findings = append(findings, finding)
-	}
+	findings := kept
 
 	for index := range findings {
 		findings[index].ID = fmt.Sprintf("F%d", index+1)
@@ -185,8 +160,10 @@ func Sanitize(r Review, grounding Grounding) Review {
 
 // ApplyVerdictRule enforces the server-owned safeToMerge rule. A blocking
 // finding or an unverified blocking finding always wins; an empty review with
-// nothing blocking cannot stay unsafe. delete_finding calls it after removing a
-// finding so the verdict stays consistent without reparsing the diff.
+// nothing blocking may become safe only when no submitted finding was dropped
+// or left unverified. A partial review keeps the model's unsafe verdict.
+// delete_finding calls it after removing a finding so the verdict stays
+// consistent without reparsing the diff.
 func ApplyVerdictRule(r *Review) {
 	blocking := false
 	for _, finding := range r.Findings {
@@ -201,7 +178,8 @@ func ApplyVerdictRule(r *Review) {
 		}
 		r.Verdict.SafeToMerge = false
 	}
-	if len(r.Findings) == 0 && !r.Verdict.SafeToMerge && r.UnverifiedBlocking == 0 {
+	clean := len(r.Findings) == 0 && len(r.Dropped) == 0 && r.Unverified == 0 && r.UnverifiedBlocking == 0
+	if clean && !r.Verdict.SafeToMerge {
 		r.Verdict.SafeToMerge = true
 		r.Verdict.Overridden = true
 	}

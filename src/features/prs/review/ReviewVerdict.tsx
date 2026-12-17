@@ -93,7 +93,9 @@ export function ReviewVerdict({ review }: { review: ReviewDocument }) {
 
       {overridden ? (
         <p className="mt-1 text-meta text-fg-faint">
-          Verdict corrected: a blocking finding cannot be safe to merge.
+          {safeToMerge
+            ? "Verdict corrected: an empty review with nothing blocking is safe to merge."
+            : "Verdict corrected: a blocking finding cannot be safe to merge."}
         </p>
       ) : null}
     </div>

@@ -447,12 +447,12 @@ func TestMCPStartReviewSaveReviewAndWorktreeLifecycle(t *testing.T) {
 	if saveOut["safeToMerge"] != true || saveOut["summary"] != "Looks fine." {
 		t.Fatalf("verdict = %v", saveOut)
 	}
-	if int(saveOut["kept"].(float64)) != 12 {
-		t.Fatalf("kept = %v, want cap 12", saveOut["kept"])
+	if int(saveOut["kept"].(float64)) != 13 {
+		t.Fatalf("kept = %v, want 13", saveOut["kept"])
 	}
 	savedFindings := saveOut["findings"].([]any)
-	if len(savedFindings) != 12 {
-		t.Fatalf("saved findings = %d, want 12", len(savedFindings))
+	if len(savedFindings) != 13 {
+		t.Fatalf("saved findings = %d, want 13", len(savedFindings))
 	}
 	first := savedFindings[0].(map[string]any)
 	if first["id"] == "" || first["title"] == "" || first["file"] == "" {
@@ -468,16 +468,19 @@ func TestMCPStartReviewSaveReviewAndWorktreeLifecycle(t *testing.T) {
 	for _, raw := range droppedReasons {
 		reasonSet[raw.(string)] = true
 	}
-	for _, want := range []string{"evidence_not_changed", "guideline_mismatch", "duplicate", "cap"} {
+	for _, want := range []string{"evidence_not_changed", "guideline_mismatch", "duplicate"} {
 		if !reasonSet[want] {
 			t.Fatalf("droppedReasons = %v, missing %s", droppedReasons, want)
 		}
+	}
+	if reasonSet["cap"] {
+		t.Fatalf("droppedReasons = %v, must not cap findings", droppedReasons)
 	}
 	stored, ok := api.store.Get("acme", "web", 1, api.head, "review")
 	if !ok || stored.Origin != "mcp" || len([]rune(stored.Signature)) != 80 {
 		t.Fatalf("stored artifact = %+v, ok=%v", stored, ok)
 	}
-	if stored.Review == nil || len(stored.Review.Findings) != 12 || len(stored.Review.Dropped) == 0 {
+	if stored.Review == nil || len(stored.Review.Findings) != 13 || len(stored.Review.Dropped) == 0 {
 		t.Fatalf("stored review lost findings or dropped entries: %+v", stored.Review)
 	}
 	dropped := stored.Review.Dropped
@@ -485,14 +488,27 @@ func TestMCPStartReviewSaveReviewAndWorktreeLifecycle(t *testing.T) {
 	for _, item := range dropped {
 		reasons[item.Reason]++
 	}
-	if reasons["evidence_not_changed"] != 1 || reasons["guideline_mismatch"] != 1 || reasons["duplicate"] != 1 || reasons["cap"] < 1 {
+	if reasons["evidence_not_changed"] != 1 || reasons["guideline_mismatch"] != 1 || reasons["duplicate"] != 1 || reasons["cap"] != 0 {
 		t.Fatalf("dropped reasons = %v", reasons)
 	}
 
-	// Blocking finding forces safeToMerge false.
+	// A second save at the same head needs replace: true.
 	headSHA := api.head
-	updateOut, isErr := callTool(t, api.server.mcp, "save_review", map[string]any{
+	existsOut, isErr := callTool(t, api.server.mcp, "save_review", map[string]any{
 		"repo": "acme/web", "number": 1, "headSHA": headSHA,
+		"verdict": map[string]any{"safeToMerge": true, "summary": "ok"},
+		"findings": []any{map[string]any{
+			"severity": "blocking", "category": "risk", "title": "Blocks merge", "claim": "bug",
+			"file": "README.md", "evidence": "head",
+		}},
+	})
+	if !isErr || toolErrorCode(t, existsOut) != "review_exists" {
+		t.Fatalf("same-head save = %v isErr=%v, want review_exists", existsOut, isErr)
+	}
+
+	// Blocking finding forces safeToMerge false.
+	updateOut, isErr := callTool(t, api.server.mcp, "save_review", map[string]any{
+		"repo": "acme/web", "number": 1, "headSHA": headSHA, "replace": true,
 		"verdict": map[string]any{"safeToMerge": true, "summary": "ok"},
 		"findings": []any{map[string]any{
 			"severity": "blocking", "category": "risk", "title": "Blocks merge", "claim": "bug",
@@ -504,6 +520,46 @@ func TestMCPStartReviewSaveReviewAndWorktreeLifecycle(t *testing.T) {
 	}
 	if updateOut["safeToMerge"] != false {
 		t.Fatalf("blocking verdict = %v", updateOut)
+	}
+}
+
+func TestMCPSaveReviewKeepsAllValidatedFindings(t *testing.T) {
+	api := newTestAPI(t)
+	if _, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1}); isErr {
+		t.Fatal("start_review failed")
+	}
+	findings := make([]any, 0, 50)
+	for i := 0; i < 50; i++ {
+		findings = append(findings, map[string]any{
+			"severity": "warning", "category": "risk", "title": fmt.Sprintf("Finding %d", i),
+			"claim": "claim", "file": "README.md", "evidence": "head",
+		})
+	}
+	out, isErr := callTool(t, api.server.mcp, "save_review", map[string]any{
+		"repo": "acme/web", "number": 1, "headSHA": api.head,
+		"verdict":  map[string]any{"safeToMerge": false, "summary": "Needs work."},
+		"findings": findings,
+	})
+	if isErr {
+		t.Fatalf("save_review error = %v", out)
+	}
+	if int(out["kept"].(float64)) != 50 || int(out["dropped"].(float64)) != 0 {
+		t.Fatalf("save_review counts = %v", out)
+	}
+	if saved := out["findings"].([]any); len(saved) != 50 {
+		t.Fatalf("saved findings = %d, want 50", len(saved))
+	}
+	stored, ok := api.store.Get("acme", "web", 1, api.head, "review")
+	if !ok || stored.Review == nil || len(stored.Review.Findings) != 50 || stored.Review.Omitted != 0 {
+		t.Fatalf("stored review = %+v ok=%v", stored, ok)
+	}
+	existsOut, isErr := callTool(t, api.server.mcp, "save_review", map[string]any{
+		"repo": "acme/web", "number": 1, "headSHA": api.head,
+		"verdict":  map[string]any{"safeToMerge": true, "summary": "ok"},
+		"findings": []any{},
+	})
+	if !isErr || toolErrorCode(t, existsOut) != "review_exists" {
+		t.Fatalf("same-head overwrite = %v isErr=%v, want review_exists", existsOut, isErr)
 	}
 }
 

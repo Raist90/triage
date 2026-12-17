@@ -88,11 +88,11 @@ type DroppedFinding struct {
 	Reason         string   `json:"reason"`
 }
 
-// Review is one review document. Omitted counts findings dropped to stay inside
-// the output budget. Unverified counts findings hidden because they did not
-// match the changed code. UnverifiedBlocking keeps the verdict conservative
-// when one of the hidden findings claimed to block the merge. Dropped carries
-// the audit trail for every hidden finding.
+// Review is one review document. Omitted counts dropped duplicates. Unverified
+// counts findings hidden because they did not match the changed code.
+// UnverifiedBlocking keeps the verdict conservative when one of the hidden
+// findings claimed to block the merge. Dropped carries the audit trail for
+// every hidden finding.
 type Review struct {
 	Verdict            Verdict          `json:"verdict"`
 	Findings           []Finding        `json:"findings"`

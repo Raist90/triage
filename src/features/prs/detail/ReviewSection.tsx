@@ -110,8 +110,8 @@ export function ReviewSection({
 
           {current.omitted ? (
             <p className="mt-2 text-micro text-fg-faint">
-              {current.omitted} finding{current.omitted === 1 ? "" : "s"}{" "}
-              omitted to keep the page short.
+              {current.omitted} duplicate finding
+              {current.omitted === 1 ? "" : "s"} skipped.
             </p>
           ) : null}
           {current.unverified ? (
