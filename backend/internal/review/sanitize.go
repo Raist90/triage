@@ -8,16 +8,20 @@ import (
 	"github.com/Raist90/triage/backend/internal/diff"
 )
 
+// Field limits in runes enforced by Validate and documented in the guide.
 const (
-	maxTitleRunes          = 120
-	maxClaimRunes          = 800
-	maxSuggestionRunes     = 1000
-	maxEntityRunes         = 160
-	maxEvidenceRunes       = 1000
-	maxGuidelineRunes      = 200
-	maxGuidelineQuoteRunes = 600
-	maxSummaryRunes        = 400
+	MaxTitleRunes          = 120
+	MaxClaimRunes          = 800
+	MaxSuggestionRunes     = 1000
+	MaxEntityRunes         = 160
+	MaxEvidenceRunes       = 1000
+	MaxGuidelineRunes      = 200
+	MaxGuidelineQuoteRunes = 600
+	MaxSummaryRunes        = 400
 )
+
+// MaxSignatureRunes caps the optional display signature on MCP artifacts.
+const MaxSignatureRunes = 80
 
 // Reasons a finding is hidden. They are part of the artifact and stable on
 // purpose: changing one is a contract change, not a wording tweak.
@@ -273,16 +277,16 @@ func Validate(r Review) error {
 			problems = append(problems, fmt.Sprintf("%s is %d characters; the limit is %d", label, count, limit))
 		}
 	}
-	check("verdict.summary", strings.TrimSpace(r.Verdict.Summary), maxSummaryRunes)
+	check("verdict.summary", strings.TrimSpace(r.Verdict.Summary), MaxSummaryRunes)
 	for index, finding := range r.Findings {
 		prefix := fmt.Sprintf("findings[%d]", index)
-		check(prefix+".title", finding.Title, maxTitleRunes)
-		check(prefix+".claim", finding.Claim, maxClaimRunes)
-		check(prefix+".suggestion", finding.Suggestion, maxSuggestionRunes)
-		check(prefix+".entity", finding.Entity, maxEntityRunes)
-		check(prefix+".evidence", finding.Evidence, maxEvidenceRunes)
-		check(prefix+".guideline", finding.Guideline, maxGuidelineRunes)
-		check(prefix+".guidelineQuote", finding.GuidelineQuote, maxGuidelineQuoteRunes)
+		check(prefix+".title", finding.Title, MaxTitleRunes)
+		check(prefix+".claim", finding.Claim, MaxClaimRunes)
+		check(prefix+".suggestion", finding.Suggestion, MaxSuggestionRunes)
+		check(prefix+".entity", finding.Entity, MaxEntityRunes)
+		check(prefix+".evidence", finding.Evidence, MaxEvidenceRunes)
+		check(prefix+".guideline", finding.Guideline, MaxGuidelineRunes)
+		check(prefix+".guidelineQuote", finding.GuidelineQuote, MaxGuidelineQuoteRunes)
 	}
 	if len(problems) > 0 {
 		return fmt.Errorf("%s", strings.Join(problems, "; "))

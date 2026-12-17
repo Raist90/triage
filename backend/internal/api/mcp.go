@@ -1,11 +1,13 @@
 package api
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"time"
 
 	"github.com/Raist90/triage/backend/internal/mcp"
+	"github.com/Raist90/triage/backend/internal/review"
 )
 
 // mcpRequestTimeout is longer than the sidecar's default write timeout because
@@ -86,7 +88,7 @@ func (s *Server) newMCPService() *mcp.Service {
 				"repo":       stringSchema("Tracked owner/name repository."),
 				"number":     integerSchema("Pull request number."),
 				"headSHA":    stringSchema("Head SHA returned by start_review."),
-				"reviewedBy": stringSchema("Optional display signature, capped at 80 characters."),
+				"reviewedBy": stringSchema(fmt.Sprintf("Optional display signature, capped at %d characters.", review.MaxSignatureRunes)),
 				"replace":    map[string]any{"type": "boolean", "description": "Overwrite an existing review at this head instead of returning review_exists."},
 				"verdict": map[string]any{
 					"type": "object",
@@ -101,8 +103,8 @@ func (s *Server) newMCPService() *mcp.Service {
 					"items": map[string]any{
 						"type": "object",
 						"properties": map[string]any{
-							"severity":       stringEnumSchema([]string{"blocking", "warning", "nitpick", "praise"}, "Severity."),
-							"category":       stringEnumSchema([]string{"risk", "design", "architecture", "conventions", "tests"}, "Category."),
+							"severity":       stringEnumSchema(review.SeverityValues(), "Severity."),
+							"category":       stringEnumSchema(review.CategoryValues(), "Category."),
 							"title":          stringSchema("Short finding title."),
 							"claim":          stringSchema("What is wrong and why."),
 							"suggestion":     stringSchema("Optional fix."),
@@ -183,7 +185,7 @@ func (s *Server) newMCPService() *mcp.Service {
 				"number":     integerSchema("Pull request number."),
 				"headSHA":    stringSchema("Head SHA the explanation describes."),
 				"markdown":   stringSchema("Explanation markdown."),
-				"reviewedBy": stringSchema("Optional display signature, capped at 80 characters."),
+				"reviewedBy": stringSchema(fmt.Sprintf("Optional display signature, capped at %d characters.", review.MaxSignatureRunes)),
 			},
 			"repo", "number", "headSHA", "markdown",
 		),

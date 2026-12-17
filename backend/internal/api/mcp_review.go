@@ -594,8 +594,8 @@ func headMovedError(newSHA string) error {
 func cleanSignature(raw string) string {
 	value := strings.TrimSpace(raw)
 	runes := []rune(value)
-	if len(runes) > 80 {
-		value = string(runes[:80])
+	if len(runes) > review.MaxSignatureRunes {
+		value = string(runes[:review.MaxSignatureRunes])
 	}
 	return value
 }

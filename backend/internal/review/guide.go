@@ -210,8 +210,8 @@ clear_review. Publishing findings to GitHub and managing drafts stays in the
 Triage UI; MCP tools never write to GitHub.
 `
 	return fmt.Sprintf(guide, effortWorkflow(effort),
-		maxTitleRunes, maxClaimRunes, maxSuggestionRunes, maxEntityRunes,
-		maxEvidenceRunes, maxGuidelineRunes, maxGuidelineQuoteRunes, maxSummaryRunes)
+		MaxTitleRunes, MaxClaimRunes, MaxSuggestionRunes, MaxEntityRunes,
+		MaxEvidenceRunes, MaxGuidelineRunes, MaxGuidelineQuoteRunes, MaxSummaryRunes)
 }
 
 func effortWorkflow(effort Effort) string {
