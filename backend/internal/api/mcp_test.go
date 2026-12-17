@@ -1433,6 +1433,78 @@ func TestMCPGuidelineReadFailureFailsReviewTools(t *testing.T) {
 	}
 }
 
+func TestBoundManifestFieldsTruncatesLongOmittedPaths(t *testing.T) {
+	first := strings.Repeat("a/", 120) + "file.go"
+	second := strings.Repeat("b/", 120) + "other.go"
+	brief := review.ReviewBrief{
+		PR: review.BriefPR{Title: "Title"},
+		Sections: []review.BriefSection{{
+			Name:    "diff",
+			Omitted: []string{first, second},
+		}},
+	}
+	boundManifestFields(&brief)
+	omitted := brief.Sections[0].Omitted
+	if len(omitted) != 2 {
+		t.Fatalf("omitted = %d, want 2", len(omitted))
+	}
+	for index, path := range omitted {
+		if len([]rune(path)) > manifestMaxOmittedPathRunes+1 {
+			t.Fatalf("omitted[%d] = %d runes, want at most %d", index, len([]rune(path)), manifestMaxOmittedPathRunes+1)
+		}
+	}
+	notes := strings.Join(brief.Notes, "\n")
+	if !strings.Contains(notes, "omitted paths truncated") {
+		t.Fatalf("notes = %q, want omitted path truncation note", notes)
+	}
+}
+
+func TestMCPGuidelineFileReadFailureFailsReviewTools(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores file permissions")
+	}
+	for _, rel := range []string{"AGENTS.md", ".skills/actions/SKILL.md"} {
+		t.Run(rel, func(t *testing.T) {
+			api := newTestAPI(t)
+			briefOut, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1})
+			if isErr {
+				t.Fatalf("start_review error = %v", briefOut)
+			}
+			work := briefOut["worktree"].(string)
+			target := filepath.Join(work, filepath.FromSlash(rel))
+			if err := os.Chmod(target, 0o000); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(target, 0o600) })
+			if err := api.briefs.RemovePR("acme", "web", 1); err != nil {
+				t.Fatal(err)
+			}
+
+			out, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1})
+			if !isErr || toolErrorCode(t, out) != "internal_error" {
+				t.Fatalf("start_review with unreadable %s = %v isErr=%v, want internal_error", rel, out, isErr)
+			}
+			if _, err := api.briefs.ReadSection("acme", "web", 1, "guidelines", 0, 1); err == nil {
+				t.Fatalf("brief written despite unreadable %s", rel)
+			}
+			saveOut, isErr := callTool(t, api.server.mcp, "save_review", map[string]any{
+				"repo": "acme/web", "number": 1, "headSHA": api.head,
+				"verdict": map[string]any{"safeToMerge": true, "summary": "ok"},
+				"findings": []any{map[string]any{
+					"severity": "warning", "category": "risk", "title": "Finding",
+					"claim": "claim", "file": "README.md", "evidence": "head",
+				}},
+			})
+			if !isErr || toolErrorCode(t, saveOut) != "internal_error" {
+				t.Fatalf("save_review with unreadable %s = %v isErr=%v, want internal_error", rel, saveOut, isErr)
+			}
+			if _, ok := api.store.Get("acme", "web", 1, api.head, "review"); ok {
+				t.Fatalf("review artifact stored despite unreadable %s", rel)
+			}
+		})
+	}
+}
+
 func TestMCPStartReviewManifestBoundsOmittedAndTitle(t *testing.T) {
 	api := newTestAPI(t)
 	api.provider.title = strings.Repeat("Long PR title ", 100)

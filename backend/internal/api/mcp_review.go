@@ -198,16 +198,25 @@ func boundManifestFields(result *review.ReviewBrief) {
 		}
 		total := len(section.Omitted)
 		omitted := make([]string, 0, min(total, manifestMaxOmittedFiles))
+		pathsTruncated := false
 		for _, path := range section.Omitted {
 			if len(omitted) >= manifestMaxOmittedFiles {
 				break
 			}
-			trimmed, _ := truncateRunes(path, manifestMaxOmittedPathRunes)
+			trimmed, cut := truncateRunes(path, manifestMaxOmittedPathRunes)
+			if cut {
+				pathsTruncated = true
+			}
 			omitted = append(omitted, trimmed)
 		}
 		if len(omitted) < total {
 			section.Omitted = omitted
 			result.Notes = append(result.Notes, fmt.Sprintf("%s omitted list truncated to %d of %d files", section.Name, len(omitted), total))
+		} else if pathsTruncated {
+			section.Omitted = omitted
+		}
+		if pathsTruncated {
+			result.Notes = append(result.Notes, fmt.Sprintf("%s omitted paths truncated to %d characters", section.Name, manifestMaxOmittedPathRunes))
 		}
 	}
 	if len(result.Notes) > manifestMaxNotes {
