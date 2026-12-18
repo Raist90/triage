@@ -10,8 +10,9 @@ skill.
 - **Repo path**: an entry in `repoPaths` mapping a tracked repo to its local
   clone.
 - **Viewer**: the authenticated GitHub user, used to decide which PRs are mine.
-- **Deck**: the PR list for the active tab, grouped into **buckets** (blocked,
-  ready, waiting) and ordered by cursor.
+- **Deck**: the PR list for the active tab, grouped into tab-specific
+  **buckets** (blocked, ready, waiting, review, needs, yours, drafts) and
+  ordered by bucket, severity and recency. Drafts override other buckets.
 - **PR detail**: the one-screen view with detail bar, Context row, diff strip,
   diff and review bar.
 - **Context**: stored context entries, or the PR body when none exist, shown in
@@ -28,7 +29,7 @@ skill.
 - **Finding**: an inline review point anchored to a file and line of the PR
   head. It is the only thing that becomes an inline review thread. Findings the
   server refuses to show stay listed as **dropped findings** with a reason.
-- **Verdict**: the review's overall call (`safeToMerge`, summary, override).
+- **Verdict**: the review's overall call (`safeToMerge`, summary, overridden).
 
 ## Publishing
 
