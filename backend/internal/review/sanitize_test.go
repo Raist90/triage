@@ -227,6 +227,20 @@ func TestSanitizeDeduplicatesNormalizedTitles(t *testing.T) {
 	}
 }
 
+func TestSanitizeKeepsSameTitleOnDifferentEvidenceLines(t *testing.T) {
+	findings := []Finding{
+		finding(SeverityWarning, "Same title", checkoutEvidence),
+		finding(SeverityWarning, "Same title", checkoutSecondEvidence),
+	}
+	out := Sanitize(Review{Verdict: Verdict{SafeToMerge: true}, Findings: findings}, fixtureGrounding())
+	if len(out.Findings) != 2 || out.Omitted != 0 {
+		t.Fatalf("findings = %+v omitted = %d dropped = %+v", out.Findings, out.Omitted, out.Dropped)
+	}
+	if out.Findings[0].Line == out.Findings[1].Line {
+		t.Fatalf("same-title findings collapsed onto one line: %+v", out.Findings)
+	}
+}
+
 func TestSanitizeDuplicateBlockingKeepsVerdictUnsafe(t *testing.T) {
 	findings := []Finding{
 		finding(SeverityWarning, "Same claim", checkoutEvidence),

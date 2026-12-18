@@ -3,6 +3,7 @@ package review
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/Raist90/triage/backend/internal/diff"
@@ -261,6 +262,8 @@ func dedupeKey(finding Finding) string {
 		finding.File,
 		string(finding.Category),
 		normalizeWhitespace(strings.ToLower(finding.Title)),
+		strconv.Itoa(finding.Line),
+		normalizeWhitespace(finding.Evidence),
 	}, "\x00")
 }
 
