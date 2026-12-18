@@ -61,17 +61,22 @@ Go sidecar  ──►  GitHub GraphQL / REST
 
 | Path                                                                                                        | Owns                                                                            | Rules                     |
 | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------- |
-| `src/`                                                                                                      | React app: shell, panes, features, stores, test helpers                         | `frontend`                |
-| `src/lib/api.ts`                                                                                            | the only fetch layer                                                            | `frontend`                |
-| `src/lib/types.ts`                                                                                          | app-facing facade over the generated types                                      | `frontend`                |
-| `src/lib/generated/`                                                                                        | OpenAPI-generated contract, never hand-edited                                   | `backend`                 |
-| `backend/cmd/triage-server/`                                                                                | config, tokens, handshake, HTTP server                                          | `backend`, `config-cache` |
-| `backend/internal/api/`                                                                                     | Huma routes, request/response types, error envelope, MCP tools                  | `backend`                 |
-| `backend/internal/gql/`, `github/`, `linear/`, `diff/`, `plugin/`                                           | providers and domain logic                                                      | `backend`                 |
-| `backend/internal/config/`, `cache/`                                                                        | settings, tokens, TTLs, invalidation                                            | `config-cache`            |
-| `backend/internal/actions/`, `briefstore/`, `review/`, `worktree/`, `mcp/`, `contextstore/`, `runtimefile/` | artifacts, brief files, review brief/validation, worktrees, MCP bridge, context | `actions`                 |
+| `src/`                                                                                                      | React app: shell, panes, features, stores, test helpers                         | [frontend]                |
+| `src/lib/api.ts`                                                                                            | the only fetch layer                                                            | [frontend]                |
+| `src/lib/types.ts`                                                                                          | app-facing facade over the generated types                                      | [frontend]                |
+| `src/lib/generated/`                                                                                        | OpenAPI-generated contract, never hand-edited                                   | [backend]                 |
+| `backend/cmd/triage-server/`                                                                                | config, tokens, handshake, HTTP server                                          | [backend], [config-cache] |
+| `backend/internal/api/`                                                                                     | Huma routes, request/response types, error envelope, MCP tools                  | [backend]                 |
+| `backend/internal/gql/`, `github/`, `linear/`, `diff/`, `plugin/`                                           | providers and domain logic                                                      | [backend]                 |
+| `backend/internal/config/`, `cache/`                                                                        | settings, tokens, TTLs, invalidation                                            | [config-cache]            |
+| `backend/internal/actions/`, `briefstore/`, `review/`, `worktree/`, `mcp/`, `contextstore/`, `runtimefile/` | artifacts, brief files, review brief/validation, worktrees, MCP bridge, context | [actions]                 |
 | `src-tauri/`                                                                                                | Tauri shell, plugin permissions                                                 | — (thin glue)             |
-| `openapi.json`                                                                                              | generated from the Go routes; committed                                         | `backend`                 |
+| `openapi.json`                                                                                              | generated from the Go routes; committed                                         | [backend]                 |
+
+[frontend]: .skills/frontend/SKILL.md
+[backend]: .skills/backend/SKILL.md
+[config-cache]: .skills/config-cache/SKILL.md
+[actions]: .skills/actions/SKILL.md
 
 Runtime state lives outside the repo: `~/.triage/config.json` (settings),
 `~/.triage/cache` (provider responses), `~/.triage/artifacts` (Explain and Review
