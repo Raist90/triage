@@ -741,6 +741,8 @@ func findingIdentity(finding review.Finding) string {
 		finding.File,
 		string(finding.Category),
 		strings.ToLower(strings.Join(strings.Fields(finding.Title), " ")),
+		strconv.Itoa(finding.Line),
+		strings.Join(strings.Fields(finding.Evidence), " "),
 	}, "\x00")
 }
 
