@@ -1285,14 +1285,36 @@ func TestMCPAdvertisedToolsRejectUnknownArguments(t *testing.T) {
 	if err := json.Unmarshal(raw, &response); err != nil {
 		t.Fatal(err)
 	}
-	if len(response.Result.Tools) == 0 {
-		t.Fatal("tools/list returned no tools")
+	wantAnnotations := map[string]mcp.ToolAnnotations{
+		"list_prs":       {ReadOnlyHint: true, OpenWorldHint: true},
+		"get_pr":         {ReadOnlyHint: true, OpenWorldHint: true},
+		"get_diff":       {ReadOnlyHint: true, OpenWorldHint: true},
+		"start_review":   {DestructiveHint: true, OpenWorldHint: true},
+		"read_brief":     {ReadOnlyHint: true},
+		"save_review":    {DestructiveHint: true, OpenWorldHint: true},
+		"delete_finding": {DestructiveHint: true},
+		"clear_review":   {DestructiveHint: true},
+		"add_context":    {},
+		"remove_context": {DestructiveHint: true},
+		"write_explain":  {DestructiveHint: true, OpenWorldHint: true},
 	}
 	for _, tool := range response.Result.Tools {
 		t.Run(tool.Name, func(t *testing.T) {
-			for _, hint := range []string{"readOnlyHint", "destructiveHint", "openWorldHint"} {
-				if _, exists := tool.Annotations[hint]; !exists {
+			want, ok := wantAnnotations[tool.Name]
+			if !ok {
+				t.Fatalf("unexpected advertised tool %q", tool.Name)
+			}
+			delete(wantAnnotations, tool.Name)
+			for hint, expected := range map[string]bool{
+				"readOnlyHint":    want.ReadOnlyHint,
+				"destructiveHint": want.DestructiveHint,
+				"openWorldHint":   want.OpenWorldHint,
+			} {
+				got, exists := tool.Annotations[hint]
+				if !exists {
 					t.Errorf("missing annotation %s", hint)
+				} else if got != expected {
+					t.Errorf("annotation %s = %t, want %t", hint, got, expected)
 				}
 			}
 			out, isErr := callTool(t, service, tool.Name, map[string]any{"unexpected": true})
@@ -1300,6 +1322,9 @@ func TestMCPAdvertisedToolsRejectUnknownArguments(t *testing.T) {
 				t.Fatalf("unexpected argument result = %v, isError = %v", out, isErr)
 			}
 		})
+	}
+	for name := range wantAnnotations {
+		t.Errorf("missing advertised tool %q", name)
 	}
 }
 
