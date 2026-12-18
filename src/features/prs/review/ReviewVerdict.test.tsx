@@ -37,8 +37,6 @@ describe("ReviewVerdict", () => {
     const security = screen.getByText("1 security");
     const correctness = screen.getByText("2 correctness");
     const tests = screen.getByText("1 tests");
-    expect(security.querySelector("svg")).not.toBeNull();
-    expect(correctness.querySelector("svg")).toBeNull();
     expect(
       security.compareDocumentPosition(correctness) &
         Node.DOCUMENT_POSITION_FOLLOWING,

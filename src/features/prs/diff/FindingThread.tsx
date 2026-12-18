@@ -21,8 +21,7 @@ const SEVERITY_RAIL: Record<ReviewSeverity, string> = {
 };
 
 /**
- * One review finding rendered under the line it cites. Text and severity only;
- * never a Reply control (nothing is published).
+ * One review finding rendered under the line it cites.
  */
 export function FindingThread({ finding }: { finding: ReviewFinding }) {
   const { artifact } = useReviewFindings();
@@ -51,7 +50,7 @@ export function FindingThread({ finding }: { finding: ReviewFinding }) {
         >
           {finding.severity}
         </span>
-        <FindingCategoryTag category={finding.category} />
+        <FindingCategoryTag category={finding.category} variant="thread" />
         {finding.anchored ? null : (
           <span className="shrink-0 text-micro text-fg-faint">
             no exact line

@@ -5,13 +5,28 @@ import { cx } from "../../../lib/cx";
  * Quiet category tag shared by the review index and finding threads. Security
  * uses stronger neutral text and a shield icon; no extra hue.
  */
-export function FindingCategoryTag({ category }: { category: string }) {
+export function FindingCategoryTag({
+  category,
+  variant,
+}: {
+  category: string;
+  variant: "index" | "thread";
+}) {
   const security = category === "security";
   return (
     <span
       className={cx(
-        "inline-flex h-4.5 shrink-0 items-center gap-1 rounded-sm border px-1 font-mono text-micro",
-        security ? "border-line-strong text-fg" : "border-line text-fg-muted",
+        "inline-flex shrink-0 items-center gap-1 text-micro",
+        variant === "index"
+          ? security
+            ? "text-fg-body"
+            : "text-fg-muted"
+          : cx(
+              "h-4.5 rounded-sm border px-1 font-mono",
+              security
+                ? "border-line-strong text-fg"
+                : "border-line text-fg-muted",
+            ),
       )}
     >
       {security ? <ShieldAlert className="size-3" aria-hidden /> : null}

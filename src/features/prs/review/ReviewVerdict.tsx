@@ -1,4 +1,4 @@
-import { ShieldAlert, ShieldCheck, TriangleAlert } from "lucide-react";
+import { ShieldCheck, TriangleAlert } from "lucide-react";
 import { cx } from "../../../lib/cx";
 import {
   REVIEW_CATEGORY_ORDER,
@@ -101,13 +101,10 @@ export function ReviewVerdict({ review }: { review: ReviewDocument }) {
               key={category}
               className={cx(
                 "inline-flex items-center gap-1",
-                category === "security" && "text-fg",
+                category === "security" && "text-fg-body",
               )}
             >
               {index > 0 ? <span aria-hidden="true">·</span> : null}
-              {category === "security" ? (
-                <ShieldAlert className="size-3" aria-hidden />
-              ) : null}
               {categoryCounts[category]} {category}
             </span>
           ))}

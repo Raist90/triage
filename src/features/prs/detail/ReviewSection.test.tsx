@@ -147,7 +147,7 @@ describe("ReviewSection", () => {
       onFocusFinding,
     });
 
-    expect(screen.getByText("Security · 1")).toBeDefined();
+    const securityGroup = screen.getByRole("group", { name: "Security · 1" });
     const securityRow = screen
       .getByText("Missing input bound")
       .closest("button")!;
@@ -157,7 +157,10 @@ describe("ReviewSection", () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(screen.getAllByText("Missing input bound")).toHaveLength(1);
-    expect(within(securityRow).getByText("security")).toBeDefined();
+    expect(within(securityGroup).getAllByRole("button")).toEqual([securityRow]);
+    expect(
+      within(securityRow).getByText("security").querySelector("svg"),
+    ).not.toBeNull();
     expect(within(blockingRow).getByText("correctness")).toBeDefined();
 
     fireEvent.click(within(securityRow).getByText("src/db.ts:9"));
