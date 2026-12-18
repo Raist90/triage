@@ -74,7 +74,7 @@ func (g *groundIndex) ground(finding Finding) (Finding, string) {
 		return finding, reasonNoEvidence
 	}
 
-	line, ok := findEvidenceLine(file, evidence, 0, 0)
+	line, ok := findEvidenceLine(file, evidence)
 	if !ok {
 		return finding, reasonEvidenceNotChanged
 	}
@@ -85,22 +85,19 @@ func (g *groundIndex) ground(finding Finding) (Finding, string) {
 	return finding, ""
 }
 
-func findEvidenceLine(file *groundFile, evidence string, start, end int) (int, bool) {
-	if line, ok := matchLine(file.NewLines, evidence, start, end); ok {
+func findEvidenceLine(file *groundFile, evidence string) (int, bool) {
+	if line, ok := matchLine(file.NewLines, evidence); ok {
 		return line, true
 	}
-	return matchLine(file.OldLines, evidence, start, end)
+	return matchLine(file.OldLines, evidence)
 }
 
-// matchLine returns the lowest matching line inside the optional range. File
-// order is the tie-breaker, so duplicate lines resolve the same way every run.
-func matchLine(lines map[int]string, evidence string, start, end int) (int, bool) {
+// matchLine returns the lowest matching line. File order is the tie-breaker,
+// so duplicate lines resolve the same way every run.
+func matchLine(lines map[int]string, evidence string) (int, bool) {
 	best := 0
 	for number, text := range lines {
 		if text != evidence {
-			continue
-		}
-		if start > 0 && (number < start || number > end) {
 			continue
 		}
 		if best == 0 || number < best {
