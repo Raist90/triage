@@ -19,7 +19,9 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
 - **Protocol.** `POST /mcp/rpc` bypasses Huma and is not in `openapi.json`.
   `internal/mcp` implements initialize/ping/tools/list/tools/call and ignores
   notifications. Tool failures return `isError: true` with a JSON error object
-  carrying a stable `code` and `message`.
+  carrying a stable `code` and `message`. Tool descriptors advertise
+  read-only, destructive and open-world hints. Unknown arguments in closed
+  schema objects return `invalid_input` before the handler runs.
 - **Tools.** `list_prs`, `get_pr`, `get_diff`, `start_review`, `read_brief`,
   `save_review`, `delete_finding`, `clear_review`, `add_context`,
   `remove_context`, `write_explain`. Every PR tool requires a repo tracked in
@@ -111,7 +113,9 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
 - **Artifacts.** `~/.triage/artifacts/<owner>/<repo>/<number>/<sha>/<action>.json`
   with action ids `review` and `explain`. MCP artifacts set `origin: "mcp"`,
   an optional display-only `signature` (trimmed, 80 runes), an empty model and
-  prompt version, zero usage, and the server timestamp. Older artifacts keep
+  prompt version, zero usage, and the server timestamp. The `write_explain`
+  result returns the artifact action, head SHA, timestamp, origin and optional
+  signature. The full Markdown is stored on the artifact. Older artifacts keep
   their model and prompt version and an empty origin reads as `app`.
 - **HTTP.** `GET /pr/{owner}/{repo}/{n}/artifacts/{kind}` (review or explain)
   returns the current-head artifact, the latest stale one with `stale: true`,

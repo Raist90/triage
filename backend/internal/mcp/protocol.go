@@ -41,14 +41,23 @@ type ToolHandler func(ctx context.Context, args json.RawMessage) (any, error)
 type Tool struct {
 	Name        string
 	Description string
-	InputSchema any
+	InputSchema map[string]any
+	Annotations *ToolAnnotations
 	Handler     ToolHandler
 }
 
+// ToolAnnotations describe the side effects and scope of a tool to a harness.
+type ToolAnnotations struct {
+	ReadOnlyHint    bool `json:"readOnlyHint"`
+	DestructiveHint bool `json:"destructiveHint"`
+	OpenWorldHint   bool `json:"openWorldHint"`
+}
+
 type toolDescriptor struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	InputSchema any    `json:"inputSchema"`
+	Name        string           `json:"name"`
+	Description string           `json:"description"`
+	InputSchema map[string]any   `json:"inputSchema"`
+	Annotations *ToolAnnotations `json:"annotations,omitempty"`
 }
 
 // Service holds registered tools and dispatches JSON-RPC frames.
@@ -136,6 +145,7 @@ func (s *Service) Handle(ctx context.Context, frame []byte) ([]byte, bool) {
 				Name:        tool.Name,
 				Description: tool.Description,
 				InputSchema: tool.InputSchema,
+				Annotations: tool.Annotations,
 			})
 		}
 		return encodeResponse(req.ID, map[string]any{"tools": tools}, nil)
@@ -183,7 +193,11 @@ func (s *Service) callTool(ctx context.Context, id json.RawMessage, raw json.Raw
 		args = json.RawMessage("{}")
 	}
 
-	value, err := tool.Handler(ctx, args)
+	var value any
+	err := rejectUnknownArguments(args, tool.InputSchema, "arguments")
+	if err == nil {
+		value, err = tool.Handler(ctx, args)
+	}
 	if err != nil {
 		var toolErr *Error
 		if !errors.As(err, &toolErr) {

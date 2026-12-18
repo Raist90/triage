@@ -632,7 +632,15 @@ type writeExplainArgs struct {
 }
 
 type writeExplainResult struct {
-	Artifact actions.Artifact `json:"artifact"`
+	Artifact explainArtifactMetadata `json:"artifact"`
+}
+
+type explainArtifactMetadata struct {
+	ActionID  string    `json:"action"`
+	SHA       string    `json:"sha"`
+	CreatedAt time.Time `json:"createdAt"`
+	Origin    string    `json:"origin"`
+	Signature string    `json:"signature,omitempty"`
 }
 
 func (s *Server) mcpWriteExplain(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -675,7 +683,13 @@ func (s *Server) mcpWriteExplain(ctx context.Context, raw json.RawMessage) (any,
 	if err := s.artifacts.Put(tracked.Owner, tracked.Name, number, artifact); err != nil {
 		return nil, mcp.Errorf("internal_error", "failed to store explanation: %v", err)
 	}
-	return writeExplainResult{Artifact: artifact}, nil
+	return writeExplainResult{Artifact: explainArtifactMetadata{
+		ActionID:  artifact.ActionID,
+		SHA:       artifact.SHA,
+		CreatedAt: artifact.CreatedAt,
+		Origin:    artifact.Origin,
+		Signature: artifact.Signature,
+	}}, nil
 }
 
 func (s *Server) reviewTarget(rawRepo string, number int) (config.Repo, int, error) {

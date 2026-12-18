@@ -1271,6 +1271,57 @@ func TestMCPStartReviewTruncatedSectionManifest(t *testing.T) {
 	}
 }
 
+func TestMCPAdvertisedToolsRejectUnknownArguments(t *testing.T) {
+	service := (&Server{}).newMCPService()
+	raw, _ := service.Handle(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	var response struct {
+		Result struct {
+			Tools []struct {
+				Name        string
+				Annotations map[string]bool
+			}
+		}
+	}
+	if err := json.Unmarshal(raw, &response); err != nil {
+		t.Fatal(err)
+	}
+	if len(response.Result.Tools) == 0 {
+		t.Fatal("tools/list returned no tools")
+	}
+	for _, tool := range response.Result.Tools {
+		t.Run(tool.Name, func(t *testing.T) {
+			for _, hint := range []string{"readOnlyHint", "destructiveHint", "openWorldHint"} {
+				if _, exists := tool.Annotations[hint]; !exists {
+					t.Errorf("missing annotation %s", hint)
+				}
+			}
+			out, isErr := callTool(t, service, tool.Name, map[string]any{"unexpected": true})
+			if !isErr || toolErrorCode(t, out) != "invalid_input" || !strings.Contains(fmt.Sprint(out), "unknown field") {
+				t.Fatalf("unexpected argument result = %v, isError = %v", out, isErr)
+			}
+		})
+	}
+}
+
+func TestMCPSaveReviewRejectsUnknownNestedArguments(t *testing.T) {
+	service := (&Server{}).newMCPService()
+	for _, tc := range []struct {
+		field string
+		value any
+		path  string
+	}{
+		{"verdict", map[string]any{"overridden": true}, "arguments.verdict"},
+		{"findings", []map[string]any{{"line": 1}}, "arguments.findings[0]"},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			out, isErr := callTool(t, service, "save_review", map[string]any{tc.field: tc.value})
+			if !isErr || toolErrorCode(t, out) != "invalid_input" || !strings.Contains(fmt.Sprint(out), tc.path+" contains unknown field") {
+				t.Fatalf("unexpected nested argument result = %v, isError = %v", out, isErr)
+			}
+		})
+	}
+}
+
 func TestMCPWriteExplainAndArtifactRoute(t *testing.T) {
 	api := newTestAPI(t)
 	out, isErr := callTool(t, api.server.mcp, "write_explain", map[string]any{
@@ -1293,8 +1344,13 @@ func TestMCPWriteExplainAndArtifactRoute(t *testing.T) {
 		t.Fatalf("write_explain error = %v", out)
 	}
 	artifact := out["artifact"].(map[string]any)
-	if artifact["origin"] != "mcp" || len([]rune(artifact["signature"].(string))) != 80 {
+	if artifact["origin"] != "mcp" || artifact["sha"] != api.head ||
+		artifact["createdAt"] == nil || len([]rune(artifact["signature"].(string))) != 80 {
 		t.Fatalf("artifact = %v", artifact)
+	}
+
+	if _, ok := artifact["markdown"]; ok {
+		t.Fatalf("write_explain echoed stored markdown: %v", artifact)
 	}
 
 	// Artifact read route: current then stale then empty.
