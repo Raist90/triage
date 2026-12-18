@@ -109,7 +109,7 @@ func (s *Server) newMCPService() *mcp.Service {
 						"claim":          stringSchema("What is wrong and why."),
 						"suggestion":     stringSchema("Optional fix."),
 						"file":           stringSchema("Changed file path."),
-						"evidence":       stringSchema("One exact changed line copied from the diff."),
+						"evidence":       stringSchema("One changed source line from the diff, without the leading + or - diff marker."),
 						"guideline":      stringSchema("Optional guideline file."),
 						"guidelineQuote": stringSchema("Exact rule quoted from the guidelines for conventions findings."),
 					}, "severity", "category", "title", "claim", "file", "evidence"),

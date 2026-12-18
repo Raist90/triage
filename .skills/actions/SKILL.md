@@ -43,7 +43,7 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
 - **Review brief.** `start_review` refreshes PR metadata, ensures the worktree
   at the current head, writes the untrusted data sections under
   `~/.triage/briefs/<owner>/<repo>/<number>/<sha>/` (mode `0700` directories,
-  `0600` files) and returns a compact `ReviewBrief` manifest with the version 8
+  `0600` files) and returns a compact `ReviewBrief` manifest with the version 9
   guide in `internal/review/guide.go`, PR metadata, worktree and brief paths,
   context (full when it fits the compact 8 KB manifest budget, otherwise a
   preview plus entry count) and a `sections` list of `instructions`,
@@ -74,9 +74,10 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   mismatch), loads the cached diff and worktree guideline documents, and passes
   the submitted review through `review.Sanitize` with `review.Grounding`. A
   convention finding may quote an exact rule from any guideline document; the
-  server labels the matched path. The model supplies one exact changed line as
-  `evidence`; the server resolves the line, assigns IDs, dedupes and verifies
-  guideline quotes, and owns `safeToMerge`. Every validated, distinct finding
+  server labels the matched path. The model quotes one changed source line as
+  `evidence` and omits the leading diff marker. The server resolves the line,
+  assigns IDs, dedupes, verifies guideline quotes, and owns `safeToMerge`.
+  Every validated, distinct finding
   is kept with no finding-count cap; only duplicates and ungrounded or invalid
   findings are dropped. A dropped finding that claimed to block keeps the
   verdict unsafe, and an empty review only becomes safe when nothing was
