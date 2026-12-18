@@ -32,7 +32,7 @@ type PRDetailBarProps = {
 };
 
 /**
- * The one identity bar: repository, number, branch and the pane controls.
+ * The detail bar: repository, number, branch and the pane controls.
  * Review state belongs to the review bar, so it is not printed here.
  */
 export function PRDetailBar({

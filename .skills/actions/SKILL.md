@@ -60,7 +60,7 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   worktree in parallel, and to pass their returned findings directly to
   `save_review` instead of re-reading lines or sections to verify them.
 - **Guidelines.** `review.GuidelineDocs` reads `AGENTS.md`, `CLAUDE.md`,
-  `CONTRIBUTING.md`, `.github/CONTRIBUTING.md` and every
+  `CONTRIBUTING.md`, `.github/CONTRIBUTING.md`, `docs/GLOSSARY.md` and every
   `.skills/<name>/SKILL.md` sorted by path, each file capped at 64 KB.
   `guidelines.md` starts with the path and first heading of every document,
   then the rendered documents within the effort budget. `start_review` and
