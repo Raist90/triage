@@ -288,6 +288,38 @@
         ],
         "type": "object"
       },
+      "DismissedFinding": {
+        "additionalProperties": false,
+        "properties": {
+          "checkedHead": {
+            "type": "string"
+          },
+          "dismissedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "finding": {
+            "$ref": "#/components/schemas/Finding"
+          },
+          "headSHA": {
+            "type": "string"
+          },
+          "invalidatedHead": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "finding",
+          "headSHA",
+          "checkedHead",
+          "dismissedAt"
+        ],
+        "type": "object"
+      },
       "DraftRequest": {
         "additionalProperties": false,
         "properties": {
@@ -530,6 +562,10 @@
             "type": "string"
           },
           "id": {
+            "type": "string"
+          },
+          "key": {
+            "description": "Stable finding key across heads",
             "type": "string"
           },
           "line": {
@@ -1055,6 +1091,12 @@
       "Review": {
         "additionalProperties": false,
         "properties": {
+          "dismissed": {
+            "items": {
+              "$ref": "#/components/schemas/DismissedFinding"
+            },
+            "type": "array"
+          },
           "dropped": {
             "items": {
               "$ref": "#/components/schemas/DroppedFinding"
@@ -2335,6 +2377,85 @@
         ]
       }
     },
+    "/pr/{owner}/{repo}/{number}/review/dismissed/{key}": {
+      "delete": {
+        "description": "Removes the durable dismissal so a later review can report the concern again.",
+        "operationId": "restore-finding",
+        "parameters": [
+          {
+            "description": "Repository owner",
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "description": "Repository owner",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Repository name",
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "description": "Repository name",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Pull request number",
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "description": "Pull request number",
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Stable finding key, such as K1",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "Stable finding key, such as K1",
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Review"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Restore a dismissed review finding by stable key",
+        "tags": [
+          "prs"
+        ]
+      }
+    },
     "/pr/{owner}/{repo}/{number}/review/draft": {
       "delete": {
         "operationId": "discard-review-draft",
@@ -2473,6 +2594,85 @@
           }
         },
         "summary": "Publish review findings as one pending review on GitHub",
+        "tags": [
+          "prs"
+        ]
+      }
+    },
+    "/pr/{owner}/{repo}/{number}/review/findings/{findingID}/dismiss": {
+      "post": {
+        "description": "User-only durable dismissal. Removes the finding from active findings and tells future review briefs to avoid it until the cited code changes.",
+        "operationId": "dismiss-finding",
+        "parameters": [
+          {
+            "description": "Repository owner",
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "description": "Repository owner",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Repository name",
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "description": "Repository name",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Pull request number",
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "description": "Pull request number",
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Current-head finding id, such as F1",
+            "in": "path",
+            "name": "findingID",
+            "required": true,
+            "schema": {
+              "description": "Current-head finding id, such as F1",
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Review"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Dismiss one current-head review finding and remember it across heads",
         "tags": [
           "prs"
         ]

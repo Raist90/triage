@@ -8,6 +8,7 @@ import type {
   PRDetailResponse,
   PRDiffResponse,
   PRListResponse,
+  ReviewDocument,
   ReviewDraftResponse,
   ReviewEvent,
 } from "./types";
@@ -229,6 +230,30 @@ export function discardReviewDraft({
   return request<{ cleared: number }>(`${prPath(repo, number)}/review/draft`, {
     method: "DELETE",
   });
+}
+
+/** Dismiss one current-head finding so future reviews steer away from it. */
+export function dismissFinding({
+  repo,
+  number,
+  findingID,
+}: PROptions & { findingID: string }): Promise<ReviewDocument> {
+  return request<ReviewDocument>(
+    `${prPath(repo, number)}/review/findings/${encodeURIComponent(findingID)}/dismiss`,
+    { method: "POST" },
+  );
+}
+
+/** Restore one dismissal by stable key so a later review can report it again. */
+export function restoreFinding({
+  repo,
+  number,
+  key,
+}: PROptions & { key: string }): Promise<ReviewDocument> {
+  return request<ReviewDocument>(
+    `${prPath(repo, number)}/review/dismissed/${encodeURIComponent(key)}`,
+    { method: "DELETE" },
+  );
 }
 
 export function getArtifact({

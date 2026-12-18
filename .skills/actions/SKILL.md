@@ -27,7 +27,8 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   section name through the stored brief manifest and returns a bounded line
   slice from a byte offset (`nextOffset` resumes, even mid-line after the 16 KB
   cap), never a model-supplied path. No MCP tool publishes, comments, submits,
-  merges or otherwise writes to GitHub.
+  merges or otherwise writes to GitHub. There is no MCP dismiss or restore tool;
+  only the user dismisses or restores findings through the HTTP routes below.
 - **Effort.** `start_review` takes `effort` as `low`, `balanced` or `high`;
   missing or empty means `balanced`, and any other value is `invalid_input`.
   Every effort covers all five review lenses and reports every distinct
@@ -41,15 +42,20 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
 - **Review brief.** `start_review` refreshes PR metadata, ensures the worktree
   at the current head, writes the untrusted data sections under
   `~/.triage/briefs/<owner>/<repo>/<number>/<sha>/` (mode `0700` directories,
-  `0600` files) and returns a compact `ReviewBrief` manifest with the version 8
+  `0600` files) and returns a compact `ReviewBrief` manifest with the version 9
   guide in `internal/review/guide.go`, PR metadata, worktree and brief paths,
   context (full when it fits the compact 8 KB manifest budget, otherwise a
   preview plus entry count) and a `sections` list of `instructions`,
   `guidelines`, `context`, `changed-files` and `diff` files with byte, line,
-  truncated and omitted metadata. The manifest bounds the PR title, notes and
+  truncated and omitted metadata, plus `dismissed-findings` when active
+  dismissals exist. The manifest bounds the PR title, notes and
   omitted file lists, and records anything it had to cut in `notes`. Per-effort
   budgets are guidelines / diff: low 8/40 KB, balanced 16/72 KB, high
-  12/144 KB. `get_diff` keeps the high budgets. The `diff` section is the real
+  12/144 KB. `dismissed-findings` has an 8 KB budget and omits entries that do
+  not fit in its `omitted` metadata and in `notes`; it lists only active
+  dismissals as untrusted blocks with key, severity, category, file, line, title
+  and claim. Expired dismissals are omitted so the reviewer can report the
+  concern again. `get_diff` keeps the high budgets. The `diff` section is the real
   unified git diff, with source patches ordered before generated output and
   lockfiles. Patches that do not fit are listed in the section `omitted`
   metadata, so the harness knows which files were left out without fetching
@@ -79,15 +85,24 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   findings are dropped. A dropped finding that claimed to block keeps the
   verdict unsafe, and an empty review only becomes safe when nothing was
   dropped or left unverified. Dropped findings and reasons stay in the
-  artifact. `save_review` returns only `safeToMerge`, `summary`, `kept`,
-  `dropped`, `unverified`, distinct `droppedReasons` and kept finding
-  summaries with IDs. A second save at the same head returns `review_exists`
-  unless `replace` is true. Replacing a review preserves IDs for findings that
-  match the previous review and allocates fresh non-colliding IDs for new
-  findings, so published comment markers never suppress a replacement.
-  `delete_finding` keeps remaining IDs stable,
-  reapplies `review.ApplyVerdictRule` and returns `removed`, `kept`,
-  `safeToMerge` and `overridden`.
+  artifact. `start_review` and `save_review` first reconcile dismissals in the
+  review worktree and persist the ledger: active entries shift their line
+  ranges across unrelated edits, while an overlapping changed old range, a
+  removed file or a renamed file sets `invalidatedHead` permanently. `save_review`
+  assigns or carries stable finding keys before splitting active dismissal
+  matches out of the sanitized findings; matched findings are not counted as
+  dropped, omitted or unverified, and `save_review` returns a `dismissed` count
+  for matches filtered in that call. `save_review` returns only `safeToMerge`,
+  `summary`, `kept`, `dismissed` (omitted when zero), `dropped`, `unverified`,
+  distinct `droppedReasons` and kept finding summaries with IDs. A second save
+  at the same head returns `review_exists` unless `replace` is true. Replacing
+  a review preserves IDs for findings that match the previous review and
+  allocates fresh non-colliding IDs for new findings, treating IDs in the
+  previous artifact's `dismissed` list as occupied, so published comment
+  markers never suppress a replacement. `delete_finding` keeps remaining IDs
+  stable, reapplies `review.ApplyVerdictRule` and returns `removed`, `kept`,
+  `safeToMerge` and `overridden`; it is a single-artifact mutation with no
+  durable memory.
 - **Worktrees and briefs.** Worktree root is
   `~/.triage/worktrees/<owner>/<repo>/<number>`. The worktree and brief live
   from `start_review` until a successful `save_review`, a `clear_review` or
@@ -112,11 +127,27 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   with action ids `review` and `explain`. MCP artifacts set `origin: "mcp"`,
   an optional display-only `signature` (trimmed, 80 runes), an empty model and
   prompt version, zero usage, and the server timestamp. Older artifacts keep
-  their model and prompt version and an empty origin reads as `app`.
+  their model and prompt version and an empty origin reads as `app`. Review
+  findings carry a stable `key` such as `K1`; the artifact mirrors the PR's
+  dismissals in `dismissed`, including expired entries with `invalidatedHead`.
+- **Dismissals.** `internal/dismissstore` stores a user-only dismissal ledger
+  at `~/.triage/dismissals/<owner>/<repo>/<number>.json` (mode `0600`, atomic
+  writes, independent of artifact clearing). Entries share the artifact's
+  `DismissedFinding` shape: key, finding snapshot, `headSHA`, `checkedHead`,
+  optional `invalidatedHead` and `dismissedAt`. Active entries suppress matching
+  findings on `save_review` and appear in the `dismissed-findings` brief
+  section; an entry expires when the cited hunk changes or the file is removed
+  or renamed, and stays expired until a fresh user dismissal or restore.
+  Only the user dismisses or restores.
 - **HTTP.** `GET /pr/{owner}/{repo}/{n}/artifacts/{kind}` (review or explain)
   returns the current-head artifact, the latest stale one with `stale: true`,
   or an empty object. A provider failure while resolving the head is returned
   as an error instead of claiming an older artifact is current. `POST .../review/draft` takes only `replace` and reads the
   current-head review artifact directly. `DELETE .../review/draft` discards the
   pending review; `POST /artifacts/clear` and `POST /worktrees/clear` clear
-  runtime state.
+  runtime state. `POST .../review/findings/{findingID}/dismiss` moves a
+  current-head finding into the ledger and artifact `dismissed`; `DELETE
+.../review/dismissed/{key}` removes the ledger and artifact entries without
+  reinserting the finding. Both refresh the head, return the updated review and
+  return `not_found` for unknown findings or keys and `review_stale` for a
+  stale artifact.

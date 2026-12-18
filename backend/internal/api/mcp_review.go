@@ -58,6 +58,10 @@ func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, 
 	if err != nil {
 		return nil, worktreeToolError(err)
 	}
+	ledger, err := s.reconcileDismissals(ctx, tracked.Owner, tracked.Name, number, info.Dir, pr.HeadSHA)
+	if err != nil {
+		return nil, mcp.Errorf("internal_error", "failed to reconcile dismissals: %v", err)
+	}
 	unified, err := s.loadDiff(ctx, tracked.Owner, tracked.Name, number, pr.HeadSHA, true)
 	if err != nil {
 		return nil, mcpToolError(s.providerError(err))
@@ -83,13 +87,27 @@ func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, 
 	}
 	changedJSON = append(changedJSON, '\n')
 
-	dir, stored, err := s.briefs.Write(tracked.Owner, tracked.Name, number, pr.HeadSHA, []briefstore.File{
+	briefFiles := []briefstore.File{
 		{Name: "instructions", Filename: "instructions.md", Body: instructions},
 		{Name: "guidelines", Filename: "guidelines.md", Body: guidelinesText.Text, Truncated: guidelinesText.Truncated, Omitted: guidelinesText.Omitted},
 		{Name: "context", Filename: "context.md", Body: contextMarkdown},
 		{Name: "changed-files", Filename: "changed-files.json", Body: string(changedJSON)},
 		{Name: "diff", Filename: "diff.patch", Body: diffText.Text, Truncated: diffText.Truncated, Omitted: diffText.Omitted},
-	})
+	}
+	if active := activeDismissals(ledger); len(active) > 0 {
+		dismissedText := review.BuildDismissedFindings(active, dismissedFindingsBudget)
+		briefFiles = append(briefFiles, briefstore.File{
+			Name:      "dismissed-findings",
+			Filename:  "dismissed-findings.md",
+			Body:      dismissedText.Text,
+			Truncated: dismissedText.Truncated,
+			Omitted:   dismissedText.Omitted,
+		})
+		if len(dismissedText.Omitted) > 0 {
+			notes = append(notes, "dismissed findings omitted to fit the brief budget: "+strings.Join(dismissedText.Omitted, ", "))
+		}
+	}
+	dir, stored, err := s.briefs.Write(tracked.Owner, tracked.Name, number, pr.HeadSHA, briefFiles)
 	if err != nil {
 		return nil, mcp.Errorf("internal_error", "failed to write review brief: %v", err)
 	}
@@ -143,7 +161,18 @@ const (
 	manifestMaxOmittedPathRunes = 200
 	manifestMaxNoteRunes        = 400
 	manifestMaxNotes            = 8
+	dismissedFindingsBudget     = 8 << 10
 )
+
+func activeDismissals(entries []review.DismissedFinding) []review.DismissedFinding {
+	active := make([]review.DismissedFinding, 0, len(entries))
+	for _, entry := range entries {
+		if entry.InvalidatedHead == "" {
+			active = append(active, entry)
+		}
+	}
+	return active
+}
 
 // compactManifest bounds every variable field in the compact review manifest,
 // then drops optional content until the whole response fits manifestBudget.
@@ -386,6 +415,7 @@ type saveReviewResult struct {
 	SafeToMerge    bool           `json:"safeToMerge"`
 	Summary        string         `json:"summary,omitempty"`
 	Kept           int            `json:"kept"`
+	Dismissed      int            `json:"dismissed,omitempty"`
 	Dropped        int            `json:"dropped"`
 	Unverified     int            `json:"unverified"`
 	DroppedReasons []string       `json:"droppedReasons,omitempty"`
@@ -450,6 +480,10 @@ func (s *Server) mcpSaveReview(ctx context.Context, raw json.RawMessage) (any, e
 	if err != nil {
 		return nil, worktreeToolError(err)
 	}
+	ledger, err := s.reconcileDismissals(ctx, tracked.Owner, tracked.Name, number, info.Dir, pr.HeadSHA)
+	if err != nil {
+		return nil, mcp.Errorf("internal_error", "failed to reconcile dismissals: %v", err)
+	}
 	unified, err := s.loadDiff(ctx, tracked.Owner, tracked.Name, number, pr.HeadSHA, false)
 	if err != nil {
 		return nil, mcpToolError(s.providerError(err))
@@ -462,9 +496,36 @@ func (s *Server) mcpSaveReview(ctx context.Context, raw json.RawMessage) (any, e
 	grounding := review.Grounding{Files: files, Guidelines: guidelineDocs}
 
 	sanitized := review.Sanitize(submitted, grounding)
+	var previousFindings []review.Finding
+	var previousDismissed []review.DismissedFinding
 	if exists && previous != nil && previous.Review != nil {
-		preserveFindingIDs(sanitized.Findings, previous.Review.Findings)
+		previousFindings = previous.Review.Findings
+		previousDismissed = previous.Review.Dismissed
 	}
+	sanitized.Findings = review.AssignFindingKeys(sanitized.Findings, previousFindings, previousDismissed, ledger)
+	if exists && previous != nil && previous.Review != nil {
+		preserveFindingIDs(sanitized.Findings, previous.Review.Findings, previous.Review.Dismissed)
+	}
+	active := activeDismissals(ledger)
+	dismissedCount := 0
+	keptFindings := make([]review.Finding, 0, len(sanitized.Findings))
+	for _, finding := range sanitized.Findings {
+		matched := false
+		for _, entry := range active {
+			if review.MatchesDismissal(finding, entry) {
+				matched = true
+				break
+			}
+		}
+		if matched {
+			dismissedCount++
+			continue
+		}
+		keptFindings = append(keptFindings, finding)
+	}
+	sanitized.Findings = keptFindings
+	sanitized.Dismissed = ledger
+	applyDismissalVerdictRule(&sanitized)
 	artifact := actions.Artifact{
 		ActionID:  "review",
 		SHA:       pr.HeadSHA,
@@ -506,6 +567,7 @@ func (s *Server) mcpSaveReview(ctx context.Context, raw json.RawMessage) (any, e
 		SafeToMerge:    sanitized.Verdict.SafeToMerge,
 		Summary:        sanitized.Verdict.Summary,
 		Kept:           len(sanitized.Findings),
+		Dismissed:      dismissedCount,
 		Dropped:        len(sanitized.Dropped),
 		Unverified:     sanitized.Unverified,
 		DroppedReasons: reasons,
@@ -692,10 +754,11 @@ func (s *Server) reviewTarget(rawRepo string, number int) (config.Repo, int, err
 // preserveFindingIDs keeps IDs for findings that already existed in the review
 // being replaced and allocates fresh IDs for new findings. Published comment
 // markers are keyed by finding ID only, so reusing an old ID for a different
-// finding would let publish skip it.
-func preserveFindingIDs(findings []review.Finding, previous []review.Finding) {
+// finding would let publish skip it. IDs in the previous artifact's Dismissed
+// list are occupied because they may also have published markers.
+func preserveFindingIDs(findings []review.Finding, previous []review.Finding, previousDismissed []review.DismissedFinding) {
 	previousIDs := make(map[string]string, len(previous))
-	used := map[string]bool{}
+	occupied := map[string]bool{}
 	maxID := 0
 	for _, finding := range previous {
 		if number, ok := findingIDNumber(finding.ID); ok && number > maxID {
@@ -704,14 +767,22 @@ func preserveFindingIDs(findings []review.Finding, previous []review.Finding) {
 		if finding.ID == "" {
 			continue
 		}
-		used[finding.ID] = true
+		occupied[finding.ID] = true
 		key := findingIdentity(finding)
 		if _, exists := previousIDs[key]; !exists {
 			previousIDs[key] = finding.ID
 		}
 	}
+	for _, entry := range previousDismissed {
+		if number, ok := findingIDNumber(entry.Finding.ID); ok && number > maxID {
+			maxID = number
+		}
+		if entry.Finding.ID != "" {
+			occupied[entry.Finding.ID] = true
+		}
+	}
 	assigned := make([]string, len(findings))
-	used = map[string]bool{}
+	used := map[string]bool{}
 	for index, finding := range findings {
 		if id, ok := previousIDs[findingIdentity(finding)]; ok && !used[id] {
 			assigned[index] = id
@@ -723,7 +794,7 @@ func preserveFindingIDs(findings []review.Finding, previous []review.Finding) {
 		if assigned[index] != "" {
 			continue
 		}
-		for used[fmt.Sprintf("F%d", next)] {
+		for used[fmt.Sprintf("F%d", next)] || occupied[fmt.Sprintf("F%d", next)] {
 			next++
 		}
 		id := fmt.Sprintf("F%d", next)

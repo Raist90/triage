@@ -72,7 +72,7 @@ func (s *Server) newMCPService() *mcp.Service {
 			map[string]any{
 				"repo":    stringSchema("Tracked owner/name repository."),
 				"number":  integerSchema("Pull request number."),
-				"section": stringEnumSchema([]string{"instructions", "guidelines", "context", "changed-files", "diff"}, "Section name from the start_review manifest."),
+				"section": stringEnumSchema([]string{"instructions", "guidelines", "context", "changed-files", "diff", "dismissed-findings"}, "Section name from the start_review manifest."),
 				"offset":  map[string]any{"type": "integer", "minimum": 0, "description": "0-based byte offset into the section; defaults to 0. Use nextOffset from the previous result to continue."},
 				"limit":   map[string]any{"type": "integer", "minimum": 1, "maximum": 240, "description": "Maximum lines to return; defaults to 120, capped at 240."},
 			},

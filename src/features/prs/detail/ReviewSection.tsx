@@ -1,5 +1,12 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { X } from "lucide-react";
 import { StatusIcon } from "../../../components/StatusBadge";
-import { Button } from "../../../components/ui";
+import { Button, IconButton } from "../../../components/ui";
+import {
+  describeError,
+  dismissFinding,
+  restoreFinding,
+} from "../../../lib/api";
 import { cx } from "../../../lib/cx";
 import type {
   ActionArtifact,
@@ -44,8 +51,28 @@ export function ReviewSection({
   comments: InlineComment[];
   onFocusFinding: (finding: ReviewFinding) => void;
 }) {
+  const queryClient = useQueryClient();
   const current = stale ? undefined : artifact?.review;
   const provenance = artifactProvenance(artifact);
+
+  const invalidateReview = () => {
+    void queryClient.invalidateQueries({
+      queryKey: ["pr-artifact", pr.repo, pr.number, "review"],
+    });
+  };
+
+  const dismiss = useMutation({
+    mutationFn: (findingID: string) =>
+      dismissFinding({ repo: pr.repo, number: pr.number, findingID }),
+    onSuccess: invalidateReview,
+  });
+  const restore = useMutation({
+    mutationFn: (key: string) =>
+      restoreFinding({ repo: pr.repo, number: pr.number, key }),
+    onSuccess: invalidateReview,
+  });
+  const busy = dismiss.isPending || restore.isPending;
+  const failure = dismiss.error ?? restore.error;
 
   return (
     <section aria-label="Review">
@@ -77,24 +104,36 @@ export function ReviewSection({
           {current.findings.length > 0 ? (
             <div className="mt-2 flex flex-col">
               {current.findings.map((finding) => (
-                <button
+                <div
                   key={finding.id}
-                  type="button"
-                  onClick={() => onFocusFinding(finding)}
-                  title={`${finding.file}:${finding.line} · ${finding.title}`}
                   className={cx(
-                    "relative flex flex-col gap-0.5 border-b border-line/55 py-1.5 pr-0 pl-3 text-left last:border-b-0",
+                    "relative flex items-start gap-1 border-b border-line/55 pr-0 pl-3 last:border-b-0",
                     "before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full",
                     SEVERITY_RAIL[finding.severity] ?? "before:bg-line-strong",
                   )}
                 >
-                  <span className="truncate font-mono text-micro text-fg-faint">
-                    {finding.file}:{finding.line}
-                  </span>
-                  <span className="truncate text-meta text-fg-body">
-                    {finding.title}
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => onFocusFinding(finding)}
+                    title={`${finding.file}:${finding.line} · ${finding.title}`}
+                    className="flex min-w-0 flex-1 flex-col gap-0.5 py-1.5 pr-1 text-left"
+                  >
+                    <span className="truncate font-mono text-micro text-fg-faint">
+                      {finding.file}:{finding.line}
+                    </span>
+                    <span className="truncate text-meta text-fg-body">
+                      {finding.title}
+                    </span>
+                  </button>
+                  <IconButton
+                    label={`Dismiss ${finding.title}`}
+                    disabled={busy}
+                    onClick={() => dismiss.mutate(finding.id)}
+                    className="mt-1 size-6"
+                  >
+                    <X className="size-3.5" aria-hidden />
+                  </IconButton>
+                </div>
               ))}
             </div>
           ) : (
@@ -119,6 +158,49 @@ export function ReviewSection({
                 ? ` (${current.unverifiedBlocking} blocking, verdict stays conservative)`
                 : ""}
               .
+            </p>
+          ) : null}
+
+          {current.dismissed && current.dismissed.length > 0 ? (
+            <div className="mt-2">
+              <p className="mb-1 text-micro font-medium tracking-[0.08em] text-fg-faint uppercase">
+                Dismissed ({current.dismissed.length})
+              </p>
+              <div className="flex flex-col">
+                {current.dismissed.map((entry) => (
+                  <div
+                    key={entry.key}
+                    className="flex items-center gap-1 border-b border-line/55 py-1.5 pl-3 last:border-b-0"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <span className="block truncate font-mono text-micro text-fg-faint">
+                        {entry.finding.file}:{entry.finding.line}
+                      </span>
+                      <span className="block truncate text-meta text-fg-body">
+                        {entry.finding.title}
+                      </span>
+                      {entry.invalidatedHead ? (
+                        <span className="block text-micro text-fg-faint">
+                          Code changed since dismissal.
+                        </span>
+                      ) : null}
+                    </div>
+                    <Button
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => restore.mutate(entry.key)}
+                    >
+                      Restore
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {failure ? (
+            <p role="alert" className="mt-2 text-meta text-danger">
+              {describeError(failure)}
             </p>
           ) : null}
 
