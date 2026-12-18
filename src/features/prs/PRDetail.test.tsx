@@ -88,7 +88,7 @@ const reviewArtifact: ArtifactResponse = {
         {
           id: "finding-1",
           anchored: true,
-          category: "risk",
+          category: "correctness",
           claim: "The early return skips commit.",
           file: "src/app.ts",
           line: 2,

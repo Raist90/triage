@@ -5,8 +5,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/Raist90/triage/backend/internal/review"
 )
 
 func sampleArtifact() Artifact {
@@ -189,5 +192,34 @@ func TestArtifactStoreUpdate(t *testing.T) {
 	}
 	if _, err := store.Update("owner", "name", 5, "aaaaaaa", "review", func(*Artifact) error { return errors.New("no") }); err == nil {
 		t.Fatal("mutate error was swallowed")
+	}
+}
+
+func TestArtifactStoreNormalizesLegacyRiskCategoryOnRead(t *testing.T) {
+	dir := t.TempDir()
+	store := NewStore(dir)
+	path := filepath.Join(dir, "owner", "name", "5", "aaaaaaa", "review.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	legacy := `{
+		"action": "review", "sha": "aaaaaaa", "createdAt": "2026-06-15T12:00:00Z",
+		"review": {"verdict": {"safeToMerge": true}, "findings": [
+			{"id": "F1", "severity": "warning", "category": "risk", "title": "t", "claim": "c", "file": "a.go", "line": 1, "anchored": true}
+		]}
+	}`
+	if err := os.WriteFile(path, []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := store.Get("owner", "name", 5, "aaaaaaa", "review")
+	if !ok || got.Review == nil || len(got.Review.Findings) != 1 {
+		t.Fatalf("got = %+v ok = %v", got, ok)
+	}
+	if got.Review.Findings[0].Category != review.CategoryCorrectness {
+		t.Fatalf("category = %q, want correctness", got.Review.Findings[0].Category)
+	}
+	data, _ := os.ReadFile(path)
+	if !strings.Contains(string(data), `"category": "risk"`) {
+		t.Fatal("read rewrote the stored artifact file")
 	}
 }

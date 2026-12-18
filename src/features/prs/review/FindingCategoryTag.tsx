@@ -1,0 +1,21 @@
+import { ShieldAlert } from "lucide-react";
+import { cx } from "../../../lib/cx";
+
+/**
+ * Quiet category tag shared by the review index and finding threads. Security
+ * uses stronger neutral text and a shield icon; no extra hue.
+ */
+export function FindingCategoryTag({ category }: { category: string }) {
+  const security = category === "security";
+  return (
+    <span
+      className={cx(
+        "inline-flex h-4.5 shrink-0 items-center gap-1 rounded-sm border px-1 font-mono text-micro",
+        security ? "border-line-strong text-fg" : "border-line text-fg-muted",
+      )}
+    >
+      {security ? <ShieldAlert className="size-3" aria-hidden /> : null}
+      {category}
+    </span>
+  );
+}

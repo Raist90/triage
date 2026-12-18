@@ -9,7 +9,7 @@ function finding(id: string): ReviewFinding {
   return {
     id,
     anchored: true,
-    category: "risk",
+    category: "correctness",
     claim: "The early return skips commit.",
     file: "src/app.ts",
     line: 2,

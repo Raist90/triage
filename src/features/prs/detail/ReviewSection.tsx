@@ -8,6 +8,7 @@ import type {
   ReviewFinding,
   ReviewSeverity,
 } from "../../../lib/types";
+import { FindingCategoryTag } from "../review/FindingCategoryTag";
 import { PublishDraft } from "../review/PublishDraft";
 import { artifactProvenance } from "./artifact";
 import { ReviewVerdict } from "../review/ReviewVerdict";
@@ -46,6 +47,12 @@ export function ReviewSection({
 }) {
   const current = stale ? undefined : artifact?.review;
   const provenance = artifactProvenance(artifact);
+  const securityFindings =
+    current?.findings.filter((finding) => finding.category === "security") ??
+    [];
+  const otherFindings =
+    current?.findings.filter((finding) => finding.category !== "security") ??
+    [];
 
   return (
     <section aria-label="Review">
@@ -76,7 +83,12 @@ export function ReviewSection({
 
           {current.findings.length > 0 ? (
             <div className="mt-2 flex flex-col">
-              {current.findings.map((finding) => (
+              {securityFindings.length > 0 ? (
+                <span className="mb-1 text-micro font-medium tracking-[0.08em] text-fg-faint uppercase">
+                  Security · {securityFindings.length}
+                </span>
+              ) : null}
+              {[...securityFindings, ...otherFindings].map((finding) => (
                 <button
                   key={finding.id}
                   type="button"
@@ -88,8 +100,11 @@ export function ReviewSection({
                     SEVERITY_RAIL[finding.severity] ?? "before:bg-line-strong",
                   )}
                 >
-                  <span className="truncate font-mono text-micro text-fg-faint">
-                    {finding.file}:{finding.line}
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="min-w-0 truncate font-mono text-micro text-fg-faint">
+                      {finding.file}:{finding.line}
+                    </span>
+                    <FindingCategoryTag category={finding.category} />
                   </span>
                   <span className="truncate text-meta text-fg-body">
                     {finding.title}

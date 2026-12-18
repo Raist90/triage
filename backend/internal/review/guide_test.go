@@ -161,6 +161,17 @@ func TestInstructionsForEffort(t *testing.T) {
 		if strings.Contains(guide, "at most 3 findings") || strings.Contains(guide, "at most 5\n   findings") {
 			t.Fatalf("%s guide still caps findings: %q", name, guide)
 		}
+		for _, snippet := range []string{
+			"security: an exploitable risk",
+			"correctness: wrong behavior",
+			"Severity and category are independent",
+			"Pick one category per finding",
+			"prefer security over",
+		} {
+			if !strings.Contains(guide, snippet) {
+				t.Fatalf("%s guide missing category definition %q", name, snippet)
+			}
+		}
 		if !strings.Contains(guide, "review_exists") {
 			t.Fatalf("%s guide missing same-head replace rule: %q", name, guide)
 		}

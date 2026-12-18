@@ -2,6 +2,7 @@ import { Sparkles } from "lucide-react";
 import { cx } from "../../../lib/cx";
 import { formatAgo } from "../../../lib/time";
 import type { ReviewFinding, ReviewSeverity } from "../../../lib/types";
+import { FindingCategoryTag } from "../review/FindingCategoryTag";
 import { useReviewFindings } from "./ReviewFindingsContext";
 
 const SEVERITY_TAG: Record<ReviewSeverity, string> = {
@@ -35,7 +36,7 @@ export function FindingThread({ finding }: { finding: ReviewFinding }) {
         SEVERITY_RAIL[finding.severity] ?? "border-l-line-strong",
       )}
     >
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full border border-line text-fg-faint">
           <Sparkles className="size-3" aria-hidden />
         </span>
@@ -50,6 +51,7 @@ export function FindingThread({ finding }: { finding: ReviewFinding }) {
         >
           {finding.severity}
         </span>
+        <FindingCategoryTag category={finding.category} />
         {finding.anchored ? null : (
           <span className="shrink-0 text-micro text-fg-faint">
             no exact line

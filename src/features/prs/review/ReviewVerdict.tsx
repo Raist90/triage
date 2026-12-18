@@ -1,7 +1,9 @@
-import { ShieldCheck, TriangleAlert } from "lucide-react";
+import { ShieldAlert, ShieldCheck, TriangleAlert } from "lucide-react";
 import { cx } from "../../../lib/cx";
 import {
+  REVIEW_CATEGORY_ORDER,
   REVIEW_SEVERITY_ORDER,
+  type ReviewCategory,
   type ReviewDocument,
   type ReviewSeverity,
 } from "../../../lib/types";
@@ -31,6 +33,21 @@ function countSeverities(
   return counts;
 }
 
+function countCategories(
+  findings: ReviewDocument["findings"],
+): Record<ReviewCategory, number> {
+  const counts: Record<ReviewCategory, number> = {
+    security: 0,
+    correctness: 0,
+    design: 0,
+    architecture: 0,
+    conventions: 0,
+    tests: 0,
+  };
+  for (const finding of findings) counts[finding.category] += 1;
+  return counts;
+}
+
 const SEVERITY_BAR: Record<ReviewSeverity, string> = {
   blocking: "bg-danger",
   warning: "bg-fg-muted",
@@ -49,6 +66,10 @@ export function ReviewVerdict({ review }: { review: ReviewDocument }) {
   const parts = REVIEW_SEVERITY_ORDER.filter(
     (severity) => counts[severity] > 0,
   ).map((severity) => countLabel(severity, counts[severity]));
+  const categoryCounts = countCategories(review.findings);
+  const categories = REVIEW_CATEGORY_ORDER.filter(
+    (category) => categoryCounts[category] > 0,
+  );
 
   return (
     <div>
@@ -72,6 +93,26 @@ export function ReviewVerdict({ review }: { review: ReviewDocument }) {
           </span>
         ) : null}
       </div>
+
+      {categories.length > 0 ? (
+        <div className="mt-1 flex flex-wrap items-center gap-x-1 font-mono text-meta text-fg-faint tabular-nums">
+          {categories.map((category, index) => (
+            <span
+              key={category}
+              className={cx(
+                "inline-flex items-center gap-1",
+                category === "security" && "text-fg",
+              )}
+            >
+              {index > 0 ? <span aria-hidden="true">·</span> : null}
+              {category === "security" ? (
+                <ShieldAlert className="size-3" aria-hidden />
+              ) : null}
+              {categoryCounts[category]} {category}
+            </span>
+          ))}
+        </div>
+      ) : null}
 
       {total > 0 ? (
         <div aria-hidden="true" className="mt-3 flex h-1 gap-1">

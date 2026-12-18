@@ -341,8 +341,8 @@ func TestMCPGetPRReviewSummaryCurrentAndStale(t *testing.T) {
 		Review: &review.Review{
 			Verdict: review.Verdict{SafeToMerge: false, Summary: "Needs work."},
 			Findings: []review.Finding{
-				{ID: "F1", Severity: review.SeverityBlocking, Category: review.CategoryRisk, Title: "One", Claim: "c", File: "README.md", Line: 1, Anchored: true},
-				{ID: "F2", Severity: review.SeverityWarning, Category: review.CategoryRisk, Title: "Two", Claim: "c", File: "README.md", Line: 1, Anchored: true},
+				{ID: "F1", Severity: review.SeverityBlocking, Category: review.CategoryCorrectness, Title: "One", Claim: "c", File: "README.md", Line: 1, Anchored: true},
+				{ID: "F2", Severity: review.SeverityWarning, Category: review.CategoryCorrectness, Title: "Two", Claim: "c", File: "README.md", Line: 1, Anchored: true},
 			},
 		},
 	}
@@ -584,7 +584,7 @@ func TestMCPStartReviewSaveReviewAndWorktreeLifecycle(t *testing.T) {
 
 	finding := func(title, evidence, guidelineQuote string) map[string]any {
 		item := map[string]any{
-			"severity": "warning", "category": "risk", "title": title, "claim": "claim",
+			"severity": "warning", "category": "correctness", "title": title, "claim": "claim",
 			"file": "README.md", "evidence": evidence,
 		}
 		if guidelineQuote != "" {
@@ -674,7 +674,7 @@ func TestMCPStartReviewSaveReviewAndWorktreeLifecycle(t *testing.T) {
 		"repo": "acme/web", "number": 1, "headSHA": headSHA,
 		"verdict": map[string]any{"safeToMerge": true, "summary": "ok"},
 		"findings": []any{map[string]any{
-			"severity": "blocking", "category": "risk", "title": "Blocks merge", "claim": "bug",
+			"severity": "blocking", "category": "correctness", "title": "Blocks merge", "claim": "bug",
 			"file": "README.md", "evidence": "head",
 		}},
 	})
@@ -687,7 +687,7 @@ func TestMCPStartReviewSaveReviewAndWorktreeLifecycle(t *testing.T) {
 		"repo": "acme/web", "number": 1, "headSHA": headSHA, "replace": true,
 		"verdict": map[string]any{"safeToMerge": true, "summary": "ok"},
 		"findings": []any{map[string]any{
-			"severity": "blocking", "category": "risk", "title": "Blocks merge", "claim": "bug",
+			"severity": "blocking", "category": "correctness", "title": "Blocks merge", "claim": "bug",
 			"file": "README.md", "evidence": "head",
 		}},
 	})
@@ -712,7 +712,7 @@ func TestMCPSaveReviewInvalidInputKeepsBriefAndWorktree(t *testing.T) {
 		"repo": "acme/web", "number": 1, "headSHA": api.head,
 		"verdict": map[string]any{"safeToMerge": true, "summary": "ok"},
 		"findings": []any{map[string]any{
-			"severity": "warning", "category": "risk",
+			"severity": "warning", "category": "correctness",
 			"title": strings.Repeat("t", review.MaxTitleRunes+1), "claim": "claim",
 			"file": "README.md", "evidence": "head",
 		}},
@@ -734,7 +734,7 @@ func TestMCPSaveReviewInvalidInputKeepsBriefAndWorktree(t *testing.T) {
 		"repo": "acme/web", "number": 1, "headSHA": api.head,
 		"verdict": map[string]any{"safeToMerge": true, "summary": "ok"},
 		"findings": []any{map[string]any{
-			"severity": "warning", "category": "risk", "title": "Valid finding",
+			"severity": "warning", "category": "correctness", "title": "Valid finding",
 			"claim": "claim", "file": "README.md", "evidence": "head",
 		}},
 	})
@@ -760,7 +760,7 @@ func TestMCPSaveReviewKeepsAllValidatedFindings(t *testing.T) {
 	findings := make([]any, 0, 50)
 	for i := 0; i < 50; i++ {
 		findings = append(findings, map[string]any{
-			"severity": "warning", "category": "risk", "title": fmt.Sprintf("Finding %d", i),
+			"severity": "warning", "category": "correctness", "title": fmt.Sprintf("Finding %d", i),
 			"claim": "claim", "file": "README.md", "evidence": "head",
 		})
 	}
@@ -798,8 +798,8 @@ func TestMCPDeleteFindingAndClearReview(t *testing.T) {
 	reviewDoc := review.Review{
 		Verdict: review.Verdict{SafeToMerge: false, Summary: "Needs work."},
 		Findings: []review.Finding{
-			{ID: "F1", Severity: review.SeverityBlocking, Category: review.CategoryRisk, Title: "One", Claim: "c", File: "README.md", Line: 1, Anchored: true},
-			{ID: "F2", Severity: review.SeverityWarning, Category: review.CategoryRisk, Title: "Two", Claim: "c", File: "README.md", Line: 1, Anchored: true},
+			{ID: "F1", Severity: review.SeverityBlocking, Category: review.CategoryCorrectness, Title: "One", Claim: "c", File: "README.md", Line: 1, Anchored: true},
+			{ID: "F2", Severity: review.SeverityWarning, Category: review.CategoryCorrectness, Title: "Two", Claim: "c", File: "README.md", Line: 1, Anchored: true},
 		},
 	}
 	if err := api.store.Put("acme", "web", 1, actions.Artifact{ActionID: "review", SHA: api.head, CreatedAt: time.Now().UTC(), Review: &reviewDoc}); err != nil {
@@ -1457,7 +1457,7 @@ func TestSameHeadReplacePreservesMatchingIDsAndAllocatesFreshIDs(t *testing.T) {
 	}
 	finding := func(title string) map[string]any {
 		return map[string]any{
-			"severity": "warning", "category": "risk", "title": title,
+			"severity": "warning", "category": "correctness", "title": title,
 			"claim": "claim", "file": "README.md", "evidence": "head",
 		}
 	}
@@ -1500,10 +1500,10 @@ func TestSameHeadReplacePreservesMatchingIDsAndAllocatesFreshIDs(t *testing.T) {
 
 func TestPreserveFindingIDsGivesFreshIDWhenEvidenceChanges(t *testing.T) {
 	previous := []review.Finding{
-		{ID: "F1", File: "README.md", Category: review.CategoryRisk, Title: "Same title", Line: 3, Evidence: "old line"},
+		{ID: "F1", File: "README.md", Category: review.CategoryCorrectness, Title: "Same title", Line: 3, Evidence: "old line"},
 	}
 	current := []review.Finding{
-		{File: "README.md", Category: review.CategoryRisk, Title: "Same title", Line: 4, Evidence: "new line"},
+		{File: "README.md", Category: review.CategoryCorrectness, Title: "Same title", Line: 4, Evidence: "new line"},
 	}
 	preserveFindingIDs(current, previous)
 	if current[0].ID == "F1" {
@@ -1511,7 +1511,7 @@ func TestPreserveFindingIDsGivesFreshIDWhenEvidenceChanges(t *testing.T) {
 	}
 
 	unchanged := []review.Finding{
-		{File: "README.md", Category: review.CategoryRisk, Title: "Same title", Line: 3, Evidence: "old line"},
+		{File: "README.md", Category: review.CategoryCorrectness, Title: "Same title", Line: 3, Evidence: "old line"},
 	}
 	preserveFindingIDs(unchanged, previous)
 	if unchanged[0].ID != "F1" {
@@ -1646,7 +1646,7 @@ func TestMCPGuidelineReadFailureFailsReviewTools(t *testing.T) {
 		"repo": "acme/web", "number": 1, "headSHA": api.head,
 		"verdict": map[string]any{"safeToMerge": true, "summary": "ok"},
 		"findings": []any{map[string]any{
-			"severity": "warning", "category": "risk", "title": "Finding",
+			"severity": "warning", "category": "correctness", "title": "Finding",
 			"claim": "claim", "file": "README.md", "evidence": "head",
 		}},
 	})
@@ -1751,7 +1751,7 @@ func TestMCPGuidelineFileReadFailureFailsReviewTools(t *testing.T) {
 				"repo": "acme/web", "number": 1, "headSHA": api.head,
 				"verdict": map[string]any{"safeToMerge": true, "summary": "ok"},
 				"findings": []any{map[string]any{
-					"severity": "warning", "category": "risk", "title": "Finding",
+					"severity": "warning", "category": "correctness", "title": "Finding",
 					"claim": "claim", "file": "README.md", "evidence": "head",
 				}},
 			})
@@ -1805,5 +1805,78 @@ func TestMCPStartReviewManifestBoundsOmittedAndTitle(t *testing.T) {
 	notes, _ := json.Marshal(briefOut["notes"])
 	if !strings.Contains(string(notes), "truncated") && !strings.Contains(string(notes), "trimmed") {
 		t.Fatalf("manifest notes = %s, want truncation note", notes)
+	}
+}
+
+func TestMCPSaveReviewCategorySchema(t *testing.T) {
+	api := newTestAPI(t)
+	raw, respond := api.server.mcp.Handle(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	if !respond {
+		t.Fatal("tools/list did not respond")
+	}
+	var frame struct {
+		Result struct {
+			Tools []struct {
+				Name        string         `json:"name"`
+				InputSchema map[string]any `json:"inputSchema"`
+			} `json:"tools"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(raw, &frame); err != nil {
+		t.Fatalf("decode tools/list: %v", err)
+	}
+	want := []string{"security", "correctness", "design", "architecture", "conventions", "tests"}
+	for _, tool := range frame.Result.Tools {
+		if tool.Name != "save_review" {
+			continue
+		}
+		props, _ := tool.InputSchema["properties"].(map[string]any)
+		findings, _ := props["findings"].(map[string]any)
+		items, _ := findings["items"].(map[string]any)
+		itemProps, _ := items["properties"].(map[string]any)
+		category, _ := itemProps["category"].(map[string]any)
+		enum, _ := category["enum"].([]any)
+		got := make([]string, len(enum))
+		for index, value := range enum {
+			got[index], _ = value.(string)
+		}
+		if strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Fatalf("category enum = %v, want %v", got, want)
+		}
+		for _, value := range got {
+			if value == "risk" {
+				t.Fatal("category enum still lists legacy risk")
+			}
+		}
+		return
+	}
+	t.Fatal("save_review tool not listed")
+}
+
+func TestMCPSaveReviewNormalizesLegacyRiskCategory(t *testing.T) {
+	api := newTestAPI(t)
+	if _, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1}); isErr {
+		t.Fatal("start_review failed")
+	}
+	out, isErr := callTool(t, api.server.mcp, "save_review", map[string]any{
+		"repo": "acme/web", "number": 1, "headSHA": api.head,
+		"verdict": map[string]any{"safeToMerge": true, "summary": "ok"},
+		"findings": []any{map[string]any{
+			"severity": "warning", "category": "risk", "title": "Legacy finding",
+			"claim": "claim", "file": "README.md", "evidence": "head",
+		}},
+	})
+	if isErr {
+		t.Fatalf("save_review error = %v", out)
+	}
+	if int(out["kept"].(float64)) != 1 || int(out["dropped"].(float64)) != 0 {
+		t.Fatalf("save_review counts = %v", out)
+	}
+	stored, ok := api.store.Get("acme", "web", 1, api.head, "review")
+	if !ok || stored.Review == nil || len(stored.Review.Findings) != 1 {
+		t.Fatalf("stored = %+v ok = %v", stored, ok)
+	}
+	if stored.Review.Findings[0].Category != review.CategoryCorrectness {
+		t.Fatalf("category = %q, want correctness", stored.Review.Findings[0].Category)
 	}
 }
