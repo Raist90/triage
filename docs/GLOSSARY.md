@@ -16,28 +16,19 @@ skill.
   diff and review bar.
 - **Context**: stored context entries, or the PR body when none exist, shown in
   the Context row.
-- **Diff strip**: the row with change stats and the file picker.
 
 ## Review
 
 - **Review**: the harness-driven check of the PR head in a disposable
-  **worktree**, producing findings and a verdict.
-- **Explain**: the harness-written Markdown explanation shown read-only in the
-  review bar.
-- **Action**: an Explain or Review run, identified by `explain` or `review`.
-- **Artifact**: a stored Explain or Review output for a specific SHA under
-  `~/.triage/artifacts`. An artifact whose SHA is not the PR head is **stale**.
-- **Brief**: the bounded review context the harness fetches over MCP.
-- **Finding**: a validated inline review point anchored to a file and line of
-  the PR head. It has a **severity**, a **category** and a line of **evidence**
-  from the diff.
-- **Anchored**: whether the server resolved a finding's evidence to a changed
-  line. Unanchored findings are hidden.
-- **Dropped finding**: a finding the server refused to show, kept with its
-  reason.
+  worktree, producing findings and a verdict.
+- **Explain**: the harness-written explanation shown in the review bar.
+- **Artifact**: a stored Explain or Review output for a specific SHA. An
+  artifact whose SHA is not the PR head is **stale** and served for reference
+  only.
+- **Finding**: an inline review point anchored to a file and line of the PR
+  head. It is the only thing that becomes an inline review thread. Findings the
+  server refuses to show stay listed as **dropped findings** with a reason.
 - **Verdict**: the review's overall call (`safeToMerge`, summary, override).
-- **Review bar**: the fixed right panel with state, verdict, finding index,
-  conversation and explanation.
 
 ## Publishing
 
@@ -46,18 +37,10 @@ skill.
   until the user submits it.
 - **Pending comment**: a comment on the draft review that is not submitted yet,
   rendered in place of the finding that produced it.
-- **Marker**: the hidden `<!-- triage:finding:F1 -->` prefix in a published
-  comment, stripped into `findingID` on read.
-- **Comment**: a GitHub review or issue comment shown in the conversation or on
-  a diff line.
-- **Diff thread**: the shared frame that pins a comment or finding under its
-  diff line.
 
 ## Platform
 
-- **Semantic diff**: the diff enriched by `sem` with entity ranges and labels.
 - **Guideline**: a repository instruction file read by Review for convention
-  findings (`AGENTS.md`, `docs/GLOSSARY.md`, `.skills/<name>/SKILL.md` and
-  similar).
+  findings, such as `AGENTS.md` or `.skills/<name>/SKILL.md`.
 - **Cache**: provider responses stored on disk under `~/.triage/cache` with
   ETags and TTLs.
