@@ -19,7 +19,9 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
 - **Protocol.** `POST /mcp/rpc` bypasses Huma and is not in `openapi.json`.
   `internal/mcp` implements initialize/ping/tools/list/tools/call and ignores
   notifications. Tool failures return `isError: true` with a JSON error object
-  carrying a stable `code` and `message`.
+  carrying a stable `code` and `message`. Tool descriptors advertise
+  read-only, destructive and open-world hints. Unknown arguments in closed
+  schema objects return `invalid_input` before the handler runs.
 - **Tools.** `list_prs`, `get_pr`, `get_diff`, `start_review`, `read_brief`,
   `save_review`, `delete_finding`, `clear_review`, `add_context`,
   `remove_context`, `write_explain`. Every PR tool requires a repo tracked in
@@ -41,7 +43,7 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
 - **Review brief.** `start_review` refreshes PR metadata, ensures the worktree
   at the current head, writes the untrusted data sections under
   `~/.triage/briefs/<owner>/<repo>/<number>/<sha>/` (mode `0700` directories,
-  `0600` files) and returns a compact `ReviewBrief` manifest with the version 8
+  `0600` files) and returns a compact `ReviewBrief` manifest with the version 9
   guide in `internal/review/guide.go`, PR metadata, worktree and brief paths,
   context (full when it fits the compact 8 KB manifest budget, otherwise a
   preview plus entry count) and a `sections` list of `instructions`,
@@ -72,9 +74,10 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   mismatch), loads the cached diff and worktree guideline documents, and passes
   the submitted review through `review.Sanitize` with `review.Grounding`. A
   convention finding may quote an exact rule from any guideline document; the
-  server labels the matched path. The model supplies one exact changed line as
-  `evidence`; the server resolves the line, assigns IDs, dedupes and verifies
-  guideline quotes, and owns `safeToMerge`. Every validated, distinct finding
+  server labels the matched path. The model quotes one changed source line as
+  `evidence` and omits the leading diff marker. The server resolves the line,
+  assigns IDs, dedupes, verifies guideline quotes, and owns `safeToMerge`.
+  Every validated, distinct finding
   is kept with no finding-count cap; only duplicates and ungrounded or invalid
   findings are dropped. A dropped finding that claimed to block keeps the
   verdict unsafe, and an empty review only becomes safe when nothing was
@@ -111,7 +114,9 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
 - **Artifacts.** `~/.triage/artifacts/<owner>/<repo>/<number>/<sha>/<action>.json`
   with action ids `review` and `explain`. MCP artifacts set `origin: "mcp"`,
   an optional display-only `signature` (trimmed, 80 runes), an empty model and
-  prompt version, zero usage, and the server timestamp. Older artifacts keep
+  prompt version, zero usage, and the server timestamp. The `write_explain`
+  result returns the artifact action, head SHA, timestamp, origin and optional
+  signature. The full Markdown is stored on the artifact. Older artifacts keep
   their model and prompt version and an empty origin reads as `app`.
 - **HTTP.** `GET /pr/{owner}/{repo}/{n}/artifacts/{kind}` (review or explain)
   returns the current-head artifact, the latest stale one with `stale: true`,

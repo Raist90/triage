@@ -1271,6 +1271,82 @@ func TestMCPStartReviewTruncatedSectionManifest(t *testing.T) {
 	}
 }
 
+func TestMCPAdvertisedToolsRejectUnknownArguments(t *testing.T) {
+	service := (&Server{}).newMCPService()
+	raw, _ := service.Handle(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	var response struct {
+		Result struct {
+			Tools []struct {
+				Name        string
+				Annotations map[string]bool
+			}
+		}
+	}
+	if err := json.Unmarshal(raw, &response); err != nil {
+		t.Fatal(err)
+	}
+	wantAnnotations := map[string]mcp.ToolAnnotations{
+		"list_prs":       {ReadOnlyHint: true, OpenWorldHint: true},
+		"get_pr":         {ReadOnlyHint: true, OpenWorldHint: true},
+		"get_diff":       {ReadOnlyHint: true, OpenWorldHint: true},
+		"start_review":   {DestructiveHint: true, OpenWorldHint: true},
+		"read_brief":     {ReadOnlyHint: true},
+		"save_review":    {DestructiveHint: true, OpenWorldHint: true},
+		"delete_finding": {DestructiveHint: true},
+		"clear_review":   {DestructiveHint: true},
+		"add_context":    {},
+		"remove_context": {DestructiveHint: true},
+		"write_explain":  {DestructiveHint: true, OpenWorldHint: true},
+	}
+	for _, tool := range response.Result.Tools {
+		t.Run(tool.Name, func(t *testing.T) {
+			want, ok := wantAnnotations[tool.Name]
+			if !ok {
+				t.Fatalf("unexpected advertised tool %q", tool.Name)
+			}
+			delete(wantAnnotations, tool.Name)
+			for hint, expected := range map[string]bool{
+				"readOnlyHint":    want.ReadOnlyHint,
+				"destructiveHint": want.DestructiveHint,
+				"openWorldHint":   want.OpenWorldHint,
+			} {
+				got, exists := tool.Annotations[hint]
+				if !exists {
+					t.Errorf("missing annotation %s", hint)
+				} else if got != expected {
+					t.Errorf("annotation %s = %t, want %t", hint, got, expected)
+				}
+			}
+			out, isErr := callTool(t, service, tool.Name, map[string]any{"unexpected": true})
+			if !isErr || toolErrorCode(t, out) != "invalid_input" || !strings.Contains(fmt.Sprint(out), "unknown field") {
+				t.Fatalf("unexpected argument result = %v, isError = %v", out, isErr)
+			}
+		})
+	}
+	for name := range wantAnnotations {
+		t.Errorf("missing advertised tool %q", name)
+	}
+}
+
+func TestMCPSaveReviewRejectsUnknownNestedArguments(t *testing.T) {
+	service := (&Server{}).newMCPService()
+	for _, tc := range []struct {
+		field string
+		value any
+		path  string
+	}{
+		{"verdict", map[string]any{"overridden": true}, "arguments.verdict"},
+		{"findings", []map[string]any{{"line": 1}}, "arguments.findings[0]"},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			out, isErr := callTool(t, service, "save_review", map[string]any{tc.field: tc.value})
+			if !isErr || toolErrorCode(t, out) != "invalid_input" || !strings.Contains(fmt.Sprint(out), tc.path+" contains unknown field") {
+				t.Fatalf("unexpected nested argument result = %v, isError = %v", out, isErr)
+			}
+		})
+	}
+}
+
 func TestMCPWriteExplainAndArtifactRoute(t *testing.T) {
 	api := newTestAPI(t)
 	out, isErr := callTool(t, api.server.mcp, "write_explain", map[string]any{
@@ -1293,8 +1369,13 @@ func TestMCPWriteExplainAndArtifactRoute(t *testing.T) {
 		t.Fatalf("write_explain error = %v", out)
 	}
 	artifact := out["artifact"].(map[string]any)
-	if artifact["origin"] != "mcp" || len([]rune(artifact["signature"].(string))) != 80 {
+	if artifact["origin"] != "mcp" || artifact["sha"] != api.head ||
+		artifact["createdAt"] == nil || len([]rune(artifact["signature"].(string))) != 80 {
 		t.Fatalf("artifact = %v", artifact)
+	}
+
+	if _, ok := artifact["markdown"]; ok {
+		t.Fatalf("write_explain echoed stored markdown: %v", artifact)
 	}
 
 	// Artifact read route: current then stale then empty.

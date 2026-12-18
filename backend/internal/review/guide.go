@@ -10,7 +10,7 @@ import (
 
 // ReviewGuideVersion identifies the procedure returned by start_review. Bump
 // it whenever Instructions or the brief contract changes.
-const ReviewGuideVersion = "8"
+const ReviewGuideVersion = "9"
 
 // Effort selects the review guide, source access and section budgets.
 type Effort string
@@ -128,7 +128,7 @@ type ReviewBrief struct {
 
 // InstructionsFor returns the versioned review procedure for one effort level.
 func InstructionsFor(effort Effort) string {
-	guide := `Triage review guide (version 8)
+	guide := `Triage review guide (version 9)
 
 You are reviewing one pull request for Triage. Triage owns the PR metadata,
 worktree, validation and artifacts; you own the model loop, findings and
@@ -171,9 +171,9 @@ Findings:
 Each submitted finding has: severity, category, title, claim, optional
 suggestion, file, required evidence, and for convention findings guidelineQuote
 plus optional guideline.
-- evidence must be one exact changed line copied from the diff. The server
-  resolves the line from that quote. A consideration without an anchored
-  changed line is dropped.
+- evidence must quote one changed source line from the diff. Omit the leading
+  + or - diff marker. The server resolves the line from that quote and drops
+  findings without a changed line anchor.
 - Map tech debt into design or architecture, bugs into risk, missing tests into
   tests, and guideline violations into conventions.
 - A conventions finding must quote an exact rule from the listed guideline

@@ -21,6 +21,7 @@ func (s *Server) newMCPService() *mcp.Service {
 	service := mcp.NewService()
 	service.Register(mcp.Tool{
 		Name:        "list_prs",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: true},
 		Description: "List pull requests with repo, number, title, author, head SHA, branch, base branch, draft state, reviewer request, viewer review and Triage review status (none, current, stale).",
 		InputSchema: objectSchema(map[string]any{
 			"tab":  stringEnumSchema([]string{"mine", "review", "all"}, "Which tab to list; defaults to review."),
@@ -30,6 +31,7 @@ func (s *Server) newMCPService() *mcp.Service {
 	})
 	service.Register(mcp.Tool{
 		Name:        "get_pr",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: true},
 		Description: "Return one PR with metadata, resolved context, current or stale review summary and whether an explain artifact exists.",
 		InputSchema: objectSchema(
 			map[string]any{
@@ -42,6 +44,7 @@ func (s *Server) newMCPService() *mcp.Service {
 	})
 	service.Register(mcp.Tool{
 		Name:        "get_diff",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: true},
 		Description: "Return the bounded real git diff with changed file metadata. Patches that do not fit are listed in the omitted metadata.",
 		InputSchema: objectSchema(
 			map[string]any{
@@ -54,6 +57,7 @@ func (s *Server) newMCPService() *mcp.Service {
 	})
 	service.Register(mcp.Tool{
 		Name:        "start_review",
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: true, OpenWorldHint: true},
 		Description: "Ensure the PR worktree at the current head, write the untrusted brief sections under a Triage-owned brief directory, and return the versioned guide, effort and section manifest.",
 		InputSchema: objectSchema(
 			map[string]any{
@@ -67,6 +71,7 @@ func (s *Server) newMCPService() *mcp.Service {
 	})
 	service.Register(mcp.Tool{
 		Name:        "read_brief",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Description: "Read one bounded line slice of a brief section from the current head manifest, starting at a byte offset. Pass nextOffset from the previous result to continue, including inside a line cut by the byte cap.",
 		InputSchema: objectSchema(
 			map[string]any{
@@ -82,7 +87,8 @@ func (s *Server) newMCPService() *mcp.Service {
 	})
 	service.Register(mcp.Tool{
 		Name:        "save_review",
-		Description: "Validate findings against the changed lines and store a review for the current head. Rejects over-limit fields with invalid_input instead of truncating text. Keeps every validated finding. Returns review_exists when a review already exists at that head unless replace is true. Returns counts, drop reasons and kept finding summaries without finding bodies.",
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: true, OpenWorldHint: true},
+		Description: "Validate findings against changed lines and save the review for the current head. Returns counts, drop reasons and kept finding summaries. Over-limit fields return invalid_input.",
 		InputSchema: objectSchema(
 			map[string]any{
 				"repo":       stringSchema("Tracked owner/name repository."),
@@ -90,31 +96,23 @@ func (s *Server) newMCPService() *mcp.Service {
 				"headSHA":    stringSchema("Head SHA returned by start_review."),
 				"reviewedBy": stringSchema(fmt.Sprintf("Optional display signature, capped at %d characters.", review.MaxSignatureRunes)),
 				"replace":    map[string]any{"type": "boolean", "description": "Overwrite an existing review at this head instead of returning review_exists."},
-				"verdict": map[string]any{
-					"type": "object",
-					"properties": map[string]any{
-						"safeToMerge": map[string]any{"type": "boolean"},
-						"summary":     map[string]any{"type": "string"},
-					},
-					"required": []string{"safeToMerge"},
-				},
+				"verdict": objectSchema(map[string]any{
+					"safeToMerge": map[string]any{"type": "boolean"},
+					"summary":     map[string]any{"type": "string"},
+				}, "safeToMerge"),
 				"findings": map[string]any{
 					"type": "array",
-					"items": map[string]any{
-						"type": "object",
-						"properties": map[string]any{
-							"severity":       stringEnumSchema(review.SeverityValues(), "Severity."),
-							"category":       stringEnumSchema(review.CategoryValues(), "Category."),
-							"title":          stringSchema("Short finding title."),
-							"claim":          stringSchema("What is wrong and why."),
-							"suggestion":     stringSchema("Optional fix."),
-							"file":           stringSchema("Changed file path."),
-							"evidence":       stringSchema("One exact changed line copied from the diff."),
-							"guideline":      stringSchema("Optional guideline file."),
-							"guidelineQuote": stringSchema("Exact rule quoted from the guidelines for conventions findings."),
-						},
-						"required": []string{"severity", "category", "title", "claim", "file", "evidence"},
-					},
+					"items": objectSchema(map[string]any{
+						"severity":       stringEnumSchema(review.SeverityValues(), "Severity."),
+						"category":       stringEnumSchema(review.CategoryValues(), "Category."),
+						"title":          stringSchema("Short finding title."),
+						"claim":          stringSchema("What is wrong and why."),
+						"suggestion":     stringSchema("Optional fix."),
+						"file":           stringSchema("Changed file path."),
+						"evidence":       stringSchema("One changed source line from the diff, without the leading + or - diff marker."),
+						"guideline":      stringSchema("Optional guideline file."),
+						"guidelineQuote": stringSchema("Exact rule quoted from the guidelines for conventions findings."),
+					}, "severity", "category", "title", "claim", "file", "evidence"),
 				},
 			},
 			"repo", "number", "headSHA", "verdict", "findings",
@@ -123,6 +121,7 @@ func (s *Server) newMCPService() *mcp.Service {
 	})
 	service.Register(mcp.Tool{
 		Name:        "delete_finding",
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: true},
 		Description: "Remove one finding from the latest Triage review for the PR, keeping the remaining finding IDs stable. Returns removed, kept, safeToMerge and overridden.",
 		InputSchema: objectSchema(
 			map[string]any{
@@ -136,6 +135,7 @@ func (s *Server) newMCPService() *mcp.Service {
 	})
 	service.Register(mcp.Tool{
 		Name:        "clear_review",
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: true},
 		Description: "Delete every Triage review artifact for the PR and remove its worktree.",
 		InputSchema: objectSchema(
 			map[string]any{
@@ -148,6 +148,7 @@ func (s *Server) newMCPService() *mcp.Service {
 	})
 	service.Register(mcp.Tool{
 		Name:        "add_context",
+		Annotations: &mcp.ToolAnnotations{},
 		Description: "Append one context entry to the PR and return the stored entry with its C<n> id.",
 		InputSchema: objectSchema(
 			map[string]any{
@@ -164,6 +165,7 @@ func (s *Server) newMCPService() *mcp.Service {
 	})
 	service.Register(mcp.Tool{
 		Name:        "remove_context",
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: true},
 		Description: "Remove one context entry from the PR.",
 		InputSchema: objectSchema(
 			map[string]any{
@@ -177,7 +179,8 @@ func (s *Server) newMCPService() *mcp.Service {
 	})
 	service.Register(mcp.Tool{
 		Name:        "write_explain",
-		Description: "Store an Explain answer for the current head.",
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: true, OpenWorldHint: true},
+		Description: "Store an Explain answer for the current head and return artifact metadata.",
 		InputSchema: objectSchema(
 			map[string]any{
 				"repo":       stringSchema("Tracked owner/name repository."),
