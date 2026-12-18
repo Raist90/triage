@@ -130,6 +130,24 @@ func (s *Server) registerRoutes(api huma.API) {
 	}, s.discardReviewDraft)
 
 	huma.Register(api, huma.Operation{
+		OperationID: "dismiss-finding",
+		Method:      http.MethodPost,
+		Path:        "/pr/{owner}/{repo}/{number}/review/findings/{findingID}/dismiss",
+		Summary:     "Dismiss one current-head review finding and remember it across heads",
+		Description: "User-only durable dismissal. Removes the finding from active findings and tells future review briefs to avoid it until the cited code changes.",
+		Tags:        []string{"prs"},
+	}, s.dismissFinding)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "restore-finding",
+		Method:      http.MethodDelete,
+		Path:        "/pr/{owner}/{repo}/{number}/review/dismissed/{key}",
+		Summary:     "Restore a dismissed review finding by stable key",
+		Description: "Removes the durable dismissal so a later review can report the concern again.",
+		Tags:        []string{"prs"},
+	}, s.restoreFinding)
+
+	huma.Register(api, huma.Operation{
 		OperationID:  "set-pr-draft",
 		Method:       http.MethodPost,
 		Path:         "/pr/{owner}/{repo}/{number}/draft",

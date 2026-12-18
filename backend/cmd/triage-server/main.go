@@ -27,6 +27,7 @@ import (
 	"github.com/Raist90/triage/backend/internal/cache"
 	"github.com/Raist90/triage/backend/internal/config"
 	"github.com/Raist90/triage/backend/internal/contextstore"
+	"github.com/Raist90/triage/backend/internal/dismissstore"
 	"github.com/Raist90/triage/backend/internal/github"
 	"github.com/Raist90/triage/backend/internal/runtimefile"
 	"github.com/Raist90/triage/backend/internal/worktree"
@@ -117,6 +118,12 @@ func run(logger *slog.Logger, parentPID int) error {
 	}
 	contexts := contextstore.NewStore(contextDir)
 
+	dismissDir, err := dismissstore.DefaultDir()
+	if err != nil {
+		return err
+	}
+	dismissals := dismissstore.NewStore(dismissDir)
+
 	worktreeRoot, err := worktree.DefaultRoot()
 	if err != nil {
 		return err
@@ -176,7 +183,7 @@ func run(logger *slog.Logger, parentPID int) error {
 	}()
 
 	server := &http.Server{
-		Handler:           api.NewServer(cfg, store, gh, artifacts, contexts, briefs, worktrees, token, logger).Handler(),
+		Handler:           api.NewServer(cfg, store, gh, artifacts, contexts, dismissals, briefs, worktrees, token, logger).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
@@ -260,7 +267,7 @@ func watchParent(ctx context.Context, initial int, ppid func() int, interval tim
 // routes as the running server with nil dependencies, so it binds no port and
 // reads no config file, token or provider credentials.
 func printOpenAPI() error {
-	server := api.NewServer(config.Default(), nil, nil, nil, nil, nil, nil, "", nil)
+	server := api.NewServer(config.Default(), nil, nil, nil, nil, nil, nil, nil, "", nil)
 	data, err := json.MarshalIndent(server.OpenAPI(), "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode openapi: %w", err)

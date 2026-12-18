@@ -5,7 +5,10 @@
 // provider.
 package review
 
-import "slices"
+import (
+	"slices"
+	"time"
+)
 
 // Severity is how much a finding should hold up the merge.
 type Severity string
@@ -77,6 +80,7 @@ type Verdict struct {
 // resolves the line from it instead of trusting a model-supplied number.
 type Finding struct {
 	ID             string   `json:"id"`
+	Key            string   `json:"key,omitempty" doc:"Stable finding key across heads"`
 	Severity       Severity `json:"severity" enum:"blocking,warning,nitpick,praise" doc:"How serious the finding is"`
 	Category       Category `json:"category" enum:"risk,design,architecture,conventions,tests" doc:"What kind of problem it is"`
 	Title          string   `json:"title"`
@@ -111,10 +115,23 @@ type DroppedFinding struct {
 // findings claimed to block the merge. Dropped carries the audit trail for
 // every hidden finding.
 type Review struct {
-	Verdict            Verdict          `json:"verdict"`
-	Findings           []Finding        `json:"findings"`
-	Dropped            []DroppedFinding `json:"dropped,omitempty"`
-	Omitted            int              `json:"omitted,omitempty"`
-	Unverified         int              `json:"unverified,omitempty"`
-	UnverifiedBlocking int              `json:"unverifiedBlocking,omitempty"`
+	Verdict            Verdict            `json:"verdict"`
+	Findings           []Finding          `json:"findings"`
+	Dismissed          []DismissedFinding `json:"dismissed,omitempty"`
+	Dropped            []DroppedFinding   `json:"dropped,omitempty"`
+	Omitted            int                `json:"omitted,omitempty"`
+	Unverified         int                `json:"unverified,omitempty"`
+	UnverifiedBlocking int                `json:"unverifiedBlocking,omitempty"`
+}
+
+// DismissedFinding is one user dismissal stored with the review artifact and
+// mirrored in the durable dismissal ledger. Finding is the snapshot in
+// CheckedHead coordinates.
+type DismissedFinding struct {
+	Key             string    `json:"key"`
+	Finding         Finding   `json:"finding"`
+	HeadSHA         string    `json:"headSHA"`
+	CheckedHead     string    `json:"checkedHead"`
+	InvalidatedHead string    `json:"invalidatedHead,omitempty"`
+	DismissedAt     time.Time `json:"dismissedAt"`
 }

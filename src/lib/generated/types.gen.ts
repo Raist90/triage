@@ -113,6 +113,15 @@ export type ConfigResponse = {
   user: UserConfig;
 };
 
+export type DismissedFinding = {
+  checkedHead: string;
+  dismissedAt: string;
+  finding: Finding;
+  headSHA: string;
+  invalidatedHead?: string;
+  key: string;
+};
+
 export type DraftRequest = {
   /**
    * true to move back to draft, false to mark ready
@@ -191,6 +200,10 @@ export type Finding = {
   guideline?: string;
   guidelineQuote?: string;
   id: string;
+  /**
+   * Stable finding key across heads
+   */
+  key?: string;
   line: number;
   /**
    * How serious the finding is
@@ -405,6 +418,7 @@ export type Response = {
 };
 
 export type Review = {
+  dismissed?: Array<DismissedFinding>;
   dropped?: Array<DroppedFinding>;
   findings: Array<Finding>;
   omitted?: number;
@@ -1040,6 +1054,50 @@ export type SubmitReviewResponses = {
 export type SubmitReviewResponse =
   SubmitReviewResponses[keyof SubmitReviewResponses];
 
+export type RestoreFindingData = {
+  body?: never;
+  path: {
+    /**
+     * Repository owner
+     */
+    owner: string;
+    /**
+     * Repository name
+     */
+    repo: string;
+    /**
+     * Pull request number
+     */
+    number: number;
+    /**
+     * Stable finding key, such as K1
+     */
+    key: string;
+  };
+  query?: never;
+  url: "/pr/{owner}/{repo}/{number}/review/dismissed/{key}";
+};
+
+export type RestoreFindingErrors = {
+  /**
+   * Error
+   */
+  default: ApiError;
+};
+
+export type RestoreFindingError =
+  RestoreFindingErrors[keyof RestoreFindingErrors];
+
+export type RestoreFindingResponses = {
+  /**
+   * OK
+   */
+  200: Review;
+};
+
+export type RestoreFindingResponse =
+  RestoreFindingResponses[keyof RestoreFindingResponses];
+
 export type DiscardReviewDraftData = {
   body?: never;
   path: {
@@ -1119,6 +1177,50 @@ export type PublishReviewDraftResponses = {
 
 export type PublishReviewDraftResponse =
   PublishReviewDraftResponses[keyof PublishReviewDraftResponses];
+
+export type DismissFindingData = {
+  body?: never;
+  path: {
+    /**
+     * Repository owner
+     */
+    owner: string;
+    /**
+     * Repository name
+     */
+    repo: string;
+    /**
+     * Pull request number
+     */
+    number: number;
+    /**
+     * Current-head finding id, such as F1
+     */
+    findingID: string;
+  };
+  query?: never;
+  url: "/pr/{owner}/{repo}/{number}/review/findings/{findingID}/dismiss";
+};
+
+export type DismissFindingErrors = {
+  /**
+   * Error
+   */
+  default: ApiError;
+};
+
+export type DismissFindingError =
+  DismissFindingErrors[keyof DismissFindingErrors];
+
+export type DismissFindingResponses = {
+  /**
+   * OK
+   */
+  200: Review;
+};
+
+export type DismissFindingResponse =
+  DismissFindingResponses[keyof DismissFindingResponses];
 
 export type ListPrsData = {
   body?: never;

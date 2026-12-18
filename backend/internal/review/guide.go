@@ -10,7 +10,7 @@ import (
 
 // ReviewGuideVersion identifies the procedure returned by start_review. Bump
 // it whenever Instructions or the brief contract changes.
-const ReviewGuideVersion = "8"
+const ReviewGuideVersion = "9"
 
 // Effort selects the review guide, source access and section budgets.
 type Effort string
@@ -128,7 +128,7 @@ type ReviewBrief struct {
 
 // InstructionsFor returns the versioned review procedure for one effort level.
 func InstructionsFor(effort Effort) string {
-	guide := `Triage review guide (version 8)
+	guide := `Triage review guide (version 9)
 
 You are reviewing one pull request for Triage. Triage owns the PR metadata,
 worktree, validation and artifacts; you own the model loop, findings and
@@ -184,6 +184,13 @@ plus optional guideline.
   evidence %d, guideline %d, guidelineQuote %d and verdict summary %d. Fields
   over a limit fail save_review with invalid_input. Finding text is never
   truncated, so keep fields within these limits.
+
+Dismissed findings:
+If the brief has a dismissed-findings section, those findings were dismissed by
+the user for this code. Do not re-report, reword or split them, and spend effort
+on other issues. Only the user can restore a dismissal. The server discards
+active matches on save_review. The section lists only active dismissals; a
+concern whose cited code changed is omitted and may be reported normally.
 
 Completeness:
 Every effort level checks all five lenses, and each lens reports every distinct

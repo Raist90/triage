@@ -21,6 +21,7 @@ import (
 	"github.com/Raist90/triage/backend/internal/cache"
 	"github.com/Raist90/triage/backend/internal/config"
 	"github.com/Raist90/triage/backend/internal/contextstore"
+	"github.com/Raist90/triage/backend/internal/dismissstore"
 	"github.com/Raist90/triage/backend/internal/github"
 	"github.com/Raist90/triage/backend/internal/mcp"
 	"github.com/Raist90/triage/backend/internal/review"
@@ -75,17 +76,19 @@ func newFakeProvider(t *testing.T, head string, diff string) *fakeProvider {
 }
 
 type testAPI struct {
-	server     *Server
-	store      *actions.Store
-	context    *contextstore.Store
-	repo       config.Repo
-	work       string
-	root       string
-	briefs     *briefstore.Store
-	briefDir   string
-	contextDir string
-	head       string
-	provider   *fakeProvider
+	server        *Server
+	store         *actions.Store
+	context       *contextstore.Store
+	dismissals    *dismissstore.Store
+	repo          config.Repo
+	work          string
+	root          string
+	briefs        *briefstore.Store
+	briefDir      string
+	contextDir    string
+	dismissalsDir string
+	head          string
+	provider      *fakeProvider
 }
 
 func newTestAPI(t *testing.T) *testAPI {
@@ -141,6 +144,8 @@ func newTestAPI(t *testing.T) *testAPI {
 	artifacts := actions.NewStore(artifactDir)
 	contextDir := filepath.Join(base, "context")
 	contexts := contextstore.NewStore(contextDir)
+	dismissalsDir := filepath.Join(base, "dismissals")
+	dismissals := dismissstore.NewStore(dismissalsDir)
 	root := filepath.Join(base, "worktrees")
 	worktrees := worktree.New(root, nil)
 	briefDir := filepath.Join(base, "briefs")
@@ -149,8 +154,8 @@ func newTestAPI(t *testing.T) *testAPI {
 	cfg := config.Default()
 	cfg.Repos = []config.Repo{{Owner: "acme", Name: "web", Path: clone}}
 	gh := github.NewClientWithBaseURL("test", provider.server.URL+"/graphql", provider.server.URL)
-	server := NewServer(cfg, c, gh, artifacts, contexts, briefs, worktrees, "token", nil)
-	return &testAPI{server: server, store: artifacts, context: contexts, repo: cfg.Repos[0], work: clone, root: root, briefs: briefs, briefDir: briefDir, contextDir: contextDir, head: head, provider: provider}
+	server := NewServer(cfg, c, gh, artifacts, contexts, dismissals, briefs, worktrees, "token", nil)
+	return &testAPI{server: server, store: artifacts, context: contexts, dismissals: dismissals, repo: cfg.Repos[0], work: clone, root: root, briefs: briefs, briefDir: briefDir, contextDir: contextDir, dismissalsDir: dismissalsDir, head: head, provider: provider}
 }
 
 func callTool(t *testing.T, service *mcp.Service, name string, args any) (map[string]any, bool) {
@@ -1424,7 +1429,7 @@ func TestPreserveFindingIDsGivesFreshIDWhenEvidenceChanges(t *testing.T) {
 	current := []review.Finding{
 		{File: "README.md", Category: review.CategoryRisk, Title: "Same title", Line: 4, Evidence: "new line"},
 	}
-	preserveFindingIDs(current, previous)
+	preserveFindingIDs(current, previous, nil)
 	if current[0].ID == "F1" {
 		t.Fatalf("moved finding reused published id %q", current[0].ID)
 	}
@@ -1432,7 +1437,7 @@ func TestPreserveFindingIDsGivesFreshIDWhenEvidenceChanges(t *testing.T) {
 	unchanged := []review.Finding{
 		{File: "README.md", Category: review.CategoryRisk, Title: "Same title", Line: 3, Evidence: "old line"},
 	}
-	preserveFindingIDs(unchanged, previous)
+	preserveFindingIDs(unchanged, previous, nil)
 	if unchanged[0].ID != "F1" {
 		t.Fatalf("unchanged finding id = %q, want preserved F1", unchanged[0].ID)
 	}

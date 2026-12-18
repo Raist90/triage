@@ -12,6 +12,7 @@ import (
 	"github.com/Raist90/triage/backend/internal/cache"
 	"github.com/Raist90/triage/backend/internal/config"
 	"github.com/Raist90/triage/backend/internal/contextstore"
+	"github.com/Raist90/triage/backend/internal/dismissstore"
 	"github.com/Raist90/triage/backend/internal/github"
 	"github.com/Raist90/triage/backend/internal/mcp"
 	"github.com/Raist90/triage/backend/internal/worktree"
@@ -36,34 +37,36 @@ var allowedOrigins = map[string]struct{}{
 
 // Server holds the dependencies handed to every handler.
 type Server struct {
-	cfg       config.Config
-	cache     *cache.Cache
-	github    *github.Client
-	artifacts *actions.Store
-	context   *contextstore.Store
-	briefs    *briefstore.Store
-	worktrees *worktree.Manager
-	mcp       *mcp.Service
-	token     [sha256.Size]byte
-	logger    *slog.Logger
+	cfg        config.Config
+	cache      *cache.Cache
+	github     *github.Client
+	artifacts  *actions.Store
+	context    *contextstore.Store
+	dismissals *dismissstore.Store
+	briefs     *briefstore.Store
+	worktrees  *worktree.Manager
+	mcp        *mcp.Service
+	token      [sha256.Size]byte
+	logger     *slog.Logger
 }
 
 // NewServer builds the API server. token is the per-process bearer token; only
 // its hash is retained.
-func NewServer(cfg config.Config, c *cache.Cache, gh *github.Client, artifacts *actions.Store, contextStore *contextstore.Store, briefStore *briefstore.Store, worktrees *worktree.Manager, token string, logger *slog.Logger) *Server {
+func NewServer(cfg config.Config, c *cache.Cache, gh *github.Client, artifacts *actions.Store, contextStore *contextstore.Store, dismissStore *dismissstore.Store, briefStore *briefstore.Store, worktrees *worktree.Manager, token string, logger *slog.Logger) *Server {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	s := &Server{
-		cfg:       cfg,
-		cache:     c,
-		github:    gh,
-		artifacts: artifacts,
-		context:   contextStore,
-		briefs:    briefStore,
-		worktrees: worktrees,
-		token:     sha256.Sum256([]byte(token)),
-		logger:    logger,
+		cfg:        cfg,
+		cache:      c,
+		github:     gh,
+		artifacts:  artifacts,
+		context:    contextStore,
+		dismissals: dismissStore,
+		briefs:     briefStore,
+		worktrees:  worktrees,
+		token:      sha256.Sum256([]byte(token)),
+		logger:     logger,
 	}
 	s.mcp = s.newMCPService()
 	return s

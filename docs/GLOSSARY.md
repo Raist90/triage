@@ -30,6 +30,9 @@ skill.
   head. It is the only thing that becomes an inline review thread. Findings the
   server refuses to show stay listed as **dropped findings** with a reason.
 - **Verdict**: the review's overall call (`safeToMerge`, summary, overridden).
+- **Dismissal**: a user-only durable decision to keep one finding out of active
+  findings and future review briefs until the cited code changes or the user
+  restores it.
 
 ## Publishing
 
