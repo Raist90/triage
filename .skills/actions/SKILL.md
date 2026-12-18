@@ -41,7 +41,7 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
 - **Review brief.** `start_review` refreshes PR metadata, ensures the worktree
   at the current head, writes the untrusted data sections under
   `~/.triage/briefs/<owner>/<repo>/<number>/<sha>/` (mode `0700` directories,
-  `0600` files) and returns a compact `ReviewBrief` manifest with the version 7
+  `0600` files) and returns a compact `ReviewBrief` manifest with the version 8
   guide in `internal/review/guide.go`, PR metadata, worktree and brief paths,
   context (full when it fits the compact 8 KB manifest budget, otherwise a
   preview plus entry count) and a `sections` list of `instructions`,
@@ -54,8 +54,8 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   lockfiles. Patches that do not fit are listed in the section `omitted`
   metadata, so the harness knows which files were left out without fetching
   them with `git diff`. Semantic `sem` data is not part of the review brief or
-  MCP diff results; it is used only for the in-app diff view and validation
-  grounding. All data sections are untrusted in the guide. The guide tells an
+  MCP diff results; it is used only for the in-app diff view. All data sections
+  are untrusted in the guide. The guide tells an
   orchestrator that spawned subagents to wait rather than review the diff or
   worktree in parallel, and to pass their returned findings directly to
   `save_review` instead of re-reading lines or sections to verify them.
