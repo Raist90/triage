@@ -3,6 +3,7 @@ package review
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/Raist90/triage/backend/internal/diff"
@@ -13,7 +14,6 @@ const (
 	MaxTitleRunes          = 120
 	MaxClaimRunes          = 800
 	MaxSuggestionRunes     = 1000
-	MaxEntityRunes         = 160
 	MaxEvidenceRunes       = 1000
 	MaxGuidelineRunes      = 200
 	MaxGuidelineQuoteRunes = 600
@@ -36,18 +36,17 @@ const (
 )
 
 // Grounding is the server-side truth a review is checked against. Files is the
-// parsed pull request diff, including sem's entity ranges. Guidelines are the
-// exact documents read from the repository's convention files.
+// parsed pull request diff. Guidelines are the exact documents read from the
+// repository's convention files.
 type Grounding struct {
 	Files      []diff.File
 	Guidelines []GuidelineDoc
 }
 
 // Sanitize enforces the output contract on a parsed review: known enums, string
-// limits, dedupe, evidence grounding against the real diff and sem's changed
-// entities, server-owned lines and IDs, and the verdict override. Every
-// validated, distinct finding is kept; only duplicates and ungrounded findings
-// are dropped.
+// limits, dedupe, evidence grounding against the real diff, server-owned lines
+// and IDs, and the verdict override. Every validated, distinct finding is kept;
+// only duplicates and ungrounded findings are dropped.
 //
 // The model never supplies a line number. It quotes a changed line, and the
 // server resolves the line from that quote. A finding whose quote is not on the
@@ -261,9 +260,10 @@ func normalizeWhitespace(value string) string {
 func dedupeKey(finding Finding) string {
 	return strings.Join([]string{
 		finding.File,
-		normalizeEntityName(finding.Entity),
 		string(finding.Category),
 		normalizeWhitespace(strings.ToLower(finding.Title)),
+		strconv.Itoa(finding.Line),
+		normalizeWhitespace(finding.Evidence),
 	}, "\x00")
 }
 
@@ -289,7 +289,6 @@ func Validate(r Review) error {
 		check(prefix+".title", finding.Title, MaxTitleRunes)
 		check(prefix+".claim", finding.Claim, MaxClaimRunes)
 		check(prefix+".suggestion", finding.Suggestion, MaxSuggestionRunes)
-		check(prefix+".entity", finding.Entity, MaxEntityRunes)
 		check(prefix+".evidence", finding.Evidence, MaxEvidenceRunes)
 		check(prefix+".guideline", finding.Guideline, MaxGuidelineRunes)
 		check(prefix+".guidelineQuote", finding.GuidelineQuote, MaxGuidelineQuoteRunes)

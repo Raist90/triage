@@ -1417,6 +1417,27 @@ func TestSameHeadReplacePreservesMatchingIDsAndAllocatesFreshIDs(t *testing.T) {
 	}
 }
 
+func TestPreserveFindingIDsGivesFreshIDWhenEvidenceChanges(t *testing.T) {
+	previous := []review.Finding{
+		{ID: "F1", File: "README.md", Category: review.CategoryRisk, Title: "Same title", Line: 3, Evidence: "old line"},
+	}
+	current := []review.Finding{
+		{File: "README.md", Category: review.CategoryRisk, Title: "Same title", Line: 4, Evidence: "new line"},
+	}
+	preserveFindingIDs(current, previous)
+	if current[0].ID == "F1" {
+		t.Fatalf("moved finding reused published id %q", current[0].ID)
+	}
+
+	unchanged := []review.Finding{
+		{File: "README.md", Category: review.CategoryRisk, Title: "Same title", Line: 3, Evidence: "old line"},
+	}
+	preserveFindingIDs(unchanged, previous)
+	if unchanged[0].ID != "F1" {
+		t.Fatalf("unchanged finding id = %q, want preserved F1", unchanged[0].ID)
+	}
+}
+
 func TestGetArtifactPropagatesProviderFailure(t *testing.T) {
 	api := newTestAPI(t)
 	if err := api.store.Put("acme", "web", 1, actions.Artifact{

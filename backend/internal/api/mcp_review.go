@@ -361,7 +361,6 @@ type submittedFinding struct {
 	Suggestion     string          `json:"suggestion"`
 	File           string          `json:"file"`
 	Evidence       string          `json:"evidence"`
-	Entity         string          `json:"entity"`
 	Guideline      string          `json:"guideline"`
 	GuidelineQuote string          `json:"guidelineQuote"`
 }
@@ -419,7 +418,6 @@ func (s *Server) mcpSaveReview(ctx context.Context, raw json.RawMessage) (any, e
 			Suggestion:     item.Suggestion,
 			File:           item.File,
 			Evidence:       item.Evidence,
-			Entity:         item.Entity,
 			Guideline:      item.Guideline,
 			GuidelineQuote: item.GuidelineQuote,
 		})
@@ -456,7 +454,7 @@ func (s *Server) mcpSaveReview(ctx context.Context, raw json.RawMessage) (any, e
 	if err != nil {
 		return nil, mcpToolError(s.providerError(err))
 	}
-	files := parseGroundedFiles(ctx, unified)
+	files := parseGroundedFiles(unified)
 	guidelineDocs, err := review.GuidelineDocs(ctx, info.Dir)
 	if err != nil {
 		return nil, mcp.Errorf("internal_error", "failed to read repository guidelines: %v", err)
@@ -741,9 +739,10 @@ func preserveFindingIDs(findings []review.Finding, previous []review.Finding) {
 func findingIdentity(finding review.Finding) string {
 	return strings.Join([]string{
 		finding.File,
-		strings.ToLower(strings.TrimSpace(finding.Entity)),
 		string(finding.Category),
 		strings.ToLower(strings.Join(strings.Fields(finding.Title), " ")),
+		strconv.Itoa(finding.Line),
+		strings.Join(strings.Fields(finding.Evidence), " "),
 	}, "\x00")
 }
 
@@ -758,12 +757,10 @@ func findingIDNumber(id string) (int, bool) {
 	return number, true
 }
 
-func parseGroundedFiles(ctx context.Context, unified []byte) []diff.File {
+func parseGroundedFiles(unified []byte) []diff.File {
 	files := diff.Parse(unified)
-	report, _ := diff.Semantic(ctx, unified)
 	for index := range files {
 		files[index].Kinds = diff.Kinds(files[index].Path)
-		files[index].Semantic = report.Changes[files[index].Path]
 	}
 	return files
 }

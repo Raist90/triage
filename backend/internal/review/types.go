@@ -85,7 +85,6 @@ type Finding struct {
 	File           string   `json:"file"`
 	Line           int      `json:"line"`
 	EndLine        int      `json:"endLine,omitempty"`
-	Entity         string   `json:"entity,omitempty"`
 	Evidence       string   `json:"evidence,omitempty"`
 	Guideline      string   `json:"guideline,omitempty"`
 	GuidelineQuote string   `json:"guidelineQuote,omitempty"`
