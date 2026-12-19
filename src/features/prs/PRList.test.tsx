@@ -87,6 +87,27 @@ async function renderList() {
 }
 
 describe("PRList", () => {
+  test("shows review progress and blockers under draft PR titles", async () => {
+    const draft = { ...oldest, mergeable: "conflicting" as const };
+    getPRs.mockImplementation(async () => ({
+      ...listResponse([draft]),
+      ownerSummaries: {
+        [`${draft.repo.toLowerCase()}#${draft.number}`]: {
+          progress: { status: "absent" },
+        },
+      },
+    }));
+
+    renderWithQuery(
+      <PRList tabID="mine" tabLabel="My PRs" repo={draft.repo} />,
+    );
+    const row = await screen.findByRole("option");
+    expect(row.closest("section")?.textContent).toContain("Your drafts");
+    expect(
+      within(row).getByText("Merge conflicts · Needs first pass"),
+    ).toBeDefined();
+  });
+
   test("shows incomplete My PRs coverage with no loaded rows", async () => {
     getPRs.mockImplementation(async () => ({
       ...listResponse([]),

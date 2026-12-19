@@ -68,7 +68,7 @@ describe("bucketFor", () => {
         { ...clean, ownerSummary: { progress: { status: "current" } } },
         "mine",
       ),
-    ).toBe("Draft");
+    ).toBe("Reviewed current revision");
   });
 
   test("mine splits blocked, ready and waiting", () => {

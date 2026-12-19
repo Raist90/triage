@@ -157,9 +157,9 @@ function ownerPriority(pr: DeckPR): { bucket: DeckBucketID; reason: string } {
     return {
       bucket: "drafts",
       reason:
-        progress?.status === "unavailable"
-          ? "Review checkpoint unavailable"
-          : "Draft",
+        progress?.status === "current"
+          ? "Reviewed current revision"
+          : "Review checkpoint unavailable",
     };
   return { bucket: "waiting", reason: "Merge eligibility pending" };
 }
