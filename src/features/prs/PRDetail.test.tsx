@@ -300,6 +300,9 @@ describe("Owner review checkpoint", () => {
     });
     await screen.findByText("added line");
     expect(saveReviewCheckpoint).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Review checkpoint options" }),
+    );
     const mark = screen.getByRole("button", { name: "Mark reviewed and next" });
     fireEvent.click(mark);
     expect(await screen.findByText("The pull request changed.")).toBeDefined();
@@ -325,9 +328,8 @@ describe("Owner review checkpoint", () => {
     }));
     getPRDiff.mockImplementation(async () => ({ ...diff, headSHA: ownerHead }));
     renderWithQuery(<PRDetail repo="acme/web" number={42} tabID="mine" />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Mark unreviewed" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Reviewed" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark unreviewed" }));
     expect(
       await screen.findByRole("button", { name: "Mark reviewed" }),
     ).toBeDefined();
@@ -363,10 +365,12 @@ describe("Owner review checkpoint", () => {
     ).toBeDefined();
     expect(await screen.findByText("added line")).toBeDefined();
     expect(
-      screen
-        .getByRole("button", { name: "Full PR diff" })
-        .getAttribute("aria-pressed"),
-    ).toBe("true");
+      (
+        screen.getByRole("combobox", {
+          name: "Diff scope",
+        }) as HTMLSelectElement
+      ).value,
+    ).toBe("full");
   });
 
   test("opens the full diff when following a current finding from the delta", async () => {
@@ -394,10 +398,12 @@ describe("Owner review checkpoint", () => {
       renderWithQuery(<PRDetail repo="acme/web" number={42} />);
       await screen.findByText("added line");
       expect(
-        screen
-          .getByRole("button", { name: "Since last review" })
-          .getAttribute("aria-pressed"),
-      ).toBe("true");
+        (
+          screen.getByRole("combobox", {
+            name: "Diff scope",
+          }) as HTMLSelectElement
+        ).value,
+      ).toBe("delta");
       expect(
         document.querySelector('[data-finding-id="finding-1"]'),
       ).toBeNull();
@@ -413,10 +419,12 @@ describe("Owner review checkpoint", () => {
         ).toBe(true),
       );
       expect(
-        screen
-          .getByRole("button", { name: "Full PR diff" })
-          .getAttribute("aria-pressed"),
-      ).toBe("true");
+        (
+          screen.getByRole("combobox", {
+            name: "Diff scope",
+          }) as HTMLSelectElement
+        ).value,
+      ).toBe("full");
       expect(saveReviewCheckpoint).not.toHaveBeenCalled();
     } finally {
       scroll.restore();

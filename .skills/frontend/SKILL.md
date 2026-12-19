@@ -94,7 +94,7 @@ stay side by side; reviewing is the only flow that matters.
   by commit SHA. Their findings are read-only and have no navigation into the
   current diff.
 - **PR detail:** open PRs are one screen, not places or tabs. 44px detail bar
-  (`repo#number`, branch, fullscreen, Manage, GitHub; a review-bar toggle below
+  (`repo#number`, branch, fullscreen, owner review checkpoint actions, Manage, GitHub; a review-bar toggle below
   `wide`) → a collapsed 40px Context row (stored entries or PR body fallback, expands in place) → the 44px
   diff strip → one scrolling diff. A fixed 300px review bar holds the review
   state badge, verdict, counts and finding index, then conversation and
@@ -111,7 +111,8 @@ stay side by side; reviewing is the only flow that matters.
   +/−), collapsible, with `j`/`k` moving between headers and opening the landed
   file. The 44px strip owns the PR-level facts (files, +/−, commits, checks,
   head SHA) and three controls: inline-comment toggle, cosmetic-only toggle,
-  and the `Files` popover. The popover holds search, file-kind filters, sort,
+  and the `Files` popover. When a review checkpoint is comparable, the same
+  strip also hosts the diff scope selector. The popover holds search, file-kind filters, sort,
   low-focus, one-at-a-time focus, walkthrough steps and the semantic map
   toggle; the map is off by default. Semantic diff via `sem` when available;
   fall back to a plain unified diff. Never fail a review flow because `sem` is

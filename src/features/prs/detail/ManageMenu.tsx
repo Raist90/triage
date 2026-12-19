@@ -8,6 +8,7 @@ import {
   Send,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Button } from "../../../components/ui";
 import { cx } from "../../../lib/cx";
 import { useOverlaySide } from "../../../lib/useOverlaySide";
 import { useUIStore } from "../../../stores/ui";
@@ -79,16 +80,14 @@ export function ManageMenu({
 
   return (
     <div ref={wrapRef} className="relative">
-      <button
-        type="button"
+      <Button
         onClick={() => setOpen((value) => !value)}
         aria-haspopup="true"
         aria-expanded={open}
-        className="inline-flex items-center gap-1.5 rounded-sm px-2 py-1 text-meta text-fg-muted transition-colors hover:bg-surface hover:text-fg"
       >
         <MoreHorizontal className="size-3.5" aria-hidden />
         Manage
-      </button>
+      </Button>
 
       {open ? (
         <div

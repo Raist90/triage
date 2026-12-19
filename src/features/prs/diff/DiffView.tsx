@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { cx } from "../../../lib/cx";
 import type {
   DiffFile,
@@ -44,6 +51,9 @@ type DiffViewProps = {
   viewerLogin?: string;
   /** Open this file and hunk once. The token re-triggers the same target. */
   focusTarget?: DiffTarget;
+  scope?: ReactNode;
+  notice?: ReactNode;
+  refreshing?: ReactNode;
 };
 
 /**
@@ -60,6 +70,9 @@ export function DiffView({
   canComment,
   viewerLogin,
   focusTarget,
+  scope,
+  notice,
+  refreshing,
 }: DiffViewProps) {
   const [draft, setDraft] = useState<string | null>(null);
   // Bodies mounted once and kept: unmounting would lose an open comment
@@ -371,6 +384,8 @@ export function DiffView({
     <DiffCommentsContext value={commentsValue}>
       <div className="flex h-full min-h-0 flex-col">
         <DiffStrip
+          scope={scope}
+          refreshing={refreshing}
           pr={pr}
           selection={selection}
           showComments={showDiffComments}
@@ -433,6 +448,7 @@ export function DiffView({
             />
           )}
         />
+        {notice}
 
         <div className="flex min-h-0 flex-1">
           <div

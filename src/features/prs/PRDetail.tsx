@@ -10,7 +10,7 @@ import { useUIStore } from "../../stores/ui";
 import { ContextRow } from "./detail/ContextRow";
 import { DetailSkeleton } from "./detail/DetailSkeleton";
 import { useOwnerReview } from "./detail/useOwnerReview";
-import { CheckpointControls } from "./detail/CheckpointControls";
+import { CheckpointControls, DiffScope } from "./detail/CheckpointControls";
 import { DiffDocument } from "./detail/DiffDocument";
 import { ManageMenu } from "./detail/ManageMenu";
 import { PRDetailBar } from "./detail/PRDetailBar";
@@ -333,6 +333,11 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
         onClose={closeDetail}
         onToggleFullscreen={toggleFullscreen}
         url={pr?.url}
+        checkpoint={
+          isOpen ? (
+            <CheckpointControls key={prKey} review={ownerReview} />
+          ) : null
+        }
         manage={
           detail ? (
             <ManageMenu
@@ -365,9 +370,6 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
                     open={contextOpen}
                     onToggle={() => setContextOpen((current) => !current)}
                   />
-                  {ownerReview.status ? (
-                    <CheckpointControls review={ownerReview} />
-                  ) : null}
                   <DiffDocument
                     pr={detail.pr}
                     prKey={prKey}
@@ -378,6 +380,12 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
                         ? undefined
                         : (diffTarget ?? undefined)
                     }
+                    scope={
+                      ownerReview.comparable ? (
+                        <DiffScope review={ownerReview} />
+                      ) : undefined
+                    }
+                    fallback={ownerReview.fallback}
                     delta={ownerReview.useDelta ? ownerReview.delta : undefined}
                   />
                 </div>

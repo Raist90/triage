@@ -13,6 +13,8 @@ import type { CheckState, PR } from "../../../lib/types";
 import type { DiffSelection } from "./diffSelection";
 
 type DiffStripProps = {
+  scope?: ReactNode;
+  refreshing?: ReactNode;
   pr: PR;
   selection: DiffSelection;
   showComments: boolean;
@@ -42,6 +44,8 @@ type DiffStripProps = {
  */
 export function DiffStrip({
   pr,
+  scope,
+  refreshing,
   selection,
   showComments,
   onToggleComments,
@@ -106,8 +110,8 @@ export function DiffStrip({
   }
 
   return (
-    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-surface/50 px-6">
-      <p className="flex min-w-0 items-center gap-2 overflow-hidden font-mono text-micro whitespace-nowrap text-fg-muted tabular-nums">
+    <div className="@container flex h-11 shrink-0 items-center gap-2 border-b border-line bg-surface/50 px-6">
+      <p className="ml-6 flex min-w-0 items-center gap-2 overflow-hidden font-mono text-micro whitespace-nowrap text-fg-muted tabular-nums">
         {pr.changedFiles > 0 ? (
           <span>
             {pr.changedFiles} {pr.changedFiles === 1 ? "file" : "files"}
@@ -140,12 +144,14 @@ export function DiffStrip({
         ) : null}
       </p>
 
+      {refreshing}
       <div className="ml-auto flex shrink-0 items-center gap-1">
+        {scope ? <div className="mr-1">{scope}</div> : null}
         {stepPager && stepPager.count > 1 ? (
           <div
             role="group"
             aria-label="Walkthrough steps"
-            className="flex items-center gap-0.5"
+            className="hidden items-center gap-1 @min-[420px]:flex"
           >
             <IconButton
               label="Previous step (k)"
@@ -164,7 +170,9 @@ export function DiffStrip({
               <span className="font-mono text-micro text-fg-faint tabular-nums">
                 {stepPager.index + 1}/{stepPager.count}
               </span>
-              <span className="max-w-56 truncate">{stepPager.title}</span>
+              <span className="hidden max-w-36 truncate @min-[640px]:inline">
+                {stepPager.title}
+              </span>
             </Button>
             <IconButton
               label="Next step (j)"
@@ -205,7 +213,7 @@ export function DiffStrip({
             aria-haspopup="dialog"
             aria-expanded={open}
             onClick={() => setOpen((current) => !current)}
-            className={cx("-mr-2", open && "bg-surface text-fg")}
+            className={cx(open && "bg-surface text-fg")}
           >
             {stepPager ? "Steps" : "Files"}
             <span className="font-mono text-micro text-fg-faint tabular-nums">

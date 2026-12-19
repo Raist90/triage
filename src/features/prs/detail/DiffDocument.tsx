@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { Button } from "../../../components/ui";
@@ -15,6 +16,8 @@ export function DiffDocument({
   comments,
   focusTarget,
   delta,
+  scope,
+  fallback,
 }: {
   pr: PR;
   prKey: string;
@@ -22,36 +25,62 @@ export function DiffDocument({
   comments: DiffCommentsController;
   focusTarget?: DiffTarget;
   delta?: UseQueryResult<ReviewDelta, Error>;
+  scope?: ReactNode;
+  fallback?: string | null;
 }) {
+  const notice = fallback ? (
+    <p
+      role="status"
+      className="shrink-0 border-b border-line px-6 py-2 text-meta text-fg-muted"
+    >
+      {fallback} Showing the full PR diff.
+    </p>
+  ) : null;
+  const pendingStrip = scope ? (
+    <div className="flex h-11 shrink-0 items-center justify-end border-b border-line bg-surface/50 px-6">
+      {scope}
+    </div>
+  ) : null;
   if (delta?.isPending || (!delta?.data?.diff && diffQuery.isPending)) {
     return (
-      <div aria-hidden="true" className="m-3 rounded-md border border-line">
-        {Array.from({ length: 4 }, (_, index) => (
-          <div key={index} className="border-b border-line p-3 last:border-b-0">
-            <div className="h-3 w-1/2 shimmer rounded-sm" />
-          </div>
-        ))}
-      </div>
+      <>
+        {pendingStrip}
+        {notice}
+        <div aria-hidden="true" className="m-3 rounded-md border border-line">
+          {Array.from({ length: 4 }, (_, index) => (
+            <div
+              key={index}
+              className="border-b border-line p-3 last:border-b-0"
+            >
+              <div className="h-3 w-1/2 shimmer rounded-sm" />
+            </div>
+          ))}
+        </div>
+      </>
     );
   }
 
   if (!delta?.data?.diff && diffQuery.isError) {
     return (
-      <div
-        role="alert"
-        className="m-3 rounded-md border border-line p-3 text-meta text-fg-faint"
-      >
-        <p className="text-fg-muted">Can’t load the diff.</p>
-        <p className="mt-1">{describeError(diffQuery.error)}</p>
-        <Button
-          variant="outline"
-          onClick={() => void diffQuery.refetch()}
-          disabled={diffQuery.isFetching}
-          className="mt-2"
+      <>
+        {pendingStrip}
+        {notice}
+        <div
+          role="alert"
+          className="m-3 rounded-md border border-line p-3 text-meta text-fg-faint"
         >
-          {diffQuery.isFetching ? "Retrying…" : "Retry"}
-        </Button>
-      </div>
+          <p className="text-fg-muted">Can’t load the diff.</p>
+          <p className="mt-1">{describeError(diffQuery.error)}</p>
+          <Button
+            variant="outline"
+            onClick={() => void diffQuery.refetch()}
+            disabled={diffQuery.isFetching}
+            className="mt-2"
+          >
+            {diffQuery.isFetching ? "Retrying…" : "Retry"}
+          </Button>
+        </div>
+      </>
     );
   }
 
@@ -59,21 +88,17 @@ export function DiffDocument({
   const incremental = comparison?.diff;
   const data = incremental ?? diffQuery.data;
   if (!data || data.files.length === 0) {
-    return <p className="p-4 text-meta text-fg-faint">No file changes.</p>;
+    return (
+      <>
+        {pendingStrip}
+        {notice}
+        <p className="px-6 py-4 text-meta text-fg-faint">No file changes.</p>
+      </>
+    );
   }
 
   const content = (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      {/* A background refresh keeps the rendered diff on screen; the cue is the
-          only sign it is in flight. */}
-      {!incremental && diffQuery.isFetching && !diffQuery.isPending ? (
-        <div className="flex justify-end px-6 py-1">
-          <RefreshCw
-            className="size-3 animate-spin text-fg-faint"
-            aria-label="Refreshing diff"
-          />
-        </div>
-      ) : null}
       <DiffView
         key={
           incremental ? `${prKey}:${comparison.from}:${comparison.to}` : prKey
@@ -103,6 +128,16 @@ export function DiffDocument({
         canComment={!incremental && pr.state === "open" && pr.headSHA !== ""}
         viewerLogin={pr.viewerLogin}
         focusTarget={focusTarget}
+        scope={scope}
+        notice={notice}
+        refreshing={
+          !incremental && diffQuery.isFetching ? (
+            <RefreshCw
+              className="size-3 shrink-0 animate-spin text-fg-faint"
+              aria-label="Refreshing diff"
+            />
+          ) : null
+        }
       />
     </div>
   );
