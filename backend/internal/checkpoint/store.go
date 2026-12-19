@@ -93,3 +93,14 @@ func (s *Store) Put(key Key, value Checkpoint) error {
 	}
 	return atomicfile.WriteFile(path, data)
 }
+
+func (s *Store) Delete(key Key) error {
+	path, err := s.path(key)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}

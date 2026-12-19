@@ -1413,6 +1413,33 @@ func TestMCPWriteExplainAndArtifactRoute(t *testing.T) {
 	}
 }
 
+func TestReviewArtifactHistory(t *testing.T) {
+	api := newTestAPI(t)
+	older := strings.Repeat("a", 40)
+	newer := strings.Repeat("b", 40)
+	for index, sha := range []string{older, api.head, newer} {
+		err := api.server.artifacts.Put("acme", "web", 1, actions.Artifact{
+			ActionID: "review", SHA: sha, CreatedAt: time.Unix(int64(index), 0),
+			Review: &review.Review{Verdict: review.Verdict{Summary: sha}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	result, err := api.server.getArtifact(context.Background(), &artifactInput{
+		PRPath: PRPath{RepoPath: RepoPath{Owner: "acme", Repo: "web"}, Number: 1},
+		Kind:   "review",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := result.Body
+	if body.Artifact == nil || body.Artifact.SHA != api.head || body.Stale ||
+		len(body.Previous) != 2 || body.Previous[0].SHA != newer || body.Previous[1].SHA != older {
+		t.Fatalf("unexpected history: %+v", body)
+	}
+}
+
 func TestWorktreePruneRemovesLeftovers(t *testing.T) {
 	api := newTestAPI(t)
 	brief, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1})

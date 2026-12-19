@@ -117,19 +117,11 @@ func (s *Server) saveCheckpoint(ctx context.Context, in *checkpointInput) (*chec
 	unlock := s.checkpoints.Lock(in.Number)
 	defer unlock()
 
-	pr, err := s.prMetadata(ctx, repo.Owner, repo.Name, in.Number, true)
+	key, err := s.verifyCheckpointRevision(ctx, repo, in)
 	if err != nil {
-		return nil, s.providerError(err)
+		return nil, err
 	}
-	if pr.ViewerLogin == "" || !strings.EqualFold(pr.ViewerLogin, pr.Author) {
-		return nil, errorf(http.StatusForbidden, codeUnauthorized, "Only the PR author can save a review checkpoint")
-	}
-	revision := revisionFor(pr)
-	if pr.State != "open" || revision != in.Body {
-		return nil, errorf(http.StatusConflict, codeConflict, "The pull request changed. Review the current revision and try again.")
-	}
-
-	key := keyFor(repo, in.Number, pr.ViewerLogin)
+	revision := in.Body
 	previous, err := s.checkpoints.Get(key)
 	if err != nil {
 		return nil, errorf(http.StatusInternalServerError, codeInternal, "Review checkpoint could not be read")
@@ -163,6 +155,50 @@ func (s *Server) saveCheckpoint(ctx context.Context, in *checkpointInput) (*chec
 		return nil, errorf(http.StatusInternalServerError, codeInternal, "Review checkpoint could not be saved")
 	}
 	return &checkpointOutput{Body: saved}, nil
+}
+
+func (s *Server) deleteCheckpoint(ctx context.Context, in *checkpointInput) (*struct{ Body checkpointStatus }, error) {
+	repo, ok := s.findRepo(in.Owner, in.Repo)
+	if !ok {
+		return nil, errorf(http.StatusNotFound, codeRepoNotConfigured, "Track this repository to undo a review checkpoint")
+	}
+	if s.checkpoints == nil {
+		return nil, errorf(http.StatusInternalServerError, codeInternal, "Review checkpoints unavailable")
+	}
+	unlock := s.checkpoints.Lock(in.Number)
+	defer unlock()
+
+	key, err := s.verifyCheckpointRevision(ctx, repo, in)
+	if err != nil {
+		return nil, err
+	}
+	saved, err := s.checkpoints.Get(key)
+	if err != nil {
+		return nil, errorf(http.StatusInternalServerError, codeInternal, "Review checkpoint could not be read")
+	}
+	if saved != nil && saved.Revision != in.Body {
+		return nil, errorf(http.StatusConflict, codeConflict, "The review checkpoint changed. Try again.")
+	}
+	if err := s.checkpoints.Delete(key); err != nil {
+		return nil, errorf(http.StatusInternalServerError, codeInternal, "Review checkpoint could not be removed")
+	}
+	return &struct{ Body checkpointStatus }{Body: checkpointStatus{Status: "absent"}}, nil
+}
+
+func (s *Server) verifyCheckpointRevision(ctx context.Context, repo config.Repo, in *checkpointInput) (checkpoint.Key, error) {
+	pr, err := s.prMetadata(ctx, repo.Owner, repo.Name, in.Number, true)
+	if err != nil {
+		return checkpoint.Key{}, s.providerError(err)
+	}
+	if pr.ViewerLogin == "" || !strings.EqualFold(pr.ViewerLogin, pr.Author) {
+		return checkpoint.Key{}, errorf(http.StatusForbidden, codeUnauthorized, "Only the PR author can change a review checkpoint")
+	}
+	revision := revisionFor(pr)
+	if pr.State != "open" || revision != in.Body {
+		return checkpoint.Key{}, errorf(http.StatusConflict, codeConflict, "The pull request changed. Review the current revision and try again.")
+	}
+
+	return keyFor(repo, in.Number, pr.ViewerLogin), nil
 }
 
 func (s *Server) checkpointMergeBase(ctx context.Context, repo config.Repo, revision checkpoint.Revision) string {

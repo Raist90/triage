@@ -30,6 +30,10 @@ export type Artifact = {
 export type ArtifactResponse = {
   artifact?: Artifact;
   /**
+   * Other stored review artifacts, newest first
+   */
+  previous?: Array<Artifact>;
+  /**
    * The artifact was produced for an older commit
    */
   stale?: boolean;
@@ -773,6 +777,46 @@ export type GetArtifactResponses = {
 
 export type GetArtifactResponse =
   GetArtifactResponses[keyof GetArtifactResponses];
+
+export type DeleteCheckpointData = {
+  body: Revision;
+  path: {
+    /**
+     * Repository owner
+     */
+    owner: string;
+    /**
+     * Repository name
+     */
+    repo: string;
+    /**
+     * Pull request number
+     */
+    number: number;
+  };
+  query?: never;
+  url: "/pr/{owner}/{repo}/{number}/checkpoint";
+};
+
+export type DeleteCheckpointErrors = {
+  /**
+   * Error
+   */
+  default: ApiError;
+};
+
+export type DeleteCheckpointError =
+  DeleteCheckpointErrors[keyof DeleteCheckpointErrors];
+
+export type DeleteCheckpointResponses = {
+  /**
+   * OK
+   */
+  200: CheckpointStatus;
+};
+
+export type DeleteCheckpointResponse =
+  DeleteCheckpointResponses[keyof DeleteCheckpointResponses];
 
 export type SaveCheckpointData = {
   body: Revision;

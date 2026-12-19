@@ -24,14 +24,15 @@ skill.
 
 - **Review checkpoint**: the exact PR revision the Viewer marked reviewed in
   Triage. It is local to the Viewer and PR. **Since last review** compares the
-  checkpoint with the current head when the comparison is complete.
+  checkpoint with the current head when the comparison is complete. **Mark unreviewed** removes the checkpoint for the current revision.
 
 - **Review**: the harness-driven check of the PR head in a disposable
   worktree, producing findings and a verdict.
 - **Explain**: the harness-written explanation shown in the review bar.
 - **Artifact**: a stored Explain or Review output for a specific SHA. An
   artifact whose SHA is not the PR head is **stale** and served for reference
-  only.
+  only. **Previous reviews** shows stored verdict summaries and findings from
+  earlier commits in the review bar.
 - **Finding**: an inline review point anchored to a file and line of the PR
   head. It is the only thing that becomes an inline review thread. Findings the
   server refuses to show stay listed as **dropped findings** with a reason.

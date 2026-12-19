@@ -28,6 +28,7 @@ const SEVERITY_RAIL: Record<ReviewSeverity, string> = {
 export function ReviewSection({
   pr,
   artifact,
+  previousReviews = [],
   stale,
   loading,
   error,
@@ -37,6 +38,7 @@ export function ReviewSection({
 }: {
   pr: PR;
   artifact: ActionArtifact | undefined;
+  previousReviews?: ActionArtifact[];
   /** Includes the artifact/head comparison owned by PRDetail. */
   stale: boolean;
   loading: boolean;
@@ -48,6 +50,9 @@ export function ReviewSection({
 }) {
   const securityHeadingId = useId();
   const current = stale ? undefined : artifact?.review;
+  const history = (
+    stale && artifact ? [artifact, ...previousReviews] : previousReviews
+  ).filter((entry) => entry.sha !== pr.headSHA && entry.review);
   const provenance = artifactProvenance(artifact);
   const securityFindings =
     current?.findings.filter((finding) => finding.category === "security") ??
@@ -174,6 +179,16 @@ export function ReviewSection({
           your harness to run a Triage review on this PR.
         </p>
       )}
+      {history.length > 0 ? (
+        <div className="mt-3 border-t border-line pt-2">
+          <h3 className="text-micro font-medium tracking-[0.08em] text-fg-faint uppercase">
+            Previous reviews
+          </h3>
+          {history.map((entry) => (
+            <PreviousReview key={entry.sha} artifact={entry} />
+          ))}
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -204,5 +219,46 @@ function FindingIndexRow({
       </span>
       <span className="truncate text-meta text-fg-body">{finding.title}</span>
     </button>
+  );
+}
+
+function PreviousReview({ artifact }: { artifact: ActionArtifact }) {
+  const review = artifact.review;
+  if (!review) return null;
+  const count = review.findings.length;
+  return (
+    <details className="border-b border-line py-2 last:border-b-0">
+      <summary className="cursor-pointer rounded-sm text-meta text-fg-muted hover:text-fg">
+        <span className="font-mono" title={artifact.sha}>
+          {artifact.sha.slice(0, 7)}
+        </span>
+        {" · "}
+        {count} {count === 1 ? "finding" : "findings"}
+      </summary>
+      <p className="mt-2 text-meta text-fg-muted">{review.verdict.summary}</p>
+      {review.findings.map((finding) => (
+        <div
+          key={finding.id}
+          className={cx(
+            "relative mt-2 py-1 pl-3 wrap-anywhere",
+            "before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full",
+            SEVERITY_RAIL[finding.severity] ?? "before:bg-line-strong",
+          )}
+        >
+          <div className="font-mono text-meta text-fg-faint">
+            {finding.file}:{finding.line}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-meta text-fg-muted">{finding.severity}</span>
+            <FindingCategoryTag category={finding.category} variant="index" />
+          </div>
+          <h4 className="text-meta font-medium text-fg">{finding.title}</h4>
+          <p className="mt-1 text-meta text-fg-muted">{finding.claim}</p>
+          {finding.suggestion ? (
+            <p className="mt-1 text-meta text-fg-body">{finding.suggestion}</p>
+          ) : null}
+        </div>
+      ))}
+    </details>
   );
 }

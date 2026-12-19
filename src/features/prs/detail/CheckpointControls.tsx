@@ -61,6 +61,16 @@ export function CheckpointControls({
             Review checkpoint unavailable
           </span>
         ) : null}
+        {status.status === "current" ? (
+          <Button
+            variant="ghost"
+            className="ml-auto"
+            disabled={pending}
+            onClick={review.undo}
+          >
+            {pending ? "Undoing…" : "Mark unreviewed"}
+          </Button>
+        ) : null}
         {status.status === "absent" || status.status === "superseded" ? (
           <div className="ml-auto flex flex-wrap items-center gap-1">
             <Button

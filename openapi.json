@@ -71,6 +71,13 @@
           "artifact": {
             "$ref": "#/components/schemas/Artifact"
           },
+          "previous": {
+            "description": "Other stored review artifacts, newest first",
+            "items": {
+              "$ref": "#/components/schemas/Artifact"
+            },
+            "type": "array"
+          },
           "stale": {
             "description": "The artifact was produced for an older commit",
             "type": "boolean"
@@ -1901,13 +1908,88 @@
             "description": "Error"
           }
         },
-        "summary": "Current or latest stale review or explain artifact",
+        "summary": "Current or latest stale artifact, with review history",
         "tags": [
           "actions"
         ]
       }
     },
     "/pr/{owner}/{repo}/{number}/checkpoint": {
+      "delete": {
+        "operationId": "delete-checkpoint",
+        "parameters": [
+          {
+            "description": "Repository owner",
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "description": "Repository owner",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Repository name",
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "description": "Repository name",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Pull request number",
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "description": "Pull request number",
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Revision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckpointStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Undo the review checkpoint for the visible PR revision",
+        "tags": [
+          "prs"
+        ]
+      },
       "post": {
         "operationId": "save-checkpoint",
         "parameters": [

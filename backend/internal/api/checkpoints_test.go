@@ -84,6 +84,10 @@ func TestOwnerCheckpointAndDelta(t *testing.T) {
 	save := func(sha string) *httptest.ResponseRecorder {
 		return request(http.MethodPost, route+"/checkpoint", checkpoint.Revision{HeadSHA: sha, BaseBranch: "main", BaseSHA: base})
 	}
+	remove := func(sha string) *httptest.ResponseRecorder {
+		return request(http.MethodDelete, route+"/checkpoint", checkpoint.Revision{HeadSHA: sha, BaseBranch: "main", BaseSHA: base})
+	}
+
 	if got := request(http.MethodGet, route, nil); got.Code != 200 || !strings.Contains(got.Body.String(), `"status":"absent"`) {
 		t.Fatalf("first pass: %d %s", got.Code, got.Body)
 	}
@@ -101,7 +105,22 @@ func TestOwnerCheckpointAndDelta(t *testing.T) {
 	if strings.Contains(responses[0].Body.String(), "mergeBaseSHA") {
 		t.Fatalf("checkpoint should survive a transient compare failure: %s", responses[0].Body)
 	}
+	for range 2 {
+		if got := remove(old); got.Code != 200 || !strings.Contains(got.Body.String(), `"status":"absent"`) {
+			t.Fatalf("undo checkpoint: %d %s", got.Code, got.Body)
+		}
+	}
+	if got := request(http.MethodGet, route, nil); got.Code != 200 || !strings.Contains(got.Body.String(), `"status":"absent"`) {
+		t.Fatalf("read after undo: %d %s", got.Code, got.Body)
+	}
+	if got := save(old); got.Code != 200 {
+		t.Fatalf("save after undo: %d %s", got.Code, got.Body)
+	}
+
 	currentHead.Store(head)
+	if stale := remove(old); stale.Code != 409 {
+		t.Fatalf("stale undo: %d %s", stale.Code, stale.Body)
+	}
 	if stale := save(old); stale.Code != 409 {
 		t.Fatalf("stale save: %d %s", stale.Code, stale.Body)
 	}

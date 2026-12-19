@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -98,28 +99,37 @@ func (s *Store) read(owner, repo string, number int, sha, actionID string) (*Art
 // Latest returns the newest artifact for this PR and action, regardless of SHA.
 // Callers compare SHA to decide whether it is stale.
 func (s *Store) Latest(owner, repo string, number int, actionID string) (*Artifact, bool) {
-	if !storepath.ValidSegment(owner) || !storepath.ValidSegment(repo) || !ValidActionID(actionID) {
+	artifacts := s.History(owner, repo, number, actionID)
+	if len(artifacts) == 0 {
 		return nil, false
+	}
+	return artifacts[0], true
+}
+
+// History returns stored artifacts newest first, skipping unreadable entries.
+func (s *Store) History(owner, repo string, number int, actionID string) []*Artifact {
+	if !storepath.ValidIdentity(owner, repo, number) || !ValidActionID(actionID) {
+		return nil
 	}
 	prDir := filepath.Join(s.root, owner, repo, fmt.Sprintf("%d", number))
 	entries, err := os.ReadDir(prDir)
 	if err != nil {
-		return nil, false
+		return nil
 	}
-	var newest *Artifact
+	var artifacts []*Artifact
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
 		}
 		candidate, ok := s.Get(owner, repo, number, entry.Name(), actionID)
-		if !ok {
-			continue
-		}
-		if newest == nil || candidate.CreatedAt.After(newest.CreatedAt) {
-			newest = candidate
+		if ok {
+			artifacts = append(artifacts, candidate)
 		}
 	}
-	return newest, newest != nil
+	sort.SliceStable(artifacts, func(i, j int) bool {
+		return artifacts[i].CreatedAt.After(artifacts[j].CreatedAt)
+	})
+	return artifacts
 }
 
 // Resolve picks the current artifact for headSHA when one exists, otherwise

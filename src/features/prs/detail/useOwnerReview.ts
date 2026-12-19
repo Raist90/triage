@@ -3,6 +3,7 @@ import { useState } from "react";
 import {
   isConflict,
   describeError,
+  deleteReviewCheckpoint,
   getReviewDelta,
   saveReviewCheckpoint,
 } from "../../../lib/api";
@@ -77,12 +78,22 @@ export function useOwnerReview({
       : null;
   const useDelta = showDelta && !fallback;
   const mutation = useMutation({
-    mutationFn: () =>
-      saveReviewCheckpoint({
+    mutationFn: async (undo: boolean) => {
+      const options = {
         repo,
         number,
         revision: { headSHA: to, baseBranch, baseSHA },
-      }),
+      };
+      if (undo) {
+        await deleteReviewCheckpoint(options);
+      } else {
+        await saveReviewCheckpoint(options);
+      }
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["pr", repo, number] });
+      void queryClient.invalidateQueries({ queryKey: ["prs"] });
+    },
     onError: () => {
       void refresh();
     },
@@ -112,12 +123,10 @@ export function useOwnerReview({
     const next =
       index < 0 ? undefined : rows.slice(index + 1).find(isReviewActionable);
     try {
-      await mutation.mutateAsync();
+      await mutation.mutateAsync(false);
     } catch {
       return;
     }
-    void queryClient.invalidateQueries({ queryKey: ["pr", repo, number] });
-    void queryClient.invalidateQueries({ queryKey: ["prs"] });
     const latest = useUIStore.getState();
     if (
       next &&
@@ -152,5 +161,6 @@ export function useOwnerReview({
     showFull: () => setFullFor(pair),
     showDelta: () => setFullFor(null),
     mark,
+    undo: () => mutation.mutate(true),
   };
 }

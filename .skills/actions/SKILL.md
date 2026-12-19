@@ -121,7 +121,8 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   their model and prompt version and an empty origin reads as `app`.
 - **HTTP.** `GET /pr/{owner}/{repo}/{n}/artifacts/{kind}` (review or explain)
   returns the current-head artifact, the latest stale one with `stale: true`,
-  or an empty object. A provider failure while resolving the head is returned
+  or an empty object. Review responses also include other stored review
+  artifacts, newest first. A provider failure while resolving the head is returned
   as an error instead of claiming an older artifact is current. `POST .../review/draft` takes only `replace` and reads the
   current-head review artifact directly. `DELETE .../review/draft` discards the
   pending review; `POST /artifacts/clear` and `POST /worktrees/clear` clear

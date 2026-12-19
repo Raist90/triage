@@ -384,6 +384,7 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
                 <ReviewBar
                   pr={detail.pr}
                   reviewArtifact={artifact}
+                  previousReviews={reviewArtifactQuery.previous}
                   explainArtifact={explainArtifactQuery.artifact}
                   reviewStale={reviewStale}
                   explainStale={explainStale}

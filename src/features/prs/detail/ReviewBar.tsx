@@ -17,6 +17,7 @@ import { ReviewSection } from "./ReviewSection";
 export function ReviewBar({
   pr,
   reviewArtifact,
+  previousReviews,
   explainArtifact,
   reviewStale,
   explainStale,
@@ -33,6 +34,7 @@ export function ReviewBar({
 }: {
   pr: PR;
   reviewArtifact: ActionArtifact | undefined;
+  previousReviews: ActionArtifact[] | undefined;
   explainArtifact: ActionArtifact | undefined;
   reviewStale: boolean;
   explainStale: boolean;
@@ -64,6 +66,7 @@ export function ReviewBar({
         <ReviewSection
           pr={pr}
           artifact={reviewArtifact}
+          previousReviews={previousReviews}
           stale={reviewStale}
           loading={reviewLoading}
           error={reviewError}

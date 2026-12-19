@@ -159,6 +159,12 @@ const saveReviewCheckpoint = mock(
     return checkpoint;
   },
 );
+const deleteReviewCheckpoint = mock(
+  async (input: Parameters<typeof actualApi.deleteReviewCheckpoint>[0]) => {
+    void input;
+    return { status: "absent" as const };
+  },
+);
 const getReviewDelta = mock(
   async (
     input: Parameters<typeof actualApi.getReviewDelta>[0],
@@ -180,6 +186,7 @@ mock.module("../../lib/api", () => ({
   getPRComments,
   mergePR,
   saveReviewCheckpoint,
+  deleteReviewCheckpoint,
   getReviewDelta,
 }));
 
@@ -205,6 +212,7 @@ beforeEach(() => {
   getPRComments.mockClear();
   mergePR.mockClear();
   saveReviewCheckpoint.mockClear();
+  deleteReviewCheckpoint.mockClear();
   getReviewDelta.mockClear();
   getConfig.mockImplementation(async () => makeConfig());
   getPR.mockImplementation(async () => ({ pr, context: [] }));
@@ -305,6 +313,30 @@ describe("Owner review checkpoint", () => {
       number: 42,
       revision: { headSHA: ownerHead, baseBranch: "main", baseSHA: "" },
     });
+  });
+
+  test("marks the current revision unreviewed and keeps the PR open", async () => {
+    getPR.mockImplementation(async () => ({
+      pr: owned,
+      context: [],
+      ownerCheckpoint: deleteReviewCheckpoint.mock.calls.length
+        ? { status: "absent" }
+        : { status: "current", checkpoint },
+    }));
+    getPRDiff.mockImplementation(async () => ({ ...diff, headSHA: ownerHead }));
+    renderWithQuery(<PRDetail repo="acme/web" number={42} tabID="mine" />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Mark unreviewed" }),
+    );
+    expect(
+      await screen.findByRole("button", { name: "Mark reviewed" }),
+    ).toBeDefined();
+    expect(deleteReviewCheckpoint).toHaveBeenCalledWith({
+      repo: "acme/web",
+      number: 42,
+      revision: { headSHA: ownerHead, baseBranch: "main", baseSHA: "" },
+    });
+    expect(useUIStore.getState().selectedPR).toBe("acme/web#42");
   });
 
   test("falls back to the full diff when the comparison is incomplete", async () => {
@@ -530,7 +562,7 @@ describe("PRDetail document", () => {
     ).toBeGreaterThanOrEqual(1);
   });
 
-  test("a stale artifact says so without a rerun button and does not anchor findings", async () => {
+  test("a stale review keeps its findings in an expandable commit entry", async () => {
     mockReviewArtifact({
       artifact: {
         ...reviewArtifact.artifact!,
@@ -542,8 +574,14 @@ describe("PRDetail document", () => {
     expect(
       await screen.findByText(/This review is from an older commit/),
     ).toBeDefined();
-    expect(screen.queryByText("Skipped commit")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Re-run/ })).toBeNull();
+    const commit = screen.getByText("0000000").closest("details")!;
+    expect(commit.open).toBe(false);
+    expect(within(commit).getByText("Skipped commit")).toBeDefined();
+    expect(
+      within(commit).getByText("The early return skips commit."),
+    ).toBeDefined();
+    expect(screen.queryByRole("button", { name: /Skipped commit/ })).toBeNull();
+    expect(document.querySelector("[data-finding-id]")).toBeNull();
   });
 
   test("a stale explain artifact shows the older-commit notice", async () => {

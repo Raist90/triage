@@ -72,6 +72,7 @@ type configResponse struct {
 }
 
 type artifactResponse struct {
-	Artifact *actions.Artifact `json:"artifact,omitempty"`
-	Stale    bool              `json:"stale,omitempty" doc:"The artifact was produced for an older commit"`
+	Previous []*actions.Artifact `json:"previous,omitempty" doc:"Other stored review artifacts, newest first"`
+	Artifact *actions.Artifact   `json:"artifact,omitempty"`
+	Stale    bool                `json:"stale,omitempty" doc:"The artifact was produced for an older commit"`
 }

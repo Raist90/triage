@@ -101,6 +101,14 @@ func (s *Server) registerRoutes(api huma.API) {
 	}, s.saveCheckpoint)
 
 	huma.Register(api, huma.Operation{
+		OperationID: "delete-checkpoint",
+		Method:      http.MethodDelete,
+		Path:        "/pr/{owner}/{repo}/{number}/checkpoint",
+		Summary:     "Undo the review checkpoint for the visible PR revision",
+		Tags:        []string{"prs"},
+	}, s.deleteCheckpoint)
+
+	huma.Register(api, huma.Operation{
 		OperationID: "get-review-delta",
 		Method:      http.MethodGet,
 		Path:        "/pr/{owner}/{repo}/{number}/checkpoint/diff",
@@ -199,7 +207,7 @@ func (s *Server) registerRoutes(api huma.API) {
 		OperationID: "get-artifact",
 		Method:      http.MethodGet,
 		Path:        "/pr/{owner}/{repo}/{number}/artifacts/{kind}",
-		Summary:     "Current or latest stale review or explain artifact",
+		Summary:     "Current or latest stale artifact, with review history",
 		Tags:        []string{"actions"},
 	}, s.getArtifact)
 }
