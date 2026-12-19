@@ -308,10 +308,15 @@ describe("Owner review checkpoint", () => {
     expect(await screen.findByText("The pull request changed.")).toBeDefined();
     fireEvent.keyDown(window, { key: "Escape", cancelable: true });
     await waitFor(() => {
-      expect(screen.queryByText("The pull request changed.")).toBeNull();
+      // Bun's assertion output can traverse the entire DOM if a node is
+      // still present while the mutation state settles.
       expect(
-        screen.queryByRole("button", { name: "Mark reviewed and next" }),
-      ).toBeNull();
+        screen.queryByText("The pull request changed.")?.textContent,
+      ).toBeUndefined();
+      expect(
+        screen.queryByRole("button", { name: "Mark reviewed and next" })
+          ?.textContent,
+      ).toBeUndefined();
     });
     expect(useUIStore.getState().selectedPR).toBe("acme/web#42");
     fireEvent.click(
