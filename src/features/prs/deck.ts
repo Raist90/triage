@@ -101,8 +101,11 @@ function blockedState(pr: PR): boolean {
   return pr.reviewState === "changes_requested" || failing(pr);
 }
 
+function hasMergeConflicts(pr: PR): boolean {
+  return pr.mergeable === "conflicting" || pr.mergeStateStatus === "dirty";
+}
+
 function ownerPriority(pr: DeckPR): { bucket: DeckBucketID; reason: string } {
-  if (pr.isDraft) return { bucket: "drafts", reason: "Draft" };
   const summary = pr.ownerSummary;
   const progress = summary?.progress;
   const checkpoint = progress?.checkpoint;
@@ -120,8 +123,7 @@ function ownerPriority(pr: DeckPR): { bucket: DeckBucketID; reason: string } {
   let blocker: string | null = null;
   if (pr.reviewState === "changes_requested") blocker = "Changes requested";
   else if (failing(pr)) blocker = "Checks failing";
-  else if (merge === "conflict" || pr.mergeStateStatus === "dirty")
-    blocker = "Merge conflicts";
+  else if (hasMergeConflicts(pr)) blocker = "Merge conflicts";
   else if (blocking > 0)
     blocker = `${blocking} blocking finding${blocking === 1 ? "" : "s"}`;
   if (blocker)
@@ -131,9 +133,10 @@ function ownerPriority(pr: DeckPR): { bucket: DeckBucketID; reason: string } {
       bucket: progress?.status === "superseded" ? "re-review" : "first-pass",
       reason: due,
     };
-  if (progress?.status !== "current")
+  if (progress?.status !== "current" && !pr.isDraft)
     return { bucket: "waiting", reason: "Review checkpoint unavailable" };
   if (
+    !pr.isDraft &&
     !merge &&
     pr.mergeStateStatus === "clean" &&
     !pending(pr) &&
@@ -150,6 +153,14 @@ function ownerPriority(pr: DeckPR): { bucket: DeckBucketID; reason: string } {
     return { bucket: "waiting", reason: "GitHub blocks merging" };
   if (pr.mergeStateStatus === "behind")
     return { bucket: "waiting", reason: "Branch needs updating" };
+  if (pr.isDraft)
+    return {
+      bucket: "drafts",
+      reason:
+        progress?.status === "unavailable"
+          ? "Review checkpoint unavailable"
+          : "Draft",
+    };
   return { bucket: "waiting", reason: "Merge eligibility pending" };
 }
 
@@ -167,8 +178,8 @@ export function bucketFor(
   tab: string,
   viewer: string,
 ): DeckBucketID {
-  if (tab === "mine") return ownerPriority(pr).bucket;
   if (isDraft(pr)) return "drafts";
+  if (tab === "mine") return ownerPriority(pr).bucket;
   const mine = isMine(pr, viewer);
 
   if (tab === "review") return "review";
@@ -179,9 +190,14 @@ export function bucketFor(
   return "waiting";
 }
 
-/** The severity rail. Drafts have no severity. */
-export function severityFor(pr: PR): DeckSeverity {
-  if (blockedState(pr)) return "blocked";
+/** The severity rail reflects row status. */
+export function severityFor(pr: DeckPR): DeckSeverity {
+  if (
+    blockedState(pr) ||
+    (pr.isDraft &&
+      (hasMergeConflicts(pr) || pr.ownerSummary?.currentReview?.blocking))
+  )
+    return "blocked";
   if (pr.reviewState === "review_required" || pending(pr)) return "warn";
   return "wait";
 }
@@ -191,6 +207,7 @@ export function reasonFor(pr: DeckPR, tab?: string): string {
   if (tab === "mine") return ownerPriority(pr).reason;
   if (pr.reviewState === "changes_requested") return "changes requested";
   if (failing(pr)) return "checks failing";
+  if (pr.isDraft && hasMergeConflicts(pr)) return "merge conflicts";
   if (pr.reviewRequested) return "review requested";
   if (pending(pr)) return "checks running";
   if (pr.viewerReview === "approved") return "you approved";

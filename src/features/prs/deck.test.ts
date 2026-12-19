@@ -38,6 +38,39 @@ describe("bucketFor", () => {
     expect(bucketFor(draft, "all", viewer)).toBe("drafts");
   });
 
+  test("drafts surface review progress and blockers in their own bucket", () => {
+    const draft = pr(1, {
+      isDraft: true,
+      mergeable: "conflicting",
+      mergeStateStatus: "draft",
+      ownerSummary: { progress: { status: "absent" } },
+    });
+    expect(bucketFor(draft, "mine", viewer)).toBe("drafts");
+    expect(reasonFor(draft, "mine")).toBe("Merge conflicts · Needs first pass");
+    expect(reasonFor(draft, "all")).toBe("merge conflicts");
+    expect(severityFor(draft)).toBe("blocked");
+
+    const clean = {
+      ...draft,
+      mergeable: "mergeable" as const,
+      mergeStateStatus: "clean" as const,
+      reviewState: "none" as const,
+    };
+    expect(reasonFor(clean, "mine")).toBe("Needs first pass");
+    expect(
+      reasonFor(
+        { ...clean, checkStatus: "pending", ownerSummary: undefined },
+        "mine",
+      ),
+    ).toBe("Checks running");
+    expect(
+      reasonFor(
+        { ...clean, ownerSummary: { progress: { status: "current" } } },
+        "mine",
+      ),
+    ).toBe("Draft");
+  });
+
   test("mine splits blocked, ready and waiting", () => {
     expect(
       bucketFor(pr(1, { reviewState: "changes_requested" }), "mine", viewer),
