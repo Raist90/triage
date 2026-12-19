@@ -191,11 +191,14 @@ describe("ReviewSection", () => {
     expect(within(secondRow).getByText("tests")).toBeDefined();
   });
 
-  test("a stale artifact says so and hides the index without a rerun button", () => {
-    renderSection({ stale: true });
+  test("a stale artifact exposes historical findings without a diff jump", () => {
+    renderSection({
+      stale: true,
+      artifact: { ...artifact, sha: "0000000000000", review },
+    });
     expect(screen.getByText(/older commit/)).toBeDefined();
-    expect(screen.queryByText("Skipped commit")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Re-run/ })).toBeNull();
+    expect(screen.getByText("Skipped commit").closest("details")).toBeDefined();
+    expect(screen.queryByRole("button", { name: /Skipped commit/ })).toBeNull();
   });
 
   test("loading shows a loading state instead of the harness hint", () => {

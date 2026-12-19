@@ -61,7 +61,7 @@ func (s *Server) publishReviewDraft(ctx context.Context, in *publishDraftInput) 
 
 	// The side comes from the same cached diff the review was validated
 	// against, so a comment can only anchor to a line a hunk renders.
-	unified, err := s.loadDiff(ctx, in.Owner, in.Repo, in.Number, pr.HeadSHA, false)
+	unified, err := s.loadDiff(ctx, in.Owner, in.Repo, in.Number, pr, false)
 	if err != nil {
 		return nil, s.providerError(err)
 	}

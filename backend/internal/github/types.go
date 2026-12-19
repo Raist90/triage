@@ -35,6 +35,7 @@ type PR struct {
 	Repo        string `json:"repo"`
 	HeadSHA     string `json:"headSHA"`
 	Branch      string `json:"branch"`
+	BaseSHA     string `json:"baseSHA,omitempty"`
 	BaseBranch  string `json:"baseBranch"`
 	CheckStatus string `json:"checkStatus" enum:"success,failure,pending,expected,error,none" doc:"Rolled-up CI state"`
 	ReviewState string `json:"reviewState" enum:"approved,changes_requested,review_required,none" doc:"Review decision on the pull request"`
@@ -72,7 +73,7 @@ type PR struct {
 	// UnresolvedThreads counts unresolved review threads. Detail responses only,
 	// over the first 50 threads.
 	UnresolvedThreads int `json:"unresolvedThreads,omitempty" doc:"Unresolved review threads; detail responses only"`
-	// Mergeable and MergeStateStatus are detail responses only. GitHub computes
+	// GitHub computes
 	// mergeability asynchronously, so Mergeable can be "unknown" for a moment
 	// after the head or draft state changes.
 	Mergeable          string    `json:"mergeable,omitempty" enum:"mergeable,conflicting,unknown" doc:"Whether GitHub can merge the pull request"`
@@ -92,8 +93,14 @@ type Comment struct {
 	State     string `json:"state,omitempty" doc:"Verdict state, e.g. approved or changes_requested"`
 }
 
+type RepoCoverage struct {
+	Repo   string `json:"repo"`
+	Status string `json:"status" enum:"failed,capped"`
+}
+
 // ListResult is one tab scoped to either all tracked repos or a single repo.
 type ListResult struct {
-	Viewer Viewer `json:"viewer"`
-	PRs    []PR   `json:"prs"`
+	Viewer          Viewer         `json:"viewer"`
+	PRs             []PR           `json:"prs"`
+	IncompleteRepos []RepoCoverage `json:"incompleteRepos,omitempty"`
 }

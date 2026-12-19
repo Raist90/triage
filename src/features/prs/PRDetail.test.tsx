@@ -9,6 +9,9 @@ import {
 import * as actualApi from "../../lib/api";
 import type {
   ArtifactResponse,
+  Checkpoint,
+  PRListResponse,
+  ReviewDelta,
   PRCommentsResponse,
   PRDetailResponse,
 } from "../../lib/types";
@@ -22,7 +25,7 @@ import {
   makeLine,
   makePR,
 } from "../../test/fixtures";
-import { renderWithQuery } from "../../test/render";
+import { createTestQueryClient, renderWithQuery } from "../../test/render";
 
 const pr = makePR({
   title: "Add checkout flow",
@@ -142,6 +145,36 @@ const getArtifact = mock(
 const getPRComments = mock(async (): Promise<PRCommentsResponse> => ({
   comments: [],
 }));
+const ownerHead = "a".repeat(40);
+const previousHead = "b".repeat(40);
+const checkpoint: Checkpoint = {
+  headSHA: ownerHead,
+  baseBranch: "main",
+  baseSHA: "",
+  reviewedAt: "2026-06-15T12:00:00Z",
+};
+const saveReviewCheckpoint = mock(
+  async (input: Parameters<typeof actualApi.saveReviewCheckpoint>[0]) => {
+    void input;
+    return checkpoint;
+  },
+);
+const deleteReviewCheckpoint = mock(
+  async (input: Parameters<typeof actualApi.deleteReviewCheckpoint>[0]) => {
+    void input;
+    return { status: "absent" as const };
+  },
+);
+const getReviewDelta = mock(
+  async (
+    input: Parameters<typeof actualApi.getReviewDelta>[0],
+  ): Promise<ReviewDelta> => ({
+    from: input.from,
+    to: input.to,
+    commits: 0,
+    reason: "GitHub did not provide a complete comparison.",
+  }),
+);
 const mergePR = mock(async () => ({ ok: true }));
 
 mock.module("../../lib/api", () => ({
@@ -152,6 +185,9 @@ mock.module("../../lib/api", () => ({
   getArtifact,
   getPRComments,
   mergePR,
+  saveReviewCheckpoint,
+  deleteReviewCheckpoint,
+  getReviewDelta,
 }));
 
 // `mock.module` must run before the component module is evaluated, and static
@@ -175,6 +211,9 @@ beforeEach(() => {
   getArtifact.mockClear();
   getPRComments.mockClear();
   mergePR.mockClear();
+  saveReviewCheckpoint.mockClear();
+  deleteReviewCheckpoint.mockClear();
+  getReviewDelta.mockClear();
   getConfig.mockImplementation(async () => makeConfig());
   getPR.mockImplementation(async () => ({ pr, context: [] }));
   getPRDiff.mockImplementation(async () => diff);
@@ -218,6 +257,172 @@ function spyScrollIntoView() {
     },
   };
 }
+
+describe("Owner review checkpoint", () => {
+  const owned = { ...pr, headSHA: ownerHead, baseBranch: "main" };
+
+  test("keeps the PR open after a failed save and advances within the active filters on success", async () => {
+    const client = createTestQueryClient();
+    const next = makePR({ number: 44, repo: "acme/web" });
+    const filteredOut = makePR({ number: 43, repo: "acme/api" });
+    const mine: PRListResponse = {
+      viewer: { login: "viewer", name: "Viewer" },
+      prs: [
+        { ...owned, number: 42, updatedAt: "2026-06-16T12:00:00Z" },
+        filteredOut,
+        next,
+      ],
+      ownerSummaries: Object.fromEntries(
+        ["acme/web#42", "acme/api#43", "acme/web#44"].map((key) => [
+          key,
+          { progress: { status: "absent" as const } },
+        ]),
+      ),
+    };
+    client.setQueryData(["prs", null, "mine"], mine);
+    const ui = useUIStore.getState();
+    useUIStore.setState({
+      activeTabID: "mine",
+      prFilters: { ...ui.prFilters, repos: ["acme/web"] },
+    });
+    getPR.mockImplementation(async () => ({
+      pr: owned,
+      context: [],
+      ownerCheckpoint: { status: "absent" },
+    }));
+    getPRDiff.mockImplementation(async () => ({ ...diff, headSHA: ownerHead }));
+    saveReviewCheckpoint.mockRejectedValueOnce(
+      new Error("The pull request changed."),
+    );
+    saveReviewCheckpoint.mockImplementation(async () => checkpoint);
+    renderWithQuery(<PRDetail repo="acme/web" number={42} tabID="mine" />, {
+      client,
+    });
+    await screen.findByText("added line");
+    expect(saveReviewCheckpoint).not.toHaveBeenCalled();
+    const mark = screen.getByRole("button", { name: "Mark reviewed and next" });
+    fireEvent.click(mark);
+    expect(await screen.findByText("The pull request changed.")).toBeDefined();
+    expect(useUIStore.getState().selectedPR).toBe("acme/web#42");
+    fireEvent.click(mark);
+    await waitFor(() =>
+      expect(useUIStore.getState().selectedPR).toBe("acme/web#44"),
+    );
+    expect(saveReviewCheckpoint).toHaveBeenLastCalledWith({
+      repo: "acme/web",
+      number: 42,
+      revision: { headSHA: ownerHead, baseBranch: "main", baseSHA: "" },
+    });
+  });
+
+  test("marks the current revision unreviewed and keeps the PR open", async () => {
+    getPR.mockImplementation(async () => ({
+      pr: owned,
+      context: [],
+      ownerCheckpoint: deleteReviewCheckpoint.mock.calls.length
+        ? { status: "absent" }
+        : { status: "current", checkpoint },
+    }));
+    getPRDiff.mockImplementation(async () => ({ ...diff, headSHA: ownerHead }));
+    renderWithQuery(<PRDetail repo="acme/web" number={42} tabID="mine" />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Mark unreviewed" }),
+    );
+    expect(
+      await screen.findByRole("button", { name: "Mark reviewed" }),
+    ).toBeDefined();
+    expect(deleteReviewCheckpoint).toHaveBeenCalledWith({
+      repo: "acme/web",
+      number: 42,
+      revision: { headSHA: ownerHead, baseBranch: "main", baseSHA: "" },
+    });
+    expect(useUIStore.getState().selectedPR).toBe("acme/web#42");
+  });
+
+  test("falls back to the full diff when the comparison is incomplete", async () => {
+    getPR.mockImplementation(async () => ({
+      pr: owned,
+      context: [],
+      ownerCheckpoint: {
+        status: "superseded",
+        checkpoint: { ...checkpoint, headSHA: previousHead },
+      },
+    }));
+    getPRDiff.mockImplementation(async () => ({ ...diff, headSHA: ownerHead }));
+    getReviewDelta.mockImplementation(async () => ({
+      from: previousHead,
+      to: ownerHead,
+      commits: 0,
+      reason: "GitHub did not provide a complete comparison.",
+    }));
+    renderWithQuery(<PRDetail repo="acme/web" number={42} />);
+    expect(
+      await screen.findByText(
+        "GitHub did not provide a complete comparison. Showing the full PR diff.",
+      ),
+    ).toBeDefined();
+    expect(await screen.findByText("added line")).toBeDefined();
+    expect(
+      screen
+        .getByRole("button", { name: "Full PR diff" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+  });
+
+  test("opens the full diff when following a current finding from the delta", async () => {
+    getPR.mockImplementation(async () => ({
+      pr: owned,
+      context: [],
+      ownerCheckpoint: {
+        status: "superseded",
+        checkpoint: { ...checkpoint, headSHA: previousHead },
+      },
+    }));
+    getPRDiff.mockImplementation(async () => ({ ...diff, headSHA: ownerHead }));
+    getReviewDelta.mockImplementation(async () => ({
+      from: previousHead,
+      to: ownerHead,
+      commits: 1,
+      diff: { ...diff, headSHA: ownerHead, baseSHA: "", baseBranch: "main" },
+    }));
+    mockReviewArtifact({
+      ...reviewArtifact,
+      artifact: { ...reviewArtifact.artifact!, sha: ownerHead },
+    });
+    const scroll = spyScrollIntoView();
+    try {
+      renderWithQuery(<PRDetail repo="acme/web" number={42} />);
+      await screen.findByText("added line");
+      expect(
+        screen
+          .getByRole("button", { name: "Since last review" })
+          .getAttribute("aria-pressed"),
+      ).toBe("true");
+      expect(
+        document.querySelector('[data-finding-id="finding-1"]'),
+      ).toBeNull();
+      fireEvent.click(
+        await screen.findByTitle("src/app.ts:2 · Skipped commit"),
+      );
+      await waitFor(() =>
+        expect(
+          scroll.calls.some(
+            ({ target }) =>
+              target.getAttribute("data-finding-id") === "finding-1",
+          ),
+        ).toBe(true),
+      );
+      expect(
+        screen
+          .getByRole("button", { name: "Full PR diff" })
+          .getAttribute("aria-pressed"),
+      ).toBe("true");
+      expect(saveReviewCheckpoint).not.toHaveBeenCalled();
+    } finally {
+      scroll.restore();
+    }
+  });
+});
 
 describe("PRDetail document", () => {
   test("is one screen: bar, Context, strip, diff, and no repeated title", async () => {
@@ -357,7 +562,7 @@ describe("PRDetail document", () => {
     ).toBeGreaterThanOrEqual(1);
   });
 
-  test("a stale artifact says so without a rerun button and does not anchor findings", async () => {
+  test("a stale review keeps its findings in an expandable commit entry", async () => {
     mockReviewArtifact({
       artifact: {
         ...reviewArtifact.artifact!,
@@ -369,8 +574,14 @@ describe("PRDetail document", () => {
     expect(
       await screen.findByText(/This review is from an older commit/),
     ).toBeDefined();
-    expect(screen.queryByText("Skipped commit")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Re-run/ })).toBeNull();
+    const commit = screen.getByText("0000000").closest("details")!;
+    expect(commit.open).toBe(false);
+    expect(within(commit).getByText("Skipped commit")).toBeDefined();
+    expect(
+      within(commit).getByText("The early return skips commit."),
+    ).toBeDefined();
+    expect(screen.queryByRole("button", { name: /Skipped commit/ })).toBeNull();
+    expect(document.querySelector("[data-finding-id]")).toBeNull();
   });
 
   test("a stale explain artifact shows the older-commit notice", async () => {

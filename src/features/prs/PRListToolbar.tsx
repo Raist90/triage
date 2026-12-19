@@ -1,13 +1,14 @@
 import { ListFilter, RefreshCw, Search, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { IconButton } from "../../components/ui";
-import type { PR } from "../../lib/types";
+import type { PR, PRListResponse } from "../../lib/types";
 import type { PRFilterSection, PRFilters } from "../../stores/ui";
 import { PRFilterPopover } from "./PRFilterPopover";
 import { hasFacetFilters } from "./prFilters";
 
 type PRListToolbarProps = {
   tabLabel: string;
+  incompleteRepos?: PRListResponse["incompleteRepos"];
   isLoading: boolean;
   isFiltered: boolean;
   shown: number;
@@ -34,6 +35,7 @@ type PRListToolbarProps = {
 /** The 44px list band: identity, search, facet filters and manual refresh. */
 export function PRListToolbar({
   tabLabel,
+  incompleteRepos = [],
   isLoading,
   isFiltered,
   shown,
@@ -79,7 +81,7 @@ export function PRListToolbar({
     return () => window.removeEventListener("mousedown", handlePointerDown);
   }, [filtersOpen, onCloseFilters]);
 
-  return (
+  const toolbar = (
     <div
       data-tauri-drag-region
       className="flex h-11 shrink-0 items-center justify-between gap-2 pr-1 pl-3"
@@ -97,8 +99,8 @@ export function PRListToolbar({
               {isLoading
                 ? "Loading…"
                 : isFiltered
-                  ? `${shown} of ${total} open`
-                  : `${shown} open`}
+                  ? `${shown} of ${total} ${incompleteRepos.length ? "loaded" : "open"}`
+                  : `${shown} ${incompleteRepos.length ? "loaded" : "open"}`}
             </span>
             <span className="h-3 w-px shrink-0 bg-line" aria-hidden="true" />
           </>
@@ -197,5 +199,28 @@ export function PRListToolbar({
         </IconButton>
       </div>
     </div>
+  );
+
+  return (
+    <>
+      {toolbar}
+      {incompleteRepos.length > 0 ? (
+        <details className="shrink-0 border-b border-line px-3 py-2 text-meta text-fg-muted">
+          <summary className="cursor-pointer">
+            Partial results · {incompleteRepos.length} incomplete
+          </summary>
+          <ul className="mt-2 space-y-1">
+            {incompleteRepos.map(({ repo, status }) => (
+              <li key={repo}>
+                <span className="font-mono">{repo}</span> ·{" "}
+                {status === "failed"
+                  ? "Fetch failed"
+                  : "More results available"}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </>
   );
 }

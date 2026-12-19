@@ -11,6 +11,10 @@ import (
 // providerError maps provider failures to safe API envelopes. Provider bodies
 // and tokens never reach the webview.
 func (s *Server) providerError(err error) error {
+	var operationErr *apiError
+	if errors.As(err, &operationErr) {
+		return operationErr
+	}
 	var apiErr *gql.APIError
 	if errors.As(err, &apiErr) {
 		if apiErr.Status == http.StatusNotFound {

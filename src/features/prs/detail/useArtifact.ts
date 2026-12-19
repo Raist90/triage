@@ -13,6 +13,7 @@ export function useArtifact(
   enabled: boolean,
 ): {
   artifact: ActionArtifact | undefined;
+  previous: ActionArtifact[] | undefined;
   stale: boolean;
   isPending: boolean;
   isError: boolean;
@@ -37,6 +38,7 @@ export function useArtifact(
   });
   return {
     artifact: query.data?.artifact,
+    previous: query.data?.previous,
     stale: query.data?.stale ?? false,
     isPending: query.isPending,
     isError: query.isError,

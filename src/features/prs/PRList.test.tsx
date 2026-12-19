@@ -87,6 +87,39 @@ async function renderList() {
 }
 
 describe("PRList", () => {
+  test("shows review progress and blockers under draft PR titles", async () => {
+    const draft = { ...oldest, mergeable: "conflicting" as const };
+    getPRs.mockImplementation(async () => ({
+      ...listResponse([draft]),
+      ownerSummaries: {
+        [`${draft.repo.toLowerCase()}#${draft.number}`]: {
+          progress: { status: "absent" },
+        },
+      },
+    }));
+
+    renderWithQuery(
+      <PRList tabID="mine" tabLabel="My PRs" repo={draft.repo} />,
+    );
+    const row = await screen.findByRole("option");
+    expect(row.closest("section")?.textContent).toContain("Your drafts");
+    expect(
+      within(row).getByText("Merge conflicts · Needs first pass"),
+    ).toBeDefined();
+  });
+
+  test("shows incomplete My PRs coverage with no loaded rows", async () => {
+    getPRs.mockImplementation(async () => ({
+      ...listResponse([]),
+      incompleteRepos: [{ repo: "acme/api", status: "failed" }],
+    }));
+    renderWithQuery(<PRList tabID="mine" tabLabel="My PRs" repo={null} />);
+    const coverage = await screen.findByText("Partial results · 1 incomplete");
+    fireEvent.click(coverage);
+    expect(screen.getByText("acme/api")).toBeDefined();
+    expect(screen.getAllByText("0 loaded")).toHaveLength(2);
+  });
+
   test("shows pull requests newest first", async () => {
     getPRs.mockImplementation(async () => listResponse());
     await renderList();

@@ -26,7 +26,7 @@ func TestClearArtifactsRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	server := NewServer(config.Default(), nil, nil, store, nil, nil, nil, testToken, nil)
+	server := NewServer(config.Default(), nil, nil, store, nil, nil, nil, nil, testToken, nil)
 	recorder := serve(server.Handler(), "POST", "/artifacts/clear", "")
 	if recorder.Code != 200 {
 		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())

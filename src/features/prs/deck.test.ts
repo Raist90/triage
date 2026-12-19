@@ -7,18 +7,22 @@ import {
   isDim,
   reasonFor,
   severityFor,
+  type DeckPR,
 } from "./deck";
 
 const viewer = "viewer";
 
-function pr(number: number, overrides = {}) {
-  return makePR({
-    number,
-    author: "viewer",
-    repo: "acme/web",
-    updatedAt: `2026-06-15T0${number}:00:00Z`,
+function pr(number: number, overrides: Partial<DeckPR> = {}): DeckPR {
+  return {
+    ...makePR({
+      number,
+      author: "viewer",
+      repo: "acme/web",
+      updatedAt: `2026-06-15T0${number}:00:00Z`,
+    }),
+    ownerSummary: { progress: { status: "current" } },
     ...overrides,
-  });
+  };
 }
 
 describe("bucketFor", () => {
@@ -34,6 +38,39 @@ describe("bucketFor", () => {
     expect(bucketFor(draft, "all", viewer)).toBe("drafts");
   });
 
+  test("drafts surface review progress and blockers in their own bucket", () => {
+    const draft = pr(1, {
+      isDraft: true,
+      mergeable: "conflicting",
+      mergeStateStatus: "draft",
+      ownerSummary: { progress: { status: "absent" } },
+    });
+    expect(bucketFor(draft, "mine", viewer)).toBe("drafts");
+    expect(reasonFor(draft, "mine")).toBe("Merge conflicts · Needs first pass");
+    expect(reasonFor(draft, "all")).toBe("merge conflicts");
+    expect(severityFor(draft)).toBe("blocked");
+
+    const clean = {
+      ...draft,
+      mergeable: "mergeable" as const,
+      mergeStateStatus: "clean" as const,
+      reviewState: "none" as const,
+    };
+    expect(reasonFor(clean, "mine")).toBe("Needs first pass");
+    expect(
+      reasonFor(
+        { ...clean, checkStatus: "pending", ownerSummary: undefined },
+        "mine",
+      ),
+    ).toBe("Checks running");
+    expect(
+      reasonFor(
+        { ...clean, ownerSummary: { progress: { status: "current" } } },
+        "mine",
+      ),
+    ).toBe("Reviewed current revision");
+  });
+
   test("mine splits blocked, ready and waiting", () => {
     expect(
       bucketFor(pr(1, { reviewState: "changes_requested" }), "mine", viewer),
@@ -43,7 +80,12 @@ describe("bucketFor", () => {
     );
     expect(
       bucketFor(
-        pr(1, { reviewState: "approved", checkStatus: "success" }),
+        pr(1, {
+          reviewState: "none",
+          checkStatus: "success",
+          mergeable: "mergeable",
+          mergeStateStatus: "clean",
+        }),
         "mine",
         viewer,
       ),
@@ -51,6 +93,54 @@ describe("bucketFor", () => {
     expect(
       bucketFor(
         pr(1, { reviewState: "review_required", checkStatus: "pending" }),
+        "mine",
+        viewer,
+      ),
+    ).toBe("waiting");
+  });
+
+  test("tracks the first pass, new heads, retargets and current blocking findings", () => {
+    const first = pr(1, { ownerSummary: { progress: { status: "absent" } } });
+    expect(bucketFor(first, "mine", viewer)).toBe("first-pass");
+    const updated = pr(2, {
+      baseBranch: "main",
+      ownerSummary: {
+        progress: {
+          status: "superseded",
+          checkpoint: {
+            headSHA: "old",
+            baseSHA: "",
+            baseBranch: "main",
+            reviewedAt: "2026-06-15T12:00:00Z",
+          },
+        },
+      },
+    });
+    expect(bucketFor(updated, "mine", viewer)).toBe("re-review");
+    expect(reasonFor(updated, "mine")).toBe("New push since your review");
+    expect(reasonFor({ ...updated, baseBranch: "release" }, "mine")).toBe(
+      "Target changed since review",
+    );
+    const blocking = {
+      ...updated,
+      ownerSummary: {
+        ...updated.ownerSummary!,
+        currentReview: { blocking: 1, safeToMerge: false },
+      },
+    };
+    expect(bucketFor(blocking, "mine", viewer)).toBe("blocked");
+    expect(reasonFor(blocking, "mine")).toBe(
+      "1 blocking finding · New push since your review",
+    );
+    expect(reasonFor(pr(3, { checkStatus: "pending" }), "mine")).toBe(
+      "Checks running",
+    );
+    expect(reasonFor(pr(4, { reviewState: "review_required" }), "mine")).toBe(
+      "Required review pending",
+    );
+    expect(
+      bucketFor(
+        pr(5, { reviewState: "approved", checkStatus: "success" }),
         "mine",
         viewer,
       ),
@@ -130,7 +220,12 @@ describe("deckOrder", () => {
 
 describe("buildDeck", () => {
   test("groups rows into buckets and flattens them in visual order", () => {
-    const ready = pr(2, { reviewState: "approved", checkStatus: "success" });
+    const ready = pr(2, {
+      reviewState: "approved",
+      checkStatus: "success",
+      mergeable: "mergeable",
+      mergeStateStatus: "clean",
+    });
     const blocked = pr(3, { reviewState: "changes_requested" });
     const draft = pr(1, { isDraft: true });
     const deck = buildDeck([ready, blocked, draft], "mine", viewer);

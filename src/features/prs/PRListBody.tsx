@@ -194,6 +194,7 @@ export function PRListBody({
                           optionId={optionID(prKey(pr))}
                           cursor={cursorKey === prKey(pr)}
                           selected={selectedPR === prKey(pr)}
+                          tab={tabID}
                           showRepo={repo === null}
                           onPick={() => onPick(pr)}
                         />
