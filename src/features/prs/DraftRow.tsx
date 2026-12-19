@@ -28,8 +28,8 @@ export function DraftRow({
       aria-selected={selected}
       onClick={onPick}
       className={cx(
-        "group relative flex w-full cursor-default flex-wrap items-center gap-x-2 gap-y-0.5 rounded-sm py-1.5 pr-2 pl-[11px] text-left transition-colors duration-120",
-        "before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full",
+        "group relative flex w-full cursor-default flex-wrap items-center gap-x-2 gap-y-1 rounded-sm py-2 pr-2 pl-3 text-left transition-colors duration-120",
+        "before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full",
         selected
           ? "row-selected text-fg"
           : cx(

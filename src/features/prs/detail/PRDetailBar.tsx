@@ -29,6 +29,7 @@ type PRDetailBarProps = {
   url?: string;
   /** Manage menu; present once the PR and its controllers are loaded. */
   manage?: ReactNode;
+  checkpoint?: ReactNode;
 };
 
 /**
@@ -48,24 +49,25 @@ export function PRDetailBar({
   baseBranch,
   url,
   manage,
+  checkpoint,
 }: PRDetailBarProps) {
   return (
     <div
       data-tauri-drag-region
       className={cx(
-        "flex h-11 shrink-0 items-center gap-2 border-b border-line px-2",
+        "flex h-11 shrink-0 items-center gap-2 px-3",
         fullscreen && "bg-canvas",
       )}
     >
       <button
         type="button"
         onClick={onClose}
-        className="flex items-center gap-2 rounded-sm px-2 py-1 text-meta text-fg-muted transition-colors hover:bg-surface hover:text-fg"
+        className="flex shrink-0 items-center gap-2 rounded-sm py-1 text-meta text-fg-muted transition-colors hover:bg-surface hover:text-fg"
       >
         <ArrowLeft className="size-4" aria-hidden />
         Back
       </button>
-      <span className="max-w-56 shrink-0 truncate font-mono text-meta text-fg-faint">
+      <span className="max-w-56 min-w-0 truncate font-mono text-meta text-fg-faint">
         {repo}
         <span className="px-1 text-line-strong">#</span>
         <span className="text-fg-muted">{number}</span>
@@ -108,7 +110,10 @@ export function PRDetailBar({
             <Maximize2 className="size-4" aria-hidden />
           )}
         </IconButton>
-        {manage}
+        <div className="flex items-center gap-2 empty:hidden">
+          {checkpoint}
+          {manage}
+        </div>
         {url ? (
           <IconButton
             label="Open on GitHub"

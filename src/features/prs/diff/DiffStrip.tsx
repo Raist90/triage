@@ -13,6 +13,8 @@ import type { CheckState, PR } from "../../../lib/types";
 import type { DiffSelection } from "./diffSelection";
 
 type DiffStripProps = {
+  scope?: ReactNode;
+  refreshing?: ReactNode;
   pr: PR;
   selection: DiffSelection;
   showComments: boolean;
@@ -42,6 +44,8 @@ type DiffStripProps = {
  */
 export function DiffStrip({
   pr,
+  scope,
+  refreshing,
   selection,
   showComments,
   onToggleComments,
@@ -106,46 +110,48 @@ export function DiffStrip({
   }
 
   return (
-    <div className="flex h-11 shrink-0 items-center gap-2 border-y border-line bg-surface/50 px-6">
-      <p className="flex min-w-0 items-center gap-2 overflow-hidden font-mono text-micro whitespace-nowrap text-fg-muted tabular-nums">
-        {pr.changedFiles > 0 ? (
-          <span>
-            {pr.changedFiles} {pr.changedFiles === 1 ? "file" : "files"}
-          </span>
-        ) : null}
-        {pr.changedFiles > 0 ? <Dot /> : null}
-        <span>
-          <span className="text-accent">+{pr.additions}</span>{" "}
-          <span className="text-danger">−{pr.deletions}</span>
-        </span>
-        {pr.commitCount > 0 ? (
-          <>
-            <Dot />
+    <div className="@container shrink-0 border-b border-line bg-surface/50">
+      <div className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2">
+        <p className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden font-mono text-micro whitespace-nowrap text-fg-muted tabular-nums">
+          {pr.changedFiles > 0 ? (
             <span>
-              {pr.commitCount} {pr.commitCount === 1 ? "commit" : "commits"}
+              {pr.changedFiles} {pr.changedFiles === 1 ? "file" : "files"}
             </span>
-          </>
-        ) : null}
-        {showChecks ? (
-          <>
-            <Dot />
-            <StatusIcon kind="check" state={checks} withLabel />
-          </>
-        ) : null}
-        {pr.headSHA ? (
-          <>
-            <Dot />
-            <span className="text-fg-faint">{pr.headSHA.slice(0, 7)}</span>
-          </>
-        ) : null}
-      </p>
+          ) : null}
+          {pr.changedFiles > 0 ? <Dot /> : null}
+          <span>
+            <span className="text-accent">+{pr.additions}</span>{" "}
+            <span className="text-danger">−{pr.deletions}</span>
+          </span>
+          {pr.commitCount > 0 ? (
+            <>
+              <Dot />
+              <span>
+                {pr.commitCount} {pr.commitCount === 1 ? "commit" : "commits"}
+              </span>
+            </>
+          ) : null}
+          {showChecks ? (
+            <>
+              <Dot />
+              <StatusIcon kind="check" state={checks} withLabel />
+            </>
+          ) : null}
+          {pr.headSHA ? (
+            <>
+              <Dot />
+              <span className="text-fg-faint">{pr.headSHA.slice(0, 7)}</span>
+            </>
+          ) : null}
+        </p>
 
-      <div className="ml-auto flex shrink-0 items-center gap-1">
+        {refreshing}
+        {scope ? <div className="shrink-0">{scope}</div> : null}
         {stepPager && stepPager.count > 1 ? (
           <div
             role="group"
             aria-label="Walkthrough steps"
-            className="flex items-center gap-0.5"
+            className="order-last flex basis-full items-center justify-end gap-1 @min-[420px]:order-0 @min-[420px]:basis-auto"
           >
             <IconButton
               label="Previous step (k)"
@@ -164,7 +170,9 @@ export function DiffStrip({
               <span className="font-mono text-micro text-fg-faint tabular-nums">
                 {stepPager.index + 1}/{stepPager.count}
               </span>
-              <span className="max-w-56 truncate">{stepPager.title}</span>
+              <span className="hidden max-w-36 truncate @min-[640px]:inline">
+                {stepPager.title}
+              </span>
             </Button>
             <IconButton
               label="Next step (j)"
@@ -175,44 +183,48 @@ export function DiffStrip({
             </IconButton>
           </div>
         ) : null}
-        {selection.cosmeticFiles > 0 ? (
+        <div className="flex shrink-0 items-center gap-1">
+          {selection.cosmeticFiles > 0 ? (
+            <IconButton
+              label="Hide cosmetic-only files"
+              active={hideCosmetic}
+              onClick={onToggleHideCosmetic}
+            >
+              <EyeOff className="size-4" aria-hidden />
+            </IconButton>
+          ) : null}
           <IconButton
-            label="Hide cosmetic-only files"
-            active={hideCosmetic}
-            onClick={onToggleHideCosmetic}
+            label={stripComments ? "Show code comments" : "Strip code comments"}
+            active={stripComments}
+            onClick={onToggleStripComments}
           >
-            <EyeOff className="size-4" aria-hidden />
+            <Eraser className="size-4" aria-hidden />
           </IconButton>
-        ) : null}
-        <IconButton
-          label={stripComments ? "Show code comments" : "Strip code comments"}
-          active={stripComments}
-          onClick={onToggleStripComments}
-        >
-          <Eraser className="size-4" aria-hidden />
-        </IconButton>
-        <IconButton
-          label={showComments ? "Hide inline comments" : "Show inline comments"}
-          active={showComments}
-          onClick={onToggleComments}
-        >
-          <MessageSquare className="size-4" aria-hidden />
-        </IconButton>
-        <div ref={wrapRef} className="relative">
-          <Button
-            ref={triggerRef}
-            variant="ghost"
-            aria-haspopup="dialog"
-            aria-expanded={open}
-            onClick={() => setOpen((current) => !current)}
-            className={cx(open && "bg-surface text-fg")}
+          <IconButton
+            label={
+              showComments ? "Hide inline comments" : "Show inline comments"
+            }
+            active={showComments}
+            onClick={onToggleComments}
           >
-            {stepPager ? "Steps" : "Files"}
-            <span className="font-mono text-micro text-fg-faint tabular-nums">
-              {stepPager ? stepPager.count : selection.visible.length}
-            </span>
-          </Button>
-          {open ? renderFilesPopover(closePopover) : null}
+            <MessageSquare className="size-4" aria-hidden />
+          </IconButton>
+          <div ref={wrapRef} className="relative">
+            <Button
+              ref={triggerRef}
+              variant="ghost"
+              aria-haspopup="dialog"
+              aria-expanded={open}
+              onClick={() => setOpen((current) => !current)}
+              className={cx(open && "bg-surface text-fg")}
+            >
+              {stepPager ? "Steps" : "Files"}
+              <span className="font-mono text-micro text-fg-faint tabular-nums">
+                {stepPager ? stepPager.count : selection.visible.length}
+              </span>
+            </Button>
+            {open ? renderFilesPopover(closePopover) : null}
+          </div>
         </div>
       </div>
     </div>

@@ -34,20 +34,20 @@ export function ContextRow({
     : "PR body";
 
   return (
-    <div className="shrink-0">
+    <div className="shrink-0 border-b border-line">
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
         aria-controls={bodyID}
         className={cx(
-          "flex h-10 w-full items-center gap-2 px-6 text-left transition-colors hover:bg-surface/55",
+          "flex h-[39px] w-full items-center gap-2 px-3 text-left transition-colors hover:bg-surface/55",
           open && "bg-surface/30",
         )}
       >
         <ChevronDown
           className={cx(
-            "size-3.5 shrink-0 text-fg-faint transition-transform",
+            "size-4 shrink-0 text-fg-faint transition-transform",
             !open && "-rotate-90",
           )}
           aria-hidden
@@ -84,10 +84,10 @@ export function ContextRow({
       <div
         id={bodyID}
         hidden={!open}
-        className="max-h-[40vh] overflow-y-auto px-6 pb-4 text-ui text-fg-body"
+        className="max-h-[40vh] overflow-y-auto px-3 pb-3 text-ui text-fg-body"
       >
         {hasEntries ? (
-          <div className="pt-1">
+          <div className="max-w-[72ch] pt-1">
             {entries.map((entry) => (
               <article
                 key={entry.id}
@@ -130,7 +130,9 @@ export function ContextRow({
             ))}
           </div>
         ) : (
-          <Markdown>{description}</Markdown>
+          <div className="max-w-[72ch]">
+            <Markdown>{description}</Markdown>
+          </div>
         )}
       </div>
     </div>

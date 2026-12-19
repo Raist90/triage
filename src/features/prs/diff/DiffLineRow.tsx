@@ -8,7 +8,8 @@ import { useDiffCommentsContext } from "./DiffCommentsContext";
 import { InlineCommentRow } from "./DiffInlineCommentRow";
 import { DiffThread } from "./DiffThread";
 
-export const ROW_GRID = "grid grid-cols-[1.5rem_2.75rem_2.75rem_auto]";
+export const ROW_GRID =
+  "grid grid-cols-[1.5rem_repeat(2,calc(var(--line-number-width)+0.5rem))_auto]";
 
 type LineRowProps = {
   line: DiffLine;
@@ -29,8 +30,7 @@ export function LineRow({
   onDraftChange,
 }: LineRowProps) {
   const { canComment, showComments, viewerLogin } = useDiffCommentsContext();
-  const gutter =
-    "select-none border-r border-line px-2 text-right text-fg-faint";
+  const gutter = "px-1 text-right text-fg-faint select-none";
   const key = anchor ? anchorKey(anchor) : null;
   const composing = showComments && key !== null && draft === key;
   const thread = showComments ? anchorComments : [];
@@ -41,7 +41,7 @@ export function LineRow({
         className={`group ${ROW_GRID} ${rowTint(line.kind)}`}
         data-comment-hidden={hiddenComment ? "true" : undefined}
       >
-        <span className="flex items-center justify-center border-r border-line select-none">
+        <span className="flex items-center justify-center select-none">
           {showComments && anchor && canComment ? (
             <button
               type="button"
@@ -56,7 +56,9 @@ export function LineRow({
         </span>
         <span className={gutter}>{line.oldNumber || ""}</span>
         <span className={gutter}>{line.newNumber || ""}</span>
-        <span className={`${codeClasses(line.kind)} px-3 whitespace-pre`}>
+        <span
+          className={`${codeClasses(line.kind)} border-l border-line px-2 whitespace-pre`}
+        >
           <LineContent line={line} hidden={hiddenComment} />
         </span>
       </div>

@@ -64,7 +64,7 @@ export function FindingThread({ finding }: { finding: ReviewFinding }) {
       </div>
 
       <h3 className="mt-1 text-ui font-medium text-fg">{finding.title}</h3>
-      <p className="mt-0.5 max-w-[72ch] text-meta leading-4.5 text-fg-muted">
+      <p className="mt-1 max-w-[72ch] text-meta leading-4.5 text-fg-muted">
         {finding.claim}
       </p>
       {finding.suggestion ? (

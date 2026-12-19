@@ -48,8 +48,8 @@ export function DeckRow({
       aria-selected={selected}
       onClick={onPick}
       className={cx(
-        "group relative grid w-full cursor-default grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 rounded-sm py-2 pr-2 pl-[11px] text-left transition-colors duration-120",
-        "before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full",
+        "group relative grid h-13 w-full cursor-default grid-cols-[minmax(0,1fr)_auto] content-center gap-x-3 gap-y-1 rounded-sm pr-2 pl-3 text-left transition-colors duration-120",
+        "before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full",
         selected
           ? "row-selected"
           : cx(

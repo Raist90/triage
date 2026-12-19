@@ -206,7 +206,7 @@ function FindingIndexRow({
       onClick={() => onFocusFinding(finding)}
       title={`${finding.file}:${finding.line} · ${finding.title}`}
       className={cx(
-        "relative flex flex-col gap-0.5 border-b border-line/55 py-2 pr-0 pl-3 text-left last:border-b-0",
+        "relative flex flex-col gap-1 border-b border-line/55 py-2 pr-0 pl-3 text-left last:border-b-0",
         "before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full",
         SEVERITY_RAIL[finding.severity] ?? "before:bg-line-strong",
       )}

@@ -1,5 +1,6 @@
-import { Button } from "../../../components/ui";
-import { cx } from "../../../lib/cx";
+import { Check, ChevronDown, X } from "lucide-react";
+import { useEffect, useRef, useState, type Ref } from "react";
+import { Button, IconButton } from "../../../components/ui";
 import type { useOwnerReview } from "./useOwnerReview";
 
 export function CheckpointControls({
@@ -7,101 +8,147 @@ export function CheckpointControls({
 }: {
   review: ReturnType<typeof useOwnerReview>;
 }) {
-  const {
-    status,
-    comparable,
-    useDelta,
-    from,
-    to,
-    fallback,
-    error,
-    canMark,
-    pending,
-    canAdvance,
-  } = review;
+  const { status, to, pending, canMark, canAdvance, error, dismissError } =
+    review;
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const markRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open && !error) return;
+    function dismiss(event: PointerEvent) {
+      if (wrapRef.current?.contains(event.target as Node)) return;
+      setOpen(false);
+      if (error) dismissError();
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setOpen(false);
+      if (error) dismissError();
+      (triggerRef.current ?? markRef.current)?.focus();
+    }
+    document.addEventListener("pointerdown", dismiss);
+    window.addEventListener("keydown", escape, true);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      window.removeEventListener("keydown", escape, true);
+    };
+  }, [open, error, dismissError]);
+
   if (!status) return null;
+  if (status.status === "unavailable") {
+    return (
+      <Button disabled title="Review checkpoint unavailable">
+        Mark reviewed
+      </Button>
+    );
+  }
+  const reviewed = status.status === "current";
+  const hasOptions = reviewed || canAdvance;
+
   return (
-    <div className="shrink-0 border-t border-line">
-      <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 px-6 py-1">
-        {comparable ? (
-          <div
-            className="flex items-center gap-1"
-            role="group"
-            aria-label="Diff scope"
-          >
-            <Button
-              variant="ghost"
-              aria-pressed={useDelta}
-              onClick={review.showDelta}
-              disabled={Boolean(fallback)}
-              className={cx(useDelta && "bg-surface text-accent")}
-            >
-              Since last review
-            </Button>
-            <Button
-              variant="ghost"
-              aria-pressed={!useDelta}
-              onClick={review.showFull}
-              className={cx(!useDelta && "bg-surface text-accent")}
-            >
-              Full PR diff
-            </Button>
-          </div>
-        ) : null}
-        {useDelta ? (
-          <span className="font-mono text-meta text-fg-muted">
-            {from.slice(0, 7)} → {to.slice(0, 7)}
-          </span>
-        ) : status.status === "current" ? (
-          <span className="text-meta text-fg-muted">
-            Reviewed <span className="font-mono">{to.slice(0, 7)}</span>
-          </span>
-        ) : status.status === "unavailable" ? (
-          <span className="text-meta text-fg-muted">
-            Review checkpoint unavailable
-          </span>
-        ) : null}
-        {status.status === "current" ? (
+    <div ref={wrapRef} className="relative flex items-center">
+      {reviewed ? (
+        <Button
+          ref={triggerRef}
+          aria-expanded={open}
+          title={`Reviewed ${to.slice(0, 7)}`}
+          onClick={() => setOpen(!open)}
+        >
+          <Check className="size-4" aria-hidden />
+          Reviewed
+          <ChevronDown className="size-4" aria-hidden />
+        </Button>
+      ) : (
+        <>
           <Button
-            variant="ghost"
-            className="ml-auto"
-            disabled={pending}
-            onClick={review.undo}
+            ref={markRef}
+            disabled={!canMark || pending}
+            onClick={() => void review.mark(false)}
           >
-            {pending ? "Undoing…" : "Mark unreviewed"}
+            {pending ? "Saving…" : "Mark reviewed"}
           </Button>
-        ) : null}
-        {status.status === "absent" || status.status === "superseded" ? (
-          <div className="ml-auto flex flex-wrap items-center gap-1">
-            <Button
-              variant={canAdvance ? "ghost" : "outline"}
-              disabled={!canMark || pending}
-              onClick={() => void review.mark(false)}
+          {canAdvance ? (
+            <IconButton
+              ref={triggerRef}
+              label="Review checkpoint options"
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
             >
-              {pending ? "Saving…" : "Mark reviewed"}
+              <ChevronDown className="size-4" aria-hidden />
+            </IconButton>
+          ) : null}
+        </>
+      )}
+      {(hasOptions && open) || error ? (
+        <div className="absolute top-full right-0 z-30 mt-1 min-w-max rounded-md border border-line-strong elevated p-1">
+          {hasOptions && open ? (
+            <Button
+              disabled={pending || (!reviewed && !canMark)}
+              onClick={() => {
+                if (reviewed) {
+                  setOpen(false);
+                  review.undo();
+                } else {
+                  void review.mark(true);
+                }
+              }}
+            >
+              {reviewed ? "Mark unreviewed" : "Mark reviewed and next"}
             </Button>
-            {canAdvance ? (
-              <Button
-                variant="outline"
-                disabled={!canMark || pending}
-                onClick={() => void review.mark(true)}
+          ) : null}
+          {error ? (
+            <div className="flex items-start">
+              <p role="alert" className="w-56 p-2 text-meta text-danger">
+                {error}
+              </p>
+              <IconButton
+                label="Dismiss checkpoint error"
+                onClick={() => {
+                  dismissError();
+                  (triggerRef.current ?? markRef.current)?.focus();
+                }}
               >
-                Mark reviewed and next
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-      {fallback ? (
-        <p role="status" className="px-6 pb-2 text-meta text-fg-muted">
-          {fallback} Showing the full PR diff.
-        </p>
-      ) : null}
-      {error ? (
-        <p role="alert" className="px-6 pb-2 text-meta text-danger">
-          {error}
-        </p>
+                <X className="size-4" aria-hidden />
+              </IconButton>
+            </div>
+          ) : null}
+        </div>
       ) : null}
     </div>
+  );
+}
+
+export function DiffScope({
+  review,
+  selectRef,
+}: {
+  review: ReturnType<typeof useOwnerReview>;
+  selectRef: Ref<HTMLSelectElement>;
+}) {
+  if (!review.comparable) return null;
+  return (
+    <select
+      ref={selectRef}
+      aria-label="Diff scope"
+      title={
+        review.useDelta
+          ? `${review.from.slice(0, 7)} → ${review.to.slice(0, 7)}`
+          : undefined
+      }
+      value={review.useDelta ? "delta" : "full"}
+      onChange={(event) => {
+        if (event.target.value === "delta") review.showDelta();
+        else review.showFull();
+      }}
+      className="h-7 shrink-0 rounded-sm bg-surface px-2 text-meta text-fg-muted scheme-dark hover:text-fg"
+    >
+      <option value="delta" disabled={Boolean(review.fallback)}>
+        Since last review
+      </option>
+      <option value="full">Full PR diff</option>
+    </select>
   );
 }

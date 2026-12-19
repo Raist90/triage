@@ -40,7 +40,7 @@ export function ConversationSection({
               <>
                 <Avatar name={entry.author} src={entry.avatarURL} />
                 <div className="min-w-0">
-                  <div className="flex min-w-0 items-baseline gap-1.5 text-meta text-fg-muted">
+                  <div className="flex min-w-0 items-baseline gap-1 text-meta text-fg-muted">
                     <span className="font-medium text-fg-body">
                       {entry.author}
                     </span>
@@ -55,12 +55,12 @@ export function ConversationSection({
                     </span>
                   </div>
                   {entry.body.trim() ? (
-                    <p className="mt-0.5 line-clamp-2 text-meta leading-4.5 whitespace-pre-wrap text-fg-muted">
+                    <p className="mt-1 line-clamp-2 text-meta leading-4.5 whitespace-pre-wrap text-fg-muted">
                       {entry.body}
                     </p>
                   ) : null}
                   {comment?.path ? (
-                    <p className="mt-0.5 truncate font-mono text-micro text-fg-faint">
+                    <p className="mt-1 truncate font-mono text-micro text-fg-faint">
                       {comment.path}
                       {comment.line ? `:${comment.line}` : ""}
                       {comment.outdated ? " · outdated" : ""}
