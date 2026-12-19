@@ -74,6 +74,8 @@ type Report struct {
 // SemanticAvailable is false when sem is missing, fails, or cannot parse the
 // patch.
 type Response struct {
+	BaseSHA           string           `json:"baseSHA,omitempty"`
+	BaseBranch        string           `json:"baseBranch,omitempty"`
 	HeadSHA           string           `json:"headSHA"`
 	Files             []File           `json:"files"`
 	SemanticAvailable bool             `json:"semanticAvailable"`

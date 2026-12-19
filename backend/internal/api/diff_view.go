@@ -6,17 +6,17 @@ import (
 
 	"github.com/Raist90/triage/backend/internal/cache"
 	"github.com/Raist90/triage/backend/internal/diff"
+	"github.com/Raist90/triage/backend/internal/github"
 )
 
-// loadDiff returns the raw unified diff for one head commit, cached by ETag. A
-// refresh revalidates with the cached ETag, so an unchanged diff is a cheap
-// 304. The entry records the commit it was fetched for; a moved head can never
-// be answered from an older commit's body. The key stays per pull request so
-// the cache keeps one entry, not one per commit.
-func (s *Server) loadDiff(ctx context.Context, owner, repo string, number int, sha string, refresh bool) ([]byte, error) {
+// loadDiff returns the raw unified diff for a PR revision. The cache keeps
+// one entry per PR and revalidates it by ETag after a head or target change,
+// an explicit refresh, or TTL expiry.
+func (s *Server) loadDiff(ctx context.Context, owner, repo string, number int, pr github.PR, refresh bool) ([]byte, error) {
 	vars := prVars{Owner: owner, Repo: repo, Number: number}
 
-	key, err := cache.Key("github", "diff", vars)
+	key, err := cache.Key("github", "diff-v2", vars)
+	revision := pr.HeadSHA + ":" + pr.BaseSHA + ":" + pr.BaseBranch
 	if err != nil {
 		result, fetchErr := s.github.Diff(ctx, owner, repo, number, "")
 		if fetchErr != nil {
@@ -26,10 +26,14 @@ func (s *Server) loadDiff(ctx context.Context, owner, repo string, number int, s
 	}
 
 	entry, fresh := s.cache.Get(key, s.cfg.Cache.REST)
-	if fresh && !refresh && entry.SHA == sha {
+	if fresh && !refresh && entry.SHA == revision {
 		if body, ok := decodeRawDiff(entry.Body); ok {
 			return body, nil
 		}
+	}
+
+	if entry == nil {
+		entry, _ = s.cache.Get(key, 0)
 	}
 
 	// A stale entry still supplies a validator, turning an expired diff into a
@@ -37,8 +41,9 @@ func (s *Server) loadDiff(ctx context.Context, owner, repo string, number int, s
 	etag := ""
 	body := []byte(nil)
 	if entry != nil {
-		etag = entry.ETag
-		body, _ = decodeRawDiff(entry.Body)
+		if cached, ok := decodeRawDiff(entry.Body); ok {
+			body, etag = cached, entry.ETag
+		}
 	}
 	result, err := s.github.Diff(ctx, owner, repo, number, etag)
 	if err != nil {
@@ -47,7 +52,7 @@ func (s *Server) loadDiff(ctx context.Context, owner, repo string, number int, s
 	if !result.NotModified {
 		body = result.Body
 	}
-	if err := s.cache.Put(key, cache.Entry{Body: encodeRawDiff(body), ETag: result.ETag, SHA: sha}); err != nil {
+	if err := s.cache.Put(key, cache.Entry{Body: encodeRawDiff(body), ETag: result.ETag, SHA: revision}); err != nil {
 		s.logger.Warn("cache write failed", "err", err)
 	}
 	return body, nil

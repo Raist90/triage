@@ -10,13 +10,17 @@ const listFields = `        number
         state
         headRefName
         headRefOid
+        baseRefName
+        baseRefOid
+        mergeable
+        mergeStateStatus
         reviewDecision
         viewerLatestReview { state }
         additions
         deletions
         changedFiles
         author { login }
-        repository { nameWithOwner }
+        repository { nameWithOwner squashMergeAllowed }
         commits(last: 1) {
           totalCount
           nodes { commit { statusCheckRollup { state } } }
@@ -68,6 +72,7 @@ const detailQuery = `query PRDetail($owner: String!, $name: String!, $number: In
       headRefName
       headRefOid
       baseRefName
+      baseRefOid
       reviewDecision
       viewerLatestReview { state }
       createdAt

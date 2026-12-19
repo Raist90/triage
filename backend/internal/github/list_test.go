@@ -195,3 +195,51 @@ func TestListPRsMarksViewerReviewRequested(t *testing.T) {
 		t.Fatalf("PR %d not marked review requested for the viewer", result.PRs[1].Number)
 	}
 }
+
+func TestMyPRsPaginatesAndReportsIncompleteRepos(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request listTestRequest
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Error(err)
+			return
+		}
+		if strings.Contains(request.Query, "repo:acme/failed") {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		if !strings.Contains(request.Query, "author:@me") {
+			t.Error("owner search lost the Viewer qualifier")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		number, more := 1, true
+		cursor := "next"
+		if strings.Contains(request.Query, "repo:acme/capped") {
+			// A changing cursor reaches the deliberate cap.
+			for i := 1; i < ownerPageLimit; i++ {
+				if strings.Contains(request.Query, "after: "+strconv.Quote(strconv.Itoa(i))) {
+					number = i + 1
+					break
+				}
+			}
+			cursor = strconv.Itoa(number)
+		} else if strings.Contains(request.Query, `after: "next"`) {
+			number, more = 2, false
+		}
+		_, _ = w.Write([]byte(`{"data":{"viewer":{"login":"viewer"},"r0":{"pageInfo":{"hasNextPage":` + strconv.FormatBool(more) + `,"endCursor":` + strconv.Quote(cursor) + `},"nodes":[{"__typename":"PullRequest","number":` + strconv.Itoa(number) + `}]}}}`))
+	}))
+	defer server.Close()
+	client := &Client{token: "test", gql: gql.NewClient(server.URL, "test")}
+	result, err := client.ListPRs(context.Background(), TabMine, "", []string{"acme/good", "acme/failed", "acme/capped"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.PRs) != 2+ownerPageLimit || result.PRs[1].Number != 2 {
+		t.Fatalf("unexpected pages: %+v", result)
+	}
+	if len(result.IncompleteRepos) != 2 || result.IncompleteRepos[0].Status != "failed" || result.IncompleteRepos[1].Status != "capped" {
+		t.Fatalf("unexpected coverage: %+v", result.IncompleteRepos)
+	}
+	if _, err := client.ListPRs(context.Background(), TabMine, "", []string{"acme/failed"}); err == nil {
+		t.Fatal("all repos failed, expected a fetch error")
+	}
+}

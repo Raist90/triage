@@ -19,8 +19,9 @@ type clearedResponse struct {
 }
 
 type prDetailResponse struct {
-	PR      github.PR            `json:"pr"`
-	Context []contextstore.Entry `json:"context" doc:"Stored context entries for this pull request"`
+	OwnerCheckpoint *checkpointStatus    `json:"ownerCheckpoint,omitempty"`
+	PR              github.PR            `json:"pr"`
+	Context         []contextstore.Entry `json:"context" doc:"Stored context entries for this pull request"`
 }
 
 // reviewRequest is the POST body for a review. Event is APPROVE,

@@ -18,7 +18,7 @@ import {
   hasFacetFilters,
   type FilterChip,
 } from "./prFilters";
-import { buildDeck, prKey } from "./deck";
+import { buildDeck, prKey, withOwnerSummaries } from "./deck";
 
 type PRListProps = {
   tabID: string;
@@ -58,6 +58,9 @@ export function PRList({ tabID, tabLabel, repo }: PRListProps) {
   });
 
   const prs = useMemo(() => query.data?.prs ?? [], [query.data]);
+  const incompleteRepos = query.isPlaceholderData
+    ? []
+    : (query.data?.incompleteRepos ?? []);
   const viewer = query.data?.viewer.login ?? "";
 
   const filters = useUIStore((state) => state.prFilters);
@@ -72,8 +75,13 @@ export function PRList({ tabID, tabLabel, repo }: PRListProps) {
   // scope change without an effect.
   const scopeKey = `${tabID}:${repo ?? ""}`;
   const deck = useMemo(
-    () => buildDeck(visible, tabID, viewer),
-    [visible, tabID, viewer],
+    () =>
+      buildDeck(
+        withOwnerSummaries(visible, query.data?.ownerSummaries),
+        tabID,
+        viewer,
+      ),
+    [visible, tabID, viewer, query.data?.ownerSummaries],
   );
   const chips = useMemo(() => filterChips(prs, filters), [prs, filters]);
 
@@ -161,6 +169,7 @@ export function PRList({ tabID, tabLabel, repo }: PRListProps) {
     <div className="flex h-full flex-col">
       <PRListToolbar
         tabLabel={tabLabel}
+        incompleteRepos={incompleteRepos}
         isLoading={isLoading}
         isFiltered={isFiltered}
         shown={visible.length}
@@ -226,8 +235,8 @@ export function PRList({ tabID, tabLabel, repo }: PRListProps) {
           {isLoading
             ? "Loading…"
             : isFiltered
-              ? `${visible.length} of ${prs.length} open`
-              : `${visible.length} open`}
+              ? `${visible.length} of ${prs.length} ${incompleteRepos.length ? "loaded" : "open"}`
+              : `${visible.length} ${incompleteRepos.length ? "loaded" : "open"}`}
         </span>
         <span>j k move · enter open · f filter</span>
       </div>

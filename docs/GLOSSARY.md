@@ -12,13 +12,19 @@ skill.
 - **Viewer**: the authenticated GitHub user, used to decide which PRs are mine.
 - **Deck**: the PR list for the active tab, grouped into tab-specific
   **buckets** (blocked, ready, waiting, review, needs, yours, drafts) and
-  ordered by bucket, severity and recency. Drafts override other buckets.
+  ordered by bucket, severity and recency. My PRs uses the owner’s next action
+  to group open PRs, including a first pass and changes since review. Ordinary
+  drafts have their own bucket.
 - **PR detail**: the one-screen view with detail bar, Context row, diff strip,
   diff and review bar.
 - **Context**: stored context entries, or the PR body when none exist, shown in
   the Context row.
 
 ## Review
+
+- **Review checkpoint**: the exact PR revision the Viewer marked reviewed in
+  Triage. It is local to the Viewer and PR. **Since last review** compares the
+  checkpoint with the current head when the comparison is complete.
 
 - **Review**: the harness-driven check of the PR head in a disposable
   worktree, producing findings and a verdict.

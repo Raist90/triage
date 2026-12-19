@@ -1,6 +1,7 @@
 import { getHandshake } from "./handshake";
 import type {
   ArtifactResponse,
+  Checkpoint,
   Config,
   HealthResponse,
   InvalidateCacheResponse,
@@ -8,6 +9,8 @@ import type {
   PRDetailResponse,
   PRDiffResponse,
   PRListResponse,
+  ReviewDelta,
+  Revision,
   ReviewDraftResponse,
   ReviewEvent,
 } from "./types";
@@ -96,6 +99,29 @@ export function getPRDiff({
 }: PROptions & { refresh?: boolean }): Promise<PRDiffResponse> {
   const params = refresh ? "?refresh=1" : "";
   return request<PRDiffResponse>(`${prPath(repo, number)}/diff${params}`);
+}
+
+export function saveReviewCheckpoint({
+  repo,
+  number,
+  revision,
+}: PROptions & { revision: Revision }): Promise<Checkpoint> {
+  return request<Checkpoint>(`${prPath(repo, number)}/checkpoint`, {
+    method: "POST",
+    body: revision,
+  });
+}
+
+export function getReviewDelta({
+  repo,
+  number,
+  from,
+  to,
+}: PROptions & { from: string; to: string }): Promise<ReviewDelta> {
+  const params = new URLSearchParams({ from, to });
+  return request<ReviewDelta>(
+    `${prPath(repo, number)}/checkpoint/diff?${params}`,
+  );
 }
 
 type SubmitReviewOptions = PROptions & {
@@ -255,6 +281,10 @@ function prPath(repo: string, number: number): string {
 }
 
 /** Human-readable message for anything thrown by `request`. */
+export function isConflict(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 409;
+}
+
 export function describeError(error: unknown): string {
   if (error instanceof ApiError) return error.message;
   if (error instanceof Error) return error.message;

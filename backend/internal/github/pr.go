@@ -61,6 +61,7 @@ type prNode struct {
 	MergeStateStatus   string `json:"mergeStateStatus"`
 	HeadRefName        string `json:"headRefName"`
 	HeadRefOid         string `json:"headRefOid"`
+	BaseRefOid         string `json:"baseRefOid"`
 	BaseRefName        string `json:"baseRefName"`
 	ReviewDecision     string `json:"reviewDecision"`
 	ViewerLatestReview struct {
@@ -196,6 +197,7 @@ func (n prNode) toPR() PR {
 		HeadSHA:            n.HeadRefOid,
 		Branch:             n.HeadRefName,
 		BaseBranch:         n.BaseRefName,
+		BaseSHA:            n.BaseRefOid,
 		CheckStatus:        check,
 		ReviewState:        review,
 		ViewerReview:       normalizeReviewState(n.ViewerLatestReview.State),

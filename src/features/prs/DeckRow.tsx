@@ -1,10 +1,15 @@
 import { cx } from "../../lib/cx";
 import { formatRelative } from "../../lib/time";
-import type { PR } from "../../lib/types";
-import { isDim, reasonFor, severityFor, type DeckBucketID } from "./deck";
+import {
+  isDim,
+  reasonFor,
+  severityFor,
+  type DeckBucketID,
+  type DeckPR,
+} from "./deck";
 
 type DeckRowProps = {
-  pr: PR;
+  pr: DeckPR;
   optionId: string;
   /** Keyboard cursor position; independent of selection. */
   cursor: boolean;
@@ -49,7 +54,9 @@ export function DeckRow({
           ? "row-selected"
           : cx(
               "hover:bg-surface/70 hover:before:w-[3px]",
-              dim ? "before:bg-line" : RAIL[severityFor(pr)],
+              dim
+                ? "before:bg-line"
+                : RAIL[bucket === "blocked" ? "blocked" : severityFor(pr)],
               cursor && "bg-surface/70 before:w-[3px]",
             ),
       )}
@@ -76,7 +83,15 @@ export function DeckRow({
         <span className="font-mono text-fg-faint tabular-nums">
           #{pr.number}
         </span>
-        <span className="min-w-0 truncate text-fg-muted">{reasonFor(pr)}</span>
+        <span
+          title={reasonFor(pr, tab)}
+          className={cx(
+            "min-w-0 truncate",
+            bucket === "re-review" ? "text-accent" : "text-fg-muted",
+          )}
+        >
+          {reasonFor(pr, tab)}
+        </span>
       </span>
     </div>
   );

@@ -87,6 +87,18 @@ async function renderList() {
 }
 
 describe("PRList", () => {
+  test("shows incomplete My PRs coverage with no loaded rows", async () => {
+    getPRs.mockImplementation(async () => ({
+      ...listResponse([]),
+      incompleteRepos: [{ repo: "acme/api", status: "failed" }],
+    }));
+    renderWithQuery(<PRList tabID="mine" tabLabel="My PRs" repo={null} />);
+    const coverage = await screen.findByText("Partial results · 1 incomplete");
+    fireEvent.click(coverage);
+    expect(screen.getByText("acme/api")).toBeDefined();
+    expect(screen.getAllByText("0 loaded")).toHaveLength(2);
+  });
+
   test("shows pull requests newest first", async () => {
     getPRs.mockImplementation(async () => listResponse());
     await renderList();

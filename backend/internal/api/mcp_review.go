@@ -58,7 +58,7 @@ func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, 
 	if err != nil {
 		return nil, worktreeToolError(err)
 	}
-	unified, err := s.loadDiff(ctx, tracked.Owner, tracked.Name, number, pr.HeadSHA, true)
+	unified, err := s.loadDiff(ctx, tracked.Owner, tracked.Name, number, pr, true)
 	if err != nil {
 		return nil, mcpToolError(s.providerError(err))
 	}
@@ -457,7 +457,7 @@ func (s *Server) mcpSaveReview(ctx context.Context, raw json.RawMessage) (any, e
 	if err != nil {
 		return nil, worktreeToolError(err)
 	}
-	unified, err := s.loadDiff(ctx, tracked.Owner, tracked.Name, number, pr.HeadSHA, false)
+	unified, err := s.loadDiff(ctx, tracked.Owner, tracked.Name, number, pr, false)
 	if err != nil {
 		return nil, mcpToolError(s.providerError(err))
 	}
