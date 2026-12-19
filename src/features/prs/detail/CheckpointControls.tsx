@@ -22,10 +22,10 @@ export function CheckpointControls({
   if (!status) return null;
   return (
     <div className="shrink-0 border-b border-line">
-      <div className="flex min-h-[39px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1">
+      <div className="flex min-h-[39px] flex-wrap items-center gap-x-3 gap-y-1 px-6 py-1">
         {comparable ? (
           <div
-            className="flex items-center gap-1"
+            className="-ml-2 flex items-center gap-1"
             role="group"
             aria-label="Diff scope"
           >
@@ -72,7 +72,7 @@ export function CheckpointControls({
           </Button>
         ) : null}
         {status.status === "absent" || status.status === "superseded" ? (
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <div className="mr-[-9px] ml-auto flex flex-wrap items-center justify-end gap-2">
             <Button
               variant={canAdvance ? "ghost" : "outline"}
               className="h-7"
@@ -95,12 +95,12 @@ export function CheckpointControls({
         ) : null}
       </div>
       {fallback ? (
-        <p role="status" className="px-4 pb-2 text-meta text-fg-muted">
+        <p role="status" className="px-6 pb-2 text-meta text-fg-muted">
           {fallback} Showing the full PR diff.
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="px-4 pb-2 text-meta text-danger">
+        <p role="alert" className="px-6 pb-2 text-meta text-danger">
           {error}
         </p>
       ) : null}

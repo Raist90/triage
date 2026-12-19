@@ -106,7 +106,7 @@ export function DiffStrip({
   }
 
   return (
-    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-surface/50 px-4">
+    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-surface/50 px-6">
       <p className="flex min-w-0 items-center gap-2 overflow-hidden font-mono text-micro whitespace-nowrap text-fg-muted tabular-nums">
         {pr.changedFiles > 0 ? (
           <span>

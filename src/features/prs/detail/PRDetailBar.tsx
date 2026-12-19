@@ -53,7 +53,7 @@ export function PRDetailBar({
     <div
       data-tauri-drag-region
       className={cx(
-        "flex h-11 shrink-0 items-center gap-2 px-4",
+        "flex h-11 shrink-0 items-center gap-2 px-6",
         fullscreen && "bg-canvas",
       )}
     >
@@ -82,7 +82,7 @@ export function PRDetailBar({
           </span>
         </>
       ) : null}
-      <div className="ml-auto flex shrink-0 items-center gap-1">
+      <div className="mr-[-6px] ml-auto flex shrink-0 items-center gap-1">
         {showBarToggle ? (
           <IconButton
             label={barOpen ? "Hide review bar" : "Show review bar"}
