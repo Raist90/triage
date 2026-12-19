@@ -89,7 +89,7 @@ export function ReviewSection({
           <ReviewVerdict review={current} />
 
           {current.findings.length > 0 ? (
-            <div className="mt-2 divide-y divide-line">
+            <div className="mt-2 divide-y divide-line [&>div:first-child>button:first-of-type]:pt-0 [&>div:last-child>button:last-of-type]:pb-0">
               {securityFindings.length > 0 ? (
                 <div
                   role="group"
@@ -98,7 +98,7 @@ export function ReviewSection({
                 >
                   <div
                     id={securityHeadingId}
-                    className="mb-1 text-micro font-medium tracking-[0.08em] text-fg-faint uppercase"
+                    className="mb-2 text-micro font-medium tracking-[0.08em] text-fg-faint uppercase"
                   >
                     Security ·{" "}
                     <span className="font-mono tabular-nums">
@@ -181,7 +181,7 @@ export function ReviewSection({
       )}
       {history.length > 0 ? (
         <div className="mt-3 border-t border-line pt-3">
-          <h3 className="text-micro font-medium tracking-[0.08em] text-fg-faint uppercase">
+          <h3 className="mb-2 text-micro font-medium tracking-[0.08em] text-fg-faint uppercase">
             Previous reviews
           </h3>
           {history.map((entry) => (
@@ -206,7 +206,7 @@ function FindingIndexRow({
       onClick={() => onFocusFinding(finding)}
       title={`${finding.file}:${finding.line} · ${finding.title}`}
       className={cx(
-        "relative flex flex-col gap-0.5 border-b border-line/55 py-1.5 pr-0 pl-3 text-left last:border-b-0",
+        "relative flex flex-col gap-0.5 border-b border-line/55 py-2 pr-0 pl-3 text-left last:border-b-0",
         "before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full",
         SEVERITY_RAIL[finding.severity] ?? "before:bg-line-strong",
       )}
@@ -227,7 +227,7 @@ function PreviousReview({ artifact }: { artifact: ActionArtifact }) {
   if (!review) return null;
   const count = review.findings.length;
   return (
-    <details className="border-b border-line py-2 last:border-b-0 last:pb-0">
+    <details className="border-b border-line py-2 last:border-b-0 last:pb-0 first-of-type:pt-0">
       <summary className="cursor-pointer rounded-sm text-meta text-fg-muted hover:text-fg">
         <span className="font-mono" title={artifact.sha}>
           {artifact.sha.slice(0, 7)}
@@ -240,8 +240,8 @@ function PreviousReview({ artifact }: { artifact: ActionArtifact }) {
         <div
           key={finding.id}
           className={cx(
-            "relative mt-2 py-1 pl-3 wrap-anywhere",
-            "before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full",
+            "relative mt-2 pl-3 wrap-anywhere",
+            "before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:rounded-full",
             SEVERITY_RAIL[finding.severity] ?? "before:bg-line-strong",
           )}
         >

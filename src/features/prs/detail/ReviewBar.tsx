@@ -62,7 +62,7 @@ export function ReviewBar({
       )}
     >
       <ReviewPanel />
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-3">
+      <div className="min-h-0 flex-1 divide-y divide-line overflow-y-auto px-4 *:py-3">
         <ReviewSection
           pr={pr}
           artifact={reviewArtifact}
@@ -74,24 +74,18 @@ export function ReviewBar({
           comments={inlineComments}
           onFocusFinding={onFocusFinding}
         />
-        <div className="mt-3 border-t border-line" />
-        <div className="mt-3">
-          <ConversationSection
-            comments={comments}
-            inline={inlineComments}
-            onFocusComment={onFocusComment}
-          />
-        </div>
-        <div className="mt-3 border-t border-line" />
-        <div className="mt-3">
-          <ExplainSection
-            artifact={explainArtifact}
-            stale={explainStale}
-            loading={explainLoading}
-            error={explainError}
-            onRetry={onRetryExplain}
-          />
-        </div>
+        <ConversationSection
+          comments={comments}
+          inline={inlineComments}
+          onFocusComment={onFocusComment}
+        />
+        <ExplainSection
+          artifact={explainArtifact}
+          stale={explainStale}
+          loading={explainLoading}
+          error={explainError}
+          onRetry={onRetryExplain}
+        />
       </div>
     </aside>
   );
