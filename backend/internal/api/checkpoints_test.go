@@ -29,10 +29,16 @@ func TestOwnerCheckpointAndDelta(t *testing.T) {
 	author.Store("viewer")
 	var comparisonMode atomic.Value
 	comparisonMode.Store("")
+	var baseUnavailable atomic.Bool
+	baseUnavailable.Store(true)
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if strings.Contains(r.URL.Path, "/compare/") {
 			if strings.Contains(r.URL.Path, base+"...") {
+				if baseUnavailable.Load() {
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				}
 				fmt.Fprintf(w, `{"merge_base_commit":{"sha":%q}}`, base)
 				return
 			}
@@ -92,6 +98,9 @@ func TestOwnerCheckpointAndDelta(t *testing.T) {
 			t.Fatalf("concurrent saves were not idempotent: %d %s", response.Code, response.Body)
 		}
 	}
+	if strings.Contains(responses[0].Body.String(), "mergeBaseSHA") {
+		t.Fatalf("checkpoint should survive a transient compare failure: %s", responses[0].Body)
+	}
 	currentHead.Store(head)
 	if stale := save(old); stale.Code != 409 {
 		t.Fatalf("stale save: %d %s", stale.Code, stale.Body)
@@ -102,6 +111,10 @@ func TestOwnerCheckpointAndDelta(t *testing.T) {
 	delta := func() *httptest.ResponseRecorder {
 		return request(http.MethodGet, route+"/checkpoint/diff?from="+old+"&to="+head, nil)
 	}
+	if got := delta(); got.Code != 200 || !strings.Contains(got.Body.String(), "comparison base could not be verified") {
+		t.Fatalf("unavailable comparison base: %d %s", got.Code, got.Body)
+	}
+	baseUnavailable.Store(false)
 	comparisonMode.Store("missing")
 	if got := delta(); got.Code != 200 || !strings.Contains(got.Body.String(), "could not verify") {
 		t.Fatalf("missing checkpoint commit: %d %s", got.Code, got.Body)

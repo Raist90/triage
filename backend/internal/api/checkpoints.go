@@ -134,18 +134,20 @@ func (s *Server) saveCheckpoint(ctx context.Context, in *checkpointInput) (*chec
 	if err != nil {
 		return nil, errorf(http.StatusInternalServerError, codeInternal, "Review checkpoint could not be read")
 	}
-	if previous != nil && previous.Revision == revision {
-		return &checkpointOutput{Body: *previous}, nil
-	}
+	sameRevision := previous != nil && previous.Revision == revision
 	saved := checkpoint.Checkpoint{Revision: revision, ReviewedAt: time.Now().UTC()}
-	if checkpoint.ValidSHA(revision.BaseSHA) {
-		comparison, err := s.compareSHAs(ctx, repo, revision.BaseSHA, revision.HeadSHA)
-		if err == nil && checkpoint.ValidSHA(comparison.MergeBase.SHA) {
-			saved.MergeBaseSHA = comparison.MergeBase.SHA
+	if sameRevision {
+		saved = *previous
+		if saved.MergeBaseSHA != "" || !checkpoint.ValidSHA(saved.BaseSHA) {
+			return &checkpointOutput{Body: saved}, nil
 		}
 	}
+	saved.MergeBaseSHA = s.checkpointMergeBase(ctx, repo, revision)
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if sameRevision && saved.MergeBaseSHA == "" {
+		return &checkpointOutput{Body: saved}, nil
 	}
 	if checkpoint.ValidSHA(revision.BaseSHA) {
 		latest, err := s.prMetadata(ctx, repo.Owner, repo.Name, in.Number, true)
@@ -161,6 +163,16 @@ func (s *Server) saveCheckpoint(ctx context.Context, in *checkpointInput) (*chec
 		return nil, errorf(http.StatusInternalServerError, codeInternal, "Review checkpoint could not be saved")
 	}
 	return &checkpointOutput{Body: saved}, nil
+}
+
+func (s *Server) checkpointMergeBase(ctx context.Context, repo config.Repo, revision checkpoint.Revision) string {
+	if checkpoint.ValidSHA(revision.BaseSHA) {
+		comparison, err := s.compareSHAs(ctx, repo, revision.BaseSHA, revision.HeadSHA)
+		if err == nil && checkpoint.ValidSHA(comparison.MergeBase.SHA) {
+			return comparison.MergeBase.SHA
+		}
+	}
+	return ""
 }
 
 func (s *Server) compareSHAs(ctx context.Context, repo config.Repo, from, to string) (github.Comparison, error) {
@@ -223,11 +235,15 @@ func (s *Server) getReviewDelta(ctx context.Context, in *comparisonInput) (*comp
 	if saved.BaseBranch != revision.BaseBranch || saved.BaseSHA != revision.BaseSHA {
 		return fallback("The target branch changed since your review.")
 	}
-	if !checkpoint.ValidSHA(revision.BaseSHA) || saved.MergeBaseSHA == "" {
+	mergeBase := saved.MergeBaseSHA
+	if mergeBase == "" {
+		mergeBase = s.checkpointMergeBase(ctx, repo, saved.Revision)
+	}
+	if mergeBase == "" {
 		return fallback("The comparison base could not be verified.")
 	}
 	base, err := s.compareSHAs(ctx, repo, revision.BaseSHA, revision.HeadSHA)
-	if err != nil || base.MergeBase.SHA != saved.MergeBaseSHA {
+	if err != nil || base.MergeBase.SHA != mergeBase {
 		return fallback("The comparison base changed or could not be verified.")
 	}
 	comparison, err := s.compareSHAs(ctx, repo, saved.HeadSHA, revision.HeadSHA)

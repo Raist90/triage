@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 
 	"github.com/Raist90/triage/backend/internal/cache"
 	"github.com/Raist90/triage/backend/internal/diff"
@@ -15,15 +16,13 @@ import (
 func (s *Server) loadDiff(ctx context.Context, owner, repo string, number int, pr github.PR, refresh bool) ([]byte, error) {
 	vars := prVars{Owner: owner, Repo: repo, Number: number}
 
-	key, err := cache.Key("github", "diff-v2", vars)
-	revision := pr.HeadSHA + ":" + pr.BaseSHA + ":" + pr.BaseBranch
+	// Older cache entries were written without verifying the revision.
+	key, err := cache.Key("github", "diff-v3", vars)
 	if err != nil {
-		result, fetchErr := s.github.Diff(ctx, owner, repo, number, "")
-		if fetchErr != nil {
-			return nil, fetchErr
-		}
-		return result.Body, nil
+		return nil, err
 	}
+	expected := revisionFor(pr)
+	revision := expected.HeadSHA + ":" + expected.BaseSHA + ":" + expected.BaseBranch
 
 	entry, fresh := s.cache.Get(key, s.cfg.Cache.REST)
 	if fresh && !refresh && entry.SHA == revision {
@@ -48,6 +47,15 @@ func (s *Server) loadDiff(ctx context.Context, owner, repo string, number int, p
 	result, err := s.github.Diff(ctx, owner, repo, number, etag)
 	if err != nil {
 		return nil, err
+	}
+	// GitHub serves this diff by PR number, whose head or target may have
+	// moved since the original metadata lookup.
+	latest, err := s.prMetadata(ctx, owner, repo, number, true)
+	if err != nil {
+		return nil, err
+	}
+	if revisionFor(latest) != expected {
+		return nil, errorf(http.StatusConflict, codeConflict, "The pull request changed while loading the diff.")
 	}
 	if !result.NotModified {
 		body = result.Body
