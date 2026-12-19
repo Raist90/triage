@@ -34,14 +34,14 @@ export function ContextRow({
     : "PR body";
 
   return (
-    <div className="shrink-0">
+    <div className="shrink-0 border-b border-line">
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
         aria-controls={bodyID}
         className={cx(
-          "flex h-10 w-full items-center gap-2 px-6 text-left transition-colors hover:bg-surface/55",
+          "flex h-[39px] w-full items-center gap-2 px-6 text-left transition-colors hover:bg-surface/55",
           open && "bg-surface/30",
         )}
       >

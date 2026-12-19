@@ -117,7 +117,7 @@ export function App() {
         {/* One seam under the whole 44px chrome band. */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-11 z-10 h-px app-seam"
+          className="pointer-events-none absolute inset-x-0 top-[43px] z-10 h-px app-seam"
         />
 
         {detailFullscreen ? null : (

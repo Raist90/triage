@@ -21,8 +21,8 @@ export function CheckpointControls({
   } = review;
   if (!status) return null;
   return (
-    <div className="shrink-0 border-t border-line">
-      <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 px-6 py-1">
+    <div className="shrink-0 border-b border-line">
+      <div className="flex min-h-[39px] flex-wrap items-center gap-x-3 gap-y-1 px-6 py-1">
         {comparable ? (
           <div
             className="flex items-center gap-1"
@@ -34,7 +34,7 @@ export function CheckpointControls({
               aria-pressed={useDelta}
               onClick={review.showDelta}
               disabled={Boolean(fallback)}
-              className={cx(useDelta && "bg-surface text-accent")}
+              className={cx("h-7", useDelta && "bg-surface text-accent")}
             >
               Since last review
             </Button>
@@ -42,7 +42,7 @@ export function CheckpointControls({
               variant="ghost"
               aria-pressed={!useDelta}
               onClick={review.showFull}
-              className={cx(!useDelta && "bg-surface text-accent")}
+              className={cx("h-7", !useDelta && "bg-surface text-accent")}
             >
               Full PR diff
             </Button>
@@ -64,7 +64,7 @@ export function CheckpointControls({
         {status.status === "current" ? (
           <Button
             variant="ghost"
-            className="ml-auto"
+            className="ml-auto h-7"
             disabled={pending}
             onClick={review.undo}
           >
@@ -72,9 +72,10 @@ export function CheckpointControls({
           </Button>
         ) : null}
         {status.status === "absent" || status.status === "superseded" ? (
-          <div className="ml-auto flex flex-wrap items-center gap-1">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
             <Button
               variant={canAdvance ? "ghost" : "outline"}
+              className="h-7"
               disabled={!canMark || pending}
               onClick={() => void review.mark(false)}
             >
@@ -83,6 +84,7 @@ export function CheckpointControls({
             {canAdvance ? (
               <Button
                 variant="outline"
+                className="h-7"
                 disabled={!canMark || pending}
                 onClick={() => void review.mark(true)}
               >

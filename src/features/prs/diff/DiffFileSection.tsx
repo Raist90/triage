@@ -104,7 +104,7 @@ export const DiffFileSection = memo(function DiffFileSection({
     <section
       data-diff-file={fileKey}
       ref={sectionRef}
-      className="border-b border-line last:border-b-0"
+      className={open ? "border-b border-line last:border-b-0" : undefined}
     >
       <button
         type="button"
@@ -156,7 +156,7 @@ export const DiffFileSection = memo(function DiffFileSection({
           ) : (
             <div
               aria-hidden
-              className="border-t border-line bg-canvas"
+              className="bg-canvas"
               style={{ height: estimate }}
             />
           )}

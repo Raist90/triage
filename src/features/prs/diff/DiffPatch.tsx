@@ -88,7 +88,7 @@ export function FilePatch({
 
   if (file.binary) {
     return (
-      <p className="border-t border-line bg-canvas px-3 py-2 text-meta text-fg-faint">
+      <p className="bg-canvas px-3 py-2 text-meta text-fg-faint">
         Binary file changed.
       </p>
     );
@@ -100,7 +100,7 @@ export function FilePatch({
 
   if (visible.length === 0) {
     return (
-      <p className="border-t border-line bg-canvas px-3 py-2 text-meta text-fg-faint">
+      <p className="bg-canvas px-3 py-2 text-meta text-fg-faint">
         No hunks from this step in this file.
       </p>
     );
@@ -108,7 +108,7 @@ export function FilePatch({
 
   return (
     // The @container makes this scrollport the `cqw` reference for DiffThread.
-    <div className="@container overflow-x-auto border-t border-line bg-canvas">
+    <div className="@container overflow-x-auto bg-canvas">
       <div className="min-w-max font-mono text-code">
         {scopedHunks === undefined && unanchored.length > 0 ? (
           <div className="border-b border-line">
