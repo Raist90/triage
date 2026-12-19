@@ -180,7 +180,7 @@ export function ReviewSection({
         </p>
       )}
       {history.length > 0 ? (
-        <div className="mt-3 border-t border-line pt-2">
+        <div className="mt-3 border-t border-line pt-3">
           <h3 className="text-micro font-medium tracking-[0.08em] text-fg-faint uppercase">
             Previous reviews
           </h3>
@@ -227,7 +227,7 @@ function PreviousReview({ artifact }: { artifact: ActionArtifact }) {
   if (!review) return null;
   const count = review.findings.length;
   return (
-    <details className="border-b border-line py-2 last:border-b-0">
+    <details className="border-b border-line py-2 last:border-b-0 last:pb-0">
       <summary className="cursor-pointer rounded-sm text-meta text-fg-muted hover:text-fg">
         <span className="font-mono" title={artifact.sha}>
           {artifact.sha.slice(0, 7)}
