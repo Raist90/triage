@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type CSSProperties, useMemo, useState } from "react";
 import type { DiffFile, DiffHunk, SemanticChange } from "../../../lib/types";
 import { useUIStore } from "../../../stores/ui";
 import { buildCommentMask } from "./commentMask";
@@ -39,6 +39,15 @@ export function FilePatch({
   const [showUnanchored, setShowUnanchored] = useState(false);
 
   const allHunks = file.hunks ?? EMPTY_HUNKS;
+  const lineNumberDigits = useMemo(() => {
+    let largest = 0;
+    for (const hunk of allHunks) {
+      for (const line of hunk.lines ?? []) {
+        largest = Math.max(largest, line.oldNumber ?? 0, line.newNumber ?? 0);
+      }
+    }
+    return String(largest).length;
+  }, [allHunks]);
   const commentMask = useMemo(
     () => (stripCodeComments ? buildCommentMask(file.path, allHunks) : null),
     [stripCodeComments, file.path, allHunks],
@@ -109,7 +118,12 @@ export function FilePatch({
   return (
     // The @container makes this scrollport the `cqw` reference for DiffThread.
     <div className="@container overflow-x-auto bg-canvas">
-      <div className="min-w-max font-mono text-code">
+      <div
+        className="min-w-max font-mono text-code"
+        style={
+          { "--line-number-width": `${lineNumberDigits}ch` } as CSSProperties
+        }
+      >
         {scopedHunks === undefined && unanchored.length > 0 ? (
           <div className="border-b border-line">
             <button

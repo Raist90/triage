@@ -22,8 +22,8 @@ export function PRSummary({ pr }: { pr: PR }) {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <header className="header-wash px-4 pt-5 pb-4">
-        <div className="mx-auto w-full max-w-[68ch]">
+      <header className="header-wash px-3 py-4">
+        <div className="w-full max-w-[68ch]">
           <h1 className="flex min-w-0 items-baseline gap-2 text-title font-medium tracking-[-0.01em] text-fg">
             <span className="min-w-0">{pr.title}</span>
             <PRStateTag status={status} />
@@ -42,7 +42,7 @@ export function PRSummary({ pr }: { pr: PR }) {
         </div>
       </header>
 
-      <div className="mx-auto flex w-full max-w-[68ch] flex-col gap-5 px-4 py-5">
+      <div className="flex w-full max-w-[68ch] flex-col gap-4 px-3 py-4">
         <p className="text-ui text-fg">
           {merged ? (
             <>

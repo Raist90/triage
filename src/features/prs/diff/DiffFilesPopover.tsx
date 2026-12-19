@@ -297,7 +297,7 @@ export function DiffFilesPopover({
                 }}
                 aria-current={step.id === activeStepID ? "step" : undefined}
                 className={cx(
-                  "flex w-full items-baseline gap-2 px-2 py-1.5 text-left text-meta transition-colors",
+                  "flex w-full items-baseline gap-2 p-2 text-left text-meta transition-colors",
                   step.id === activeStepID
                     ? "bg-surface text-fg"
                     : "text-fg-body hover:bg-surface/60",
@@ -330,7 +330,7 @@ export function DiffFilesPopover({
                 aria-current={key === activeKey ? "location" : undefined}
                 data-rail-key={key}
                 className={cx(
-                  "flex w-full items-center gap-2 px-2 py-1.5 text-left transition-colors",
+                  "flex w-full items-center gap-2 p-2 text-left transition-colors",
                   key === activeKey ? "bg-surface" : "hover:bg-surface/60",
                 )}
               >
@@ -360,7 +360,7 @@ export function DiffFilesPopover({
                 ) : null}
                 <span className="shrink-0 font-mono text-micro text-fg-faint tabular-nums">
                   <span className="text-accent">+{file.additions}</span>
-                  <span className="px-0.5 text-line-strong">/</span>
+                  <span className="px-1 text-line-strong">/</span>
                   <span>−{file.deletions}</span>
                 </span>
               </button>
@@ -369,7 +369,7 @@ export function DiffFilesPopover({
         )}
       </div>
 
-      <div className="shrink-0 border-t border-line px-2 py-1.5 font-mono text-micro text-fg-faint tabular-nums">
+      <div className="shrink-0 border-t border-line p-2 font-mono text-micro text-fg-faint tabular-nums">
         {footer}
       </div>
     </div>

@@ -55,7 +55,7 @@ export function PRDetailBar({
     <div
       data-tauri-drag-region
       className={cx(
-        "flex h-11 shrink-0 items-center gap-2 px-6",
+        "flex h-11 shrink-0 items-center gap-2 px-3",
         fullscreen && "bg-canvas",
       )}
     >

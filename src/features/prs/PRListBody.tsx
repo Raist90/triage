@@ -170,7 +170,7 @@ export function PRListBody({
                   type="button"
                   aria-expanded={!isCollapsed}
                   onClick={() => toggleBucket(bucket.id)}
-                  className="flex w-full items-center gap-2 border-line px-1 pt-2 pb-1.5 text-left"
+                  className="flex w-full items-center gap-2 border-line px-1 py-2 text-left"
                 >
                   <MicroLabel className="text-fg-muted">
                     {bucket.label}

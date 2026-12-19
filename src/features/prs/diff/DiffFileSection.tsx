@@ -110,7 +110,7 @@ export const DiffFileSection = memo(function DiffFileSection({
         type="button"
         onClick={toggle}
         aria-expanded={open}
-        className="sticky top-0 z-10 flex h-11 w-full items-center gap-2 border-b border-line bg-surface px-6 text-left transition-colors hover:bg-raised"
+        className="sticky top-0 z-10 flex h-11 w-full items-center gap-2 border-b border-line bg-surface px-3 text-left transition-colors hover:bg-raised"
       >
         {open ? (
           <ChevronDown className="size-4 shrink-0 text-fg-faint" aria-hidden />
@@ -129,7 +129,7 @@ export const DiffFileSection = memo(function DiffFileSection({
             {meta.join(" · ")}
           </span>
         ) : null}
-        <span className="shrink-0 pl-2 font-mono text-meta text-fg-faint tabular-nums">
+        <span className="shrink-0 font-mono text-meta text-fg-faint tabular-nums">
           <span className="text-accent">+{file.additions}</span>
           <span className="px-1 text-line-strong">/</span>
           <span className="text-danger">−{file.deletions}</span>

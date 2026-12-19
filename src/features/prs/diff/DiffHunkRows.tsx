@@ -75,10 +75,8 @@ export const HunkRows = memo(function HunkRows({
           flash ? "outline -outline-offset-1 outline-accent/50" : ""
         }`}
       >
-        <span className="border-r border-line select-none" />
-        <span className="border-r border-line select-none" />
-        <span className="border-r border-line select-none" />
-        <span className="flex min-w-0 items-center gap-2 px-3 py-1 text-fg-faint select-none">
+        <span className="col-span-3 select-none" />
+        <span className="flex min-w-0 items-center gap-2 border-l border-line px-2 py-1 text-fg-faint select-none">
           <span className="min-w-0 truncate">
             {hunk.header}
             {hunk.section ? (

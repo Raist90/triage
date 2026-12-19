@@ -31,13 +31,13 @@ export function DiffDocument({
   const notice = fallback ? (
     <p
       role="status"
-      className="shrink-0 border-b border-line px-6 py-2 text-meta text-fg-muted"
+      className="shrink-0 border-b border-line px-3 py-2 text-meta text-fg-muted"
     >
       {fallback} Showing the full PR diff.
     </p>
   ) : null;
   const pendingStrip = scope ? (
-    <div className="flex h-11 shrink-0 items-center justify-end border-b border-line bg-surface/50 px-6">
+    <div className="flex h-11 shrink-0 items-center justify-end border-b border-line bg-surface/50 px-3">
       {scope}
     </div>
   ) : null;
@@ -92,7 +92,7 @@ export function DiffDocument({
       <>
         {pendingStrip}
         {notice}
-        <p className="px-6 py-4 text-meta text-fg-faint">No file changes.</p>
+        <p className="px-3 py-4 text-meta text-fg-faint">No file changes.</p>
       </>
     );
   }
