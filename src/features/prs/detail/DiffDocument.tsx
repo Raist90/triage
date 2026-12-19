@@ -67,7 +67,7 @@ export function DiffDocument({
       {/* A background refresh keeps the rendered diff on screen; the cue is the
           only sign it is in flight. */}
       {!incremental && diffQuery.isFetching && !diffQuery.isPending ? (
-        <div className="flex justify-end px-3 py-1">
+        <div className="flex justify-end px-4 py-1">
           <RefreshCw
             className="size-3 animate-spin text-fg-faint"
             aria-label="Refreshing diff"

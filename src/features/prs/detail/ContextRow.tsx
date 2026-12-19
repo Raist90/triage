@@ -41,7 +41,7 @@ export function ContextRow({
         aria-expanded={open}
         aria-controls={bodyID}
         className={cx(
-          "flex h-[39px] w-full items-center gap-2 px-6 text-left transition-colors hover:bg-surface/55",
+          "flex h-[39px] w-full items-center gap-2 px-4 text-left transition-colors hover:bg-surface/55",
           open && "bg-surface/30",
         )}
       >
@@ -84,7 +84,7 @@ export function ContextRow({
       <div
         id={bodyID}
         hidden={!open}
-        className="max-h-[40vh] overflow-y-auto px-6 pb-4 text-ui text-fg-body"
+        className="max-h-[40vh] overflow-y-auto px-4 pb-4 text-ui text-fg-body"
       >
         {hasEntries ? (
           <div className="pt-1">

@@ -22,7 +22,7 @@ export function CheckpointControls({
   if (!status) return null;
   return (
     <div className="shrink-0 border-b border-line">
-      <div className="flex min-h-[39px] flex-wrap items-center gap-x-3 gap-y-1 px-6 py-1">
+      <div className="flex min-h-[39px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1">
         {comparable ? (
           <div
             className="flex items-center gap-1"
@@ -64,7 +64,7 @@ export function CheckpointControls({
         {status.status === "current" ? (
           <Button
             variant="ghost"
-            className="ml-auto h-7"
+            className="-mr-2 ml-auto h-7"
             disabled={pending}
             onClick={review.undo}
           >
@@ -95,12 +95,12 @@ export function CheckpointControls({
         ) : null}
       </div>
       {fallback ? (
-        <p role="status" className="px-6 pb-2 text-meta text-fg-muted">
+        <p role="status" className="px-4 pb-2 text-meta text-fg-muted">
           {fallback} Showing the full PR diff.
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="px-6 pb-2 text-meta text-danger">
+        <p role="alert" className="px-4 pb-2 text-meta text-danger">
           {error}
         </p>
       ) : null}

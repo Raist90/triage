@@ -53,14 +53,14 @@ export function PRDetailBar({
     <div
       data-tauri-drag-region
       className={cx(
-        "flex h-11 shrink-0 items-center gap-2 px-2",
+        "flex h-11 shrink-0 items-center gap-2 px-4",
         fullscreen && "bg-canvas",
       )}
     >
       <button
         type="button"
         onClick={onClose}
-        className="flex items-center gap-2 rounded-sm px-2 py-1 text-meta text-fg-muted transition-colors hover:bg-surface hover:text-fg"
+        className="-ml-2 flex items-center gap-2 rounded-sm px-2 py-1 text-meta text-fg-muted transition-colors hover:bg-surface hover:text-fg"
       >
         <ArrowLeft className="size-4" aria-hidden />
         Back

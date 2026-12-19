@@ -106,7 +106,7 @@ export function DiffStrip({
   }
 
   return (
-    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-surface/50 px-6">
+    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-surface/50 px-4">
       <p className="flex min-w-0 items-center gap-2 overflow-hidden font-mono text-micro whitespace-nowrap text-fg-muted tabular-nums">
         {pr.changedFiles > 0 ? (
           <span>
@@ -205,7 +205,7 @@ export function DiffStrip({
             aria-haspopup="dialog"
             aria-expanded={open}
             onClick={() => setOpen((current) => !current)}
-            className={cx(open && "bg-surface text-fg")}
+            className={cx("-mr-2", open && "bg-surface text-fg")}
           >
             {stepPager ? "Steps" : "Files"}
             <span className="font-mono text-micro text-fg-faint tabular-nums">
