@@ -150,6 +150,7 @@ export function useOwnerReview({
     fallback,
     delta,
     pending: mutation.isPending,
+    dismissError: mutation.reset,
     error: mutation.isError ? describeError(mutation.error) : null,
     canMark:
       status?.status !== "unavailable" &&

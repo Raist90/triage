@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ErrorState } from "../../components/ErrorState";
 import { describeError, getPR } from "../../lib/api";
 import { cx } from "../../lib/cx";
@@ -53,6 +53,18 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
   const toggleBar = useUIStore((state) => state.toggleReviewBar);
   const setShowDiffComments = useUIStore((state) => state.setShowDiffComments);
   const prKey = `${repo}#${number}`;
+  // The selector is rendered in both the loaded and pending diff strips.
+  const restoreScopeFocus = useRef(false);
+  const scopeRef = useCallback((select: HTMLSelectElement | null) => {
+    if (!select) return;
+    if (restoreScopeFocus.current) {
+      restoreScopeFocus.current = false;
+      select.focus({ preventScroll: true });
+    }
+    return () => {
+      restoreScopeFocus.current = document.activeElement === select;
+    };
+  }, []);
 
   // The Context row is collapsed by default and is the first thing Escape
   // closes, ahead of fullscreen.
@@ -382,7 +394,7 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
                     }
                     scope={
                       ownerReview.comparable ? (
-                        <DiffScope review={ownerReview} />
+                        <DiffScope review={ownerReview} selectRef={scopeRef} />
                       ) : undefined
                     }
                     fallback={ownerReview.fallback}

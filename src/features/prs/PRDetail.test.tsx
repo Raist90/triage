@@ -306,8 +306,20 @@ describe("Owner review checkpoint", () => {
     const mark = screen.getByRole("button", { name: "Mark reviewed and next" });
     fireEvent.click(mark);
     expect(await screen.findByText("The pull request changed.")).toBeDefined();
+    fireEvent.keyDown(window, { key: "Escape", cancelable: true });
+    await waitFor(() => {
+      expect(screen.queryByText("The pull request changed.")).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Mark reviewed and next" }),
+      ).toBeNull();
+    });
     expect(useUIStore.getState().selectedPR).toBe("acme/web#42");
-    fireEvent.click(mark);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Review checkpoint options" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Mark reviewed and next" }),
+    );
     await waitFor(() =>
       expect(useUIStore.getState().selectedPR).toBe("acme/web#44"),
     );
@@ -371,6 +383,39 @@ describe("Owner review checkpoint", () => {
         }) as HTMLSelectElement
       ).value,
     ).toBe("full");
+  });
+
+  test("keeps keyboard focus on the scope selector while the comparison loads", async () => {
+    getPR.mockImplementation(async () => ({
+      pr: owned,
+      context: [],
+      ownerCheckpoint: {
+        status: "superseded",
+        checkpoint: { ...checkpoint, headSHA: previousHead },
+      },
+    }));
+    getPRDiff.mockImplementation(async () => ({ ...diff, headSHA: ownerHead }));
+    const comparison =
+      Promise.withResolvers<Awaited<ReturnType<typeof getReviewDelta>>>();
+    getReviewDelta.mockReturnValue(comparison.promise);
+    renderWithQuery(<PRDetail repo="acme/web" number={42} />);
+    const scope = () => screen.getByRole("combobox", { name: "Diff scope" });
+    (await screen.findByRole("combobox", { name: "Diff scope" })).focus();
+    fireEvent.change(scope(), { target: { value: "full" } });
+    await screen.findByText("added line");
+    expect(document.activeElement).toBe(scope());
+
+    fireEvent.change(scope(), { target: { value: "delta" } });
+    expect(screen.queryByText("added line")).toBeNull();
+    expect(document.activeElement).toBe(scope());
+    comparison.resolve({
+      from: previousHead,
+      to: ownerHead,
+      commits: 1,
+      diff: { ...diff, headSHA: ownerHead, baseSHA: "", baseBranch: "main" },
+    });
+    await screen.findByText("added line");
+    expect(document.activeElement).toBe(scope());
   });
 
   test("opens the full diff when following a current finding from the delta", async () => {

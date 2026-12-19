@@ -1,5 +1,5 @@
-import { Check, ChevronDown } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Check, ChevronDown, X } from "lucide-react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import { Button, IconButton } from "../../../components/ui";
 import type { useOwnerReview } from "./useOwnerReview";
 
@@ -8,21 +8,26 @@ export function CheckpointControls({
 }: {
   review: ReturnType<typeof useOwnerReview>;
 }) {
-  const { status, to, pending, canMark, canAdvance, error } = review;
+  const { status, to, pending, canMark, canAdvance, error, dismissError } =
+    review;
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const markRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open && !error) return;
     function dismiss(event: PointerEvent) {
-      if (!wrapRef.current?.contains(event.target as Node)) setOpen(false);
+      if (wrapRef.current?.contains(event.target as Node)) return;
+      setOpen(false);
+      if (error) dismissError();
     }
     function escape(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
       event.preventDefault();
       setOpen(false);
-      triggerRef.current?.focus();
+      if (error) dismissError();
+      (triggerRef.current ?? markRef.current)?.focus();
     }
     document.addEventListener("pointerdown", dismiss);
     window.addEventListener("keydown", escape, true);
@@ -30,7 +35,7 @@ export function CheckpointControls({
       document.removeEventListener("pointerdown", dismiss);
       window.removeEventListener("keydown", escape, true);
     };
-  }, [open]);
+  }, [open, error, dismissError]);
 
   if (!status) return null;
   if (status.status === "unavailable") {
@@ -59,6 +64,7 @@ export function CheckpointControls({
       ) : (
         <>
           <Button
+            ref={markRef}
             disabled={!canMark || pending}
             onClick={() => void review.mark(false)}
           >
@@ -94,9 +100,20 @@ export function CheckpointControls({
             </Button>
           ) : null}
           {error ? (
-            <p role="alert" className="w-56 p-2 text-meta text-danger">
-              {error}
-            </p>
+            <div className="flex items-start">
+              <p role="alert" className="w-56 p-2 text-meta text-danger">
+                {error}
+              </p>
+              <IconButton
+                label="Dismiss checkpoint error"
+                onClick={() => {
+                  dismissError();
+                  (triggerRef.current ?? markRef.current)?.focus();
+                }}
+              >
+                <X className="size-4" aria-hidden />
+              </IconButton>
+            </div>
           ) : null}
         </div>
       ) : null}
@@ -106,12 +123,15 @@ export function CheckpointControls({
 
 export function DiffScope({
   review,
+  selectRef,
 }: {
   review: ReturnType<typeof useOwnerReview>;
+  selectRef: Ref<HTMLSelectElement>;
 }) {
   if (!review.comparable) return null;
   return (
     <select
+      ref={selectRef}
       aria-label="Diff scope"
       title={
         review.useDelta
