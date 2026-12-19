@@ -1685,6 +1685,21 @@ func TestBoundManifestFieldsTruncatesLongOmittedPaths(t *testing.T) {
 }
 
 func TestCompactManifestRecordsFieldCuts(t *testing.T) {
+	t.Run("inline guide", func(t *testing.T) {
+		context := review.ResolvedContext{Source: "pr_description", Fallback: true}
+		brief := review.ReviewBrief{
+			Instructions: strings.Repeat("g", manifestBudget),
+			Context:      context,
+		}
+		compactManifest(&brief, context, "")
+		if size := manifestBytes(brief); size >= manifestBudget {
+			t.Fatalf("manifest is %d bytes, want under %d", size, manifestBudget)
+		}
+		if !strings.Contains(brief.Instructions, "read_brief") {
+			t.Fatalf("instructions = %q, want a reference to read_brief", brief.Instructions)
+		}
+	})
+
 	t.Run("description", func(t *testing.T) {
 		context := review.ResolvedContext{Source: "pr_description", Fallback: true}
 		brief := review.ReviewBrief{

@@ -44,7 +44,8 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   at the current head, writes the untrusted data sections under
   `~/.triage/briefs/<owner>/<repo>/<number>/<sha>/` (mode `0700` directories,
   `0600` files) and returns a compact `ReviewBrief` manifest with the version 9
-  guide in `internal/review/guide.go`, PR metadata, worktree and brief paths,
+  guide from `internal/review/guide.go` (or a pointer to the `instructions`
+  section when the guide would exceed the budget), PR metadata, worktree and brief paths,
   context (full when it fits the compact 8 KB manifest budget, otherwise a
   preview plus entry count) and a `sections` list of `instructions`,
   `guidelines`, `context`, `changed-files` and `diff` files with byte, line,

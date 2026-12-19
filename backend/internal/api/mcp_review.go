@@ -133,6 +133,9 @@ func (s *Server) mcpStartReview(ctx context.Context, raw json.RawMessage) (any, 
 		result.PR.Description = ""
 	}
 	compactManifest(&result, resolved, contextMarkdown)
+	if manifestBytes(result) >= manifestBudget {
+		return nil, mcp.Errorf("internal_error", "review manifest exceeds the 8 KiB budget")
+	}
 	return result, nil
 }
 
@@ -169,6 +172,10 @@ func compactManifest(result *review.ReviewBrief, resolved review.ResolvedContext
 		if hadFullContext {
 			appendNote("context replaced with a preview; full context is in the context section")
 		}
+	}
+	if manifestBytes(*result) >= manifestBudget {
+		result.Instructions = "Read the instructions section with read_brief before reviewing."
+		appendNote("review guide moved out of the manifest; full text is in the instructions section")
 	}
 	if manifestBytes(*result) >= manifestBudget {
 		result.Notes = nil
