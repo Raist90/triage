@@ -126,6 +126,8 @@ function ownerPriority(pr: DeckPR): { bucket: DeckBucketID; reason: string } {
   else if (hasMergeConflicts(pr)) blocker = "Merge conflicts";
   else if (blocking > 0)
     blocker = `${blocking} blocking finding${blocking === 1 ? "" : "s"}`;
+  else if (summary?.currentReview?.safeToMerge === false)
+    blocker = "Review verdict: unsafe to merge";
   if (blocker)
     return { bucket: "blocked", reason: due ? `${blocker} · ${due}` : blocker };
   if (due)
@@ -195,7 +197,9 @@ export function severityFor(pr: DeckPR): DeckSeverity {
   if (
     blockedState(pr) ||
     (pr.isDraft &&
-      (hasMergeConflicts(pr) || pr.ownerSummary?.currentReview?.blocking))
+      (hasMergeConflicts(pr) ||
+        pr.ownerSummary?.currentReview?.blocking ||
+        pr.ownerSummary?.currentReview?.safeToMerge === false))
   )
     return "blocked";
   if (pr.reviewState === "review_required" || pending(pr)) return "warn";

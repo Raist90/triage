@@ -99,6 +99,23 @@ describe("bucketFor", () => {
     ).toBe("waiting");
   });
 
+  test("blocks an otherwise mergeable PR with an unsafe current verdict and no findings", () => {
+    const unsafe = pr(1, {
+      reviewState: "none",
+      checkStatus: "success",
+      mergeable: "mergeable",
+      mergeStateStatus: "clean",
+      ownerSummary: {
+        progress: { status: "current" },
+        currentReview: { blocking: 0, safeToMerge: false },
+      },
+    });
+
+    expect(bucketFor(unsafe, "mine", viewer)).toBe("blocked");
+    expect(reasonFor(unsafe, "mine")).toBe("Review verdict: unsafe to merge");
+    expect(severityFor({ ...unsafe, isDraft: true })).toBe("blocked");
+  });
+
   test("tracks the first pass, new heads, retargets and current blocking findings", () => {
     const first = pr(1, { ownerSummary: { progress: { status: "absent" } } });
     expect(bucketFor(first, "mine", viewer)).toBe("first-pass");
