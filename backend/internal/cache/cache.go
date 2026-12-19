@@ -21,8 +21,8 @@ type Entry struct {
 	Body      json.RawMessage `json:"body"`
 	ETag      string          `json:"etag,omitempty"`
 	FetchedAt time.Time       `json:"fetchedAt"`
-	// SHA is the commit a body was fetched for. Only diff entries use it; a
-	// mismatch against the current head is a cache miss, never a stale hit.
+	// SHA identifies the PR revision a diff was fetched for. A changed
+	// revision forces revalidation.
 	SHA string `json:"sha,omitempty"`
 }
 

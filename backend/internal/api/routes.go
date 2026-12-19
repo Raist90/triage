@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	"github.com/Raist90/triage/backend/internal/diff"
-	"github.com/Raist90/triage/backend/internal/github"
 	"github.com/danielgtaylor/huma/v2"
 )
 
@@ -26,7 +25,7 @@ type (
 	okOutput       struct{ Body okResponse }
 	clearedOutput  struct{ Body clearedResponse }
 	configOutput   struct{ Body configResponse }
-	prListOutput   struct{ Body github.ListResult }
+	prListOutput   struct{ Body prListResponse }
 	prDetailOutput struct{ Body prDetailResponse }
 	diffOutput     struct{ Body diff.Response }
 	commentsOutput struct{ Body commentsResponse }
@@ -92,6 +91,30 @@ func (s *Server) registerRoutes(api huma.API) {
 		Summary:     "One pull request with metadata and conversation",
 		Tags:        []string{"prs"},
 	}, s.getPR)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "save-checkpoint",
+		Method:      http.MethodPost,
+		Path:        "/pr/{owner}/{repo}/{number}/checkpoint",
+		Summary:     "Mark the visible PR revision reviewed locally",
+		Tags:        []string{"prs"},
+	}, s.saveCheckpoint)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "delete-checkpoint",
+		Method:      http.MethodDelete,
+		Path:        "/pr/{owner}/{repo}/{number}/checkpoint",
+		Summary:     "Undo the review checkpoint for the visible PR revision",
+		Tags:        []string{"prs"},
+	}, s.deleteCheckpoint)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "get-review-delta",
+		Method:      http.MethodGet,
+		Path:        "/pr/{owner}/{repo}/{number}/checkpoint/diff",
+		Summary:     "Compare the reviewed checkpoint with the current PR head",
+		Tags:        []string{"prs"},
+	}, s.getReviewDelta)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "get-pr-diff",
@@ -184,7 +207,7 @@ func (s *Server) registerRoutes(api huma.API) {
 		OperationID: "get-artifact",
 		Method:      http.MethodGet,
 		Path:        "/pr/{owner}/{repo}/{number}/artifacts/{kind}",
-		Summary:     "Current or latest stale review or explain artifact",
+		Summary:     "Current or latest stale artifact, with review history",
 		Tags:        []string{"actions"},
 	}, s.getArtifact)
 }

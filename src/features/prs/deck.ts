@@ -1,8 +1,31 @@
-import type { PR } from "../../lib/types";
+import type { OwnerSummary, PR, PRListResponse } from "../../lib/types";
+import { mergeBlocker } from "./detail/usePRMutations";
+
+export type DeckPR = PR & { ownerSummary?: OwnerSummary };
+
+export function withOwnerSummaries(
+  prs: PR[],
+  summaries: PRListResponse["ownerSummaries"],
+): DeckPR[] {
+  return summaries
+    ? prs.map((pr) => ({
+        ...pr,
+        ownerSummary: summaries[prKey(pr).toLowerCase()],
+      }))
+    : prs;
+}
 
 /** Bucket ids are per tab; the same id always means the same predicate. */
 export type DeckBucketID =
-  "blocked" | "ready" | "waiting" | "review" | "needs" | "yours" | "drafts";
+  | "blocked"
+  | "first-pass"
+  | "re-review"
+  | "ready"
+  | "waiting"
+  | "review"
+  | "needs"
+  | "yours"
+  | "drafts";
 
 export type DeckSeverity = "blocked" | "warn" | "wait";
 
@@ -10,12 +33,12 @@ type DeckBucket = {
   id: DeckBucketID;
   label: string;
   /** Rows in this bucket, already ordered. */
-  rows: PR[];
+  rows: DeckPR[];
 };
 
 /** A rendered row in cursor order. */
 type DeckRowRef = {
-  pr: PR;
+  pr: DeckPR;
   bucket: DeckBucketID;
 };
 
@@ -29,9 +52,11 @@ type BucketDef = { id: DeckBucketID; label: string };
 
 const BUCKETS: Record<string, BucketDef[]> = {
   mine: [
-    { id: "blocked", label: "Blocked on you" },
+    { id: "blocked", label: "Needs a fix" },
+    { id: "first-pass", label: "Needs first pass" },
+    { id: "re-review", label: "Changes to review" },
     { id: "ready", label: "Ready to merge" },
-    { id: "waiting", label: "Waiting on reviewers" },
+    { id: "waiting", label: "Waiting" },
     { id: "drafts", label: "Your drafts" },
   ],
   review: [
@@ -44,36 +69,6 @@ const BUCKETS: Record<string, BucketDef[]> = {
     { id: "waiting", label: "Waiting on author" },
     { id: "drafts", label: "Drafts" },
   ],
-};
-
-const BUCKET_RANK: Record<string, Record<DeckBucketID, number>> = {
-  mine: {
-    blocked: 0,
-    ready: 1,
-    waiting: 2,
-    drafts: 3,
-    review: 99,
-    needs: 99,
-    yours: 99,
-  },
-  review: {
-    review: 0,
-    drafts: 1,
-    blocked: 99,
-    ready: 99,
-    waiting: 99,
-    needs: 99,
-    yours: 99,
-  },
-  all: {
-    needs: 0,
-    yours: 1,
-    waiting: 2,
-    drafts: 3,
-    blocked: 99,
-    ready: 99,
-    review: 99,
-  },
 };
 
 const SEVERITY_RANK: Record<DeckSeverity, number> = {
@@ -106,21 +101,88 @@ function blockedState(pr: PR): boolean {
   return pr.reviewState === "changes_requested" || failing(pr);
 }
 
-/** Bucket assignment. Drafts override every other assignment, in every tab. */
-export function bucketFor(pr: PR, tab: string, viewer: string): DeckBucketID {
-  if (isDraft(pr)) return "drafts";
-  const mine = isMine(pr, viewer);
+function hasMergeConflicts(pr: PR): boolean {
+  return pr.mergeable === "conflicting" || pr.mergeStateStatus === "dirty";
+}
 
-  if (tab === "mine") {
-    if (blockedState(pr)) return "blocked";
-    if (
-      pr.reviewState === "approved" &&
-      (pr.checkStatus === "success" || pr.checkStatus === "none")
-    ) {
-      return "ready";
-    }
-    return "waiting";
+function ownerPriority(pr: DeckPR): { bucket: DeckBucketID; reason: string } {
+  const summary = pr.ownerSummary;
+  const progress = summary?.progress;
+  const checkpoint = progress?.checkpoint;
+  const due =
+    progress?.status === "superseded"
+      ? checkpoint?.baseBranch !== pr.baseBranch ||
+        (checkpoint?.baseSHA ?? "") !== (pr.baseSHA ?? "")
+        ? "Target changed since review"
+        : "New push since your review"
+      : progress?.status === "absent"
+        ? "Needs first pass"
+        : null;
+  const merge = mergeBlocker(pr);
+  const blocking = summary?.currentReview?.blocking ?? 0;
+  let blocker: string | null = null;
+  if (pr.reviewState === "changes_requested") blocker = "Changes requested";
+  else if (failing(pr)) blocker = "Checks failing";
+  else if (hasMergeConflicts(pr)) blocker = "Merge conflicts";
+  else if (blocking > 0)
+    blocker = `${blocking} blocking finding${blocking === 1 ? "" : "s"}`;
+  else if (summary?.currentReview?.safeToMerge === false)
+    blocker = "Review verdict: unsafe to merge";
+  if (blocker)
+    return { bucket: "blocked", reason: due ? `${blocker} · ${due}` : blocker };
+  if (due)
+    return {
+      bucket: progress?.status === "superseded" ? "re-review" : "first-pass",
+      reason: due,
+    };
+  if (progress?.status !== "current" && !pr.isDraft)
+    return { bucket: "waiting", reason: "Review checkpoint unavailable" };
+  if (
+    !pr.isDraft &&
+    !merge &&
+    pr.mergeStateStatus === "clean" &&
+    !pending(pr) &&
+    pr.reviewState !== "review_required"
+  ) {
+    return { bucket: "ready", reason: "GitHub reports mergeable" };
   }
+  if (pending(pr)) return { bucket: "waiting", reason: "Checks running" };
+  if (pr.reviewState === "review_required")
+    return { bucket: "waiting", reason: "Required review pending" };
+  if (merge === "disabled")
+    return { bucket: "waiting", reason: "Squash merge unavailable" };
+  if (merge === "blocked")
+    return { bucket: "waiting", reason: "GitHub blocks merging" };
+  if (pr.mergeStateStatus === "behind")
+    return { bucket: "waiting", reason: "Branch needs updating" };
+  if (pr.isDraft)
+    return {
+      bucket: "drafts",
+      reason:
+        progress?.status === "current"
+          ? "Reviewed current revision"
+          : "Review checkpoint unavailable",
+    };
+  return { bucket: "waiting", reason: "Merge eligibility pending" };
+}
+
+export function isReviewActionable(pr: DeckPR): boolean {
+  return (
+    !pr.isDraft &&
+    (pr.ownerSummary?.progress.status === "absent" ||
+      pr.ownerSummary?.progress.status === "superseded")
+  );
+}
+
+/** Bucket assignment for one PR in the active tab. */
+export function bucketFor(
+  pr: DeckPR,
+  tab: string,
+  viewer: string,
+): DeckBucketID {
+  if (isDraft(pr)) return "drafts";
+  if (tab === "mine") return ownerPriority(pr).bucket;
+  const mine = isMine(pr, viewer);
 
   if (tab === "review") return "review";
 
@@ -130,17 +192,26 @@ export function bucketFor(pr: PR, tab: string, viewer: string): DeckBucketID {
   return "waiting";
 }
 
-/** The severity rail. Drafts have no severity. */
-export function severityFor(pr: PR): DeckSeverity {
-  if (blockedState(pr)) return "blocked";
+/** The severity rail reflects row status. */
+export function severityFor(pr: DeckPR): DeckSeverity {
+  if (
+    blockedState(pr) ||
+    (pr.isDraft &&
+      (hasMergeConflicts(pr) ||
+        pr.ownerSummary?.currentReview?.blocking ||
+        pr.ownerSummary?.currentReview?.safeToMerge === false))
+  )
+    return "blocked";
   if (pr.reviewState === "review_required" || pending(pr)) return "warn";
   return "wait";
 }
 
 /** Exactly one reason string per row, first match wins. */
-export function reasonFor(pr: PR): string {
+export function reasonFor(pr: DeckPR, tab?: string): string {
+  if (tab === "mine") return ownerPriority(pr).reason;
   if (pr.reviewState === "changes_requested") return "changes requested";
   if (failing(pr)) return "checks failing";
+  if (pr.isDraft && hasMergeConflicts(pr)) return "merge conflicts";
   if (pr.reviewRequested) return "review requested";
   if (pending(pr)) return "checks running";
   if (pr.viewerReview === "approved") return "you approved";
@@ -171,11 +242,19 @@ function compareDrafts(a: PR, b: PR): number {
   );
 }
 
-function compareRows(a: PR, b: PR, tab: string, viewer: string): number {
+function compareRows(
+  a: DeckPR,
+  b: DeckPR,
+  tab: string,
+  viewer: string,
+): number {
   if (isDraft(a) && isDraft(b)) return compareDrafts(a, b);
-  const rank = BUCKET_RANK[tab] ?? BUCKET_RANK.all;
+  const buckets = BUCKETS[tab] ?? BUCKETS.all;
+  const aBucket = bucketFor(a, tab, viewer);
+  const bBucket = bucketFor(b, tab, viewer);
   const bucketDelta =
-    rank[bucketFor(a, tab, viewer)] - rank[bucketFor(b, tab, viewer)];
+    buckets.findIndex((bucket) => bucket.id === aBucket) -
+    buckets.findIndex((bucket) => bucket.id === bBucket);
   if (bucketDelta !== 0) return bucketDelta;
 
   const severityDelta =
@@ -194,7 +273,11 @@ function compareRows(a: PR, b: PR, tab: string, viewer: string): number {
  * where `bucketFor` uses `isMine` to tell `needs` from `yours`; the `mine` and
  * `review` tabs ignore the viewer.
  */
-export function deckOrder(prs: PR[], tab: string, viewer: string): PR[] {
+export function deckOrder(
+  prs: DeckPR[],
+  tab: string,
+  viewer: string,
+): DeckPR[] {
   return [...prs].sort((a, b) => compareRows(a, b, tab, viewer));
 }
 
@@ -202,9 +285,9 @@ export function deckOrder(prs: PR[], tab: string, viewer: string): PR[] {
  * Build the deck. `prs` must already be filtered and searched: bucket counts
  * and order describe the filtered set.
  */
-export function buildDeck(prs: PR[], tab: string, viewer: string): Deck {
+export function buildDeck(prs: DeckPR[], tab: string, viewer: string): Deck {
   const ordered = deckOrder(prs, tab, viewer);
-  const groups = new Map<DeckBucketID, PR[]>();
+  const groups = new Map<DeckBucketID, DeckPR[]>();
   for (const pr of ordered) {
     const id = bucketFor(pr, tab, viewer);
     const rows = groups.get(id);

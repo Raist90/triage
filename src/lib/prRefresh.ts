@@ -15,17 +15,37 @@ class HeadMovedError extends Error {
  * under its own key and the detail is re-read, so a diff is never cached under
  * a commit it does not describe.
  */
+export function diffQueryKey(
+  repo: string,
+  number: number,
+  headSHA: string,
+  baseSHA?: string,
+  baseBranch?: string,
+) {
+  const key = ["pr-diff", repo, number, headSHA];
+  return baseSHA ? [...key, baseSHA, baseBranch] : key;
+}
+
 export async function loadDiffForHead(
   queryClient: QueryClient,
   repo: string,
   number: number,
   headSHA: string,
   refresh = false,
+  baseSHA?: string,
+  baseBranch?: string,
 ): Promise<PRDiffResponse> {
   const diff = await getPRDiff({ repo, number, refresh });
-  if (diff.headSHA === headSHA) return diff;
+  if (
+    diff.headSHA === headSHA &&
+    (!baseSHA || (diff.baseSHA === baseSHA && diff.baseBranch === baseBranch))
+  )
+    return diff;
   if (diff.headSHA !== "") {
-    queryClient.setQueryData(["pr-diff", repo, number, diff.headSHA], diff);
+    queryClient.setQueryData(
+      diffQueryKey(repo, number, diff.headSHA, diff.baseSHA, diff.baseBranch),
+      diff,
+    );
   }
   void queryClient.invalidateQueries({ queryKey: ["pr", repo, number] });
   throw new HeadMovedError();
@@ -50,8 +70,23 @@ export async function refreshOpenPR(
   if (sha === "") return;
   try {
     await queryClient.fetchQuery({
-      queryKey: ["pr-diff", repo, number, sha],
-      queryFn: () => loadDiffForHead(queryClient, repo, number, sha, true),
+      queryKey: diffQueryKey(
+        repo,
+        number,
+        sha,
+        detail.pr.baseSHA,
+        detail.pr.baseBranch,
+      ),
+      queryFn: () =>
+        loadDiffForHead(
+          queryClient,
+          repo,
+          number,
+          sha,
+          true,
+          detail.pr.baseSHA,
+          detail.pr.baseBranch,
+        ),
       staleTime: 0,
     });
   } catch (error) {
@@ -74,7 +109,14 @@ export async function syncPRHead(
     pr.repo,
     pr.number,
   ]);
-  if (!cached || cached.pr.headSHA === pr.headSHA) return;
+  if (
+    !cached ||
+    (cached.pr.headSHA === pr.headSHA &&
+      (!pr.baseSHA ||
+        (cached.pr.baseSHA === pr.baseSHA &&
+          cached.pr.baseBranch === pr.baseBranch)))
+  )
+    return;
   await queryClient.fetchQuery({
     queryKey: ["pr", pr.repo, pr.number],
     queryFn: () => getPR({ repo: pr.repo, number: pr.number, refresh: true }),

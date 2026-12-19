@@ -79,7 +79,7 @@ export function ConversationSection({
                   title={`Jump to ${comment.path}${
                     comment.line ? `:${comment.line}` : ""
                   }`}
-                  className="grid w-full grid-cols-[20px_minmax(0,1fr)] gap-2 border-b border-line/55 py-2 text-left transition-colors last:border-b-0 hover:bg-surface focus-visible:bg-surface"
+                  className="grid w-full grid-cols-[20px_minmax(0,1fr)] gap-2 border-b border-line/55 py-2 text-left transition-colors first:pt-0 last:border-b-0 last:pb-0 hover:bg-surface focus-visible:bg-surface"
                 >
                   {content}
                 </button>
@@ -88,7 +88,7 @@ export function ConversationSection({
             return (
               <article
                 key={entry.key}
-                className="grid grid-cols-[20px_minmax(0,1fr)] gap-2 border-b border-line/55 py-2 last:border-b-0"
+                className="grid grid-cols-[20px_minmax(0,1fr)] gap-2 border-b border-line/55 py-2 first:pt-0 last:border-b-0 last:pb-0"
               >
                 {content}
               </article>

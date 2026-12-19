@@ -210,7 +210,7 @@ func (s *Server) mcpGetDiff(ctx context.Context, raw json.RawMessage) (any, erro
 	if pr.HeadSHA == "" {
 		return nil, mcp.Errorf("github_error", "GitHub did not report the head commit")
 	}
-	unified, err := s.loadDiff(ctx, tracked.Owner, tracked.Name, args.Number, pr.HeadSHA, false)
+	unified, err := s.loadDiff(ctx, tracked.Owner, tracked.Name, args.Number, pr, false)
 	if err != nil {
 		return nil, mcpToolError(s.providerError(err))
 	}

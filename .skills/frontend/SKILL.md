@@ -90,7 +90,9 @@ stay side by side; reviewing is the only flow that matters.
   the index publishes the
   findings as a single draft review on GitHub (praise excluded, nothing public
   until the review is submitted); an existing draft is only replaced when the
-  user asks, never silently.
+  user asks, never silently. Previous reviews are expandable in the review bar
+  by commit SHA. Their findings are read-only and have no navigation into the
+  current diff.
 - **PR detail:** open PRs are one screen, not places or tabs. 44px detail bar
   (`repo#number`, branch, fullscreen, Manage, GitHub; a review-bar toggle below
   `wide`) → a collapsed 40px Context row (stored entries or PR body fallback, expands in place) → the 44px

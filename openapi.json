@@ -71,6 +71,13 @@
           "artifact": {
             "$ref": "#/components/schemas/Artifact"
           },
+          "previous": {
+            "description": "Other stored review artifacts, newest first",
+            "items": {
+              "$ref": "#/components/schemas/Artifact"
+            },
+            "type": "array"
+          },
           "stale": {
             "description": "The artifact was produced for an older commit",
             "type": "boolean"
@@ -102,6 +109,58 @@
             "type": "integer"
           }
         },
+        "type": "object"
+      },
+      "Checkpoint": {
+        "additionalProperties": false,
+        "properties": {
+          "baseBranch": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "baseSHA": {
+            "pattern": "^([0-9a-f]{40})?$",
+            "type": "string"
+          },
+          "headSHA": {
+            "pattern": "^[0-9a-f]{40}$",
+            "type": "string"
+          },
+          "mergeBaseSHA": {
+            "type": "string"
+          },
+          "reviewedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reviewedAt",
+          "headSHA",
+          "baseBranch",
+          "baseSHA"
+        ],
+        "type": "object"
+      },
+      "CheckpointStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "checkpoint": {
+            "$ref": "#/components/schemas/Checkpoint"
+          },
+          "status": {
+            "enum": [
+              "absent",
+              "current",
+              "superseded",
+              "unavailable"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
         "type": "object"
       },
       "ClearedResponse": {
@@ -285,6 +344,23 @@
           "tabs",
           "linear",
           "configPath"
+        ],
+        "type": "object"
+      },
+      "CurrentReviewSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "blocking": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "safeToMerge": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "safeToMerge",
+          "blocking"
         ],
         "type": "object"
       },
@@ -734,25 +810,6 @@
         ],
         "type": "object"
       },
-      "ListResult": {
-        "additionalProperties": false,
-        "properties": {
-          "prs": {
-            "items": {
-              "$ref": "#/components/schemas/PR"
-            },
-            "type": "array"
-          },
-          "viewer": {
-            "$ref": "#/components/schemas/Viewer"
-          }
-        },
-        "required": [
-          "viewer",
-          "prs"
-        ],
-        "type": "object"
-      },
       "MergeRequest": {
         "additionalProperties": false,
         "properties": {
@@ -783,6 +840,21 @@
         ],
         "type": "object"
       },
+      "OwnerSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "currentReview": {
+            "$ref": "#/components/schemas/CurrentReviewSummary"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/CheckpointStatus"
+          }
+        },
+        "required": [
+          "progress"
+        ],
+        "type": "object"
+      },
       "PR": {
         "additionalProperties": false,
         "properties": {
@@ -794,6 +866,9 @@
             "type": "string"
           },
           "baseBranch": {
+            "type": "string"
+          },
+          "baseSHA": {
             "type": "string"
           },
           "branch": {
@@ -960,6 +1035,9 @@
             },
             "type": "array"
           },
+          "ownerCheckpoint": {
+            "$ref": "#/components/schemas/CheckpointStatus"
+          },
           "pr": {
             "$ref": "#/components/schemas/PR"
           }
@@ -967,6 +1045,37 @@
         "required": [
           "pr",
           "context"
+        ],
+        "type": "object"
+      },
+      "PrListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "incompleteRepos": {
+            "items": {
+              "$ref": "#/components/schemas/RepoCoverage"
+            },
+            "type": "array"
+          },
+          "ownerSummaries": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/OwnerSummary"
+            },
+            "type": "object"
+          },
+          "prs": {
+            "items": {
+              "$ref": "#/components/schemas/PR"
+            },
+            "type": "array"
+          },
+          "viewer": {
+            "$ref": "#/components/schemas/Viewer"
+          }
+        },
+        "required": [
+          "viewer",
+          "prs"
         ],
         "type": "object"
       },
@@ -1004,6 +1113,26 @@
         ],
         "type": "object"
       },
+      "RepoCoverage": {
+        "additionalProperties": false,
+        "properties": {
+          "repo": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "failed",
+              "capped"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo",
+          "status"
+        ],
+        "type": "object"
+      },
       "RepoView": {
         "additionalProperties": false,
         "properties": {
@@ -1023,6 +1152,12 @@
       "Response": {
         "additionalProperties": false,
         "properties": {
+          "baseBranch": {
+            "type": "string"
+          },
+          "baseSHA": {
+            "type": "string"
+          },
           "complexity": {
             "$ref": "#/components/schemas/Complexity"
           },
@@ -1090,6 +1225,33 @@
         ],
         "type": "object"
       },
+      "ReviewDelta": {
+        "additionalProperties": false,
+        "properties": {
+          "commits": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "diff": {
+            "$ref": "#/components/schemas/Response"
+          },
+          "from": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "commits"
+        ],
+        "type": "object"
+      },
       "ReviewRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1133,6 +1295,29 @@
             "type": "integer"
           }
         },
+        "type": "object"
+      },
+      "Revision": {
+        "additionalProperties": false,
+        "properties": {
+          "baseBranch": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "baseSHA": {
+            "pattern": "^([0-9a-f]{40})?$",
+            "type": "string"
+          },
+          "headSHA": {
+            "pattern": "^[0-9a-f]{40}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "headSHA",
+          "baseBranch",
+          "baseSHA"
+        ],
         "type": "object"
       },
       "SemanticChange": {
@@ -1435,7 +1620,7 @@
   "info": {
     "description": "Local sidecar API for the Triage desktop app. Bearer token required on every route except GET /health.",
     "title": "Triage",
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -1723,9 +1908,248 @@
             "description": "Error"
           }
         },
-        "summary": "Current or latest stale review or explain artifact",
+        "summary": "Current or latest stale artifact, with review history",
         "tags": [
           "actions"
+        ]
+      }
+    },
+    "/pr/{owner}/{repo}/{number}/checkpoint": {
+      "delete": {
+        "operationId": "delete-checkpoint",
+        "parameters": [
+          {
+            "description": "Repository owner",
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "description": "Repository owner",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Repository name",
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "description": "Repository name",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Pull request number",
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "description": "Pull request number",
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Revision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckpointStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Undo the review checkpoint for the visible PR revision",
+        "tags": [
+          "prs"
+        ]
+      },
+      "post": {
+        "operationId": "save-checkpoint",
+        "parameters": [
+          {
+            "description": "Repository owner",
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "description": "Repository owner",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Repository name",
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "description": "Repository name",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Pull request number",
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "description": "Pull request number",
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Revision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Checkpoint"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Mark the visible PR revision reviewed locally",
+        "tags": [
+          "prs"
+        ]
+      }
+    },
+    "/pr/{owner}/{repo}/{number}/checkpoint/diff": {
+      "get": {
+        "operationId": "get-review-delta",
+        "parameters": [
+          {
+            "description": "Repository owner",
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "description": "Repository owner",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Repository name",
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "description": "Repository name",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Pull request number",
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "description": "Pull request number",
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewDelta"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Compare the reviewed checkpoint with the current PR head",
+        "tags": [
+          "prs"
         ]
       }
     },
@@ -2520,7 +2944,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ListResult"
+                  "$ref": "#/components/schemas/PrListResponse"
                 }
               }
             },

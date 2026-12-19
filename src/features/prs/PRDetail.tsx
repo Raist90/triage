@@ -4,11 +4,13 @@ import { ErrorState } from "../../components/ErrorState";
 import { describeError, getPR } from "../../lib/api";
 import { cx } from "../../lib/cx";
 import { useLiveRefresh } from "../../lib/liveRefresh";
-import { loadDiffForHead } from "../../lib/prRefresh";
+import { diffQueryKey, loadDiffForHead } from "../../lib/prRefresh";
 import type { InlineComment, ReviewFinding } from "../../lib/types";
 import { useUIStore } from "../../stores/ui";
 import { ContextRow } from "./detail/ContextRow";
 import { DetailSkeleton } from "./detail/DetailSkeleton";
+import { useOwnerReview } from "./detail/useOwnerReview";
+import { CheckpointControls } from "./detail/CheckpointControls";
 import { DiffDocument } from "./detail/DiffDocument";
 import { ManageMenu } from "./detail/ManageMenu";
 import { PRDetailBar } from "./detail/PRDetailBar";
@@ -27,15 +29,23 @@ import { useDiffComments } from "./diff/useDiffComments";
 type PRDetailProps = {
   repo: string;
   number: number;
+  tabID?: string;
 };
 
-export function PRDetail({ repo, number }: PRDetailProps) {
+export function PRDetail({ repo, number, tabID }: PRDetailProps) {
   // Remount per PR so local UI state (context expansion, diff jump target) can
   // never leak from one pull request into the next.
-  return <PRDetailBody key={`${repo}#${number}`} repo={repo} number={number} />;
+  return (
+    <PRDetailBody
+      key={`${repo}#${number}`}
+      repo={repo}
+      number={number}
+      tabID={tabID}
+    />
+  );
 }
 
-function PRDetailBody({ repo, number }: PRDetailProps) {
+function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
   const closeDetail = useUIStore((state) => state.closeDetail);
   const fullscreen = useUIStore((state) => state.detailFullscreen);
   const toggleFullscreen = useUIStore((state) => state.toggleDetailFullscreen);
@@ -99,11 +109,33 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
   const diffQuery = useQuery({
     // A diff only describes one commit. Keying by SHA makes a moved head a
     // different query, so an older diff can never stand in for the new one.
-    queryKey: ["pr-diff", repo, number, headSHA],
+    queryKey: diffQueryKey(repo, number, headSHA, pr?.baseSHA, pr?.baseBranch),
     // The loader also verifies the response SHA, so a head that moved between
     // the two requests cannot be cached under this key.
-    queryFn: () => loadDiffForHead(queryClient, repo, number, headSHA),
+    queryFn: () =>
+      loadDiffForHead(
+        queryClient,
+        repo,
+        number,
+        headSHA,
+        false,
+        pr?.baseSHA,
+        pr?.baseBranch,
+      ),
     enabled: headSHA !== "" && isOpen,
+  });
+
+  const ownerReview = useOwnerReview({
+    repo,
+    number,
+    tabID,
+    pr,
+    status: detailQuery.data?.ownerCheckpoint,
+    fullDiffReady: diffQuery.isSuccess,
+    refresh: () => {
+      liveRefetch.current = true;
+      return detailQuery.refetch();
+    },
   });
 
   const reviewArtifactQuery = useArtifact(
@@ -130,6 +162,7 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
   // (not outdated) keeps the finding hidden. Comments can be hidden, so a
   // published target turns them on, exactly as focusComment does.
   function focusFinding(finding: ReviewFinding) {
+    ownerReview.showFull();
     const published = diffComments.comments.find(
       (comment) => comment.findingID === finding.id && !comment.outdated,
     );
@@ -146,6 +179,7 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
   // Conversation jumps land on the exact thread; comments can be hidden, so
   // the target also turns them on.
   function focusComment(comment: InlineComment) {
+    ownerReview.showFull();
     setShowDiffComments(true);
     setDiffTarget({
       path: comment.path,
@@ -331,17 +365,26 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
                     open={contextOpen}
                     onToggle={() => setContextOpen((current) => !current)}
                   />
+                  {ownerReview.status ? (
+                    <CheckpointControls review={ownerReview} />
+                  ) : null}
                   <DiffDocument
                     pr={detail.pr}
                     prKey={prKey}
                     diffQuery={diffQuery}
                     comments={diffComments}
-                    focusTarget={diffTarget ?? undefined}
+                    focusTarget={
+                      ownerReview.useDelta
+                        ? undefined
+                        : (diffTarget ?? undefined)
+                    }
+                    delta={ownerReview.useDelta ? ownerReview.delta : undefined}
                   />
                 </div>
                 <ReviewBar
                   pr={detail.pr}
                   reviewArtifact={artifact}
+                  previousReviews={reviewArtifactQuery.previous}
                   explainArtifact={explainArtifactQuery.artifact}
                   reviewStale={reviewStale}
                   explainStale={explainStale}

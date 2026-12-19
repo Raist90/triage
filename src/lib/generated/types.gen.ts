@@ -30,6 +30,10 @@ export type Artifact = {
 export type ArtifactResponse = {
   artifact?: Artifact;
   /**
+   * Other stored review artifacts, newest first
+   */
+  previous?: Array<Artifact>;
+  /**
    * The artifact was produced for an older commit
    */
   stale?: boolean;
@@ -41,6 +45,19 @@ export type ChangeCounts = {
   deleted?: number;
   modified?: number;
   moved?: number;
+};
+
+export type Checkpoint = {
+  baseBranch: string;
+  baseSHA: string;
+  headSHA: string;
+  mergeBaseSHA?: string;
+  reviewedAt: string;
+};
+
+export type CheckpointStatus = {
+  checkpoint?: Checkpoint;
+  status: "absent" | "current" | "superseded" | "unavailable";
 };
 
 export type ClearedResponse = {
@@ -111,6 +128,11 @@ export type ConfigResponse = {
   repos: Array<RepoView>;
   tabs: Array<TabConfig>;
   user: UserConfig;
+};
+
+export type CurrentReviewSummary = {
+  blocking: number;
+  safeToMerge: boolean;
 };
 
 export type DraftRequest = {
@@ -262,11 +284,6 @@ export type LinearConfig = {
   teamKeys: Array<string>;
 };
 
-export type ListResult = {
-  prs: Array<Pr>;
-  viewer: Viewer;
-};
-
 export type MergeRequest = {
   /**
    * Only squash is supported
@@ -282,10 +299,16 @@ export type OkResponse = {
   ok: boolean;
 };
 
+export type OwnerSummary = {
+  currentReview?: CurrentReviewSummary;
+  progress: CheckpointStatus;
+};
+
 export type Pr = {
   additions: number;
   author: string;
   baseBranch: string;
+  baseSHA?: string;
   branch: string;
   changedFiles: number;
   /**
@@ -371,7 +394,17 @@ export type PrDetailResponse = {
    * Stored context entries for this pull request
    */
   context: Array<Entry>;
+  ownerCheckpoint?: CheckpointStatus;
   pr: Pr;
+};
+
+export type PrListResponse = {
+  incompleteRepos?: Array<RepoCoverage>;
+  ownerSummaries?: {
+    [key: string]: OwnerSummary;
+  };
+  prs: Array<Pr>;
+  viewer: Viewer;
 };
 
 export type PublishDraftRequest = {
@@ -393,12 +426,19 @@ export type PublishDraftResponse = {
   reviewID: number;
 };
 
+export type RepoCoverage = {
+  repo: string;
+  status: "failed" | "capped";
+};
+
 export type RepoView = {
   name: string;
   owner: string;
 };
 
 export type Response = {
+  baseBranch?: string;
+  baseSHA?: string;
   complexity?: Complexity;
   files: Array<File>;
   headSHA: string;
@@ -419,6 +459,14 @@ export type Review = {
   verdict: Verdict;
 };
 
+export type ReviewDelta = {
+  commits: number;
+  diff?: Response;
+  from: string;
+  reason?: string;
+  to: string;
+};
+
 export type ReviewRequest = {
   /**
    * Review comment. Optional only for APPROVE.
@@ -437,6 +485,12 @@ export type ReviewSignals = {
   noTests?: boolean;
   renameRipples?: number;
   rewrites?: number;
+};
+
+export type Revision = {
+  baseBranch: string;
+  baseSHA: string;
+  headSHA: string;
 };
 
 export type SemanticChange = {
@@ -723,6 +777,129 @@ export type GetArtifactResponses = {
 
 export type GetArtifactResponse =
   GetArtifactResponses[keyof GetArtifactResponses];
+
+export type DeleteCheckpointData = {
+  body: Revision;
+  path: {
+    /**
+     * Repository owner
+     */
+    owner: string;
+    /**
+     * Repository name
+     */
+    repo: string;
+    /**
+     * Pull request number
+     */
+    number: number;
+  };
+  query?: never;
+  url: "/pr/{owner}/{repo}/{number}/checkpoint";
+};
+
+export type DeleteCheckpointErrors = {
+  /**
+   * Error
+   */
+  default: ApiError;
+};
+
+export type DeleteCheckpointError =
+  DeleteCheckpointErrors[keyof DeleteCheckpointErrors];
+
+export type DeleteCheckpointResponses = {
+  /**
+   * OK
+   */
+  200: CheckpointStatus;
+};
+
+export type DeleteCheckpointResponse =
+  DeleteCheckpointResponses[keyof DeleteCheckpointResponses];
+
+export type SaveCheckpointData = {
+  body: Revision;
+  path: {
+    /**
+     * Repository owner
+     */
+    owner: string;
+    /**
+     * Repository name
+     */
+    repo: string;
+    /**
+     * Pull request number
+     */
+    number: number;
+  };
+  query?: never;
+  url: "/pr/{owner}/{repo}/{number}/checkpoint";
+};
+
+export type SaveCheckpointErrors = {
+  /**
+   * Error
+   */
+  default: ApiError;
+};
+
+export type SaveCheckpointError =
+  SaveCheckpointErrors[keyof SaveCheckpointErrors];
+
+export type SaveCheckpointResponses = {
+  /**
+   * OK
+   */
+  200: Checkpoint;
+};
+
+export type SaveCheckpointResponse =
+  SaveCheckpointResponses[keyof SaveCheckpointResponses];
+
+export type GetReviewDeltaData = {
+  body?: never;
+  path: {
+    /**
+     * Repository owner
+     */
+    owner: string;
+    /**
+     * Repository name
+     */
+    repo: string;
+    /**
+     * Pull request number
+     */
+    number: number;
+  };
+  query: {
+    from: string;
+    to: string;
+  };
+  url: "/pr/{owner}/{repo}/{number}/checkpoint/diff";
+};
+
+export type GetReviewDeltaErrors = {
+  /**
+   * Error
+   */
+  default: ApiError;
+};
+
+export type GetReviewDeltaError =
+  GetReviewDeltaErrors[keyof GetReviewDeltaErrors];
+
+export type GetReviewDeltaResponses = {
+  /**
+   * OK
+   */
+  200: ReviewDelta;
+};
+
+export type GetReviewDeltaResponse =
+  GetReviewDeltaResponses[keyof GetReviewDeltaResponses];
 
 export type ClosePrData = {
   body?: never;
@@ -1159,7 +1336,7 @@ export type ListPrsResponses = {
   /**
    * OK
    */
-  200: ListResult;
+  200: PrListResponse;
 };
 
 export type ListPrsResponse = ListPrsResponses[keyof ListPrsResponses];

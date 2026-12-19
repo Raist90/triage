@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/Raist90/triage/backend/internal/github"
 )
@@ -65,7 +66,11 @@ func (s *Server) getPRs(ctx context.Context, in *prListInput) (*prListOutput, er
 		}
 		return nil, s.providerError(err)
 	}
-	return &prListOutput{Body: result}, nil
+	body := prListResponse{ListResult: result}
+	if in.Tab == github.TabMine {
+		body.OwnerSummaries = s.ownerSummaries(result)
+	}
+	return &prListOutput{Body: body}, nil
 }
 
 // prMetadata reads PR detail through the same cache as the detail route.
@@ -91,10 +96,15 @@ func (s *Server) getPR(ctx context.Context, in *prDetailInput) (*prDetailOutput,
 		return nil, s.providerError(err)
 	}
 	owner, repo := in.Owner, in.Repo
+	var status *checkpointStatus
 	if tracked, ok := s.findRepo(owner, repo); ok {
 		owner, repo = tracked.Owner, tracked.Name
+		if pr.State == "open" && pr.ViewerLogin != "" && strings.EqualFold(pr.ViewerLogin, pr.Author) {
+			current := s.checkpointStatus(keyFor(tracked, in.Number, pr.ViewerLogin), pr)
+			status = &current
+		}
 	}
-	return &prDetailOutput{Body: prDetailResponse{PR: pr, Context: s.contextEntries(owner, repo, in.Number)}}, nil
+	return &prDetailOutput{Body: prDetailResponse{PR: pr, Context: s.contextEntries(owner, repo, in.Number), OwnerCheckpoint: status}}, nil
 }
 
 // getPRDiff serves GET /pr/{owner}/{repo}/{number}/diff.
@@ -108,9 +118,12 @@ func (s *Server) getPRDiff(ctx context.Context, in *diffInput) (*diffOutput, err
 	if pr.HeadSHA == "" {
 		return nil, errorf(http.StatusBadGateway, codeGitHub, "GitHub did not report the head commit")
 	}
-	body, err := s.loadDiff(ctx, in.Owner, in.Repo, in.Number, pr.HeadSHA, in.Refresh)
+	body, err := s.loadDiff(ctx, in.Owner, in.Repo, in.Number, pr, in.Refresh)
 	if err != nil {
 		return nil, s.providerError(err)
 	}
-	return &diffOutput{Body: buildDiffResponse(ctx, body, pr.HeadSHA)}, nil
+	response := buildDiffResponse(ctx, body, pr.HeadSHA)
+	response.BaseSHA = pr.BaseSHA
+	response.BaseBranch = pr.BaseBranch
+	return &diffOutput{Body: response}, nil
 }

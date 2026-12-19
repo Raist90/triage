@@ -19,8 +19,9 @@ type clearedResponse struct {
 }
 
 type prDetailResponse struct {
-	PR      github.PR            `json:"pr"`
-	Context []contextstore.Entry `json:"context" doc:"Stored context entries for this pull request"`
+	OwnerCheckpoint *checkpointStatus    `json:"ownerCheckpoint,omitempty"`
+	PR              github.PR            `json:"pr"`
+	Context         []contextstore.Entry `json:"context" doc:"Stored context entries for this pull request"`
 }
 
 // reviewRequest is the POST body for a review. Event is APPROVE,
@@ -71,6 +72,7 @@ type configResponse struct {
 }
 
 type artifactResponse struct {
-	Artifact *actions.Artifact `json:"artifact,omitempty"`
-	Stale    bool              `json:"stale,omitempty" doc:"The artifact was produced for an older commit"`
+	Previous []*actions.Artifact `json:"previous,omitempty" doc:"Other stored review artifacts, newest first"`
+	Artifact *actions.Artifact   `json:"artifact,omitempty"`
+	Stale    bool                `json:"stale,omitempty" doc:"The artifact was produced for an older commit"`
 }
