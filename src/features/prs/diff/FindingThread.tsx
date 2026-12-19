@@ -2,6 +2,7 @@ import { Sparkles } from "lucide-react";
 import { cx } from "../../../lib/cx";
 import { formatAgo } from "../../../lib/time";
 import type { ReviewFinding, ReviewSeverity } from "../../../lib/types";
+import { FindingCategoryTag } from "../review/FindingCategoryTag";
 import { useReviewFindings } from "./ReviewFindingsContext";
 
 const SEVERITY_TAG: Record<ReviewSeverity, string> = {
@@ -20,8 +21,7 @@ const SEVERITY_RAIL: Record<ReviewSeverity, string> = {
 };
 
 /**
- * One review finding rendered under the line it cites. Text and severity only;
- * never a Reply control (nothing is published).
+ * One review finding rendered under the line it cites.
  */
 export function FindingThread({ finding }: { finding: ReviewFinding }) {
   const { artifact } = useReviewFindings();
@@ -35,7 +35,7 @@ export function FindingThread({ finding }: { finding: ReviewFinding }) {
         SEVERITY_RAIL[finding.severity] ?? "border-l-line-strong",
       )}
     >
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full border border-line text-fg-faint">
           <Sparkles className="size-3" aria-hidden />
         </span>
@@ -50,6 +50,7 @@ export function FindingThread({ finding }: { finding: ReviewFinding }) {
         >
           {finding.severity}
         </span>
+        <FindingCategoryTag category={finding.category} variant="thread" />
         {finding.anchored ? null : (
           <span className="shrink-0 text-micro text-fg-faint">
             no exact line

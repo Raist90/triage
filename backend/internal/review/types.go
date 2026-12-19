@@ -39,18 +39,25 @@ func (s Severity) Valid() bool {
 type Category string
 
 const (
-	CategoryRisk         Category = "risk"
+	CategorySecurity     Category = "security"
+	CategoryCorrectness  Category = "correctness"
 	CategoryDesign       Category = "design"
 	CategoryArchitecture Category = "architecture"
 	CategoryConventions  Category = "conventions"
 	CategoryTests        Category = "tests"
+
+	// CategoryRisk is the legacy name for correctness, kept so stored
+	// artifacts and older harness payloads still decode. normalizeCategory
+	// maps it to CategoryCorrectness before validation.
+	CategoryRisk Category = "risk"
 )
 
 var categoryValues = []Category{
-	CategoryRisk, CategoryDesign, CategoryArchitecture, CategoryConventions, CategoryTests,
+	CategorySecurity, CategoryCorrectness, CategoryDesign, CategoryArchitecture, CategoryConventions, CategoryTests,
 }
 
-// CategoryValues lists every valid category as strings for tool schemas.
+// CategoryValues lists every valid category as strings for tool schemas in
+// display and schema order.
 func CategoryValues() []string {
 	values := make([]string, len(categoryValues))
 	for index, value := range categoryValues {
@@ -78,7 +85,7 @@ type Verdict struct {
 type Finding struct {
 	ID             string   `json:"id"`
 	Severity       Severity `json:"severity" enum:"blocking,warning,nitpick,praise" doc:"How serious the finding is"`
-	Category       Category `json:"category" enum:"risk,design,architecture,conventions,tests" doc:"What kind of problem it is"`
+	Category       Category `json:"category" enum:"security,correctness,design,architecture,conventions,tests" doc:"What kind of problem it is"`
 	Title          string   `json:"title"`
 	Claim          string   `json:"claim"`
 	Suggestion     string   `json:"suggestion,omitempty"`
@@ -117,4 +124,16 @@ type Review struct {
 	Omitted            int              `json:"omitted,omitempty"`
 	Unverified         int              `json:"unverified,omitempty"`
 	UnverifiedBlocking int              `json:"unverifiedBlocking,omitempty"`
+}
+
+// NormalizeLegacy rewrites legacy enum values in a stored review to their
+// canonical names. Artifact files written before the category rename carry
+// "risk"; readers call this after decoding so files do not need rewriting.
+func NormalizeLegacy(r *Review) {
+	if r == nil {
+		return
+	}
+	for index := range r.Findings {
+		r.Findings[index].Category = normalizeCategory(r.Findings[index].Category)
+	}
 }

@@ -1,5 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import type {
   ActionArtifact,
   ReviewDocument,
@@ -32,7 +32,7 @@ const legacyArtifact: ActionArtifact = {
 const finding: ReviewFinding = {
   id: "finding-1",
   anchored: true,
-  category: "risk",
+  category: "correctness",
   claim: "The early return skips commit.",
   file: "src/app.ts",
   line: 2,
@@ -117,6 +117,78 @@ describe("ReviewSection", () => {
     fireEvent.click(screen.getByText("src/app.ts:2"));
 
     expect(onFocusFinding).toHaveBeenCalledWith(finding);
+  });
+
+  test("pins a security nitpick above a blocking finding and lists it once", () => {
+    const blocking: ReviewFinding = {
+      ...finding,
+      id: "finding-blocking",
+      category: "correctness",
+      severity: "blocking",
+      title: "Skipped commit",
+      file: "src/app.ts",
+      line: 2,
+    };
+    const security: ReviewFinding = {
+      ...finding,
+      id: "finding-security",
+      category: "security",
+      severity: "nitpick",
+      title: "Missing input bound",
+      file: "src/db.ts",
+      line: 9,
+    };
+    const onFocusFinding = mock(() => {});
+    renderSection({
+      review: {
+        findings: [blocking, security],
+        verdict: { safeToMerge: false, summary: "Needs work." },
+      },
+      onFocusFinding,
+    });
+
+    const securityGroup = screen.getByRole("group", { name: "Security · 1" });
+    const securityRow = screen
+      .getByText("Missing input bound")
+      .closest("button")!;
+    const blockingRow = screen.getByText("Skipped commit").closest("button")!;
+    expect(
+      securityRow.compareDocumentPosition(blockingRow) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getAllByText("Missing input bound")).toHaveLength(1);
+    expect(within(securityGroup).getAllByRole("button")).toEqual([securityRow]);
+    expect(
+      within(securityRow).getByText("security").querySelector("svg"),
+    ).not.toBeNull();
+    expect(within(blockingRow).getByText("correctness")).toBeDefined();
+
+    fireEvent.click(within(securityRow).getByText("src/db.ts:9"));
+    expect(onFocusFinding).toHaveBeenCalledWith(security);
+  });
+
+  test("shows a category tag on every index row without a security group when none exist", () => {
+    const second: ReviewFinding = {
+      ...finding,
+      id: "finding-2",
+      category: "tests",
+      severity: "warning",
+      title: "Missing coverage",
+      file: "src/app.test.ts",
+      line: 4,
+    };
+    renderSection({
+      review: {
+        findings: [finding, second],
+        verdict: { safeToMerge: false, summary: "Needs work." },
+      },
+    });
+
+    expect(screen.queryByText(/^Security ·/)).toBeNull();
+    const firstRow = screen.getByText("Skipped commit").closest("button")!;
+    const secondRow = screen.getByText("Missing coverage").closest("button")!;
+    expect(within(firstRow).getByText("correctness")).toBeDefined();
+    expect(within(secondRow).getByText("tests")).toBeDefined();
   });
 
   test("a stale artifact says so and hides the index without a rerun button", () => {

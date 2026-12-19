@@ -73,6 +73,7 @@ func Sanitize(r Review, grounding Grounding) Review {
 
 	for _, finding := range r.Findings {
 		finding.File = normalizeFindingPath(finding.File)
+		finding.Category = normalizeCategory(finding.Category)
 
 		if !finding.Severity.Valid() || !finding.Category.Valid() {
 			if finding.Severity == SeverityBlocking {
@@ -257,10 +258,19 @@ func normalizeWhitespace(value string) string {
 	return strings.Join(strings.Fields(value), " ")
 }
 
+// normalizeCategory maps the legacy risk value to correctness and leaves every
+// other value unchanged so invalid categories still fail validation.
+func normalizeCategory(category Category) Category {
+	if category == CategoryRisk {
+		return CategoryCorrectness
+	}
+	return category
+}
+
 func dedupeKey(finding Finding) string {
 	return strings.Join([]string{
 		finding.File,
-		string(finding.Category),
+		string(normalizeCategory(finding.Category)),
 		normalizeWhitespace(strings.ToLower(finding.Title)),
 		strconv.Itoa(finding.Line),
 		normalizeWhitespace(finding.Evidence),

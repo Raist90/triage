@@ -502,7 +502,8 @@
           "category": {
             "description": "What kind of problem it is",
             "enum": [
-              "risk",
+              "security",
+              "correctness",
               "design",
               "architecture",
               "conventions",

@@ -183,7 +183,13 @@ export type Finding = {
   /**
    * What kind of problem it is
    */
-  category: "risk" | "design" | "architecture" | "conventions" | "tests";
+  category:
+    | "security"
+    | "correctness"
+    | "design"
+    | "architecture"
+    | "conventions"
+    | "tests";
   claim: string;
   endLine?: number;
   evidence?: string;

@@ -68,3 +68,15 @@ export const REVIEW_SEVERITY_ORDER: ReviewSeverity[] = [
   "nitpick",
   "praise",
 ];
+
+export type ReviewCategory = Finding["category"];
+
+/** Display and schema order for category tags, counts and security grouping. */
+export const REVIEW_CATEGORY_ORDER: ReviewCategory[] = [
+  "security",
+  "correctness",
+  "design",
+  "architecture",
+  "conventions",
+  "tests",
+];

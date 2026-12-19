@@ -11,7 +11,7 @@ function finding(partial: Partial<ReviewFinding>): ReviewFinding {
   return {
     id: "f",
     anchored: true,
-    category: "risk",
+    category: "correctness",
     claim: "claim",
     file: "src/a.ts",
     line: 1,

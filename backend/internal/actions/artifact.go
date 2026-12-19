@@ -91,6 +91,7 @@ func (s *Store) read(owner, repo string, number int, sha, actionID string) (*Art
 	if err := json.Unmarshal(data, &artifact); err != nil {
 		return nil, false
 	}
+	review.NormalizeLegacy(artifact.Review)
 	return &artifact, true
 }
 

@@ -51,7 +51,7 @@ func fixtureGrounding() Grounding {
 func finding(severity Severity, title, evidence string) Finding {
 	return Finding{
 		Severity: severity,
-		Category: CategoryRisk,
+		Category: CategoryCorrectness,
 		Title:    title,
 		Claim:    "claim",
 		File:     "api/checkout.go",
@@ -449,5 +449,45 @@ func TestSanitizeFallsBackToSummary(t *testing.T) {
 	out := Sanitize(Review{Verdict: Verdict{SafeToMerge: true, Summary: ""}, Findings: []Finding{}}, fixtureGrounding())
 	if out.Verdict.Summary == "" {
 		t.Fatal("an empty summary must get a fallback")
+	}
+}
+
+func TestSanitizeNormalizesLegacyRiskCategory(t *testing.T) {
+	item := finding(SeverityWarning, "legacy risk", checkoutEvidence)
+	item.Category = CategoryRisk
+	out := Sanitize(Review{Verdict: Verdict{SafeToMerge: true}, Findings: []Finding{item}}, fixtureGrounding())
+	if len(out.Findings) != 1 {
+		t.Fatalf("findings = %+v dropped = %+v", out.Findings, out.Dropped)
+	}
+	if out.Findings[0].Category != CategoryCorrectness {
+		t.Fatalf("category = %q, want correctness", out.Findings[0].Category)
+	}
+}
+
+func TestSanitizeAcceptsSecurityAndCorrectness(t *testing.T) {
+	for _, category := range []Category{CategorySecurity, CategoryCorrectness} {
+		item := finding(SeverityNitpick, string(category), checkoutEvidence)
+		item.Category = category
+		out := Sanitize(Review{Verdict: Verdict{SafeToMerge: true}, Findings: []Finding{item}}, fixtureGrounding())
+		if len(out.Findings) != 1 || out.Findings[0].Category != category {
+			t.Fatalf("category %q: findings = %+v dropped = %+v", category, out.Findings, out.Dropped)
+		}
+		if out.Findings[0].Severity != SeverityNitpick || !out.Verdict.SafeToMerge {
+			t.Fatalf("category %q changed severity or verdict: %+v", category, out)
+		}
+	}
+}
+
+func TestSanitizeDeduplicatesLegacyRiskAgainstCorrectness(t *testing.T) {
+	legacy := finding(SeverityWarning, "same concern", checkoutEvidence)
+	legacy.Category = CategoryRisk
+	current := finding(SeverityWarning, "same concern", checkoutEvidence)
+	current.Category = CategoryCorrectness
+	out := Sanitize(Review{Verdict: Verdict{SafeToMerge: true}, Findings: []Finding{legacy, current}}, fixtureGrounding())
+	if len(out.Findings) != 1 || out.Omitted != 1 {
+		t.Fatalf("findings = %d omitted = %d, want one kept", len(out.Findings), out.Omitted)
+	}
+	if len(out.Dropped) != 1 || out.Dropped[0].Reason != reasonDuplicate {
+		t.Fatalf("dropped = %+v", out.Dropped)
 	}
 }

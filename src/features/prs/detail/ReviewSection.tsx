@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { StatusIcon } from "../../../components/StatusBadge";
 import { Button } from "../../../components/ui";
 import { cx } from "../../../lib/cx";
@@ -8,6 +9,7 @@ import type {
   ReviewFinding,
   ReviewSeverity,
 } from "../../../lib/types";
+import { FindingCategoryTag } from "../review/FindingCategoryTag";
 import { PublishDraft } from "../review/PublishDraft";
 import { artifactProvenance } from "./artifact";
 import { ReviewVerdict } from "../review/ReviewVerdict";
@@ -44,8 +46,15 @@ export function ReviewSection({
   comments: InlineComment[];
   onFocusFinding: (finding: ReviewFinding) => void;
 }) {
+  const securityHeadingId = useId();
   const current = stale ? undefined : artifact?.review;
   const provenance = artifactProvenance(artifact);
+  const securityFindings =
+    current?.findings.filter((finding) => finding.category === "security") ??
+    [];
+  const otherFindings =
+    current?.findings.filter((finding) => finding.category !== "security") ??
+    [];
 
   return (
     <section aria-label="Review">
@@ -75,27 +84,42 @@ export function ReviewSection({
           <ReviewVerdict review={current} />
 
           {current.findings.length > 0 ? (
-            <div className="mt-2 flex flex-col">
-              {current.findings.map((finding) => (
-                <button
-                  key={finding.id}
-                  type="button"
-                  onClick={() => onFocusFinding(finding)}
-                  title={`${finding.file}:${finding.line} · ${finding.title}`}
-                  className={cx(
-                    "relative flex flex-col gap-0.5 border-b border-line/55 py-1.5 pr-0 pl-3 text-left last:border-b-0",
-                    "before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full",
-                    SEVERITY_RAIL[finding.severity] ?? "before:bg-line-strong",
-                  )}
+            <div className="mt-2 divide-y divide-line">
+              {securityFindings.length > 0 ? (
+                <div
+                  role="group"
+                  aria-labelledby={securityHeadingId}
+                  className="flex flex-col"
                 >
-                  <span className="truncate font-mono text-micro text-fg-faint">
-                    {finding.file}:{finding.line}
-                  </span>
-                  <span className="truncate text-meta text-fg-body">
-                    {finding.title}
-                  </span>
-                </button>
-              ))}
+                  <div
+                    id={securityHeadingId}
+                    className="mb-1 text-micro font-medium tracking-[0.08em] text-fg-faint uppercase"
+                  >
+                    Security ·{" "}
+                    <span className="font-mono tabular-nums">
+                      {securityFindings.length}
+                    </span>
+                  </div>
+                  {securityFindings.map((finding) => (
+                    <FindingIndexRow
+                      key={finding.id}
+                      finding={finding}
+                      onFocusFinding={onFocusFinding}
+                    />
+                  ))}
+                </div>
+              ) : null}
+              {otherFindings.length > 0 ? (
+                <div className="flex flex-col">
+                  {otherFindings.map((finding) => (
+                    <FindingIndexRow
+                      key={finding.id}
+                      finding={finding}
+                      onFocusFinding={onFocusFinding}
+                    />
+                  ))}
+                </div>
+              ) : null}
             </div>
           ) : (
             <p className="text-meta text-fg-faint">
@@ -151,5 +175,34 @@ export function ReviewSection({
         </p>
       )}
     </section>
+  );
+}
+
+function FindingIndexRow({
+  finding,
+  onFocusFinding,
+}: {
+  finding: ReviewFinding;
+  onFocusFinding: (finding: ReviewFinding) => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onFocusFinding(finding)}
+      title={`${finding.file}:${finding.line} · ${finding.title}`}
+      className={cx(
+        "relative flex flex-col gap-0.5 border-b border-line/55 py-1.5 pr-0 pl-3 text-left last:border-b-0",
+        "before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full",
+        SEVERITY_RAIL[finding.severity] ?? "before:bg-line-strong",
+      )}
+    >
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="min-w-0 flex-1 truncate font-mono text-micro text-fg-faint">
+          {finding.file}:{finding.line}
+        </span>
+        <FindingCategoryTag category={finding.category} variant="index" />
+      </span>
+      <span className="truncate text-meta text-fg-body">{finding.title}</span>
+    </button>
   );
 }
