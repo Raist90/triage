@@ -395,7 +395,7 @@ describe("linked PR groups and dependency blockers", () => {
     expect(reasonFor(revised, "mine")).toBe("New push since your review");
   });
 
-  test("drafts stay flat in the drafts bucket even when linked", () => {
+  test("drafts join linked groups in the drafts bucket", () => {
     const parent = pr(130, { repo: "acme/api", ...mergeable });
     const draftChild = pr(129, {
       repo: "acme/api",
@@ -421,18 +421,41 @@ describe("linked PR groups and dependency blockers", () => {
       viewer,
     );
 
-    expect(deck.buckets.map((bucket) => bucket.id)).toEqual([
-      "ready",
-      "drafts",
-    ]);
-    const drafts = deck.buckets.find((bucket) => bucket.id === "drafts");
-    expect(drafts?.items).toHaveLength(2);
-    expect(
-      drafts?.items.every((item) => item.kind === "pr" && item.pr.isDraft),
-    ).toBe(true);
-    const ready = deck.buckets.find((bucket) => bucket.id === "ready");
-    expect(ready?.items).toHaveLength(2);
-    expect(ready?.items.every((item) => item.kind === "pr")).toBe(true);
+    expect(deck.buckets.map((bucket) => bucket.id)).toEqual(["ready"]);
+    const ready = deck.buckets[0];
+    expect(ready.items).toHaveLength(2);
+    expect(ready.items.every((item) => item.kind === "group")).toBe(true);
+    for (const item of ready.items) {
+      if (item.kind !== "group") continue;
+      expect(item.group.members).toHaveLength(2);
+      expect(item.group.members.some((member) => member.isDraft)).toBe(true);
+    }
+  });
+
+  test("a draft-only linked group sits in the drafts bucket", () => {
+    const draftParent = pr(140, {
+      repo: "acme/api",
+      branch: "draft-base",
+      baseBranch: "main",
+      isDraft: true,
+      updatedAt: "2026-06-15T10:00:00Z",
+    });
+    const draftChild = pr(141, {
+      repo: "acme/api",
+      branch: "draft-child",
+      baseBranch: "draft-base",
+      isDraft: true,
+      updatedAt: "2026-06-15T09:00:00Z",
+    });
+    const deck = buildDeck([draftChild, draftParent], "mine", viewer);
+
+    expect(deck.buckets.map((bucket) => bucket.id)).toEqual(["drafts"]);
+    expect(deck.buckets[0].items).toHaveLength(1);
+    const item = deck.buckets[0].items[0];
+    expect(item.kind).toBe("group");
+    if (item.kind !== "group") return;
+    expect(item.group.members).toHaveLength(2);
+    expect(item.group.members.every((member) => member.isDraft)).toBe(true);
   });
 
   test("a group sits in its anchor's bucket and counts once there", () => {

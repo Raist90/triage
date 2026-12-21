@@ -315,9 +315,7 @@ export function buildDeck(prs: DeckPR[], tab: string, viewer: string): Deck {
   const itemsByBucket = new Map<DeckBucketID, DeckItem[]>();
 
   if (tab === "mine") {
-    // Drafts keep their own row and actions in the drafts bucket, so they stay
-    // out of linked groups even when a dependency or branch link exists.
-    const groups = linkedComponents(ordered.filter((pr) => !isDraft(pr)));
+    const groups = linkedComponents(ordered);
     const groupOf = new Map<string, DeckGroup>();
     for (const group of groups) {
       for (const member of group.members) groupOf.set(prKey(member), group);
