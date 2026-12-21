@@ -307,6 +307,15 @@ describe("linked PR groups and dependency blockers", () => {
     expect(reasonFor(cleared, "mine")).toBe("GitHub reports mergeable");
   });
 
+  test("a closed-without-merge dependency stays unresolved", () => {
+    const one = pr(1, {
+      ...mergeable,
+      dependencies: [{ repo: "acme/api", number: 128, state: "closed" }],
+    });
+    expect(bucketFor(one, "mine", viewer)).toBe("waiting");
+    expect(reasonFor(one, "mine")).toBe("Waiting on acme/api #128");
+  });
+
   test("a merged dependency listed first does not hide the unresolved one", () => {
     const one = pr(1, {
       ...mergeable,

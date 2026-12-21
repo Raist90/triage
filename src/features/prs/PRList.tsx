@@ -58,6 +58,7 @@ export function PRList({ tabID, tabLabel, repo }: PRListProps) {
   });
 
   const prs = useMemo(() => query.data?.prs ?? [], [query.data]);
+  const allPRKeys = useMemo(() => new Set(prs.map(prKey)), [prs]);
   const incompleteRepos = query.isPlaceholderData
     ? []
     : (query.data?.incompleteRepos ?? []);
@@ -125,15 +126,18 @@ export function PRList({ tabID, tabLabel, repo }: PRListProps) {
       ? refreshFailure.message
       : null;
 
-  function pickPR(pr: PR) {
-    selectPR(prKey(pr));
-    // A row click opens the document with Context collapsed. Clearing any open
-    // Context from the same PR is the remount's job.
-    setDetailIntent({ prKey: prKey(pr), token: Date.now() });
-    // The list row carries the fresh head; a cached detail from an older
-    // commit is re-read instead of being shown as current.
-    void syncPRHead(queryClient, pr).catch(() => {});
-  }
+  const pickPR = useCallback(
+    (pr: PR) => {
+      selectPR(prKey(pr));
+      // A row click opens the document with Context collapsed. Clearing any open
+      // Context from the same PR is the remount's job.
+      setDetailIntent({ prKey: prKey(pr), token: Date.now() });
+      // The list row carries the fresh head; a cached detail from an older
+      // commit is re-read instead of being shown as current.
+      void syncPRHead(queryClient, pr).catch(() => {});
+    },
+    [queryClient, selectPR, setDetailIntent],
+  );
 
   function clearAllFilters() {
     clearPRFilters();
@@ -232,6 +236,7 @@ export function PRList({ tabID, tabLabel, repo }: PRListProps) {
         repo={repo}
         viewer={viewer}
         selectedPR={selectedPR}
+        allPRKeys={allPRKeys}
         onPick={pickPR}
         onRetry={() => void query.refetch()}
         onClearFilters={clearAllFilters}

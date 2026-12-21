@@ -1,4 +1,18 @@
-import type { DeckGroup, DeckPR } from "./deck";
+import type { OwnerSummary, PR, PRListDependency } from "../../lib/types";
+
+export type DeckPR = PR & {
+  ownerSummary?: OwnerSummary;
+  dependencies?: PRListDependency[];
+};
+
+export type DeckGroup = {
+  /** Sorted member keys joined, so identity follows membership. */
+  key: string;
+  anchor: DeckPR;
+  /** Anchor first, then merge order. */
+  members: DeckPR[];
+  allKeys: Set<string>;
+};
 
 export function prKey(pr: Pick<DeckPR, "repo" | "number">): string {
   return `${pr.repo}#${pr.number}`;

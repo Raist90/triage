@@ -70,6 +70,7 @@ export function PRListBody({
   repo,
   viewer,
   selectedPR,
+  allPRKeys,
   onPick,
   onRetry,
   onClearFilters,
@@ -91,6 +92,8 @@ export function PRListBody({
   repo: string | null;
   viewer: string;
   selectedPR: string | null;
+  /** Every loaded PR key before search and facet filters. */
+  allPRKeys: ReadonlySet<string>;
   onPick: (pr: PR) => void;
   onRetry: () => void;
   onClearFilters: () => void;
@@ -118,9 +121,13 @@ export function PRListBody({
 
   function groupOpen(group: DeckGroup): boolean {
     const override = groupExpanded[group.key];
+    const hasSelectedChild =
+      selectedPR !== null &&
+      selectedPR !== prKey(group.anchor) &&
+      group.allKeys.has(selectedPR);
+    if (override === false && hasSelectedChild) return true;
     if (override !== undefined) return override;
-    if (!selectedPR) return false;
-    return selectedPR !== prKey(group.anchor) && group.allKeys.has(selectedPR);
+    return hasSelectedChild;
   }
 
   const previousGroups = useRef<DeckGroup[]>([]);
@@ -141,7 +148,8 @@ export function PRListBody({
     }
     const previous = previousGroups.current;
     previousGroups.current = groups;
-    if (!selectedPR || currentKeys.has(selectedPR)) return;
+    if (!selectedPR || allPRKeys.has(selectedPR)) return;
+    if (currentKeys.has(selectedPR)) return;
     const oldGroup = previous.find((group) => group.allKeys.has(selectedPR));
     if (!oldGroup) return;
     const nextGroup = groups.find(
@@ -156,7 +164,7 @@ export function PRListBody({
         : { ...current, [nextGroup.key]: true },
     );
     onPick(nextGroup.anchor);
-  }, [deck, selectedPR, onPick]);
+  }, [deck, selectedPR, allPRKeys, onPick]);
 
   const visibleRows: VisibleRow[] = [];
   const itemsByBucket = new Map<DeckBucketID, VisibleItem[]>();
@@ -204,8 +212,26 @@ export function PRListBody({
   const keys = visibleRows.map((row) => prKey(row.pr));
   const byKey = new Map(visibleRows.map((row) => [prKey(row.pr), row]));
 
+  const currentGroupKeys = new Set<string>();
+  for (const bucket of deck.buckets) {
+    for (const item of bucket.items) {
+      if (item.kind === "group") currentGroupKeys.add(item.group.key);
+    }
+  }
+
+  function pruneGroupExpanded(
+    current: Partial<Record<string, boolean>>,
+  ): Partial<Record<string, boolean>> {
+    return Object.fromEntries(
+      Object.entries(current).filter(([key]) => currentGroupKeys.has(key)),
+    );
+  }
+
   function collapseGroup(group: DeckGroup) {
-    setGroupExpanded((current) => ({ ...current, [group.key]: false }));
+    setGroupExpanded((current) => ({
+      ...pruneGroupExpanded(current),
+      [group.key]: false,
+    }));
     if (
       selectedPR &&
       selectedPR !== prKey(group.anchor) &&
@@ -216,7 +242,10 @@ export function PRListBody({
   }
 
   function expandGroup(group: DeckGroup) {
-    setGroupExpanded((current) => ({ ...current, [group.key]: true }));
+    setGroupExpanded((current) => ({
+      ...pruneGroupExpanded(current),
+      [group.key]: true,
+    }));
   }
 
   function toggleGroup(group: DeckGroup) {

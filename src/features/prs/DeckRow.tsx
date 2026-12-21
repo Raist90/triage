@@ -1,5 +1,6 @@
 import { ChevronDown, Layers } from "lucide-react";
 import type { MouseEvent } from "react";
+import { PillToggle } from "../../components/ui";
 import { cx } from "../../lib/cx";
 import { formatRelative } from "../../lib/time";
 import {
@@ -100,8 +101,7 @@ export function DeckRow({
           {reasonFor(pr, tab)}
         </span>
         {group ? (
-          <button
-            type="button"
+          <PillToggle
             data-linked-toggle="true"
             aria-expanded={group.expanded}
             aria-label={
@@ -114,7 +114,6 @@ export function DeckRow({
                 ? "Collapse linked pull requests"
                 : "Expand linked pull requests"
             }
-            className="ml-auto inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[color-mix(in_oklab,var(--color-accent)_28%,var(--color-line-strong))] bg-[color-mix(in_oklab,var(--color-accent)_9%,var(--color-surface))] px-1 font-mono text-micro whitespace-nowrap text-fg-body transition-colors hover:border-[color-mix(in_oklab,var(--color-accent)_55%,var(--color-line-strong))] hover:bg-[color-mix(in_oklab,var(--color-accent)_15%,var(--color-surface))]"
           >
             <Layers className="size-3 text-accent" aria-hidden />
             <span>{group.count} linked</span>
@@ -125,7 +124,7 @@ export function DeckRow({
               )}
               aria-hidden
             />
-          </button>
+          </PillToggle>
         ) : null}
       </span>
     </div>

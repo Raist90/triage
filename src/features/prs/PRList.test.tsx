@@ -792,6 +792,98 @@ describe("PRList linked groups", () => {
     expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
   });
 
+  test("filtering out a selected linked child keeps the selection", async () => {
+    const sibling = makePR({
+      repo: "acme/api",
+      number: 128,
+      title: "Sibling change",
+      updatedAt: "2026-06-15T10:30:00Z",
+      ...mergeable,
+    });
+    const hiddenChild = makePR({
+      ...child,
+      title: "Selected item",
+    });
+    mockList({
+      prs: [anchor, hiddenChild, sibling],
+      viewer: { login: "viewer", name: "Viewer" },
+      ownerSummaries: {
+        "acme/api#130": { progress: { status: "current" } },
+        "acme/api#129": { progress: { status: "current" } },
+        "acme/api#128": { progress: { status: "current" } },
+      },
+      dependencies: {
+        "acme/api#129": [{ repo: "acme/api", number: 130, state: "open" }],
+        "acme/api#128": [{ repo: "acme/api", number: 130, state: "open" }],
+      },
+    });
+    renderMine();
+    await screen.findByRole("listbox");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Expand linked pull requests" }),
+    );
+    fireEvent.click(screen.getByText("Selected item"));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
+
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "/" });
+    fireEvent.change(screen.getByLabelText("Search pull requests"), {
+      target: { value: "change" },
+    });
+
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(1));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
+  });
+
+  test("a stale collapse override does not hide a selected child", async () => {
+    const sibling = makePR({
+      repo: "acme/api",
+      number: 128,
+      title: "Sibling change",
+      updatedAt: "2026-06-15T10:30:00Z",
+      ...mergeable,
+    });
+    const hiddenChild = makePR({
+      ...child,
+      title: "Hidden item",
+    });
+    mockList({
+      prs: [anchor, hiddenChild, sibling],
+      viewer: { login: "viewer", name: "Viewer" },
+      ownerSummaries: {
+        "acme/api#130": { progress: { status: "current" } },
+        "acme/api#129": { progress: { status: "current" } },
+        "acme/api#128": { progress: { status: "current" } },
+      },
+      dependencies: {
+        "acme/api#129": [{ repo: "acme/api", number: 130, state: "open" }],
+        "acme/api#128": [{ repo: "acme/api", number: 130, state: "open" }],
+      },
+    });
+    renderMine();
+    await screen.findByRole("listbox");
+    // Collapse the full group, leaving a false override under its key.
+    fireEvent.click(screen.getByText("3 linked"));
+    fireEvent.click(screen.getByText("3 linked"));
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "/" });
+    const search = screen.getByLabelText("Search pull requests");
+    fireEvent.change(search, { target: { value: "change" } });
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(1));
+
+    fireEvent.click(screen.getByText("2 linked"));
+    fireEvent.click(screen.getByText("Sibling change"));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#128");
+
+    fireEvent.change(search, { target: { value: "" } });
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(3));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#128");
+    const selected = screen
+      .getAllByRole("option")
+      .find((row) => row.getAttribute("aria-selected") === "true");
+    expect(selected?.textContent).toContain("Sibling change");
+  });
+
   test("a selected anchor merging moves selection to the new anchor", async () => {
     mockList(linkedResponse());
     renderMine();
