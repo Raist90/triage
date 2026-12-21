@@ -1,4 +1,4 @@
-import type { DeckGroup, DeckPR } from "./deck";
+import type { DeckGroup, DeckPR } from "./deckTypes";
 
 export function prKey(pr: Pick<DeckPR, "repo" | "number">): string {
   return `${pr.repo}#${pr.number}`;

@@ -130,6 +130,7 @@ describe("PRList", () => {
       expect.stringContaining("Middle change"),
       expect.stringContaining("Oldest draft"),
     ]);
+    expect(within(rows[2]).getByText("draft")).toBeDefined();
     expect(getPRs).toHaveBeenCalledWith({
       tab: "all",
       repo: null,
@@ -1140,6 +1141,29 @@ describe("PRList linked groups", () => {
 
     const anchorRow = screen.getAllByRole("gridcell")[0];
     fireEvent.click(anchorRow);
+
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+    expect(screen.getAllByRole("gridcell")).toHaveLength(3);
+    expect(
+      anchorRow.querySelector("button")?.getAttribute("aria-expanded"),
+    ).toBe("true");
+  });
+
+  test("Enter on the expanded anchor while a child is selected keeps the group open", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("grid");
+    fireEvent.click(
+      screen.getByRole("button", { name: /linked pull requests/ }),
+    );
+    fireEvent.click(screen.getByText("Stack tip"));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#127");
+
+    const listbox = screen.getByRole("grid");
+    fireEvent.keyDown(listbox, { key: "k" });
+    const anchorRow = screen.getAllByRole("gridcell")[0];
+    expect(listbox.getAttribute("aria-activedescendant")).toBe(anchorRow.id);
+    fireEvent.keyDown(listbox, { key: "Enter" });
 
     expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
     expect(screen.getAllByRole("gridcell")).toHaveLength(3);
