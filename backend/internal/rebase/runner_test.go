@@ -3,6 +3,7 @@ package rebase
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -312,5 +313,160 @@ func writeFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatalf("write %s: %v", path, err)
+	}
+}
+
+func TestStartRejectsActiveRun(t *testing.T) {
+	runsDir := t.TempDir()
+	writeRunFixture(t, filepath.Join(runsDir, "rb-live"), Run{
+		RunID: "rb-live", Owner: "acme", Repo: "widget", Number: 7,
+		Branch: "feature", BaseBranch: "main", HeadSHA: "abc1234",
+		SourcePath: "/tmp/source", WorktreePath: "/tmp/wt", PID: os.Getpid(),
+		StartedAt: time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC),
+	})
+	_, err := Start(context.Background(), StartInput{
+		RunsDir: runsDir, SourcePath: "/tmp/source", Owner: "acme", Repo: "widget",
+		Number: 7, Branch: "feature", BaseBranch: "main", HeadSHA: "abc1234",
+	})
+	var typed *Error
+	if !errors.As(err, &typed) || typed.Code != CodeAlreadyRunning {
+		t.Fatalf("Start active error = %v, want %s", err, CodeAlreadyRunning)
+	}
+}
+
+func TestSweepPrunesOlderFinishedRunsAndKeepsNewest(t *testing.T) {
+	runsDir := t.TempDir()
+	older := filepath.Join(runsDir, "rb-old")
+	newer := filepath.Join(runsDir, "rb-new")
+	writeRunFixture(t, older, Run{
+		RunID: "rb-old", Owner: "acme", Repo: "widget", Number: 7,
+		Branch: "feature", BaseBranch: "main", HeadSHA: "abc1234",
+		SourcePath: "/tmp/source", WorktreePath: "/tmp/missing-old", PID: 99999999,
+		StartedAt: time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC),
+	})
+	writeRunFixture(t, newer, Run{
+		RunID: "rb-new", Owner: "acme", Repo: "widget", Number: 7,
+		Branch: "feature", BaseBranch: "main", HeadSHA: "abc1234",
+		SourcePath: "/tmp/source", WorktreePath: "/tmp/missing-new", PID: 99999999,
+		StartedAt: time.Date(2026, 12, 21, 11, 0, 0, 0, time.UTC),
+	})
+	for _, dir := range []string{older, newer} {
+		if err := os.WriteFile(filepath.Join(dir, "exit"), []byte("0\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	Sweep(runsDir, "/tmp/source")
+	if _, err := os.Stat(older); !os.IsNotExist(err) {
+		t.Fatalf("older run survived sweep: %v", err)
+	}
+	if _, err := os.Stat(newer); err != nil {
+		t.Fatalf("newest run removed by sweep: %v", err)
+	}
+}
+
+func TestClearRemovesFinishedRunsOnly(t *testing.T) {
+	runsDir := t.TempDir()
+	finished := filepath.Join(runsDir, "rb-done")
+	lost := filepath.Join(runsDir, "rb-lost")
+	live := filepath.Join(runsDir, "rb-live")
+	writeRunFixture(t, finished, Run{
+		RunID: "rb-done", Owner: "acme", Repo: "widget", Number: 7,
+		Branch: "feature", BaseBranch: "main", HeadSHA: "abc1234",
+		SourcePath: "/tmp/source", WorktreePath: "/tmp/missing-done", PID: 99999999,
+		StartedAt: time.Now().UTC(),
+	})
+	if err := os.WriteFile(filepath.Join(finished, "exit"), []byte("0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writeRunFixture(t, lost, Run{
+		RunID: "rb-lost", Owner: "acme", Repo: "widget", Number: 8,
+		Branch: "feature", BaseBranch: "main", HeadSHA: "abc1234",
+		SourcePath: "/tmp/source", WorktreePath: "/tmp/missing-lost", PID: 99999999,
+		StartedAt: time.Now().UTC(),
+	})
+	writeRunFixture(t, live, Run{
+		RunID: "rb-live", Owner: "acme", Repo: "widget", Number: 9,
+		Branch: "feature", BaseBranch: "main", HeadSHA: "abc1234",
+		SourcePath: "/tmp/source", WorktreePath: "/tmp/missing-live", PID: os.Getpid(),
+		StartedAt: time.Now().UTC(),
+	})
+	removed, err := Clear(runsDir)
+	if err != nil || removed != 2 {
+		t.Fatalf("Clear = %d, %v; want 2, nil", removed, err)
+	}
+	for _, dir := range []string{finished, lost} {
+		if _, err := os.Stat(dir); !os.IsNotExist(err) {
+			t.Fatalf("%s survived Clear: %v", dir, err)
+		}
+	}
+	if _, err := os.Stat(live); err != nil {
+		t.Fatalf("live run removed by Clear: %v", err)
+	}
+}
+
+func TestFirstLineRedactsCredentialsAndLimitsLength(t *testing.T) {
+	got := firstLine("fatal: unable to access 'https://user:secret@example.com/repo.git'\nsecond line")
+	want := "fatal: unable to access 'https://***@example.com/repo.git'"
+	if got != want {
+		t.Fatalf("firstLine redaction = %q, want %q", got, want)
+	}
+	long := firstLine(strings.Repeat("x", maxMessageSize+50))
+	if len(long) != maxMessageSize {
+		t.Fatalf("firstLine length = %d, want %d", len(long), maxMessageSize)
+	}
+}
+
+func TestParseEventsDropsOverlongLinesAndKeepsSubsequentEvents(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "events.jsonl")
+	content := strings.Join([]string{
+		`{"type":"thread.started","thread_id":"session-1"}`,
+		`{"type":"item.completed","item":{"type":"agent_message","text":"` + strings.Repeat("x", maxLogLine+100) + `"}}`,
+		`{"type":"item.completed","item":{"type":"agent_message","text":"after overlong"}}`,
+		`{"type":"error","message":"unterminated"}`,
+	}, "\n")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	session, log, err := parseEvents(path)
+	if err != nil {
+		t.Fatalf("parseEvents: %v", err)
+	}
+	if session != "session-1" {
+		t.Fatalf("session = %q", session)
+	}
+	if !strings.Contains(log, "after overlong") || !strings.Contains(log, "unterminated") {
+		t.Fatalf("log = %q", log)
+	}
+}
+
+func TestStartLockTracksWrapperLiveness(t *testing.T) {
+	f := newFixture(t)
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	script := "#!/bin/sh\ncat >/dev/null\nsleep 0.3\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(bin, "codex"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	view := f.start(t)
+	if !Active(f.runs, "acme", "widget", 7) {
+		t.Fatal("run is not active while wrapper holds the lock")
+	}
+	runDir := filepath.Join(f.runs, view.RunID)
+	waitForExit(t, runDir)
+	deadline := time.Now().Add(2 * time.Second)
+	for Active(f.runs, "acme", "widget", 7) {
+		if time.Now().After(deadline) {
+			t.Fatal("run stayed active after wrapper exited")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestGitOutputPreservesContextError(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := gitOutput(ctx, t.TempDir(), "status")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("gitOutput error = %v, want context.Canceled", err)
 	}
 }

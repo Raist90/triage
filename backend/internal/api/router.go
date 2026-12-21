@@ -38,18 +38,19 @@ var allowedOrigins = map[string]struct{}{
 
 // Server holds the dependencies handed to every handler.
 type Server struct {
-	rebaseDir   string
-	cfg         config.Config
-	cache       *cache.Cache
-	github      *github.Client
-	artifacts   *actions.Store
-	context     *contextstore.Store
-	checkpoints *checkpoint.Store
-	briefs      *briefstore.Store
-	worktrees   *worktree.Manager
-	mcp         *mcp.Service
-	token       [sha256.Size]byte
-	logger      *slog.Logger
+	rebaseDir    string
+	rebaseDirErr error
+	cfg          config.Config
+	cache        *cache.Cache
+	github       *github.Client
+	artifacts    *actions.Store
+	context      *contextstore.Store
+	checkpoints  *checkpoint.Store
+	briefs       *briefstore.Store
+	worktrees    *worktree.Manager
+	mcp          *mcp.Service
+	token        [sha256.Size]byte
+	logger       *slog.Logger
 }
 
 // NewServer builds the API server. token is the per-process bearer token; only
@@ -58,22 +59,20 @@ func NewServer(cfg config.Config, c *cache.Cache, gh *github.Client, artifacts *
 	if logger == nil {
 		logger = slog.Default()
 	}
-	rebaseDir, err := rebase.DefaultRunsDir()
-	if err != nil {
-		rebaseDir = ""
-	}
+	rebaseDir, rebaseErr := rebase.DefaultRunsDir()
 	s := &Server{
-		rebaseDir:   rebaseDir,
-		cfg:         cfg,
-		cache:       c,
-		github:      gh,
-		artifacts:   artifacts,
-		context:     contextStore,
-		checkpoints: checkpointStore,
-		briefs:      briefStore,
-		worktrees:   worktrees,
-		token:       sha256.Sum256([]byte(token)),
-		logger:      logger,
+		rebaseDir:    rebaseDir,
+		rebaseDirErr: rebaseErr,
+		cfg:          cfg,
+		cache:        c,
+		github:       gh,
+		artifacts:    artifacts,
+		context:      contextStore,
+		checkpoints:  checkpointStore,
+		briefs:       briefStore,
+		worktrees:    worktrees,
+		token:        sha256.Sum256([]byte(token)),
+		logger:       logger,
 	}
 	s.mcp = s.newMCPService()
 	return s

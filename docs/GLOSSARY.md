@@ -50,8 +50,9 @@ skill.
 
 - **Rebase run**: one background Codex session started from a conflicting PR.
   Codex rebases onto the PR's base branch and updates its head with a lease.
-  Triage reports whether the Codex process is running and how it exited; it does
-  not confirm the push.
+  Triage reports whether the Codex process is running and how it exited. When a
+  successful run exits and GitHub reports a different head commit, Triage shows
+  **Branch updated**.
 
 ## Platform
 

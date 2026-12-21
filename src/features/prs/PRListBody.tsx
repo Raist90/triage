@@ -12,7 +12,12 @@ import { useUIStore, type PRFilters } from "../../stores/ui";
 import { DeckRow } from "./DeckRow";
 import { DraftRow } from "./DraftRow";
 import { hasMergeConflicts, prKey, type Deck, type DeckBucketID } from "./deck";
-import { runLabel, useRebaseRuns } from "./useRebaseRun";
+import {
+  runForPR,
+  runLabel,
+  useRebaseExitRefresh,
+  useRebaseRuns,
+} from "./useRebaseRun";
 import { usePRListCursor } from "./usePRListCursor";
 
 type PRListBodyProps = {
@@ -68,19 +73,15 @@ export function PRListBody({
     .filter(({ pr }) => hasMergeConflicts(pr))
     .map(({ pr }) => pr);
   const rebaseQueries = useRebaseRuns(conflicting);
+  const rebaseRuns = rebaseQueries.map((rebaseQuery) => rebaseQuery.data?.run);
+  useRebaseExitRefresh(rebaseRuns);
   const rebaseByKey = new Map(
-    conflicting.map((pr, index) => [
-      prKey(pr),
-      rebaseQueries[index]?.data?.run,
-    ]),
+    conflicting.map((pr, index) => [prKey(pr), rebaseRuns[index]]),
   );
   const rebaseStatus = (pr: PR) => {
-    const run = rebaseByKey.get(prKey(pr));
-    return run &&
-      run.number === pr.number &&
-      run.repo.toLowerCase() === pr.repo.toLowerCase()
-      ? runLabel(run)
-      : undefined;
+    const run = runForPR(rebaseByKey.get(prKey(pr)), pr);
+    if (!run) return undefined;
+    return run.status === "running" ? runLabel(run) : undefined;
   };
   const scrollEdges = useScrollEdges(listRef);
   const live = !isLoading && !query.isError && visibleCount > 0;

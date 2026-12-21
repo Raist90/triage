@@ -1158,6 +1158,9 @@
             "format": "date-time",
             "type": "string"
           },
+          "headSHA": {
+            "type": "string"
+          },
           "log": {
             "type": "string"
           },
@@ -1194,10 +1197,14 @@
           "number",
           "branch",
           "baseBranch",
+          "headSHA",
           "status",
           "startedAt"
         ],
-        "type": "object"
+        "type": [
+          "object",
+          "null"
+        ]
       },
       "RepoCoverage": {
         "additionalProperties": false,

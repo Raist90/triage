@@ -12,12 +12,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -25,14 +27,16 @@ import (
 const (
 	maxLogLine     = 64 << 10
 	maxLogTail     = 8 << 10
+	maxEventsScan  = 1 << 20
 	maxMessageSize = 240
 )
 
 // Error codes returned to the API layer.
 const (
-	CodeHeadMoved = "head_moved"
-	CodeGitFailed = "git_failed"
-	CodeSpawn     = "spawn_failed"
+	CodeHeadMoved      = "head_moved"
+	CodeAlreadyRunning = "already_running"
+	CodeGitFailed      = "git_failed"
+	CodeSpawn          = "spawn_failed"
 )
 
 // Error is a classified runner failure with a message safe for the webview.
@@ -65,6 +69,7 @@ type View struct {
 	Number     int
 	Branch     string
 	BaseBranch string
+	HeadSHA    string
 	SessionID  string
 	Status     string
 	ExitCode   *int
@@ -135,6 +140,12 @@ func Start(ctx context.Context, in StartInput) (*View, error) {
 		return nil, &Error{Code: CodeGitFailed, Message: "A configured repository path is required."}
 	}
 
+	unlock := lockLaunch(launchKey(in))
+	defer unlock()
+	if Active(in.RunsDir, in.Owner, in.Repo, in.Number) {
+		return nil, &Error{Code: CodeAlreadyRunning, Message: "A rebase is already running for this pull request."}
+	}
+
 	Sweep(in.RunsDir, in.SourcePath)
 
 	if err := fetchBranches(ctx, in.SourcePath, in.Branch, in.BaseBranch); err != nil {
@@ -162,13 +173,27 @@ func Start(ctx context.Context, in StartInput) (*View, error) {
 	}
 
 	runDir := filepath.Join(in.RunsDir, runID)
+	var lockFile *os.File
 	cleanup := func() {
+		if lockFile != nil {
+			_ = lockFile.Close()
+			lockFile = nil
+		}
 		removeWorktree(in.SourcePath, worktreePath)
 		_ = os.RemoveAll(runDir)
 	}
 	if err := os.MkdirAll(runDir, 0o700); err != nil {
 		cleanup()
 		return nil, &Error{Code: CodeGitFailed, Message: "Could not create the rebase run directory."}
+	}
+	lockFile, err = os.OpenFile(filepath.Join(runDir, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		cleanup()
+		return nil, &Error{Code: CodeGitFailed, Message: "Could not create the rebase run lock."}
+	}
+	if err := syscall.Flock(int(lockFile.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		cleanup()
+		return nil, &Error{Code: CodeGitFailed, Message: "Could not lock the rebase run."}
 	}
 
 	owner, repo, _ := strings.Cut(in.Repo, "/")
@@ -193,10 +218,15 @@ func Start(ctx context.Context, in StartInput) (*View, error) {
 	cmd.Dir = runDir
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Env = allowedEnv()
+	cmd.ExtraFiles = []*os.File{lockFile}
 	if err := cmd.Start(); err != nil {
 		cleanup()
 		return nil, &Error{Code: CodeSpawn, Message: "Could not start the rebase runner: " + firstLine(err.Error())}
 	}
+	// The child holds the lock fd; close the parent copy so liveness tracks
+	// the wrapper even after a sidecar restart or PID reuse.
+	_ = lockFile.Close()
+	lockFile = nil
 	go func() { _ = cmd.Wait() }()
 
 	run := Run{
@@ -223,6 +253,7 @@ func Start(ctx context.Context, in StartInput) (*View, error) {
 		Number:     run.Number,
 		Branch:     run.Branch,
 		BaseBranch: run.BaseBranch,
+		HeadSHA:    run.HeadSHA,
 		Status:     "running",
 		StartedAt:  run.StartedAt,
 	}, nil
@@ -238,7 +269,7 @@ func Active(runsDir, owner, repo string, number int) bool {
 		if !samePR(entry.run, owner, repo, number) {
 			continue
 		}
-		if !hasExit(entry.dir) && alive(entry.run.PID) {
+		if !hasExit(entry.dir) && runAlive(entry.dir, entry.run.PID) {
 			return true
 		}
 	}
@@ -268,23 +299,100 @@ func Latest(runsDir, owner, repo string, number int) (*View, error) {
 	return buildView(newest.dir, newest.run)
 }
 
-// Sweep removes orphaned worktrees for runs whose wrapper is dead without an
-// exit file. The run stays on disk and reads as lost.
+// Sweep removes orphaned worktrees for finished or dead runs and prunes old
+// finished run directories, keeping the newest finished run per PR plus any
+// live run. Dead runs without an exit file stay on disk the first time and read
+// as lost until the next sweep.
 func Sweep(runsDir, sourcePath string) {
 	runs, err := readRuns(runsDir)
 	if err != nil {
 		return
 	}
 	cleanSource := filepath.Clean(sourcePath)
-	for _, entry := range runs {
-		if filepath.Clean(entry.run.SourcePath) != cleanSource {
-			continue
-		}
-		if hasExit(entry.dir) || alive(entry.run.PID) {
-			continue
-		}
-		removeWorktree(entry.run.SourcePath, entry.run.WorktreePath)
+	type group struct {
+		key     string
+		entries []runEntry
 	}
+	groups := map[string]*group{}
+	for _, entry := range runs {
+		live := !hasExit(entry.dir) && runAlive(entry.dir, entry.run.PID)
+		if hasExit(entry.dir) {
+			// The wrapper normally removed its worktree; retry a failed cleanup.
+			if filepath.Clean(entry.run.SourcePath) == cleanSource && worktreeExists(entry.run.WorktreePath) {
+				removeWorktree(entry.run.SourcePath, entry.run.WorktreePath)
+			}
+		} else if !live && filepath.Clean(entry.run.SourcePath) == cleanSource {
+			removeWorktree(entry.run.SourcePath, entry.run.WorktreePath)
+		}
+		key := strings.ToLower(entry.run.Owner + "/" + entry.run.Repo + "#" + strconv.Itoa(entry.run.Number))
+		g := groups[key]
+		if g == nil {
+			g = &group{key: key}
+			groups[key] = g
+		}
+		g.entries = append(g.entries, entry)
+	}
+	for _, g := range groups {
+		var newest *runEntry
+		for i := range g.entries {
+			entry := &g.entries[i]
+			if !hasExit(entry.dir) && runAlive(entry.dir, entry.run.PID) {
+				continue
+			}
+			if newest == nil || entry.run.StartedAt.After(newest.run.StartedAt) ||
+				(entry.run.StartedAt.Equal(newest.run.StartedAt) && entry.run.RunID > newest.run.RunID) {
+				newest = entry
+			}
+		}
+		for i := range g.entries {
+			entry := &g.entries[i]
+			if entry == newest || (!hasExit(entry.dir) && runAlive(entry.dir, entry.run.PID)) {
+				continue
+			}
+			if worktreeExists(entry.run.WorktreePath) {
+				removeWorktree(entry.run.SourcePath, entry.run.WorktreePath)
+			}
+			_ = os.RemoveAll(entry.dir)
+		}
+	}
+}
+
+// Clear removes finished run directories and their worktrees, leaving live
+// runs untouched. It backs the Settings clear-worktrees action.
+func Clear(runsDir string) (int, error) {
+	runs, err := readRuns(runsDir)
+	if err != nil {
+		return 0, err
+	}
+	removed := 0
+	active := false
+	for _, entry := range runs {
+		if !hasExit(entry.dir) && runAlive(entry.dir, entry.run.PID) {
+			active = true
+			continue
+		}
+		if worktreeExists(entry.run.WorktreePath) {
+			removeWorktree(entry.run.SourcePath, entry.run.WorktreePath)
+		}
+		if err := os.RemoveAll(entry.dir); err != nil {
+			return removed, err
+		}
+		removed++
+	}
+	if !active {
+		if err := os.RemoveAll(WorktreesRoot(runsDir)); err != nil {
+			return removed, err
+		}
+	}
+	return removed, nil
+}
+
+func worktreeExists(path string) bool {
+	if strings.TrimSpace(path) == "" {
+		return false
+	}
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 type runEntry struct {
@@ -330,6 +438,7 @@ func buildView(runDir string, run Run) (*View, error) {
 		Number:     run.Number,
 		Branch:     run.Branch,
 		BaseBranch: run.BaseBranch,
+		HeadSHA:    run.HeadSHA,
 		StartedAt:  run.StartedAt,
 	}
 	sessionID, eventsLog, err := parseEvents(filepath.Join(runDir, "events.jsonl"))
@@ -337,8 +446,8 @@ func buildView(runDir string, run Run) (*View, error) {
 		return nil, err
 	}
 	view.SessionID = sessionID
-	stderr, _ := os.ReadFile(filepath.Join(runDir, "stderr.log"))
-	view.Log = tail(eventsLog+string(stderr), maxLogTail)
+	stderr, _ := readTail(filepath.Join(runDir, "stderr.log"), maxLogTail)
+	view.Log = tail(eventsLog+stderr, maxLogTail)
 
 	exitPath := filepath.Join(runDir, "exit")
 	if info, statErr := os.Stat(exitPath); statErr == nil {
@@ -356,7 +465,7 @@ func buildView(runDir string, run Run) (*View, error) {
 		}
 		return view, nil
 	}
-	if alive(run.PID) {
+	if runAlive(runDir, run.PID) {
 		view.Status = "running"
 	} else {
 		view.Status = "lost"
@@ -369,7 +478,27 @@ func hasExit(runDir string) bool {
 	return err == nil
 }
 
-func alive(pid int) bool {
+// runAlive reports whether the run's wrapper still holds the run lock. Older
+// run directories without a lock fall back to the PID check.
+func runAlive(runDir string, pid int) bool {
+	lockPath := filepath.Join(runDir, "lock")
+	file, err := os.OpenFile(lockPath, os.O_RDWR, 0)
+	if err == nil {
+		defer file.Close()
+		err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err != nil {
+			return errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN)
+		}
+		_ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
+		return false
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return alivePID(pid)
+	}
+	return alivePID(pid)
+}
+
+func alivePID(pid int) bool {
 	if pid <= 0 {
 		return false
 	}
@@ -384,8 +513,43 @@ func parseEvents(path string) (string, string, error) {
 	}
 	defer file.Close()
 
+	info, err := file.Stat()
+	if err != nil {
+		return "", "", err
+	}
 	var sessionID string
+	// thread.started is the first event; read only that line for the session.
+	first := bufio.NewReaderSize(file, maxLogLine)
+	if line, readErr := first.ReadSlice('\n'); readErr == nil || errors.Is(readErr, io.EOF) {
+		sessionID = eventSessionID(line)
+	}
+
+	size := info.Size()
+	start := int64(0)
+	if size > maxEventsScan {
+		start = size - maxEventsScan
+		if _, err := file.Seek(start, io.SeekStart); err != nil {
+			return "", "", err
+		}
+		if _, err := bufio.NewReaderSize(file, maxLogLine).ReadSlice('\n'); err != nil && !errors.Is(err, io.EOF) {
+			return "", "", err
+		}
+	} else if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return "", "", err
+	}
+
 	var log strings.Builder
+	appendLog := func(text string) {
+		if log.Len() > 0 {
+			log.WriteByte('\n')
+		}
+		log.WriteString(text)
+		value := log.String()
+		if len(value) > maxLogTail {
+			log.Reset()
+			log.WriteString(value[len(value)-maxLogTail:])
+		}
+	}
 	reader := bufio.NewReaderSize(file, maxLogLine)
 	for {
 		line, readErr := reader.ReadSlice('\n')
@@ -399,26 +563,16 @@ func parseEvents(path string) (string, string, error) {
 			continue
 		}
 		if len(line) > 0 {
-			line = []byte(strings.TrimSpace(string(line)))
-			var event struct {
-				Type     string `json:"type"`
-				ThreadID string `json:"thread_id"`
-				Message  string `json:"message"`
-				Item     struct {
-					Type string `json:"type"`
-					Text string `json:"text"`
-				} `json:"item"`
-			}
-			if len(line) <= maxLogLine && json.Unmarshal(line, &event) == nil {
+			trimmed := []byte(strings.TrimSpace(string(line)))
+			var event eventLine
+			if len(trimmed) <= maxLogLine && json.Unmarshal(trimmed, &event) == nil {
 				switch {
 				case event.Type == "thread.started" && sessionID == "":
 					sessionID = event.ThreadID
 				case event.Type == "item.completed" && event.Item.Type == "agent_message":
-					log.WriteString(event.Item.Text)
-					log.WriteByte('\n')
+					appendLog(event.Item.Text)
 				case event.Type == "error":
-					log.WriteString(event.Message)
-					log.WriteByte('\n')
+					appendLog(event.Message)
 				}
 			}
 		}
@@ -427,6 +581,51 @@ func parseEvents(path string) (string, string, error) {
 		}
 	}
 	return sessionID, log.String(), nil
+}
+
+type eventLine struct {
+	Type     string `json:"type"`
+	ThreadID string `json:"thread_id"`
+	Message  string `json:"message"`
+	Item     struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	} `json:"item"`
+}
+
+func eventSessionID(line []byte) string {
+	trimmed := []byte(strings.TrimSpace(string(line)))
+	if len(trimmed) == 0 || len(trimmed) > maxLogLine {
+		return ""
+	}
+	var event eventLine
+	if json.Unmarshal(trimmed, &event) != nil || event.Type != "thread.started" {
+		return ""
+	}
+	return event.ThreadID
+}
+
+func readTail(path string, limit int64) (string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return "", err
+	}
+	size := info.Size()
+	if size > limit {
+		if _, err := file.Seek(size-limit, io.SeekStart); err != nil {
+			return "", err
+		}
+	}
+	data, err := io.ReadAll(io.LimitReader(file, limit))
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
 }
 
 func tail(value string, limit int) string {
@@ -498,10 +697,30 @@ func gitOutput(ctx context.Context, dir string, args ...string) (string, error) 
 		if detail == "" {
 			detail = firstLine(err.Error())
 		}
-		return "", errors.New(detail)
+		wrapped := err
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			wrapped = ctxErr
+		}
+		return "", &gitError{detail: detail, err: wrapped}
 	}
 	return strings.TrimSpace(string(out)), nil
 }
+
+// gitError keeps the underlying command/context error while exposing only the
+// sanitized one-line detail to the webview.
+type gitError struct {
+	detail string
+	err    error
+}
+
+func (e *gitError) Error() string {
+	if e.detail != "" {
+		return e.detail
+	}
+	return firstLine(e.err.Error())
+}
+
+func (e *gitError) Unwrap() error { return e.err }
 
 func removeWorktree(sourcePath, worktreePath string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -529,6 +748,20 @@ func validSHA(sha string) bool {
 		}
 	}
 	return true
+}
+
+var launchLocks sync.Map
+
+func launchKey(in StartInput) string {
+	return strings.ToLower(filepath.Clean(in.RunsDir)) + "|" +
+		strings.ToLower(in.Owner) + "/" + strings.ToLower(in.Repo) + "|" + strconv.Itoa(in.Number)
+}
+
+func lockLaunch(key string) func() {
+	lock, _ := launchLocks.LoadOrStore(key, &sync.Mutex{})
+	mu := lock.(*sync.Mutex)
+	mu.Lock()
+	return mu.Unlock
 }
 
 func allowedEnv() []string {

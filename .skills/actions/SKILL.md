@@ -99,7 +99,8 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   corrected. A new head rewrites the brief directory and removes the old head
   directory. The server never stages, commits, pushes or checks out code
   elsewhere. `Settings → Clear worktrees` removes the whole worktree tree,
-  prunes registrations and clears the brief root.
+  prunes registrations, clears the brief root and removes finished
+  `~/.triage/rebase-runs` directories and their rebase worktrees.
 - **Context.** `internal/contextstore` stores ordered entries at
   `~/.triage/context/<owner>/<repo>/<number>.json` (mode `0600`, atomic writes).
   IDs are assigned `C1`, `C2`, ... in order; existing IDs stay stable and the

@@ -82,6 +82,7 @@ export function SettingsDialog({ open, config, onClose }: SettingsDialogProps) {
     setMessage(null);
     try {
       const result = await clearWorktrees();
+      await queryClient.invalidateQueries({ queryKey: ["rebase-run"] });
       setMessage(
         `Cleared ${result.cleared} worktree${result.cleared === 1 ? "" : "s"}.`,
       );

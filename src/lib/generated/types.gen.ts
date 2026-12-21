@@ -440,6 +440,7 @@ export type RebaseRunView = {
   branch: string;
   exitCode?: number;
   finishedAt?: string;
+  headSHA: string;
   log?: string;
   number: number;
   repo: string;
@@ -447,7 +448,7 @@ export type RebaseRunView = {
   sessionID?: string;
   startedAt: string;
   status: "running" | "succeeded" | "failed" | "lost";
-};
+} | null;
 
 export type RepoCoverage = {
   repo: string;

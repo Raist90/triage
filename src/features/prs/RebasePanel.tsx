@@ -7,10 +7,10 @@ import { cx } from "../../lib/cx";
 import type { Config, PR } from "../../lib/types";
 import { hasMergeConflicts } from "./deck";
 import {
-  invalidateRebasedPR,
   rebaseKey,
   runForPR,
   runLabel,
+  useRebaseExitRefresh,
   useRebaseRun,
 } from "./useRebaseRun";
 
@@ -18,10 +18,16 @@ export function RebasePanel({ pr }: { pr: PR }) {
   const client = useQueryClient();
   const query = useRebaseRun(pr.repo, pr.number, true);
   const run = runForPR(query.data?.run, pr);
+  useRebaseExitRefresh([query.data?.run]);
   const running = run?.status === "running";
   const succeeded = run?.status === "succeeded";
+  const updated =
+    succeeded &&
+    run.headSHA !== "" &&
+    pr.headSHA !== "" &&
+    run.headSHA !== pr.headSHA;
   const failed = run?.status === "failed";
-  const busy = query.data?.run?.status === "running";
+  const busy = running;
   const hasRepoPath = client
     .getQueryData<Config>(["config"])
     ?.repos.some(
@@ -52,19 +58,6 @@ export function RebasePanel({ pr }: { pr: PR }) {
       }),
   });
 
-  const startedAt = run?.startedAt;
-  const status = run?.status;
-  useEffect(() => {
-    if (!startedAt || !status || status === "running") return;
-    invalidateRebasedPR(client, pr.repo, pr.number);
-    // Let GitHub search catch up before refreshing the deck.
-    const timer = window.setTimeout(
-      () => void client.invalidateQueries({ queryKey: ["prs"] }),
-      1500,
-    );
-    return () => window.clearTimeout(timer);
-  }, [client, pr.repo, pr.number, startedAt, status]);
-
   if (!run && !eligible) return null;
 
   const Icon = running ? LoaderCircle : succeeded ? Check : AlertCircle;
@@ -87,11 +80,13 @@ export function RebasePanel({ pr }: { pr: PR }) {
           >
             <Icon
               aria-hidden
-              className={cx("size-3", running && "motion-safe:animate-spin")}
+              className={cx("size-3.5", running && "motion-safe:animate-spin")}
             />
           </span>
           <h2 aria-live="polite" className="text-ui font-medium text-fg">
-            {runLabel(run) ?? `Merge conflicts with ${pr.baseBranch}`}
+            {updated
+              ? "Branch updated"
+              : (runLabel(run) ?? `Merge conflicts with ${pr.baseBranch}`)}
           </h2>
           <code className="max-w-full truncate rounded-sm border border-line bg-canvas px-1 text-meta text-fg-muted">
             {run?.branch ?? pr.branch} → {run?.baseBranch ?? pr.baseBranch}
@@ -104,20 +99,25 @@ export function RebasePanel({ pr }: { pr: PR }) {
           {run
             ? running
               ? "Codex is rebasing in the background. You can open another PR."
-              : succeeded
-                ? "Codex exited successfully. Refresh the PR to see GitHub's result."
-                : failed
-                  ? run.exitCode !== undefined
-                    ? `Codex exited with code ${run.exitCode}.`
-                    : "Codex exited unsuccessfully."
-                  : "The runner stopped without recording an exit code."
+              : updated
+                ? `GitHub reports a new head commit. ${run.headSHA.slice(
+                    0,
+                    7,
+                  )} → ${pr.headSHA.slice(0, 7)}`
+                : succeeded
+                  ? "Codex exited successfully. GitHub still reports the original head commit."
+                  : failed
+                    ? run.exitCode !== undefined
+                      ? `Codex exited with code ${run.exitCode}.`
+                      : "Codex exited unsuccessfully."
+                    : "Codex stopped without recording an exit code."
             : "Codex will rebase onto the base branch, resolve conflicts, and force-push the PR head with a lease. It runs with your local Git access."}
         </p>
         {running ? <div className="h-0.5 shimmer rounded-sm bg-line" /> : null}
         {run ? (
           <details key={run.startedAt} className="text-meta text-fg-muted">
             <summary className="cursor-pointer hover:text-fg">
-              Job details
+              Rebase run details
             </summary>
             {run.sessionID ? (
               <p className="mt-2 wrap-anywhere">
@@ -130,7 +130,7 @@ export function RebasePanel({ pr }: { pr: PR }) {
           </details>
         ) : (
           <p className="text-meta text-fg-faint">
-            Runner <code>Codex · GPT-6.2 Sol</code>
+            Codex <code>GPT-6.2 Sol</code>
           </p>
         )}
         {action.error || query.error ? (
@@ -151,7 +151,7 @@ export function RebasePanel({ pr }: { pr: PR }) {
             disabled={!query.data || busy || action.isPending}
             onClick={() => action.mutate()}
           >
-            <GitPullRequest aria-hidden className="size-3" />
+            <GitPullRequest aria-hidden className="size-3.5" />
             {busy
               ? "Rebase running"
               : run
