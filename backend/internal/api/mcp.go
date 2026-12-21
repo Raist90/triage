@@ -56,6 +56,19 @@ func (s *Server) newMCPService() *mcp.Service {
 		Handler: s.mcpGetDiff,
 	})
 	service.Register(mcp.Tool{
+		Name:        "list_findings",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: true},
+		Description: "List active review findings, and the entries the user dismissed, for the current or latest review with the effective verdict. The user dismissed the `dismissed` entries; the harness must skip them. Read-only: no tool sets or clears a dismissal.",
+		InputSchema: objectSchema(
+			map[string]any{
+				"repo":   stringSchema("Tracked owner/name repository."),
+				"number": integerSchema("Pull request number."),
+			},
+			"repo", "number",
+		),
+		Handler: s.mcpListFindings,
+	})
+	service.Register(mcp.Tool{
 		Name:        "start_review",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: true, OpenWorldHint: true},
 		Description: "Ensure the PR worktree at the current head, write the untrusted brief sections under a Triage-owned brief directory, and return the versioned guide, effort and section manifest.",

@@ -103,13 +103,14 @@ type prArgs struct {
 }
 
 type mcpReviewSummary struct {
-	Status       string         `json:"status" enum:"current,stale"`
-	SHA          string         `json:"sha"`
-	CreatedAt    time.Time      `json:"createdAt"`
-	Signature    string         `json:"signature,omitempty"`
-	Origin       string         `json:"origin,omitempty"`
-	Verdict      review.Verdict `json:"verdict"`
-	FindingCount int            `json:"findingCount"`
+	Status         string         `json:"status" enum:"current,stale"`
+	SHA            string         `json:"sha"`
+	CreatedAt      time.Time      `json:"createdAt"`
+	Signature      string         `json:"signature,omitempty"`
+	Origin         string         `json:"origin,omitempty"`
+	Verdict        review.Verdict `json:"verdict"`
+	FindingCount   int            `json:"findingCount"`
+	DismissedCount int            `json:"dismissedCount"`
 }
 
 type mcpGetPRResult struct {
@@ -169,14 +170,98 @@ func reviewSummary(status string, artifact *actions.Artifact) *mcpReviewSummary 
 		return nil
 	}
 	return &mcpReviewSummary{
-		Status:       status,
-		SHA:          artifact.SHA,
-		CreatedAt:    artifact.CreatedAt,
-		Signature:    artifact.Signature,
-		Origin:       artifact.Origin,
-		Verdict:      artifact.Review.Verdict,
-		FindingCount: len(artifact.Review.Findings),
+		Status:         status,
+		SHA:            artifact.SHA,
+		CreatedAt:      artifact.CreatedAt,
+		Signature:      artifact.Signature,
+		Origin:         artifact.Origin,
+		Verdict:        review.EffectiveVerdict(*artifact.Review),
+		FindingCount:   len(review.ActiveFindings(*artifact.Review)),
+		DismissedCount: len(review.DismissedFindings(*artifact.Review)),
 	}
+}
+
+type mcpDismissedFinding struct {
+	ID       string          `json:"id"`
+	File     string          `json:"file"`
+	Line     int             `json:"line"`
+	Severity review.Severity `json:"severity" enum:"blocking,warning,nitpick,praise"`
+	Category review.Category `json:"category" enum:"security,correctness,design,architecture,conventions,tests"`
+	Title    string          `json:"title"`
+}
+
+type mcpListFindingsResult struct {
+	Repo      string                `json:"repo"`
+	Number    int                   `json:"number"`
+	HeadSHA   string                `json:"headSHA"`
+	ReviewSHA string                `json:"reviewSHA"`
+	Status    string                `json:"status" enum:"current,stale"`
+	Verdict   review.Verdict        `json:"verdict"`
+	Findings  []review.Finding      `json:"findings"`
+	Dismissed []mcpDismissedFinding `json:"dismissed"`
+}
+
+// mcpListFindings serves the read-only list_findings tool. It resolves the
+// current review for the head, or the latest stale one, and returns active
+// findings beside the entries the user dismissed. No tool writes the flag.
+func (s *Server) mcpListFindings(ctx context.Context, raw json.RawMessage) (any, error) {
+	var args prArgs
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return nil, mcp.Errorf("invalid_input", "invalid list_findings arguments")
+	}
+	tracked, err := s.trackedRepo(args.Repo)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.requireNumber(args.Number); err != nil {
+		return nil, err
+	}
+	if s.github == nil {
+		return nil, mcp.Errorf("github_error", "GitHub is not configured")
+	}
+	if s.artifacts == nil {
+		return nil, mcp.Errorf("internal_error", "artifact store is not configured")
+	}
+	pr, err := s.prMetadata(ctx, tracked.Owner, tracked.Name, args.Number, false)
+	if err != nil {
+		return nil, mcpToolError(s.providerError(err))
+	}
+	if pr.HeadSHA == "" {
+		return nil, mcp.Errorf("github_error", "GitHub did not report the head commit")
+	}
+	artifact, stale, found := s.artifacts.Resolve(tracked.Owner, tracked.Name, args.Number, pr.HeadSHA, "review")
+	if !found || artifact == nil || artifact.Review == nil {
+		return nil, mcp.Errorf("not_found", "no review artifact for this pull request")
+	}
+	status := "current"
+	if stale {
+		status = "stale"
+	}
+	dismissed := make([]mcpDismissedFinding, 0, len(artifact.Review.Findings))
+	for _, finding := range review.DismissedFindings(*artifact.Review) {
+		dismissed = append(dismissed, mcpDismissedFinding{
+			ID:       finding.ID,
+			File:     finding.File,
+			Line:     finding.Line,
+			Severity: finding.Severity,
+			Category: finding.Category,
+			Title:    finding.Title,
+		})
+	}
+	active := review.ActiveFindings(*artifact.Review)
+	if active == nil {
+		active = []review.Finding{}
+	}
+	return mcpListFindingsResult{
+		Repo:      tracked.Owner + "/" + tracked.Name,
+		Number:    args.Number,
+		HeadSHA:   pr.HeadSHA,
+		ReviewSHA: artifact.SHA,
+		Status:    status,
+		Verdict:   review.EffectiveVerdict(*artifact.Review),
+		Findings:  active,
+		Dismissed: dismissed,
+	}, nil
 }
 
 type mcpDiffResult struct {
