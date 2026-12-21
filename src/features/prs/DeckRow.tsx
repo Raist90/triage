@@ -1,3 +1,5 @@
+import { ChevronDown, Layers } from "lucide-react";
+import type { MouseEvent } from "react";
 import { cx } from "../../lib/cx";
 import { formatRelative } from "../../lib/time";
 import {
@@ -20,7 +22,11 @@ type DeckRowProps = {
   bucket: DeckBucketID;
   /** Show the repo name only when the list spans repositories. */
   showRepo: boolean;
-  onPick: () => void;
+  /** Linked-group membership when this row is an anchor or child. */
+  group?: { key: string; count: number; expanded: boolean };
+  collapsedAnchor?: boolean;
+  child?: boolean;
+  onClick: (event: MouseEvent<HTMLDivElement>) => void;
 };
 
 const RAIL: Record<string, string> = {
@@ -37,7 +43,10 @@ export function DeckRow({
   tab,
   bucket,
   showRepo,
-  onPick,
+  group,
+  collapsedAnchor = false,
+  child = false,
+  onClick,
 }: DeckRowProps) {
   const dim = !selected && isDim(pr, tab, bucket);
 
@@ -46,9 +55,14 @@ export function DeckRow({
       id={optionId}
       role="option"
       aria-selected={selected}
-      onClick={onPick}
+      aria-expanded={group ? group.expanded : undefined}
+      data-group-key={group?.key}
+      data-collapsed-anchor={collapsedAnchor ? "true" : undefined}
+      data-linked-child={child ? "true" : undefined}
+      onClick={onClick}
       className={cx(
         "group relative grid h-13 w-full cursor-default grid-cols-[minmax(0,1fr)_auto] content-center gap-x-3 gap-y-1 rounded-sm pr-2 pl-3 text-left transition-colors duration-120",
+        child && "linked-frame-child",
         "before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full",
         selected
           ? "row-selected"
@@ -92,6 +106,27 @@ export function DeckRow({
         >
           {reasonFor(pr, tab)}
         </span>
+        {group ? (
+          <span
+            data-linked-toggle="true"
+            title={
+              group.expanded
+                ? "Collapse linked pull requests"
+                : "Expand linked pull requests"
+            }
+            className="ml-auto inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[color-mix(in_oklab,var(--color-accent)_28%,var(--color-line-strong))] bg-[color-mix(in_oklab,var(--color-accent)_9%,var(--color-surface))] px-1 font-mono text-micro whitespace-nowrap text-fg-body transition-colors hover:border-[color-mix(in_oklab,var(--color-accent)_55%,var(--color-line-strong))] hover:bg-[color-mix(in_oklab,var(--color-accent)_15%,var(--color-surface))]"
+          >
+            <Layers className="size-3 text-accent" aria-hidden />
+            <span>{group.count} linked</span>
+            <ChevronDown
+              className={cx(
+                "size-3 text-fg-muted transition-transform",
+                group.expanded && "rotate-180",
+              )}
+              aria-hidden
+            />
+          </span>
+        ) : null}
       </span>
     </div>
   );

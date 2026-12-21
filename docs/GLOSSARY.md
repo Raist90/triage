@@ -19,6 +19,10 @@ skill.
   diff and review bar.
 - **Context**: stored context entries, or the PR body when none exist, shown in
   the Context row.
+- **Linked PRs**: open PRs in My PRs connected by a same-repo parent-branch
+  pair. Connected rows fold into one linked PR group; the **anchor** is the
+  member first in Deck order and sits in its own bucket with a member-count
+  pill. Other members keep their own reason, dimming and severity rail.
 
 ## Review
 

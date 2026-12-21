@@ -473,3 +473,199 @@ describe("PRList", () => {
     ).toBeDefined();
   });
 });
+
+describe("PRList linked groups", () => {
+  const mergeable = {
+    author: "viewer",
+    reviewState: "none" as const,
+    checkStatus: "success" as const,
+    mergeable: "mergeable" as const,
+    mergeStateStatus: "clean" as const,
+  };
+  const anchor = makePR({
+    repo: "acme/api",
+    number: 130,
+    title: "Anchor change",
+    updatedAt: "2026-06-15T12:00:00Z",
+    ...mergeable,
+  });
+  const child = makePR({
+    repo: "acme/api",
+    number: 129,
+    title: "Child change",
+    updatedAt: "2026-06-15T11:00:00Z",
+    ...mergeable,
+  });
+  const grandchild = makePR({
+    repo: "acme/web",
+    number: 214,
+    title: "Web consumer",
+    updatedAt: "2026-06-15T10:00:00Z",
+    ...mergeable,
+  });
+  const linkedResponse = (
+    prs = [anchor, child, grandchild],
+  ): PRListResponse => ({
+    prs,
+    viewer: { login: "viewer", name: "Viewer" },
+    ownerSummaries: Object.fromEntries(
+      prs.map((pr) => [
+        `${pr.repo.toLowerCase()}#${pr.number}`,
+        { progress: { status: "current" as const } },
+      ]),
+    ),
+    dependencies: {
+      "acme/api#129": [{ repo: "acme/api", number: 130, state: "open" }],
+      "acme/web#214": [{ repo: "acme/api", number: 129, state: "open" }],
+    },
+  });
+
+  function mockList(response: PRListResponse) {
+    getPRs.mockImplementation(async () => response);
+  }
+
+  function renderMine() {
+    return renderWithQuery(
+      <PRList tabID="mine" tabLabel="My PRs" repo={null} />,
+    );
+  }
+
+  test("a collapsed group renders its anchor, pill and stacked edge", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("listbox");
+    const rows = screen.getAllByRole("option");
+    expect(rows).toHaveLength(1);
+    expect(rows[0].textContent).toContain("Anchor change");
+    expect(rows[0].textContent).toContain("3 linked");
+    expect(rows[0].getAttribute("aria-expanded")).toBe("false");
+    expect(rows[0].closest(".linked-frame-collapsed")).not.toBeNull();
+    const bucket = rows[0].closest("section");
+    expect(within(bucket as HTMLElement).getByText("1")).toBeDefined();
+    expect(useUIStore.getState().selectedPR).toBeNull();
+  });
+
+  test("clicking the collapsed row expands and selects the anchor", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("listbox");
+    fireEvent.click(screen.getAllByRole("option")[0]);
+
+    const rows = screen.getAllByRole("option");
+    expect(rows).toHaveLength(3);
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining("Anchor change"),
+      expect.stringContaining("Child change"),
+      expect.stringContaining("Web consumer"),
+    ]);
+    expect(rows[0].getAttribute("aria-expanded")).toBe("true");
+    expect(rows[0].closest(".linked-frame-expanded")).not.toBeNull();
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+  });
+
+  test("the pill toggles expansion without changing selection", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("listbox");
+    const pill = screen.getByText("3 linked");
+    fireEvent.click(pill);
+    expect(screen.getAllByRole("option")).toHaveLength(3);
+    expect(useUIStore.getState().selectedPR).toBeNull();
+
+    fireEvent.click(screen.getByText("3 linked"));
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    expect(useUIStore.getState().selectedPR).toBeNull();
+  });
+
+  test("selecting a child then collapsing moves selection to the anchor", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("listbox");
+    fireEvent.click(screen.getAllByRole("option")[0]);
+    fireEvent.click(screen.getByText("Child change"));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
+
+    fireEvent.click(screen.getByText("3 linked"));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+  });
+
+  test("a selected child on mount keeps its group expanded", async () => {
+    useUIStore.setState({
+      selectedPR: "acme/api#129",
+      detailOpen: true,
+      activeTabID: "mine",
+    });
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("listbox");
+    expect(screen.getAllByRole("option")).toHaveLength(3);
+    expect(screen.getByText("Child change")).toBeDefined();
+  });
+
+  test("keyboard cursor skips hidden members and arrows expand and collapse", async () => {
+    const other = makePR({
+      repo: "acme/worker",
+      number: 8,
+      title: "Unrelated change",
+      updatedAt: "2026-06-15T09:00:00Z",
+    });
+    // Another row so moving past the collapsed group has somewhere to land.
+    mockList(linkedResponse([...linkedResponse().prs, other]));
+    renderMine();
+    await screen.findByRole("listbox");
+    const listbox = screen.getByRole("listbox");
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+
+    fireEvent.keyDown(listbox, { key: "j" });
+    expect(listbox.getAttribute("aria-activedescendant")).toBe(
+      screen.getAllByRole("option")[1].id,
+    );
+
+    fireEvent.keyDown(listbox, { key: "k" });
+    expect(listbox.getAttribute("aria-activedescendant")).toBe(
+      screen.getAllByRole("option")[0].id,
+    );
+    fireEvent.keyDown(listbox, { key: "ArrowRight" });
+    expect(screen.getAllByRole("option")).toHaveLength(4);
+    expect(useUIStore.getState().selectedPR).toBeNull();
+
+    fireEvent.keyDown(listbox, { key: "ArrowLeft" });
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+  });
+
+  test("Enter on a collapsed anchor expands and selects it", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("listbox");
+    const listbox = screen.getByRole("listbox");
+    fireEvent.keyDown(listbox, { key: "Enter" });
+    expect(screen.getAllByRole("option")).toHaveLength(3);
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+  });
+
+  test("a refreshed membership starts collapsed under its new key", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("listbox");
+    fireEvent.click(screen.getByText("3 linked"));
+    expect(screen.getAllByRole("option")).toHaveLength(3);
+
+    const newAnchor = makePR({
+      ...child,
+      title: "Child change",
+      ...mergeable,
+    });
+    getPRs.mockImplementation(async () => ({
+      ...linkedResponse([newAnchor, grandchild]),
+      dependencies: {
+        "acme/web#214": [{ repo: "acme/api", number: 129, state: "open" }],
+      },
+    }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(1));
+    expect(screen.getAllByRole("option")[0].textContent).toContain("2 linked");
+  });
+});

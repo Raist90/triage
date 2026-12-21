@@ -29,6 +29,7 @@ export type {
   OkResponse as HealthResponse,
   Pr as PR,
   PrDetailResponse as PRDetailResponse,
+  PrListDependency as PRListDependency,
   PublishDraftResponse as ReviewDraftResponse,
   RepoView,
   Response as PRDiffResponse,

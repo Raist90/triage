@@ -77,11 +77,21 @@ export function PRList({ tabID, tabLabel, repo }: PRListProps) {
   const deck = useMemo(
     () =>
       buildDeck(
-        withOwnerSummaries(visible, query.data?.ownerSummaries),
+        withOwnerSummaries(
+          visible,
+          query.data?.ownerSummaries,
+          query.data?.dependencies,
+        ),
         tabID,
         viewer,
       ),
-    [visible, tabID, viewer, query.data?.ownerSummaries],
+    [
+      visible,
+      tabID,
+      viewer,
+      query.data?.ownerSummaries,
+      query.data?.dependencies,
+    ],
   );
   const chips = useMemo(() => filterChips(prs, filters), [prs, filters]);
 
@@ -220,6 +230,7 @@ export function PRList({ tabID, tabLabel, repo }: PRListProps) {
         tabID={tabID}
         tabLabel={tabLabel}
         repo={repo}
+        viewer={viewer}
         selectedPR={selectedPR}
         onPick={pickPR}
         onRetry={() => void query.refetch()}
