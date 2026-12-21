@@ -1,8 +1,14 @@
 import { Sparkles } from "lucide-react";
+import { useState } from "react";
+import { Button } from "../../../components/ui";
 import { cx } from "../../../lib/cx";
 import { formatAgo } from "../../../lib/time";
 import type { ReviewFinding, ReviewSeverity } from "../../../lib/types";
 import { FindingCategoryTag } from "../review/FindingCategoryTag";
+import {
+  liveFindingComment,
+  publishedFindingTitle,
+} from "../review/reviewState";
 import { useReviewFindings } from "./ReviewFindingsContext";
 
 const SEVERITY_TAG: Record<ReviewSeverity, string> = {
@@ -20,32 +26,99 @@ const SEVERITY_RAIL: Record<ReviewSeverity, string> = {
   praise: "border-l-accent",
 };
 
+const DISMISSED_TAG =
+  "inline-flex h-4.5 shrink-0 items-center rounded-sm border border-line px-1 font-mono text-micro text-fg-muted";
+
 /**
- * One review finding rendered under the line it cites.
+ * One review finding rendered under the line it cites. A dismissed finding
+ * collapses to one quiet row; Show expands the full muted thread with Hide and
+ * Restore. Expansion is local UI state and resets with the thread.
  */
 export function FindingThread({ finding }: { finding: ReviewFinding }) {
-  const { artifact } = useReviewFindings();
+  const { artifact, comments, dismissal } = useReviewFindings();
+  const [expanded, setExpanded] = useState(false);
   const when = artifact ? formatAgo(artifact.createdAt) : "";
+  const published = comments
+    ? liveFindingComment(comments, finding.id)
+    : undefined;
+  const pending = dismissal?.pendingID === finding.id;
+  const error =
+    dismissal?.error?.findingID === finding.id ? dismissal.error.message : null;
+  const dismissTitle = published
+    ? publishedFindingTitle(published)
+    : "Dismiss finding";
+  const dismissDisabled = published !== undefined || pending || !dismissal;
+  const restoreDisabled = pending || !dismissal;
 
+  if (finding.dismissed && !expanded) {
+    return (
+      <div
+        data-finding-id={finding.id}
+        className="border-l-2 border-dashed border-l-line-strong px-3 py-1"
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full border border-line text-fg-faint">
+            <Sparkles className="size-3" aria-hidden />
+          </span>
+          <span className={DISMISSED_TAG}>Dismissed</span>
+          <span className="min-w-0 flex-1 truncate text-meta text-fg-faint">
+            {finding.title}
+          </span>
+          {when ? (
+            <span className="shrink-0 font-mono text-micro text-fg-faint">
+              {when}
+            </span>
+          ) : null}
+          <Button variant="ghost" onClick={() => setExpanded(true)}>
+            Show
+          </Button>
+          <Button
+            variant="ghost"
+            disabled={restoreDisabled}
+            title="Restore finding"
+            onClick={() => dismissal?.setDismissed(finding.id, false)}
+          >
+            Restore
+          </Button>
+        </div>
+        {error ? (
+          <p role="alert" className="mt-1 text-meta text-danger">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
+  const dismissed = finding.dismissed === true;
   return (
     <div
       data-finding-id={finding.id}
       className={cx(
         "border-l-2 px-3 py-2",
-        SEVERITY_RAIL[finding.severity] ?? "border-l-line-strong",
+        dismissed
+          ? "border-l-line"
+          : (SEVERITY_RAIL[finding.severity] ?? "border-l-line-strong"),
       )}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full border border-line text-fg-faint">
           <Sparkles className="size-3" aria-hidden />
         </span>
-        <span className="text-meta font-medium text-fg-body">
+        <span
+          className={cx(
+            "text-meta font-medium",
+            dismissed ? "text-fg-muted" : "text-fg-body",
+          )}
+        >
           triage review
         </span>
         <span
           className={cx(
             "inline-flex h-4.5 shrink-0 items-center rounded-sm border px-1 font-mono text-micro",
-            SEVERITY_TAG[finding.severity] ?? "border-line text-fg-faint",
+            dismissed
+              ? "border-line text-fg-muted"
+              : (SEVERITY_TAG[finding.severity] ?? "border-line text-fg-faint"),
           )}
         >
           {finding.severity}
@@ -56,20 +129,62 @@ export function FindingThread({ finding }: { finding: ReviewFinding }) {
             no exact line
           </span>
         )}
+        {dismissed ? <span className={DISMISSED_TAG}>Dismissed</span> : null}
         {when ? (
           <span className="ml-auto shrink-0 font-mono text-micro text-fg-faint">
             {when}
           </span>
         ) : null}
+        {dismissed ? (
+          <>
+            <Button variant="ghost" onClick={() => setExpanded(false)}>
+              Hide
+            </Button>
+            <Button
+              variant="ghost"
+              disabled={restoreDisabled}
+              title="Restore finding"
+              onClick={() => dismissal?.setDismissed(finding.id, false)}
+            >
+              Restore
+            </Button>
+          </>
+        ) : (
+          <Button
+            variant="ghost"
+            disabled={dismissDisabled}
+            title={dismissTitle}
+            onClick={() => dismissal?.setDismissed(finding.id, true)}
+          >
+            Dismiss
+          </Button>
+        )}
       </div>
 
-      <h3 className="mt-1 text-ui font-medium text-fg">{finding.title}</h3>
+      <h3
+        className={cx(
+          "mt-1 text-ui font-medium",
+          dismissed ? "text-fg-muted" : "text-fg",
+        )}
+      >
+        {finding.title}
+      </h3>
       <p className="mt-1 max-w-[72ch] text-meta leading-4.5 text-fg-muted">
         {finding.claim}
       </p>
       {finding.suggestion ? (
-        <p className="mt-1 max-w-[72ch] text-meta leading-4.5 text-fg-body">
+        <p
+          className={cx(
+            "mt-1 max-w-[72ch] text-meta leading-4.5",
+            dismissed ? "text-fg-muted" : "text-fg-body",
+          )}
+        >
           {finding.suggestion}
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="mt-1 text-meta text-danger">
+          {error}
         </p>
       ) : null}
     </div>

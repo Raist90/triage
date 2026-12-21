@@ -4,6 +4,7 @@ import type {
   Checkpoint,
   CheckpointStatus,
   Config,
+  FindingDismissalResponse,
   HealthResponse,
   InvalidateCacheResponse,
   PRCommentsResponse,
@@ -30,7 +31,7 @@ class ApiError extends Error {
 }
 
 type RequestOptions = {
-  method?: "GET" | "POST" | "DELETE";
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
   /** JSON request body; sent as `application/json`. */
   body?: unknown;
   /** `/health` is the one route that does not require the bearer token. */
@@ -267,6 +268,22 @@ export function discardReviewDraft({
   return request<{ cleared: number }>(`${prPath(repo, number)}/review/draft`, {
     method: "DELETE",
   });
+}
+
+/** Dismiss or restore one finding in the current head's review artifact. */
+export function setFindingDismissed({
+  repo,
+  number,
+  findingID,
+  dismissed,
+}: PROptions & {
+  findingID: string;
+  dismissed: boolean;
+}): Promise<FindingDismissalResponse> {
+  return request<FindingDismissalResponse>(
+    `${prPath(repo, number)}/review/findings/${encodeURIComponent(findingID)}`,
+    { method: "PATCH", body: { dismissed } },
+  );
 }
 
 export function getArtifact({

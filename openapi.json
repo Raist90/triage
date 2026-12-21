@@ -590,6 +590,10 @@
           "claim": {
             "type": "string"
           },
+          "dismissed": {
+            "description": "The user dismissed this finding for this review head",
+            "type": "boolean"
+          },
           "endLine": {
             "format": "int64",
             "type": "integer"
@@ -1420,6 +1424,38 @@
           "orphan",
           "binary",
           "total"
+        ],
+        "type": "object"
+      },
+      "SetFindingDismissedRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "dismissed": {
+            "description": "true to dismiss the finding, false to restore it",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "dismissed"
+        ],
+        "type": "object"
+      },
+      "SetFindingDismissedResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "dismissed": {
+            "type": "boolean"
+          },
+          "findingID": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "findingID",
+          "dismissed"
         ],
         "type": "object"
       },
@@ -2898,6 +2934,93 @@
           }
         },
         "summary": "Publish review findings as one pending review on GitHub",
+        "tags": [
+          "prs"
+        ]
+      }
+    },
+    "/pr/{owner}/{repo}/{number}/review/findings/{findingID}": {
+      "patch": {
+        "operationId": "set-finding-dismissed",
+        "parameters": [
+          {
+            "description": "Repository owner",
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "description": "Repository owner",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Repository name",
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "description": "Repository name",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Pull request number",
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "description": "Pull request number",
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Review finding id such as F3",
+            "in": "path",
+            "name": "findingID",
+            "required": true,
+            "schema": {
+              "description": "Review finding id such as F3",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetFindingDismissedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetFindingDismissedResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Dismiss or restore one review finding for the current head",
         "tags": [
           "prs"
         ]
