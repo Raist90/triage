@@ -15,7 +15,6 @@ import { parsePRKey } from "./lib/pr";
 import { useWindowFullscreen } from "./lib/useWindowFullscreen";
 import { PRDetail } from "./features/prs/PRDetail";
 import { PRList } from "./features/prs/PRList";
-import { useRebaseUpdates } from "./features/prs/useRebaseRun";
 import { useUIStore } from "./stores/ui";
 
 export function App() {
@@ -23,7 +22,6 @@ export function App() {
   const healthQuery = useQuery({ queryKey: ["health"], queryFn: getHealth });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const windowFullscreen = useWindowFullscreen();
-  useRebaseUpdates();
 
   const selectedRepo = useUIStore((state) => state.selectedRepo);
   const selectRepo = useUIStore((state) => state.selectRepo);

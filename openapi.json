@@ -1133,12 +1133,15 @@
         "additionalProperties": false,
         "properties": {
           "run": {
-            "$ref": "#/components/schemas/RebaseRun"
+            "$ref": "#/components/schemas/RebaseRunView"
           }
         },
+        "required": [
+          "run"
+        ],
         "type": "object"
       },
-      "RebaseRun": {
+      "RebaseRunView": {
         "additionalProperties": false,
         "properties": {
           "baseBranch": {
@@ -1147,27 +1150,25 @@
           "branch": {
             "type": "string"
           },
+          "exitCode": {
+            "format": "int64",
+            "type": "integer"
+          },
           "finishedAt": {
             "format": "date-time",
             "type": "string"
           },
-          "headSHA": {
-            "type": "string"
-          },
           "log": {
-            "type": "string"
-          },
-          "message": {
             "type": "string"
           },
           "number": {
             "format": "int64",
             "type": "integer"
           },
-          "originalHeadSHA": {
+          "repo": {
             "type": "string"
           },
-          "repo": {
+          "runID": {
             "type": "string"
           },
           "sessionID": {
@@ -1180,19 +1181,19 @@
           "status": {
             "enum": [
               "running",
-              "updated",
+              "succeeded",
               "failed",
-              "unconfirmed"
+              "lost"
             ],
             "type": "string"
           }
         },
         "required": [
+          "runID",
           "repo",
           "number",
           "branch",
           "baseBranch",
-          "originalHeadSHA",
           "status",
           "startedAt"
         ],
@@ -2771,6 +2772,71 @@
       }
     },
     "/pr/{owner}/{repo}/{number}/rebase-run": {
+      "get": {
+        "operationId": "get-rebase-run",
+        "parameters": [
+          {
+            "description": "Repository owner",
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "description": "Repository owner",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Repository name",
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "description": "Repository name",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Pull request number",
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "description": "Pull request number",
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebaseOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read the newest Codex rebase run for a pull request",
+        "tags": [
+          "prs"
+        ]
+      },
       "post": {
         "operationId": "start-rebase-run",
         "parameters": [
@@ -2842,73 +2908,6 @@
           }
         },
         "summary": "Start a background Codex rebase",
-        "tags": [
-          "prs"
-        ]
-      }
-    },
-    "/pr/{owner}/{repo}/{number}/rebase-run/refresh": {
-      "post": {
-        "operationId": "refresh-rebase-run",
-        "parameters": [
-          {
-            "description": "Repository owner",
-            "in": "path",
-            "name": "owner",
-            "required": true,
-            "schema": {
-              "description": "Repository owner",
-              "pattern": "^[A-Za-z0-9_.-]+$",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Repository name",
-            "in": "path",
-            "name": "repo",
-            "required": true,
-            "schema": {
-              "description": "Repository name",
-              "pattern": "^[A-Za-z0-9_.-]+$",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Pull request number",
-            "in": "path",
-            "name": "number",
-            "required": true,
-            "schema": {
-              "description": "Pull request number",
-              "format": "int64",
-              "minimum": 1,
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RebaseOutputBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Refresh the PR head for a completed Codex rebase",
         "tags": [
           "prs"
         ]
@@ -3194,37 +3193,6 @@
           }
         },
         "summary": "List pull requests for one tab",
-        "tags": [
-          "prs"
-        ]
-      }
-    },
-    "/rebase-run": {
-      "get": {
-        "operationId": "get-rebase-run",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RebaseOutputBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Read the current Codex rebase run",
         "tags": [
           "prs"
         ]

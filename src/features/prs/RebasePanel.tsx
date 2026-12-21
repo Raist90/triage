@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Check, GitPullRequest, LoaderCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "../../components/ui";
-import { describeError, refreshRebaseRun, startRebaseRun } from "../../lib/api";
+import { describeError, startRebaseRun } from "../../lib/api";
 import { cx } from "../../lib/cx";
 import type { Config, PR } from "../../lib/types";
 import { hasMergeConflicts } from "./deck";
@@ -16,10 +16,10 @@ import {
 
 export function RebasePanel({ pr }: { pr: PR }) {
   const client = useQueryClient();
-  const query = useRebaseRun();
+  const query = useRebaseRun(pr.repo, pr.number, true);
   const run = runForPR(query.data?.run, pr);
   const running = run?.status === "running";
-  const updated = run?.status === "updated";
+  const succeeded = run?.status === "succeeded";
   const failed = run?.status === "failed";
   const busy = query.data?.run?.status === "running";
   const hasRepoPath = client
@@ -39,25 +39,35 @@ export function RebasePanel({ pr }: { pr: PR }) {
     pr.baseBranch &&
     hasMergeConflicts(pr);
   const action = useMutation({
-    mutationFn: (refresh: boolean) =>
-      refresh
-        ? refreshRebaseRun(pr.repo, pr.number)
-        : startRebaseRun(pr.repo, pr.number, pr.headSHA),
+    mutationFn: () => startRebaseRun(pr.repo, pr.number, pr.headSHA),
     onMutate: async () => {
-      await client.cancelQueries({ queryKey: rebaseKey });
+      await client.cancelQueries({ queryKey: rebaseKey(pr.repo, pr.number) });
     },
-    onSuccess: (result, refresh) => {
-      client.setQueryData(rebaseKey, result);
-      if (refresh) {
-        invalidateRebasedPR(client, pr.repo, pr.number);
-      }
+    onSuccess: (result) => {
+      client.setQueryData(rebaseKey(pr.repo, pr.number), result);
     },
-    onError: () => void client.invalidateQueries({ queryKey: rebaseKey }),
+    onError: () =>
+      void client.invalidateQueries({
+        queryKey: rebaseKey(pr.repo, pr.number),
+      }),
   });
+
+  const startedAt = run?.startedAt;
+  const status = run?.status;
+  useEffect(() => {
+    if (!startedAt || !status || status === "running") return;
+    invalidateRebasedPR(client, pr.repo, pr.number);
+    // Let GitHub search catch up before refreshing the deck.
+    const timer = window.setTimeout(
+      () => void client.invalidateQueries({ queryKey: ["prs"] }),
+      1500,
+    );
+    return () => window.clearTimeout(timer);
+  }, [client, pr.repo, pr.number, startedAt, status]);
 
   if (!run && !eligible) return null;
 
-  const Icon = running ? LoaderCircle : updated ? Check : AlertCircle;
+  const Icon = running ? LoaderCircle : succeeded ? Check : AlertCircle;
   return (
     <section
       aria-label="Conflict resolution"
@@ -68,7 +78,7 @@ export function RebasePanel({ pr }: { pr: PR }) {
           <span
             className={cx(
               "flex size-5 shrink-0 items-center justify-center rounded-full border border-line-strong",
-              updated
+              succeeded
                 ? "text-accent"
                 : failed
                   ? "text-danger"
@@ -91,15 +101,17 @@ export function RebasePanel({ pr }: { pr: PR }) {
           ) : null}
         </div>
         <p className="text-meta wrap-anywhere text-fg-muted">
-          {run?.message ??
-            (running
+          {run
+            ? running
               ? "Codex is rebasing in the background. You can open another PR."
-              : "Codex will rebase onto the base branch, resolve conflicts, and force-push the PR head with a lease. It runs with your local Git access.")}
-          {updated && run.headSHA ? (
-            <code className="ml-2">
-              {run.originalHeadSHA.slice(0, 7)} → {run.headSHA.slice(0, 7)}
-            </code>
-          ) : null}
+              : succeeded
+                ? "Codex exited successfully. Refresh the PR to see GitHub's result."
+                : failed
+                  ? run.exitCode !== undefined
+                    ? `Codex exited with code ${run.exitCode}.`
+                    : "Codex exited unsuccessfully."
+                  : "The runner stopped without recording an exit code."
+            : "Codex will rebase onto the base branch, resolve conflicts, and force-push the PR head with a lease. It runs with your local Git access."}
         </p>
         {running ? <div className="h-0.5 shimmer rounded-sm bg-line" /> : null}
         {run ? (
@@ -133,29 +145,16 @@ export function RebasePanel({ pr }: { pr: PR }) {
             Refresh status
           </Button>
         ) : null}
-        {failed || run?.status === "unconfirmed" ? (
-          <Button
-            variant="outline"
-            disabled={action.isPending}
-            onClick={() => action.mutate(true)}
-          >
-            Refresh PR
-          </Button>
-        ) : null}
-        {eligible &&
-        (!run ||
-          failed ||
-          run.status === "unconfirmed" ||
-          (updated && pr.headSHA === run.headSHA)) ? (
+        {eligible && (!run || run.status !== "running") ? (
           <Button
             variant="primary"
             disabled={!query.data || busy || action.isPending}
-            onClick={() => action.mutate(false)}
+            onClick={() => action.mutate()}
           >
             <GitPullRequest aria-hidden className="size-3" />
             {busy
               ? "Rebase running"
-              : run && !updated
+              : run
                 ? "Try again"
                 : "Rebase and update branch"}
           </Button>

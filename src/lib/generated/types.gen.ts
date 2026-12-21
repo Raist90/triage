@@ -432,22 +432,21 @@ export type RebaseInputBody = {
 };
 
 export type RebaseOutputBody = {
-  run?: RebaseRun;
+  run: RebaseRunView;
 };
 
-export type RebaseRun = {
+export type RebaseRunView = {
   baseBranch: string;
   branch: string;
+  exitCode?: number;
   finishedAt?: string;
-  headSHA?: string;
   log?: string;
-  message?: string;
   number: number;
-  originalHeadSHA: string;
   repo: string;
+  runID: string;
   sessionID?: string;
   startedAt: string;
-  status: "running" | "updated" | "failed" | "unconfirmed";
+  status: "running" | "succeeded" | "failed" | "lost";
 };
 
 export type RepoCoverage = {
@@ -1209,6 +1208,45 @@ export type MergePrResponses = {
 
 export type MergePrResponse = MergePrResponses[keyof MergePrResponses];
 
+export type GetRebaseRunData = {
+  body?: never;
+  path: {
+    /**
+     * Repository owner
+     */
+    owner: string;
+    /**
+     * Repository name
+     */
+    repo: string;
+    /**
+     * Pull request number
+     */
+    number: number;
+  };
+  query?: never;
+  url: "/pr/{owner}/{repo}/{number}/rebase-run";
+};
+
+export type GetRebaseRunErrors = {
+  /**
+   * Error
+   */
+  default: ApiError;
+};
+
+export type GetRebaseRunError = GetRebaseRunErrors[keyof GetRebaseRunErrors];
+
+export type GetRebaseRunResponses = {
+  /**
+   * OK
+   */
+  200: RebaseOutputBody;
+};
+
+export type GetRebaseRunResponse =
+  GetRebaseRunResponses[keyof GetRebaseRunResponses];
+
 export type StartRebaseRunData = {
   body: RebaseInputBody;
   path: {
@@ -1248,46 +1286,6 @@ export type StartRebaseRunResponses = {
 
 export type StartRebaseRunResponse =
   StartRebaseRunResponses[keyof StartRebaseRunResponses];
-
-export type RefreshRebaseRunData = {
-  body?: never;
-  path: {
-    /**
-     * Repository owner
-     */
-    owner: string;
-    /**
-     * Repository name
-     */
-    repo: string;
-    /**
-     * Pull request number
-     */
-    number: number;
-  };
-  query?: never;
-  url: "/pr/{owner}/{repo}/{number}/rebase-run/refresh";
-};
-
-export type RefreshRebaseRunErrors = {
-  /**
-   * Error
-   */
-  default: ApiError;
-};
-
-export type RefreshRebaseRunError =
-  RefreshRebaseRunErrors[keyof RefreshRebaseRunErrors];
-
-export type RefreshRebaseRunResponses = {
-  /**
-   * OK
-   */
-  200: RebaseOutputBody;
-};
-
-export type RefreshRebaseRunResponse =
-  RefreshRebaseRunResponses[keyof RefreshRebaseRunResponses];
 
 export type SubmitReviewData = {
   body: ReviewRequest;
@@ -1445,32 +1443,6 @@ export type ListPrsResponses = {
 };
 
 export type ListPrsResponse = ListPrsResponses[keyof ListPrsResponses];
-
-export type GetRebaseRunData = {
-  body?: never;
-  path?: never;
-  query?: never;
-  url: "/rebase-run";
-};
-
-export type GetRebaseRunErrors = {
-  /**
-   * Error
-   */
-  default: ApiError;
-};
-
-export type GetRebaseRunError = GetRebaseRunErrors[keyof GetRebaseRunErrors];
-
-export type GetRebaseRunResponses = {
-  /**
-   * OK
-   */
-  200: RebaseOutputBody;
-};
-
-export type GetRebaseRunResponse =
-  GetRebaseRunResponses[keyof GetRebaseRunResponses];
 
 export type ClearWorktreesData = {
   body?: never;

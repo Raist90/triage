@@ -285,8 +285,11 @@ export function getArtifact({
   );
 }
 
-export function getRebaseRun(): Promise<RebaseOutputBody> {
-  return request("/rebase-run");
+export function getRebaseRun(
+  repo: string,
+  number: number,
+): Promise<RebaseOutputBody> {
+  return request(`${prPath(repo, number)}/rebase-run`);
 }
 
 export function startRebaseRun(
@@ -297,15 +300,6 @@ export function startRebaseRun(
   return request(`${prPath(repo, number)}/rebase-run`, {
     method: "POST",
     body: { headSHA },
-  });
-}
-
-export function refreshRebaseRun(
-  repo: string,
-  number: number,
-): Promise<RebaseOutputBody> {
-  return request(`${prPath(repo, number)}/rebase-run/refresh`, {
-    method: "POST",
   });
 }
 

@@ -31,7 +31,7 @@ export type {
   PrDetailResponse as PRDetailResponse,
   PublishDraftResponse as ReviewDraftResponse,
   RebaseOutputBody,
-  RebaseRun,
+  RebaseRunView as RebaseRun,
   RepoView,
   Response as PRDiffResponse,
   Review as ReviewDocument,

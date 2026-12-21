@@ -15,6 +15,7 @@ import (
 	"github.com/Raist90/triage/backend/internal/contextstore"
 	"github.com/Raist90/triage/backend/internal/github"
 	"github.com/Raist90/triage/backend/internal/mcp"
+	"github.com/Raist90/triage/backend/internal/rebase"
 	"github.com/Raist90/triage/backend/internal/worktree"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
@@ -37,7 +38,7 @@ var allowedOrigins = map[string]struct{}{
 
 // Server holds the dependencies handed to every handler.
 type Server struct {
-	rebase      rebaseState
+	rebaseDir   string
 	cfg         config.Config
 	cache       *cache.Cache
 	github      *github.Client
@@ -57,7 +58,12 @@ func NewServer(cfg config.Config, c *cache.Cache, gh *github.Client, artifacts *
 	if logger == nil {
 		logger = slog.Default()
 	}
+	rebaseDir, err := rebase.DefaultRunsDir()
+	if err != nil {
+		rebaseDir = ""
+	}
 	s := &Server{
+		rebaseDir:   rebaseDir,
 		cfg:         cfg,
 		cache:       c,
 		github:      gh,

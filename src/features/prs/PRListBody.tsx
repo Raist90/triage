@@ -11,8 +11,8 @@ import { scrollEdgeClass, useScrollEdges } from "../../lib/useScrollEdges";
 import { useUIStore, type PRFilters } from "../../stores/ui";
 import { DeckRow } from "./DeckRow";
 import { DraftRow } from "./DraftRow";
-import { prKey, type Deck, type DeckBucketID } from "./deck";
-import { runForPR, runLabel, useRebaseRun } from "./useRebaseRun";
+import { hasMergeConflicts, prKey, type Deck, type DeckBucketID } from "./deck";
+import { runLabel, useRebaseRuns } from "./useRebaseRun";
 import { usePRListCursor } from "./usePRListCursor";
 
 type PRListBodyProps = {
@@ -64,7 +64,24 @@ export function PRListBody({
   onCloseFilters,
   onClearSelection,
 }: PRListBodyProps) {
-  const { data: rebase } = useRebaseRun();
+  const conflicting = deck.rows
+    .filter(({ pr }) => hasMergeConflicts(pr))
+    .map(({ pr }) => pr);
+  const rebaseQueries = useRebaseRuns(conflicting);
+  const rebaseByKey = new Map(
+    conflicting.map((pr, index) => [
+      prKey(pr),
+      rebaseQueries[index]?.data?.run,
+    ]),
+  );
+  const rebaseStatus = (pr: PR) => {
+    const run = rebaseByKey.get(prKey(pr));
+    return run &&
+      run.number === pr.number &&
+      run.repo.toLowerCase() === pr.repo.toLowerCase()
+      ? runLabel(run)
+      : undefined;
+  };
   const scrollEdges = useScrollEdges(listRef);
   const live = !isLoading && !query.isError && visibleCount > 0;
 
@@ -194,7 +211,7 @@ export function PRListBody({
                     {bucket.rows.map((pr) =>
                       bucket.id === "drafts" ? (
                         <DraftRow
-                          rebaseStatus={runLabel(runForPR(rebase?.run, pr))}
+                          rebaseStatus={rebaseStatus(pr)}
                           key={prKey(pr)}
                           pr={pr}
                           optionId={optionID(prKey(pr))}
@@ -206,7 +223,7 @@ export function PRListBody({
                         />
                       ) : (
                         <DeckRow
-                          rebaseStatus={runLabel(runForPR(rebase?.run, pr))}
+                          rebaseStatus={rebaseStatus(pr)}
                           key={prKey(pr)}
                           pr={pr}
                           optionId={optionID(prKey(pr))}
