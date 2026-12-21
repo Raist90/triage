@@ -380,3 +380,45 @@ func TestDependencyListBoundsMetadataWork(t *testing.T) {
 		t.Fatalf("metadata lookups = %d, want 1..%d", total, maxDependencyLookups)
 	}
 }
+
+func TestMCPDependencyTools(t *testing.T) {
+	api := newDepTestAPI(t)
+	api.provider.prs["acme/web#10"] = depFixture{state: "OPEN"}
+	api.provider.prs["acme/api#20"] = depFixture{state: "OPEN"}
+
+	out, isErr := callTool(t, api.server.mcp, "add_dependency", map[string]any{
+		"repo": "acme/web", "number": 10, "upstreamRepo": "acme/api", "upstreamNumber": 20,
+		"rationale": "API first", "source": "harness",
+	})
+	if isErr {
+		t.Fatalf("add_dependency error = %v", out)
+	}
+	deps := out["dependencies"].([]any)
+	if len(deps) != 1 || deps[0].(map[string]any)["state"] != "open" {
+		t.Fatalf("add_dependency = %v", out)
+	}
+	out, isErr = callTool(t, api.server.mcp, "list_dependencies", map[string]any{
+		"repo": "acme/web", "number": 10,
+	})
+	if isErr || len(out["dependencies"].([]any)) != 1 {
+		t.Fatalf("list_dependencies = %v (isErr %v)", out, isErr)
+	}
+	out, isErr = callTool(t, api.server.mcp, "add_dependency", map[string]any{
+		"repo": "acme/api", "number": 20, "upstreamRepo": "acme/web", "upstreamNumber": 10,
+	})
+	if !isErr || toolErrorCode(t, out) != prdependencies.CodeCycle {
+		t.Fatalf("reciprocal add_dependency = %v (isErr %v)", out, isErr)
+	}
+	out, isErr = callTool(t, api.server.mcp, "remove_dependency", map[string]any{
+		"repo": "acme/web", "number": 10, "upstreamRepo": "acme/api", "upstreamNumber": 20,
+	})
+	if isErr || len(out["dependencies"].([]any)) != 0 {
+		t.Fatalf("remove_dependency = %v (isErr %v)", out, isErr)
+	}
+	out, isErr = callTool(t, api.server.mcp, "add_dependency", map[string]any{
+		"repo": "acme/web", "number": 10, "upstreamRepo": "other/repo", "upstreamNumber": 20,
+	})
+	if !isErr || toolErrorCode(t, out) != "repo_not_tracked" {
+		t.Fatalf("untracked add_dependency = %v (isErr %v)", out, isErr)
+	}
+}
