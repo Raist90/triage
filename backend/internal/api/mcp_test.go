@@ -1296,7 +1296,13 @@ func TestMCPAdvertisedToolsRejectUnknownArguments(t *testing.T) {
 		"clear_review":   {DestructiveHint: true},
 		"add_context":    {},
 		"remove_context": {DestructiveHint: true},
-		"write_explain":  {DestructiveHint: true, OpenWorldHint: true},
+		"list_dependencies": {
+			ReadOnlyHint:  true,
+			OpenWorldHint: true,
+		},
+		"add_dependency":    {},
+		"remove_dependency": {DestructiveHint: true},
+		"write_explain":     {DestructiveHint: true, OpenWorldHint: true},
 	}
 	for _, tool := range response.Result.Tools {
 		t.Run(tool.Name, func(t *testing.T) {

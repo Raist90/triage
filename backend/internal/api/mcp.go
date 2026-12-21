@@ -178,6 +178,51 @@ func (s *Server) newMCPService() *mcp.Service {
 		Handler: s.mcpRemoveContext,
 	})
 	service.Register(mcp.Tool{
+		Name:        "list_dependencies",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: true},
+		Description: "List the direct upstream pull requests recorded as merge-order dependencies of one PR, with resolved state open, merged, closed or unknown.",
+		InputSchema: objectSchema(
+			map[string]any{
+				"repo":   stringSchema("Tracked owner/name repository."),
+				"number": integerSchema("Downstream pull request number."),
+			},
+			"repo", "number",
+		),
+		Handler: s.mcpListDependencies,
+	})
+	service.Register(mcp.Tool{
+		Name:        "add_dependency",
+		Annotations: &mcp.ToolAnnotations{},
+		Description: "Record that one PR depends on an upstream PR that must land first. Use only with explicit user intent; it does not merge either pull request.",
+		InputSchema: objectSchema(
+			map[string]any{
+				"repo":           stringSchema("Tracked downstream owner/name repository."),
+				"number":         integerSchema("Downstream pull request number."),
+				"upstreamRepo":   stringSchema("Tracked upstream owner/name repository."),
+				"upstreamNumber": integerSchema("Upstream pull request number."),
+				"rationale":      stringSchema("Optional short merge-order reason, up to 240 characters."),
+				"source":         stringSchema("Optional origin label, up to 40 characters."),
+			},
+			"repo", "number", "upstreamRepo", "upstreamNumber",
+		),
+		Handler: s.mcpAddDependency,
+	})
+	service.Register(mcp.Tool{
+		Name:        "remove_dependency",
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: true},
+		Description: "Remove one recorded direct upstream dependency from a PR.",
+		InputSchema: objectSchema(
+			map[string]any{
+				"repo":           stringSchema("Tracked downstream owner/name repository."),
+				"number":         integerSchema("Downstream pull request number."),
+				"upstreamRepo":   stringSchema("Upstream owner/name repository, even if no longer tracked."),
+				"upstreamNumber": integerSchema("Upstream pull request number."),
+			},
+			"repo", "number", "upstreamRepo", "upstreamNumber",
+		),
+		Handler: s.mcpRemoveDependency,
+	})
+	service.Register(mcp.Tool{
 		Name:        "write_explain",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: true, OpenWorldHint: true},
 		Description: "Store an Explain answer for the current head and return artifact metadata.",
