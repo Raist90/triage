@@ -1,18 +1,43 @@
-import type { OwnerSummary, PR, PRListResponse } from "../../lib/types";
+import type {
+  OwnerSummary,
+  PR,
+  PRListDependency,
+  PRListResponse,
+} from "../../lib/types";
 import { mergeBlocker } from "./detail/usePRMutations";
+import { linkedComponents } from "./prLinks";
 
-export type DeckPR = PR & { ownerSummary?: OwnerSummary };
+export type DeckPR = PR & {
+  ownerSummary?: OwnerSummary;
+  dependencies?: PRListDependency[];
+};
+
+export type DeckGroup = {
+  /** Sorted member keys joined, so identity follows membership. */
+  key: string;
+  anchor: DeckPR;
+  /** Anchor first, then merge order. */
+  members: DeckPR[];
+  allKeys: Set<string>;
+};
+
+type DeckItem =
+  { kind: "pr"; pr: DeckPR } | { kind: "group"; group: DeckGroup };
 
 export function withOwnerSummaries(
   prs: PR[],
   summaries: PRListResponse["ownerSummaries"],
+  dependencies?: PRListResponse["dependencies"],
 ): DeckPR[] {
-  return summaries
-    ? prs.map((pr) => ({
-        ...pr,
-        ownerSummary: summaries[prKey(pr).toLowerCase()],
-      }))
-    : prs;
+  if (!summaries && !dependencies) return prs;
+  return prs.map((pr) => {
+    const key = prKey(pr).toLowerCase();
+    return {
+      ...pr,
+      ownerSummary: summaries?.[key],
+      dependencies: dependencies?.[key],
+    };
+  });
 }
 
 /** Bucket ids are per tab; the same id always means the same predicate. */
@@ -32,8 +57,8 @@ export type DeckSeverity = "blocked" | "warn" | "wait";
 type DeckBucket = {
   id: DeckBucketID;
   label: string;
-  /** Rows in this bucket, already ordered. */
-  rows: DeckPR[];
+  /** Top-level entries in this bucket, already ordered. */
+  items: DeckItem[];
 };
 
 /** A rendered row in cursor order. */
@@ -44,7 +69,7 @@ type DeckRowRef = {
 
 export type Deck = {
   buckets: DeckBucket[];
-  /** Every row of every non-empty bucket, in visual order. */
+  /** Every PR row of every non-empty bucket, in visual order. */
   rows: DeckRowRef[];
 };
 
@@ -105,6 +130,19 @@ function hasMergeConflicts(pr: PR): boolean {
   return pr.mergeable === "conflicting" || pr.mergeStateStatus === "dirty";
 }
 
+/** First unresolved direct dependency and the count of unresolved links. */
+function directDependencyWait(pr: DeckPR): string | null {
+  const unresolved = (pr.dependencies ?? []).filter(
+    (dependency) => dependency.state !== "merged",
+  );
+  const first = unresolved[0];
+  if (!first) return null;
+  const base = `Waiting on ${first.repo} #${first.number}`;
+  return unresolved.length > 1
+    ? `${base} · ${unresolved.length} unresolved`
+    : base;
+}
+
 function ownerPriority(pr: DeckPR): { bucket: DeckBucketID; reason: string } {
   const summary = pr.ownerSummary;
   const progress = summary?.progress;
@@ -135,6 +173,8 @@ function ownerPriority(pr: DeckPR): { bucket: DeckBucketID; reason: string } {
       bucket: progress?.status === "superseded" ? "re-review" : "first-pass",
       reason: due,
     };
+  const dependencyWait = directDependencyWait(pr);
+  if (dependencyWait) return { bucket: "waiting", reason: dependencyWait };
   if (progress?.status !== "current" && !pr.isDraft)
     return { bucket: "waiting", reason: "Review checkpoint unavailable" };
   if (
@@ -287,21 +327,59 @@ export function deckOrder(
  */
 export function buildDeck(prs: DeckPR[], tab: string, viewer: string): Deck {
   const ordered = deckOrder(prs, tab, viewer);
-  const groups = new Map<DeckBucketID, DeckPR[]>();
-  for (const pr of ordered) {
-    const id = bucketFor(pr, tab, viewer);
-    const rows = groups.get(id);
-    if (rows) rows.push(pr);
-    else groups.set(id, [pr]);
+  const definitions = BUCKETS[tab] ?? BUCKETS.all;
+  const itemsByBucket = new Map<DeckBucketID, DeckItem[]>();
+
+  if (tab === "mine") {
+    const groups = linkedComponents(ordered);
+    const groupOf = new Map<string, DeckGroup>();
+    for (const group of groups) {
+      for (const member of group.members) groupOf.set(prKey(member), group);
+    }
+    const placed = new Set<string>();
+    for (const pr of ordered) {
+      const group = groupOf.get(prKey(pr));
+      if (group) {
+        if (placed.has(group.key)) continue;
+        placed.add(group.key);
+        const bucket = bucketFor(group.anchor, tab, viewer);
+        const items = itemsByBucket.get(bucket) ?? [];
+        items.push({ kind: "group", group });
+        itemsByBucket.set(bucket, items);
+      } else {
+        const bucket = bucketFor(pr, tab, viewer);
+        const items = itemsByBucket.get(bucket) ?? [];
+        items.push({ kind: "pr", pr });
+        itemsByBucket.set(bucket, items);
+      }
+    }
+  } else {
+    for (const pr of ordered) {
+      const bucket = bucketFor(pr, tab, viewer);
+      const items = itemsByBucket.get(bucket) ?? [];
+      items.push({ kind: "pr", pr });
+      itemsByBucket.set(bucket, items);
+    }
   }
 
-  const buckets = (BUCKETS[tab] ?? BUCKETS.all)
-    .map((def) => ({ ...def, rows: groups.get(def.id) ?? [] }))
-    .filter((bucket) => bucket.rows.length > 0);
+  const buckets: DeckBucket[] = definitions
+    .map((def) => ({ ...def, items: itemsByBucket.get(def.id) ?? [] }))
+    .filter((bucket) => bucket.items.length > 0);
 
   const rows: DeckRowRef[] = [];
   for (const bucket of buckets) {
-    for (const pr of bucket.rows) rows.push({ pr, bucket: bucket.id });
+    for (const item of bucket.items) {
+      if (item.kind === "pr") {
+        rows.push({ pr: item.pr, bucket: bucket.id });
+      } else {
+        for (const member of item.group.members) {
+          rows.push({
+            pr: member,
+            bucket: bucketFor(member, tab, viewer),
+          });
+        }
+      }
+    }
   }
 
   return { buckets, rows };

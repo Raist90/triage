@@ -70,6 +70,7 @@ func (s *Server) getPRs(ctx context.Context, in *prListInput) (*prListOutput, er
 	if in.Tab == github.TabMine {
 		body.OwnerSummaries = s.ownerSummaries(result)
 	}
+	body.Dependencies = s.listDependencies(ctx, result, in.Refresh)
 	return &prListOutput{Body: body}, nil
 }
 
@@ -104,7 +105,12 @@ func (s *Server) getPR(ctx context.Context, in *prDetailInput) (*prDetailOutput,
 			status = &current
 		}
 	}
-	return &prDetailOutput{Body: prDetailResponse{PR: pr, Context: s.contextEntries(owner, repo, in.Number), OwnerCheckpoint: status}}, nil
+	dependencies, err := s.dependencyViews(ctx, owner, repo, in.Number, nil, in.Refresh)
+	if err != nil {
+		s.logger.Warn("dependency read failed", "repo", owner+"/"+repo, "number", in.Number, "err", err)
+		dependencies = []PRDependency{}
+	}
+	return &prDetailOutput{Body: prDetailResponse{PR: pr, Context: s.contextEntries(owner, repo, in.Number), Dependencies: dependencies, OwnerCheckpoint: status}}, nil
 }
 
 // getPRDiff serves GET /pr/{owner}/{repo}/{number}/diff.

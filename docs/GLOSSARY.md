@@ -19,6 +19,14 @@ skill.
   diff and review bar.
 - **Context**: stored context entries, or the PR body when none exist, shown in
   the Context row.
+- **PR dependency**: an owner-recorded directed link from a downstream PR to an
+  upstream PR that must land first. A merged upstream satisfies the link; an
+  open, closed-without-merge or unknown upstream stays unresolved.
+- **Linked PRs**: open PRs in My PRs connected by recorded dependencies across
+  tracked repos or by a same-repo parent-branch pair. Connected rows fold into
+  one linked PR group; the **anchor** is the member first in Deck order and sits
+  in its own bucket with a member-count pill. Other members keep their own
+  reason, dimming and severity rail.
 
 ## Review
 

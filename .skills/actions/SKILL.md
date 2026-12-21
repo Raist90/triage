@@ -24,7 +24,8 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   schema objects return `invalid_input` before the handler runs.
 - **Tools.** `list_prs`, `get_pr`, `get_diff`, `start_review`, `read_brief`,
   `save_review`, `delete_finding`, `clear_review`, `add_context`,
-  `remove_context`, `write_explain`. Every PR tool requires a repo tracked in
+  `remove_context`, `list_dependencies`, `add_dependency`, `remove_dependency`,
+  `write_explain`. Every PR tool requires a repo tracked in
   `config.Repos`; no tool accepts a filesystem path. `read_brief` resolves a
   section name through the stored brief manifest and returns a bounded line
   slice from a byte offset (`nextOffset` resumes, even mid-line after the 16 KB
@@ -112,6 +113,15 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   fails those tools with `internal_error` rather than silently degrading, while
   PR detail still degrades to an empty list. Context is independent of the head
   and survives cache invalidation and artifact clearing.
+- **Dependencies.** `internal/prdependencies` stores owner-recorded directed
+  links at `~/.triage/prdependencies/dependencies.json` (mode `0600`, atomic
+  writes). An edge points from a downstream PR to an upstream PR; repeated
+  additions are idempotent, per-PR fan-out is capped at 20, and writes, cycle
+  checks and persistence serialize under one lock. Upstream state is open,
+  merged, closed or unknown; only a merged upstream satisfies the link. A repo
+  removed from settings keeps its stored links and reads unknown. The manual
+  link path in Context is the primary surface; harness tools declare the same
+  local links with explicit user intent and never merge either endpoint.
 - **Artifacts.** `~/.triage/artifacts/<owner>/<repo>/<number>/<sha>/<action>.json`
   with action ids `review` and `explain`. MCP artifacts set `origin: "mcp"`,
   an optional display-only `signature` (trimmed, 80 runes), an empty model and

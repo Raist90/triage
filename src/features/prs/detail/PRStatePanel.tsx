@@ -3,7 +3,7 @@ import { usePRDetail } from "./PRDetailContext";
 
 /** Confirmation bar or a failed action, rendered below the detail bar. */
 export function PRStatePanel() {
-  const { pr, mutations } = usePRDetail();
+  const { pr, mutations, dependencies } = usePRDetail();
   if (mutations.confirming === "merge") {
     return (
       <section
@@ -18,6 +18,12 @@ export function PRStatePanel() {
         <p className="mt-1 font-mono text-meta text-fg-faint">
           {pr.headSHA.slice(0, 7)}
         </p>
+        {unresolvedDependencies(dependencies).length > 0 ? (
+          <p className="mt-1 text-meta text-fg-muted">
+            Unresolved dependencies:{" "}
+            {formatDependencies(unresolvedDependencies(dependencies))}
+          </p>
+        ) : null}
         <div className="mt-2 flex items-center gap-2">
           <Button
             variant="primary"
@@ -85,6 +91,34 @@ export function PRStatePanel() {
       {mutations.error}
     </div>
   );
+}
+
+function unresolvedDependencies<T extends { state: string }>(
+  dependencies: T[],
+): T[] {
+  return dependencies.filter((dependency) => dependency.state !== "merged");
+}
+
+function formatDependencies(
+  dependencies: Array<{
+    repo: string;
+    number: number;
+    state: string;
+  }>,
+): string {
+  const parts = dependencies.map((dependency) => {
+    const ref = `${dependency.repo} #${dependency.number}`;
+    switch (dependency.state) {
+      case "open":
+        return `${ref} is open`;
+      case "closed":
+        return `${ref} was closed without merging`;
+      default:
+        return `${ref} has unknown status`;
+    }
+  });
+  if (parts.length <= 1) return `${parts[0] ?? ""}.`;
+  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}.`;
 }
 
 function PanelError({ error }: { error: string | null }) {

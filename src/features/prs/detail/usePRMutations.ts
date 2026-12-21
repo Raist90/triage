@@ -1,6 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { closePR, describeError, mergePR, setPRDraft } from "../../../lib/api";
+import type {
+  PRDetailResponse,
+  PRListDependency,
+  PRListResponse,
+} from "../../../lib/types";
 
 /** GitHub's search index lags a merge, close or draft change by a moment. */
 const LIST_REFRESH_DELAY_MS = 1500;
@@ -68,6 +73,9 @@ export function usePRMutations(
     mutationFn: (sha: string) => mergePR({ repo, number, sha }),
     onSuccess: () => {
       setConfirming(null);
+      // Dependent summaries clear immediately even before GitHub's search
+      // index drops the merged row; the list then refreshes on its usual lag.
+      markDependencyMerged(queryClient, repo, number);
       // The detail refetches to the merged receipt and stays open; the list
       // drops the PR once GitHub's search index catches up.
       refreshDetail();
@@ -173,6 +181,61 @@ export function usePRMutations(
       merge,
       close,
     ],
+  );
+}
+
+function samePR(
+  aRepo: string,
+  aNumber: number,
+  bRepo: string,
+  bNumber: number,
+) {
+  return aNumber === bNumber && aRepo.toLowerCase() === bRepo.toLowerCase();
+}
+
+function markDependencyMerged(
+  queryClient: ReturnType<typeof useQueryClient>,
+  repo: string,
+  number: number,
+) {
+  queryClient.setQueriesData<PRListResponse>(
+    { queryKey: ["prs"] },
+    (current) => {
+      if (!current?.dependencies) return current;
+      let changed = false;
+      const dependencies: Record<string, PRListDependency[]> = {};
+      for (const [key, links] of Object.entries(current.dependencies)) {
+        dependencies[key] = links.map((link) => {
+          if (
+            link.state !== "merged" &&
+            samePR(link.repo, link.number, repo, number)
+          ) {
+            changed = true;
+            return { ...link, state: "merged" as const };
+          }
+          return link;
+        });
+      }
+      return changed ? { ...current, dependencies } : current;
+    },
+  );
+  queryClient.setQueriesData<PRDetailResponse>(
+    { queryKey: ["pr"] },
+    (current) => {
+      if (!current?.dependencies?.length) return current;
+      let changed = false;
+      const dependencies = current.dependencies.map((dependency) => {
+        if (
+          dependency.state !== "merged" &&
+          samePR(dependency.repo, dependency.number, repo, number)
+        ) {
+          changed = true;
+          return { ...dependency, state: "merged" as const };
+        }
+        return dependency;
+      });
+      return changed ? { ...current, dependencies } : current;
+    },
   );
 }
 

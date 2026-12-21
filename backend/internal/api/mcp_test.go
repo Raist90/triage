@@ -149,7 +149,7 @@ func newTestAPI(t *testing.T) *testAPI {
 	cfg := config.Default()
 	cfg.Repos = []config.Repo{{Owner: "acme", Name: "web", Path: clone}}
 	gh := github.NewClientWithBaseURL("test", provider.server.URL+"/graphql", provider.server.URL)
-	server := NewServer(cfg, c, gh, artifacts, contexts, nil, briefs, worktrees, "token", nil)
+	server := NewServer(cfg, c, gh, artifacts, contexts, nil, nil, briefs, worktrees, "token", nil)
 	return &testAPI{server: server, store: artifacts, context: contexts, repo: cfg.Repos[0], work: clone, root: root, briefs: briefs, briefDir: briefDir, contextDir: contextDir, head: head, provider: provider}
 }
 
@@ -1296,7 +1296,13 @@ func TestMCPAdvertisedToolsRejectUnknownArguments(t *testing.T) {
 		"clear_review":   {DestructiveHint: true},
 		"add_context":    {},
 		"remove_context": {DestructiveHint: true},
-		"write_explain":  {DestructiveHint: true, OpenWorldHint: true},
+		"list_dependencies": {
+			ReadOnlyHint:  true,
+			OpenWorldHint: true,
+		},
+		"add_dependency":    {},
+		"remove_dependency": {DestructiveHint: true},
+		"write_explain":     {DestructiveHint: true, OpenWorldHint: true},
 	}
 	for _, tool := range response.Result.Tools {
 		t.Run(tool.Name, func(t *testing.T) {

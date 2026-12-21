@@ -75,8 +75,9 @@ Go sidecar  ──►  GitHub GraphQL / REST
 
 Runtime state lives outside the repo: `~/.triage/config.json` (settings),
 `~/.triage/cache` (provider responses), `~/.triage/artifacts` (Explain and Review
-answers), `~/.triage/context` (stored PR context), `~/.triage/briefs` (review
-brief sections), `~/.triage/worktrees` (app-owned review checkouts),
+answers), `~/.triage/context` (stored PR context), `~/.triage/prdependencies`
+(local PR links), `~/.triage/briefs` (review brief sections),
+`~/.triage/worktrees` (app-owned review checkouts),
 `~/.triage/runtime.json` (loopback handshake for the MCP bridge).
 
 ## Commands

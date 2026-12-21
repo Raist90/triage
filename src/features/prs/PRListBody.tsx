@@ -1,6 +1,12 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
-import { useCallback, useEffect, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type MouseEvent,
+  type RefObject,
+} from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
 import { Button, MicroLabel } from "../../components/ui";
@@ -11,7 +17,14 @@ import { scrollEdgeClass, useScrollEdges } from "../../lib/useScrollEdges";
 import { useUIStore, type PRFilters } from "../../stores/ui";
 import { DeckRow } from "./DeckRow";
 import { DraftRow } from "./DraftRow";
-import { prKey, type Deck, type DeckBucketID } from "./deck";
+import {
+  bucketFor,
+  prKey,
+  type Deck,
+  type DeckBucketID,
+  type DeckGroup,
+  type DeckPR,
+} from "./deck";
 import { usePRListCursor } from "./usePRListCursor";
 
 type PRListBodyProps = {
@@ -26,6 +39,7 @@ type PRListBodyProps = {
   tabID: string;
   tabLabel: string;
   repo: string | null;
+  viewer: string;
   selectedPR: string | null;
   onPick: (pr: PR) => void;
   onRetry: () => void;
@@ -34,6 +48,16 @@ type PRListBodyProps = {
   onToggleFilters: () => void;
   onCloseFilters: () => void;
   onClearSelection: () => void;
+};
+
+type VisibleRow = {
+  pr: DeckPR;
+  /** The row's own bucket, used for dimming and the severity rail. */
+  bucket: DeckBucketID;
+  group?: DeckGroup;
+  role?: "anchor" | "child";
+  collapsed?: boolean;
+  expanded?: boolean;
 };
 
 const optionID = (key: string) =>
@@ -54,6 +78,7 @@ export function PRListBody({
   tabID,
   tabLabel,
   repo,
+  viewer,
   selectedPR,
   onPick,
   onRetry,
@@ -74,9 +99,100 @@ export function PRListBody({
     setCollapsed((current) => ({ ...current, [id]: !current[id] }));
   }, []);
 
-  const rows = live ? deck.rows.filter((row) => !collapsed[row.bucket]) : [];
-  const keys = rows.map((row) => prKey(row.pr));
-  const byKey = new Map(rows.map((row) => [prKey(row.pr), row.pr]));
+  // Group expansion is keyed by membership, so a group that re-anchors after a
+  // merge starts collapsed under its new key unless it holds the selection.
+  const [groupExpanded, setGroupExpanded] = useState<
+    Partial<Record<string, boolean>>
+  >({});
+
+  function groupOpen(group: DeckGroup): boolean {
+    const override = groupExpanded[group.key];
+    if (override !== undefined) return override;
+    if (!selectedPR) return false;
+    return selectedPR !== prKey(group.anchor) && group.allKeys.has(selectedPR);
+  }
+
+  const visibleRows: VisibleRow[] = [];
+  if (live) {
+    for (const bucket of deck.buckets) {
+      if (collapsed[bucket.id]) continue;
+      for (const item of bucket.items) {
+        if (item.kind === "pr") {
+          visibleRows.push({ pr: item.pr, bucket: bucket.id });
+          continue;
+        }
+        const group = item.group;
+        if (!groupOpen(group)) {
+          visibleRows.push({
+            pr: group.anchor,
+            bucket: bucket.id,
+            group,
+            role: "anchor",
+            collapsed: true,
+            expanded: false,
+          });
+          continue;
+        }
+        visibleRows.push({
+          pr: group.anchor,
+          bucket: bucket.id,
+          group,
+          role: "anchor",
+          expanded: true,
+        });
+        for (const member of group.members.slice(1)) {
+          visibleRows.push({
+            pr: member,
+            bucket: bucketFor(member, tabID, viewer),
+            group,
+            role: "child",
+            expanded: true,
+          });
+        }
+      }
+    }
+  }
+
+  const keys = visibleRows.map((row) => prKey(row.pr));
+  const byKey = new Map(visibleRows.map((row) => [prKey(row.pr), row]));
+
+  function collapseGroup(group: DeckGroup) {
+    setGroupExpanded((current) => ({ ...current, [group.key]: false }));
+    if (
+      selectedPR &&
+      selectedPR !== prKey(group.anchor) &&
+      group.allKeys.has(selectedPR)
+    ) {
+      onPick(group.anchor);
+    }
+  }
+
+  function expandGroup(group: DeckGroup) {
+    setGroupExpanded((current) => ({ ...current, [group.key]: true }));
+  }
+
+  function toggleGroup(group: DeckGroup) {
+    if (groupOpen(group)) collapseGroup(group);
+    else expandGroup(group);
+  }
+
+  function selectCollapsedAnchor(group: DeckGroup) {
+    expandGroup(group);
+    onPick(group.anchor);
+  }
+
+  function handleRowClick(row: VisibleRow, event: MouseEvent<HTMLDivElement>) {
+    const target = event.target;
+    if (target instanceof Element && target.closest("[data-linked-toggle]")) {
+      if (row.group) toggleGroup(row.group);
+      return;
+    }
+    if (row.group && row.role === "anchor" && row.collapsed) {
+      selectCollapsedAnchor(row.group);
+      return;
+    }
+    onPick(row.pr);
+  }
 
   const { cursorKey, handleKeyDown } = usePRListCursor({
     keys,
@@ -84,8 +200,29 @@ export function PRListBody({
     scrollRef: listRef,
     optionID,
     onOpen: (key) => {
-      const pr = byKey.get(key);
-      if (pr) onPick(pr);
+      const row = byKey.get(key);
+      if (!row) return;
+      if (row.group && row.role === "anchor" && row.collapsed) {
+        selectCollapsedAnchor(row.group);
+      } else {
+        onPick(row.pr);
+      }
+    },
+    canExpand: (key) => {
+      const row = byKey.get(key);
+      return Boolean(row?.group && row.role === "anchor" && row.collapsed);
+    },
+    onExpand: (key) => {
+      const row = byKey.get(key);
+      if (row?.group) expandGroup(row.group);
+    },
+    canCollapse: (key) => {
+      const row = byKey.get(key);
+      return Boolean(row?.group && row.role === "anchor" && row.expanded);
+    },
+    onCollapse: (key) => {
+      const row = byKey.get(key);
+      if (row?.group) collapseGroup(row.group);
     },
     onSearch: onOpenSearch,
     onToggleFilters,
@@ -105,10 +242,10 @@ export function PRListBody({
   return (
     <div
       ref={listRef}
-      role={rows.length > 0 ? "listbox" : "group"}
+      role={keys.length > 0 ? "listbox" : "group"}
       aria-label={`${tabLabel} pull requests`}
       aria-activedescendant={
-        rows.length > 0 && cursorKey ? optionID(cursorKey) : undefined
+        keys.length > 0 && cursorKey ? optionID(cursorKey) : undefined
       }
       tabIndex={0}
       onKeyDown={handleKeyDown}
@@ -176,7 +313,7 @@ export function PRListBody({
                     {bucket.label}
                   </MicroLabel>
                   <span className="inline-flex h-3.5 items-center rounded-[3px] bg-fg/5 px-1 font-mono text-micro text-fg-faint tabular-nums">
-                    {bucket.rows.length}
+                    {bucket.items.length}
                   </span>
                   <ChevronDown
                     className={cx(
@@ -189,32 +326,149 @@ export function PRListBody({
 
                 {isCollapsed ? null : (
                   <div className="flex flex-col">
-                    {bucket.rows.map((pr) =>
-                      bucket.id === "drafts" ? (
-                        <DraftRow
-                          key={prKey(pr)}
-                          pr={pr}
-                          optionId={optionID(prKey(pr))}
-                          cursor={cursorKey === prKey(pr)}
-                          selected={selectedPR === prKey(pr)}
-                          tab={tabID}
-                          showRepo={repo === null}
-                          onPick={() => onPick(pr)}
-                        />
-                      ) : (
-                        <DeckRow
-                          key={prKey(pr)}
-                          pr={pr}
-                          optionId={optionID(prKey(pr))}
-                          cursor={cursorKey === prKey(pr)}
-                          selected={selectedPR === prKey(pr)}
-                          tab={tabID}
-                          bucket={bucket.id}
-                          showRepo={repo === null}
-                          onPick={() => onPick(pr)}
-                        />
-                      ),
-                    )}
+                    {bucket.items.map((item) => {
+                      if (item.kind === "pr") {
+                        const pr = item.pr;
+                        return bucket.id === "drafts" ? (
+                          <DraftRow
+                            key={prKey(pr)}
+                            pr={pr}
+                            optionId={optionID(prKey(pr))}
+                            cursor={cursorKey === prKey(pr)}
+                            selected={selectedPR === prKey(pr)}
+                            tab={tabID}
+                            showRepo={repo === null}
+                            onPick={() => onPick(pr)}
+                          />
+                        ) : (
+                          <DeckRow
+                            key={prKey(pr)}
+                            pr={pr}
+                            optionId={optionID(prKey(pr))}
+                            cursor={cursorKey === prKey(pr)}
+                            selected={selectedPR === prKey(pr)}
+                            tab={tabID}
+                            bucket={bucket.id}
+                            showRepo={repo === null}
+                            onClick={(event) =>
+                              handleRowClick(
+                                {
+                                  pr,
+                                  bucket: bucket.id,
+                                },
+                                event,
+                              )
+                            }
+                          />
+                        );
+                      }
+
+                      const group = item.group;
+                      const open = groupOpen(group);
+                      const anchor = group.anchor;
+                      if (!open) {
+                        return (
+                          <div
+                            key={group.key}
+                            className="linked-frame-collapsed"
+                          >
+                            <DeckRow
+                              pr={anchor}
+                              optionId={optionID(prKey(anchor))}
+                              cursor={cursorKey === prKey(anchor)}
+                              selected={selectedPR === prKey(anchor)}
+                              tab={tabID}
+                              bucket={bucket.id}
+                              showRepo={repo === null}
+                              group={{
+                                key: group.key,
+                                count: group.members.length,
+                                expanded: false,
+                              }}
+                              collapsedAnchor
+                              onClick={(event) =>
+                                handleRowClick(
+                                  {
+                                    pr: anchor,
+                                    bucket: bucket.id,
+                                    group,
+                                    role: "anchor",
+                                    collapsed: true,
+                                    expanded: false,
+                                  },
+                                  event,
+                                )
+                              }
+                            />
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <div key={group.key} className="linked-frame-expanded">
+                          <DeckRow
+                            pr={anchor}
+                            optionId={optionID(prKey(anchor))}
+                            cursor={cursorKey === prKey(anchor)}
+                            selected={selectedPR === prKey(anchor)}
+                            tab={tabID}
+                            bucket={bucket.id}
+                            showRepo={repo === null}
+                            group={{
+                              key: group.key,
+                              count: group.members.length,
+                              expanded: true,
+                            }}
+                            onClick={(event) =>
+                              handleRowClick(
+                                {
+                                  pr: anchor,
+                                  bucket: bucket.id,
+                                  group,
+                                  role: "anchor",
+                                  expanded: true,
+                                },
+                                event,
+                              )
+                            }
+                          />
+                          <div className="linked-frame-members">
+                            {group.members.slice(1).map((member) => {
+                              const memberBucket = bucketFor(
+                                member,
+                                tabID,
+                                viewer,
+                              );
+                              return (
+                                <DeckRow
+                                  key={prKey(member)}
+                                  pr={member}
+                                  optionId={optionID(prKey(member))}
+                                  cursor={cursorKey === prKey(member)}
+                                  selected={selectedPR === prKey(member)}
+                                  tab={tabID}
+                                  bucket={memberBucket}
+                                  showRepo={repo === null}
+                                  child
+                                  onClick={(event) =>
+                                    handleRowClick(
+                                      {
+                                        pr: member,
+                                        bucket: memberBucket,
+                                        group,
+                                        role: "child",
+                                        expanded: true,
+                                      },
+                                      event,
+                                    )
+                                  }
+                                />
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </section>

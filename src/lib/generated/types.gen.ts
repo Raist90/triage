@@ -4,6 +4,25 @@ export type ClientOptions = {
   baseUrl: "http://127.0.0.1" | (string & {});
 };
 
+export type AddDependencyRequest = {
+  /**
+   * Upstream pull request number
+   */
+  number: number;
+  /**
+   * Short merge-order reason
+   */
+  rationale?: string;
+  /**
+   * Tracked upstream owner/name
+   */
+  repo: string;
+  /**
+   * Optional origin label
+   */
+  source?: string;
+};
+
 export type ApiError = {
   error: ErrorBody;
 };
@@ -133,6 +152,10 @@ export type ConfigResponse = {
 export type CurrentReviewSummary = {
   blocking: number;
   safeToMerge: boolean;
+};
+
+export type DependencyListResponse = {
+  dependencies: Array<PrDependency>;
 };
 
 export type DraftRequest = {
@@ -389,16 +412,46 @@ export type Pr = {
   viewerReview?: string;
 };
 
+export type PrDependency = {
+  number: number;
+  rationale?: string;
+  repo: string;
+  source?: string;
+  /**
+   * Resolved upstream state
+   */
+  state: "open" | "merged" | "closed" | "unknown";
+};
+
+export type PrListDependency = {
+  number: number;
+  repo: string;
+  /**
+   * Resolved upstream state
+   */
+  state: "open" | "merged" | "closed" | "unknown";
+};
+
 export type PrDetailResponse = {
   /**
    * Stored context entries for this pull request
    */
   context: Array<Entry>;
+  /**
+   * Direct upstream dependencies for this pull request
+   */
+  dependencies: Array<PrDependency>;
   ownerCheckpoint?: CheckpointStatus;
   pr: Pr;
 };
 
 export type PrListResponse = {
+  /**
+   * Direct upstream links keyed by normalized repo#number
+   */
+  dependencies?: {
+    [key: string]: Array<PrListDependency>;
+  };
   incompleteRepos?: Array<RepoCoverage>;
   ownerSummaries?: {
     [key: string]: OwnerSummary;
@@ -1064,6 +1117,143 @@ export type DeleteCommentResponses = {
 
 export type DeleteCommentResponse =
   DeleteCommentResponses[keyof DeleteCommentResponses];
+
+export type ListPrDependenciesData = {
+  body?: never;
+  path: {
+    /**
+     * Repository owner
+     */
+    owner: string;
+    /**
+     * Repository name
+     */
+    repo: string;
+    /**
+     * Pull request number
+     */
+    number: number;
+  };
+  query?: {
+    /**
+     * Bypass cached metadata for missing upstreams
+     */
+    refresh?: boolean;
+  };
+  url: "/pr/{owner}/{repo}/{number}/dependencies";
+};
+
+export type ListPrDependenciesErrors = {
+  /**
+   * Error
+   */
+  default: ApiError;
+};
+
+export type ListPrDependenciesError =
+  ListPrDependenciesErrors[keyof ListPrDependenciesErrors];
+
+export type ListPrDependenciesResponses = {
+  /**
+   * OK
+   */
+  200: DependencyListResponse;
+};
+
+export type ListPrDependenciesResponse =
+  ListPrDependenciesResponses[keyof ListPrDependenciesResponses];
+
+export type AddPrDependencyData = {
+  body: AddDependencyRequest;
+  path: {
+    /**
+     * Repository owner
+     */
+    owner: string;
+    /**
+     * Repository name
+     */
+    repo: string;
+    /**
+     * Pull request number
+     */
+    number: number;
+  };
+  query?: never;
+  url: "/pr/{owner}/{repo}/{number}/dependencies";
+};
+
+export type AddPrDependencyErrors = {
+  /**
+   * Error
+   */
+  default: ApiError;
+};
+
+export type AddPrDependencyError =
+  AddPrDependencyErrors[keyof AddPrDependencyErrors];
+
+export type AddPrDependencyResponses = {
+  /**
+   * OK
+   */
+  200: DependencyListResponse;
+};
+
+export type AddPrDependencyResponse =
+  AddPrDependencyResponses[keyof AddPrDependencyResponses];
+
+export type RemovePrDependencyData = {
+  body?: never;
+  path: {
+    /**
+     * Repository owner
+     */
+    owner: string;
+    /**
+     * Repository name
+     */
+    repo: string;
+    /**
+     * Pull request number
+     */
+    number: number;
+    /**
+     * Upstream repository owner
+     */
+    targetOwner: string;
+    /**
+     * Upstream repository name
+     */
+    targetRepo: string;
+    /**
+     * Upstream pull request number
+     */
+    targetNumber: number;
+  };
+  query?: never;
+  url: "/pr/{owner}/{repo}/{number}/dependencies/{targetOwner}/{targetRepo}/{targetNumber}";
+};
+
+export type RemovePrDependencyErrors = {
+  /**
+   * Error
+   */
+  default: ApiError;
+};
+
+export type RemovePrDependencyError =
+  RemovePrDependencyErrors[keyof RemovePrDependencyErrors];
+
+export type RemovePrDependencyResponses = {
+  /**
+   * OK
+   */
+  200: DependencyListResponse;
+};
+
+export type RemovePrDependencyResponse =
+  RemovePrDependencyResponses[keyof RemovePrDependencyResponses];
 
 export type GetPrDiffData = {
   body?: never;

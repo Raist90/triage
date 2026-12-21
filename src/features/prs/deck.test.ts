@@ -252,8 +252,8 @@ describe("buildDeck", () => {
       "ready",
       "drafts",
     ]);
-    expect(deck.buckets[0].rows).toEqual([blocked]);
-    expect(deck.buckets[1].rows).toEqual([ready]);
+    expect(deck.buckets[0].items).toEqual([{ kind: "pr", pr: blocked }]);
+    expect(deck.buckets[1].items).toEqual([{ kind: "pr", pr: ready }]);
     expect(deck.rows.map((row) => row.pr.number)).toEqual([3, 2, 1]);
     expect(deck.rows.map((row) => row.bucket)).toEqual([
       "blocked",
@@ -271,7 +271,132 @@ describe("buildDeck", () => {
       "needs",
       "waiting",
     ]);
-    expect(deck.buckets[0].rows).toEqual([needs]);
+    expect(deck.buckets[0].items).toEqual([{ kind: "pr", pr: needs }]);
     expect(deck.rows[0]).toEqual({ pr: needs, bucket: "needs" });
+  });
+});
+
+describe("linked PR groups and dependency blockers", () => {
+  const mergeable = {
+    reviewState: "none" as const,
+    checkStatus: "success" as const,
+    mergeable: "mergeable" as const,
+    mergeStateStatus: "clean" as const,
+  };
+
+  test("an unresolved direct dependency keeps an otherwise ready PR waiting", () => {
+    const one = pr(1, {
+      ...mergeable,
+      dependencies: [{ repo: "acme/api", number: 128, state: "open" }],
+    });
+    expect(bucketFor(one, "mine", viewer)).toBe("waiting");
+    expect(reasonFor(one, "mine")).toBe("Waiting on acme/api #128");
+
+    const two = pr(2, {
+      ...mergeable,
+      dependencies: [
+        { repo: "acme/api", number: 128, state: "open" },
+        { repo: "acme/api", number: 129, state: "unknown" },
+        { repo: "acme/api", number: 127, state: "merged" },
+      ],
+    });
+    expect(reasonFor(two, "mine")).toBe(
+      "Waiting on acme/api #128 · 2 unresolved",
+    );
+
+    const cleared = pr(3, {
+      ...mergeable,
+      dependencies: [{ repo: "acme/api", number: 128, state: "merged" }],
+    });
+    expect(bucketFor(cleared, "mine", viewer)).toBe("ready");
+    expect(reasonFor(cleared, "mine")).toBe("GitHub reports mergeable");
+  });
+
+  test("a group sits in its anchor's bucket and counts once there", () => {
+    const anchor = pr(130, {
+      repo: "acme/api",
+      ...mergeable,
+    });
+    const child = pr(129, {
+      repo: "acme/api",
+      ...mergeable,
+      dependencies: [{ repo: "acme/api", number: 130, state: "open" }],
+    });
+    const deck = buildDeck([anchor, child], "mine", viewer);
+    expect(deck.buckets.map((bucket) => bucket.id)).toEqual(["ready"]);
+    expect(deck.buckets[0].items).toHaveLength(1);
+    const item = deck.buckets[0].items[0];
+    expect(item.kind).toBe("group");
+    if (item.kind !== "group") return;
+    expect(item.group.anchor).toBe(anchor);
+    expect(item.group.members).toEqual([anchor, child]);
+    expect(item.group.key).toBe("acme/api#129|acme/api#130");
+    expect(deck.rows.map((row) => [row.pr.number, row.bucket])).toEqual([
+      [130, "ready"],
+      [129, "waiting"],
+    ]);
+  });
+
+  test("the anchor stays first inside the group even when it is downstream", () => {
+    const upstream = pr(1, { repo: "acme/api", ...mergeable });
+    const anchor = pr(2, {
+      repo: "acme/web",
+      ...mergeable,
+      reviewState: "changes_requested",
+      dependencies: [{ repo: "acme/api", number: 1, state: "open" }],
+    });
+    const deck = buildDeck([upstream, anchor], "mine", viewer);
+    expect(deck.buckets.map((bucket) => bucket.id)).toEqual(["blocked"]);
+    const item = deck.buckets[0].items[0];
+    expect(item.kind).toBe("group");
+    if (item.kind !== "group") return;
+    expect(item.group.anchor).toBe(anchor);
+    expect(item.group.members).toEqual([anchor, upstream]);
+  });
+
+  test("removing a merged anchor re-anchors and changes the group key", () => {
+    const first = pr(130, { repo: "acme/api", ...mergeable });
+    const second = pr(129, {
+      repo: "acme/api",
+      ...mergeable,
+      dependencies: [{ repo: "acme/api", number: 130, state: "merged" }],
+    });
+    const third = pr(128, {
+      repo: "acme/api",
+      ...mergeable,
+      dependencies: [{ repo: "acme/api", number: 129, state: "open" }],
+    });
+    const before = buildDeck([first, second, third], "mine", viewer);
+    const beforeItem = before.buckets[0].items[0];
+    expect(beforeItem.kind).toBe("group");
+    if (beforeItem.kind !== "group") return;
+
+    const after = buildDeck([second, third], "mine", viewer);
+    const afterItem = after.buckets[0].items[0];
+    expect(afterItem.kind).toBe("group");
+    if (afterItem.kind !== "group") return;
+    expect(afterItem.group.anchor).toBe(second);
+    expect(afterItem.group.key).toBe("acme/api#128|acme/api#129");
+    expect(afterItem.group.key).not.toBe(beforeItem.group.key);
+    expect(afterItem.group.members).toEqual([second, third]);
+  });
+
+  test("other tabs stay flat even when rows connect", () => {
+    const parent = pr(1, {
+      repo: "acme/api",
+      branch: "main",
+      baseBranch: "main",
+    });
+    const child = pr(2, {
+      repo: "acme/api",
+      branch: "child",
+      baseBranch: "main",
+    });
+    const deck = buildDeck([parent, child], "all", viewer);
+    expect(
+      deck.buckets.every((bucket) =>
+        bucket.items.every((item) => item.kind === "pr"),
+      ),
+    ).toBe(true);
   });
 });
