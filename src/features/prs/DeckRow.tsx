@@ -61,8 +61,8 @@ export function DeckRow({
       data-linked-child={child ? "true" : undefined}
       onClick={onClick}
       className={cx(
-        "group relative grid h-13 w-full cursor-default grid-cols-[minmax(0,1fr)_auto] content-center gap-x-3 gap-y-1 rounded-sm pr-2 pl-3 text-left transition-colors duration-120",
-        child && "linked-frame-child",
+        "group relative grid h-13 w-full cursor-default grid-cols-[minmax(0,1fr)_auto] content-center gap-x-3 gap-y-1 rounded-sm pr-2 text-left transition-colors duration-120",
+        child ? "linked-frame-child pl-6" : "pl-3",
         "before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full",
         selected
           ? "row-selected"

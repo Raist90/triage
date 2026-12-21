@@ -560,6 +560,8 @@ describe("PRList linked groups", () => {
     ]);
     expect(rows[0].getAttribute("aria-expanded")).toBe("true");
     expect(rows[0].closest(".linked-frame-expanded")).not.toBeNull();
+    expect(rows[0].className).toContain("pl-3");
+    expect(rows[1].className).toContain("pl-6");
     expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
   });
 
