@@ -961,7 +961,33 @@ describe("PRList linked groups", () => {
     expect(document.activeElement).toBe(expandAgain);
   });
 
-  test("a selected child merging while filtered selects its visible peer", async () => {
+  test("a selected anchor merging while filtered selects the visible stack tip", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("grid");
+    fireEvent.click(screen.getByText("Anchor change"));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "/" });
+    fireEvent.change(screen.getByLabelText("Search pull requests"), {
+      target: { value: "Stack tip" },
+    });
+    await waitFor(() => expect(screen.queryByText("Anchor change")).toBeNull());
+
+    mockList(linkedResponse([child, grandchild]));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+
+    await waitFor(() =>
+      expect(useUIStore.getState().selectedPR).toBe("acme/api#127"),
+    );
+    const row = screen.getByRole("gridcell");
+    expect(row.textContent).toContain("Stack tip");
+    expect(row.getAttribute("aria-selected")).toBe("true");
+  });
+
+  test("incomplete coverage defers linked selection recovery until a complete refresh", async () => {
     mockList(linkedResponse([anchor, child]));
     renderMine();
     await screen.findByRole("grid");
@@ -969,28 +995,26 @@ describe("PRList linked groups", () => {
       screen.getByRole("button", { name: /linked pull requests/ }),
     );
     fireEvent.click(screen.getByText("Child change"));
-    expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
 
-    fireEvent.keyDown(screen.getByRole("grid"), { key: "/" });
-    fireEvent.change(screen.getByLabelText("Search pull requests"), {
-      target: { value: "Anchor" },
+    mockList({
+      ...linkedResponse([]),
+      incompleteRepos: [{ repo: "Acme/API", status: "failed" }],
     });
-    await waitFor(() =>
-      expect(screen.getAllByRole("gridcell")).toHaveLength(1),
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
     );
+    await screen.findByText("Partial results · 1 incomplete");
     expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
+    expect(useUIStore.getState().detailOpen).toBe(true);
 
     mockList(linkedResponse([anchor]));
     fireEvent.click(
       screen.getByRole("button", { name: "Refresh from GitHub" }),
     );
-
     await waitFor(() =>
       expect(useUIStore.getState().selectedPR).toBe("acme/api#130"),
     );
-    const row = screen.getAllByRole("gridcell")[0];
-    expect(row.textContent).toContain("Anchor change");
-    expect(row.getAttribute("aria-selected")).toBe("true");
+    expect(useUIStore.getState().detailOpen).toBe(true);
   });
 
   test.each(["filtered", "collapsed"])(

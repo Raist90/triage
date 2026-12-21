@@ -136,9 +136,17 @@ export function PRListBody({
 
   const previousGroups = useRef<DeckGroup[]>([]);
   useEffect(() => {
-    if (isLoading || query.isError) return;
+    if (isLoading || query.isError || query.isPlaceholderData) return;
     const previous = previousGroups.current;
-    previousGroups.current = allGroups;
+    const incompleteRepos = new Set(
+      query.data?.incompleteRepos?.map(({ repo }) => repo.toLowerCase()),
+    );
+    const isIncomplete = (group: DeckGroup) =>
+      incompleteRepos.has(group.anchor.repo.toLowerCase());
+    previousGroups.current = [
+      ...allGroups.filter((group) => !isIncomplete(group)),
+      ...previous.filter(isIncomplete),
+    ];
     if (!selectedPR) return;
     if (allPRs.has(selectedPR)) {
       const oldGroup = previous.find(
@@ -147,7 +155,13 @@ export function PRListBody({
       const nextGroup = allGroups.find(
         (group) => prKey(group.anchor) === selectedPR,
       );
-      if (!oldGroup || !nextGroup || oldGroup.key === nextGroup.key) return;
+      if (
+        !oldGroup ||
+        isIncomplete(oldGroup) ||
+        !nextGroup ||
+        oldGroup.key === nextGroup.key
+      )
+        return;
       setGroupExpanded((current) => {
         if (current[oldGroup.key] !== true) return current;
         return { ...current, [nextGroup.key]: true };
@@ -155,13 +169,23 @@ export function PRListBody({
       return;
     }
     const oldGroup = previous.find((group) => group.allKeys.has(selectedPR));
-    if (!oldGroup) return;
+    if (!oldGroup || isIncomplete(oldGroup)) return;
     const overlaps = (group: DeckGroup) =>
       [...group.allKeys].some((key) => oldGroup.allKeys.has(key));
 
-    const visibleGroup = deck.buckets
-      .flatMap((bucket) => bucket.items)
-      .find((item) => item.kind === "group" && overlaps(item.group));
+    const visibleItems = deck.buckets
+      .filter((bucket) => !collapsed[bucket.id])
+      .flatMap((bucket) => bucket.items);
+    const visibleGroup = visibleItems.find(
+      (item) => item.kind === "group" && overlaps(item.group),
+    );
+    const visiblePeer = visibleItems.find(
+      (item) => item.kind === "pr" && oldGroup.allKeys.has(prKey(item.pr)),
+    );
+    if (!visibleGroup && visiblePeer?.kind === "pr") {
+      onReanchorSelection(visiblePeer.pr);
+      return;
+    }
     const nextGroup =
       visibleGroup?.kind === "group"
         ? visibleGroup.group
@@ -186,6 +210,9 @@ export function PRListBody({
     allGroups,
     isLoading,
     query.isError,
+    query.isPlaceholderData,
+    query.data?.incompleteRepos,
+    collapsed,
     onReanchorSelection,
   ]);
 
