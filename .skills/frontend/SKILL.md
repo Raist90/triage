@@ -127,8 +127,9 @@ stay side by side; reviewing is the only flow that matters.
   syntax-highlighted by the Go sidecar (Chroma): colored, but only desaturated
   `syn-*` tokens from `index.css`, never raw hues in components. Chrome stays
   hue-free.
-- **Icons:** `lucide-react`, 14–16px. Reuse `Button`, `IconButton`, `MicroLabel`,
-  `Kbd` from `src/components/ui.tsx`; do not paste new button class strings.
+- **Icons:** `lucide-react`, 14–16px; dense row indicators may use 12px
+  (`size-3`). Reuse `Button`, `IconButton`, `MicroLabel`, `Kbd` from
+  `src/components/ui.tsx`; do not paste new button class strings.
 - **Components:** no styling frameworks, no shadcn/Radix, no CSS-in-JS, no CSS
   files other than `src/index.css`. Build primitives by hand.
   [Base UI](https://base-ui.com) is the only exception and only for accessible

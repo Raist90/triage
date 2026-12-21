@@ -18,13 +18,7 @@ import {
   hasFacetFilters,
   type FilterChip,
 } from "./prFilters";
-import { buildDeck, prKey, withOwnerSummaries } from "./deck";
-
-type PRListProps = {
-  tabID: string;
-  tabLabel: string;
-  repo: string | null;
-};
+import { buildDeck, deckGroups, prKey, withOwnerSummaries } from "./deck";
 
 type RefreshFailure = {
   message: string;
@@ -32,7 +26,15 @@ type RefreshFailure = {
   listDataAt: number;
 };
 
-export function PRList({ tabID, tabLabel, repo }: PRListProps) {
+export function PRList({
+  tabID,
+  tabLabel,
+  repo,
+}: {
+  tabID: string;
+  tabLabel: string;
+  repo: string | null;
+}) {
   const queryClient = useQueryClient();
   const queryKey = ["prs", repo, tabID] as const;
 
@@ -58,6 +60,10 @@ export function PRList({ tabID, tabLabel, repo }: PRListProps) {
   });
 
   const prs = useMemo(() => query.data?.prs ?? [], [query.data]);
+  const allPRs = useMemo(
+    () => new Map(prs.map((pr) => [prKey(pr), pr])),
+    [prs],
+  );
   const incompleteRepos = query.isPlaceholderData
     ? []
     : (query.data?.incompleteRepos ?? []);
@@ -74,14 +80,28 @@ export function PRList({ tabID, tabLabel, repo }: PRListProps) {
   // Keying the surface by tab/repo resets local state (cursor, collapse) on a
   // scope change without an effect.
   const scopeKey = `${tabID}:${repo ?? ""}`;
+  const visibleDeckPRs = useMemo(
+    () => withOwnerSummaries(visible, query.data?.ownerSummaries),
+    [visible, query.data?.ownerSummaries],
+  );
   const deck = useMemo(
+    () => buildDeck(visibleDeckPRs, tabID, viewer),
+    [visibleDeckPRs, tabID, viewer],
+  );
+  const allGroups = useMemo(
     () =>
-      buildDeck(
-        withOwnerSummaries(visible, query.data?.ownerSummaries),
-        tabID,
-        viewer,
-      ),
-    [visible, tabID, viewer, query.data?.ownerSummaries],
+      visible.length === prs.length
+        ? deck.buckets.flatMap((bucket) =>
+            bucket.items.flatMap((item) =>
+              item.kind === "group" ? [item.group] : [],
+            ),
+          )
+        : deckGroups(
+            withOwnerSummaries(prs, query.data?.ownerSummaries),
+            tabID,
+            viewer,
+          ),
+    [visible.length, prs, deck, tabID, viewer, query.data?.ownerSummaries],
   );
   const chips = useMemo(() => filterChips(prs, filters), [prs, filters]);
 
@@ -115,15 +135,26 @@ export function PRList({ tabID, tabLabel, repo }: PRListProps) {
       ? refreshFailure.message
       : null;
 
-  function pickPR(pr: PR) {
-    selectPR(prKey(pr));
-    // A row click opens the document with Context collapsed. Clearing any open
-    // Context from the same PR is the remount's job.
-    setDetailIntent({ prKey: prKey(pr), token: Date.now() });
-    // The list row carries the fresh head; a cached detail from an older
-    // commit is re-read instead of being shown as current.
-    void syncPRHead(queryClient, pr).catch(() => {});
-  }
+  const pickPR = useCallback(
+    (pr: PR, preserveDetail = false) => {
+      selectPR(prKey(pr), preserveDetail);
+      // A row click opens the document with Context collapsed. Clearing any open
+      // Context from the same PR is the remount's job.
+      setDetailIntent({ prKey: prKey(pr), token: Date.now() });
+      // The list row carries the fresh head; a cached detail from an older
+      // commit is re-read instead of being shown as current.
+      void syncPRHead(queryClient, pr).catch(() => {});
+    },
+    [queryClient, selectPR, setDetailIntent],
+  );
+
+  const reanchorSelection = useCallback(
+    (pr: PR | null) => {
+      if (pr) pickPR(pr, true);
+      else selectPR(null);
+    },
+    [pickPR, selectPR],
+  );
 
   function clearAllFilters() {
     clearPRFilters();
@@ -220,8 +251,12 @@ export function PRList({ tabID, tabLabel, repo }: PRListProps) {
         tabID={tabID}
         tabLabel={tabLabel}
         repo={repo}
+        viewer={viewer}
         selectedPR={selectedPR}
+        allPRs={allPRs}
+        allGroups={allGroups}
         onPick={pickPR}
+        onReanchorSelection={reanchorSelection}
         onRetry={() => void query.refetch()}
         onClearFilters={clearAllFilters}
         onOpenSearch={openSearch}

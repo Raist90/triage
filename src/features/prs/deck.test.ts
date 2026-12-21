@@ -236,7 +236,7 @@ describe("deckOrder", () => {
 });
 
 describe("buildDeck", () => {
-  test("groups rows into buckets and flattens them in visual order", () => {
+  test("groups rows into buckets in visual order", () => {
     const ready = pr(2, {
       reviewState: "approved",
       checkStatus: "success",
@@ -252,14 +252,9 @@ describe("buildDeck", () => {
       "ready",
       "drafts",
     ]);
-    expect(deck.buckets[0].rows).toEqual([blocked]);
-    expect(deck.buckets[1].rows).toEqual([ready]);
-    expect(deck.rows.map((row) => row.pr.number)).toEqual([3, 2, 1]);
-    expect(deck.rows.map((row) => row.bucket)).toEqual([
-      "blocked",
-      "ready",
-      "drafts",
-    ]);
+    expect(deck.buckets[0].items).toEqual([{ kind: "pr", pr: blocked }]);
+    expect(deck.buckets[1].items).toEqual([{ kind: "pr", pr: ready }]);
+    expect(deck.buckets[2].items).toEqual([{ kind: "pr", pr: draft }]);
   });
 
   test("the first row stays in its bucket and empty buckets are omitted", () => {
@@ -271,7 +266,191 @@ describe("buildDeck", () => {
       "needs",
       "waiting",
     ]);
-    expect(deck.buckets[0].rows).toEqual([needs]);
-    expect(deck.rows[0]).toEqual({ pr: needs, bucket: "needs" });
+    expect(deck.buckets[0].items).toEqual([{ kind: "pr", pr: needs }]);
+    expect(deck.buckets[1].items).toEqual([{ kind: "pr", pr: waiting }]);
+  });
+});
+
+describe("linked PR groups", () => {
+  const mergeable = {
+    reviewState: "none" as const,
+    checkStatus: "success" as const,
+    mergeable: "mergeable" as const,
+    mergeStateStatus: "clean" as const,
+  };
+
+  test("mixed draft groups sit in their ready member's bucket", () => {
+    const parent = pr(130, {
+      repo: "acme/api",
+      branch: "parent-base",
+      baseBranch: "main",
+      ...mergeable,
+    });
+    const draftChild = pr(129, {
+      repo: "acme/api",
+      branch: "parent-child",
+      baseBranch: "parent-base",
+      isDraft: true,
+    });
+    const draftParent = pr(131, {
+      repo: "acme/api",
+      branch: "draft-base",
+      baseBranch: "main",
+      isDraft: true,
+      ...mergeable,
+    });
+    const child = pr(132, {
+      repo: "acme/api",
+      branch: "child",
+      baseBranch: "draft-base",
+      ...mergeable,
+    });
+    const deck = buildDeck(
+      [parent, draftChild, draftParent, child],
+      "mine",
+      viewer,
+    );
+
+    expect(deck.buckets.map((bucket) => bucket.id)).toEqual(["ready"]);
+    const ready = deck.buckets[0];
+    expect(ready.items).toHaveLength(2);
+    expect(ready.count).toBe(4);
+    expect(ready.items.every((item) => item.kind === "group")).toBe(true);
+    for (const item of ready.items) {
+      if (item.kind !== "group") continue;
+      expect(item.group.members).toHaveLength(2);
+      expect(item.group.members.some((member) => member.isDraft)).toBe(true);
+    }
+  });
+
+  test("a draft-only linked group sits in the drafts bucket", () => {
+    const draftParent = pr(140, {
+      repo: "acme/api",
+      branch: "draft-base",
+      baseBranch: "main",
+      isDraft: true,
+      updatedAt: "2026-06-15T10:00:00Z",
+    });
+    const draftChild = pr(141, {
+      repo: "acme/api",
+      branch: "draft-child",
+      baseBranch: "draft-base",
+      isDraft: true,
+      updatedAt: "2026-06-15T09:00:00Z",
+    });
+    const deck = buildDeck([draftChild, draftParent], "mine", viewer);
+
+    expect(deck.buckets.map((bucket) => bucket.id)).toEqual(["drafts"]);
+    expect(deck.buckets[0].items).toHaveLength(1);
+    expect(deck.buckets[0].count).toBe(2);
+    const item = deck.buckets[0].items[0];
+    expect(item.kind).toBe("group");
+    if (item.kind !== "group") return;
+    expect(item.group.members).toHaveLength(2);
+    expect(item.group.members.every((member) => member.isDraft)).toBe(true);
+  });
+
+  test("a group sits in its highest-priority member's bucket and counts every member", () => {
+    const parent = pr(130, {
+      repo: "acme/api",
+      branch: "parent-base",
+      baseBranch: "main",
+      ...mergeable,
+      reviewState: "changes_requested",
+    });
+    const child = pr(129, {
+      repo: "acme/api",
+      branch: "parent-child",
+      baseBranch: "parent-base",
+      ...mergeable,
+    });
+    const deck = buildDeck([parent, child], "mine", viewer);
+    expect(deck.buckets.map((bucket) => bucket.id)).toEqual(["blocked"]);
+    expect(deck.buckets[0].items).toHaveLength(1);
+    expect(deck.buckets[0].count).toBe(2);
+    const item = deck.buckets[0].items[0];
+    expect(item.kind).toBe("group");
+    if (item.kind !== "group") return;
+    expect(item.group.anchor).toBe(child);
+    expect(item.group.members).toEqual([child, parent]);
+    expect(item.group.key).toBe("acme/api#129|acme/api#130");
+  });
+
+  test("the anchor stays first inside the group even when it is downstream", () => {
+    const upstream = pr(1, {
+      repo: "acme/api",
+      branch: "parent-base",
+      baseBranch: "main",
+      ...mergeable,
+    });
+    const anchor = pr(2, {
+      repo: "acme/api",
+      branch: "parent-child",
+      baseBranch: "parent-base",
+      ...mergeable,
+      reviewState: "changes_requested",
+    });
+    const deck = buildDeck([upstream, anchor], "mine", viewer);
+    expect(deck.buckets.map((bucket) => bucket.id)).toEqual(["blocked"]);
+    const item = deck.buckets[0].items[0];
+    expect(item.kind).toBe("group");
+    if (item.kind !== "group") return;
+    expect(item.group.anchor).toBe(anchor);
+    expect(item.group.members).toEqual([anchor, upstream]);
+  });
+
+  test("removing a merged anchor re-anchors and changes the group key", () => {
+    const first = pr(130, {
+      repo: "acme/api",
+      branch: "parent-base",
+      baseBranch: "main",
+      ...mergeable,
+    });
+    const second = pr(129, {
+      repo: "acme/api",
+      branch: "parent-middle",
+      baseBranch: "parent-base",
+      ...mergeable,
+    });
+    const third = pr(128, {
+      repo: "acme/api",
+      branch: "parent-tip",
+      baseBranch: "parent-middle",
+      ...mergeable,
+    });
+    const before = buildDeck([first, second, third], "mine", viewer);
+    const beforeItem = before.buckets[0].items[0];
+    expect(beforeItem.kind).toBe("group");
+    if (beforeItem.kind !== "group") return;
+
+    expect(beforeItem.group.members).toEqual([third, second, first]);
+
+    const after = buildDeck([first, second], "mine", viewer);
+    const afterItem = after.buckets[0].items[0];
+    expect(afterItem.kind).toBe("group");
+    if (afterItem.kind !== "group") return;
+    expect(afterItem.group.anchor).toBe(second);
+    expect(afterItem.group.key).toBe("acme/api#129|acme/api#130");
+    expect(afterItem.group.key).not.toBe(beforeItem.group.key);
+    expect(afterItem.group.members).toEqual([second, first]);
+  });
+
+  test("other tabs stay flat even when rows connect", () => {
+    const parent = pr(1, {
+      repo: "acme/api",
+      branch: "main",
+      baseBranch: "main",
+    });
+    const child = pr(2, {
+      repo: "acme/api",
+      branch: "child",
+      baseBranch: "main",
+    });
+    const deck = buildDeck([parent, child], "all", viewer);
+    expect(
+      deck.buckets.every((bucket) =>
+        bucket.items.every((item) => item.kind === "pr"),
+      ),
+    ).toBe(true);
   });
 });

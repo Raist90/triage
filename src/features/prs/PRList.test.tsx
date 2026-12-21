@@ -82,7 +82,7 @@ async function renderList() {
   const result = renderWithQuery(
     <PRList tabID="all" tabLabel="All open" repo={null} />,
   );
-  await screen.findByRole("listbox");
+  await screen.findByRole("grid");
   return result;
 }
 
@@ -101,7 +101,7 @@ describe("PRList", () => {
     renderWithQuery(
       <PRList tabID="mine" tabLabel="My PRs" repo={draft.repo} />,
     );
-    const row = await screen.findByRole("option");
+    const row = await screen.findByRole("gridcell");
     expect(row.closest("section")?.textContent).toContain("Your drafts");
     expect(
       within(row).getByText("Merge conflicts · Needs first pass"),
@@ -124,7 +124,7 @@ describe("PRList", () => {
     getPRs.mockImplementation(async () => listResponse());
     await renderList();
 
-    const rows = screen.getAllByRole("option");
+    const rows = screen.getAllByRole("gridcell");
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringContaining("Newest change"),
       expect.stringContaining("Middle change"),
@@ -147,9 +147,9 @@ describe("PRList", () => {
     getPRs.mockImplementation(async () => listResponse([needsYou, middle]));
 
     renderWithQuery(<PRList tabID="all" tabLabel="All open" repo={null} />);
-    await screen.findByRole("listbox");
+    await screen.findByRole("grid");
 
-    const rows = screen.getAllByRole("option");
+    const rows = screen.getAllByRole("gridcell");
     expect(rows[0].textContent).toContain("Needs a look");
     expect(rows[0].closest("section")?.textContent).toContain("Needs you");
     expect(rows[0].textContent).not.toContain("Needs you");
@@ -159,10 +159,10 @@ describe("PRList", () => {
     getPRs.mockImplementation(async () => listResponse());
     await renderList();
 
-    const listbox = screen.getByRole("listbox");
+    const listbox = screen.getByRole("grid");
     fireEvent.keyDown(listbox, { key: "j" });
 
-    const rows = screen.getAllByRole("option");
+    const rows = screen.getAllByRole("gridcell");
     expect(listbox.getAttribute("aria-activedescendant")).toBe(rows[1].id);
     expect(
       rows.every((row) => row.getAttribute("aria-selected") === "false"),
@@ -177,7 +177,7 @@ describe("PRList", () => {
     getPRs.mockImplementation(async () => listResponse());
     await renderList();
 
-    fireEvent.click(screen.getAllByRole("option")[1]);
+    fireEvent.click(screen.getAllByRole("gridcell")[1]);
 
     expect(useUIStore.getState().selectedPR).toBe("acme/web#1");
   });
@@ -186,10 +186,10 @@ describe("PRList", () => {
     getPRs.mockImplementation(async () => listResponse());
     await renderList();
 
-    const listbox = screen.getByRole("listbox");
+    const listbox = screen.getByRole("grid");
     fireEvent.keyDown(listbox, { key: "k" });
 
-    const rows = screen.getAllByRole("option");
+    const rows = screen.getAllByRole("gridcell");
     expect(listbox.getAttribute("aria-activedescendant")).toBe(rows[0].id);
     expect(useUIStore.getState().selectedPR).toBeNull();
 
@@ -203,11 +203,13 @@ describe("PRList", () => {
     await renderList();
     const callCount = getPRs.mock.calls.length;
 
-    fireEvent.keyDown(screen.getByRole("listbox"), { key: "/" });
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "/" });
     const search = screen.getByLabelText("Search pull requests");
     fireEvent.change(search, { target: { value: "middle" } });
 
-    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(1));
+    await waitFor(() =>
+      expect(screen.getAllByRole("gridcell")).toHaveLength(1),
+    );
     expect(screen.getByText("Middle change")).toBeDefined();
     expect(getPRs.mock.calls.length).toBe(callCount);
   });
@@ -216,7 +218,7 @@ describe("PRList", () => {
     getPRs.mockImplementation(async () => listResponse());
     await renderList();
 
-    fireEvent.keyDown(screen.getByRole("listbox"), { key: "/" });
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "/" });
     fireEvent.change(screen.getByLabelText("Search pull requests"), {
       target: { value: "no-such-pr" },
     });
@@ -240,7 +242,7 @@ describe("PRList", () => {
       <PRList tabID="all" tabLabel="All open" repo={null} />,
       { client },
     );
-    expect(await screen.findAllByRole("option")).toHaveLength(3);
+    expect(await screen.findAllByRole("gridcell")).toHaveLength(3);
 
     // A new tab keeps the old rows in `data` while the skeleton renders.
     rerender(<PRList tabID="mine" tabLabel="My PRs" repo={null} />);
@@ -249,7 +251,7 @@ describe("PRList", () => {
     const surface = screen.getByRole("group", {
       name: "My PRs pull requests",
     });
-    expect(screen.queryAllByRole("option")).toHaveLength(0);
+    expect(screen.queryAllByRole("gridcell")).toHaveLength(0);
     expect(surface.getAttribute("aria-activedescendant")).toBeNull();
 
     act(() => useUIStore.setState({ selectedPR: null }));
@@ -274,7 +276,7 @@ describe("PRList", () => {
     const surface = screen.getByRole("group", {
       name: "All open pull requests",
     });
-    expect(screen.queryAllByRole("option")).toHaveLength(0);
+    expect(screen.queryAllByRole("gridcell")).toHaveLength(0);
     expect(surface.getAttribute("aria-activedescendant")).toBeNull();
 
     act(() => useUIStore.setState({ selectedPR: null }));
@@ -348,7 +350,7 @@ describe("PRList", () => {
       pr: { ...newest, headSHA: "oldsha" },
     });
 
-    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Enter" });
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "Enter" });
 
     await waitFor(() =>
       expect(useUIStore.getState().selectedPR).toBe("acme/web#2"),
@@ -370,8 +372,8 @@ describe("PRList", () => {
       pr: { ...oldest, headSHA: "oldsha" },
     });
 
-    const listbox = screen.getByRole("listbox");
-    const options = screen.getAllByRole("option");
+    const listbox = screen.getByRole("grid");
+    const options = screen.getAllByRole("gridcell");
     fireEvent.keyDown(listbox, { key: "j" });
     expect(listbox.getAttribute("aria-activedescendant")).toBe(options[1].id);
     fireEvent.keyDown(listbox, { key: "j" });
@@ -396,8 +398,8 @@ describe("PRList", () => {
     renderWithQuery(<PRList tabID="all" tabLabel="All open" repo={null} />, {
       client,
     });
-    const listbox = screen.getByRole("listbox");
-    const options = screen.getAllByRole("option");
+    const listbox = screen.getByRole("grid");
+    const options = screen.getAllByRole("gridcell");
     expect(options[0].getAttribute("aria-selected")).toBe("true");
 
     fireEvent.keyDown(listbox, { key: "Escape" });
@@ -410,7 +412,7 @@ describe("PRList", () => {
     getPRs.mockImplementation(async () => listResponse());
     await renderList();
 
-    fireEvent.keyDown(screen.getByRole("listbox"), { key: "f" });
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "f" });
     fireEvent.click(screen.getByRole("checkbox", { name: "Hide drafts" }));
 
     await waitFor(() => expect(screen.queryByText("Oldest draft")).toBeNull());
@@ -430,7 +432,7 @@ describe("PRList", () => {
       renderWithQuery(<PRList tabID="all" tabLabel="All open" repo={null} />, {
         client,
       });
-      expect(screen.getByRole("listbox")).toBeDefined();
+      expect(screen.getByRole("grid")).toBeDefined();
 
       act(() => {
         jest.advanceTimersByTime(LIVE_BASE_MS);
@@ -455,12 +457,12 @@ describe("PRList", () => {
     const first = renderWithQuery(
       <PRList tabID="all" tabLabel="All open" repo={null} />,
     );
-    const rows = await screen.findAllByRole("option");
+    const rows = await screen.findAllByRole("gridcell");
     expect(within(rows[0]).getByText("acme/web")).toBeDefined();
 
     first.unmount();
     renderWithQuery(<PRList tabID="all" tabLabel="All open" repo="acme/web" />);
-    const scopedRows = await screen.findAllByRole("option");
+    const scopedRows = await screen.findAllByRole("gridcell");
     expect(within(scopedRows[0]).queryByText("acme/web")).toBeNull();
   });
 
@@ -471,5 +473,683 @@ describe("PRList", () => {
     expect(
       await screen.findByText(/No pull requests in All open/),
     ).toBeDefined();
+  });
+});
+
+describe("PRList linked groups", () => {
+  const mergeable = {
+    author: "viewer",
+    reviewState: "none" as const,
+    checkStatus: "success" as const,
+    mergeable: "mergeable" as const,
+    mergeStateStatus: "clean" as const,
+  };
+  const tip = makePR({
+    repo: "acme/api",
+    number: 130,
+    title: "Anchor change",
+    branch: "feature-tip",
+    baseBranch: "feature-middle",
+    updatedAt: "2026-06-15T12:00:00Z",
+    ...mergeable,
+  });
+  const middle = makePR({
+    repo: "acme/api",
+    number: 129,
+    title: "Child change",
+    branch: "feature-middle",
+    baseBranch: "feature-base",
+    updatedAt: "2026-06-15T11:00:00Z",
+    ...mergeable,
+  });
+  const base = makePR({
+    repo: "acme/api",
+    number: 127,
+    title: "Stack base change",
+    branch: "feature-base",
+    baseBranch: "main",
+    updatedAt: "2026-06-15T13:00:00Z",
+    ...mergeable,
+  });
+  const linkedResponse = (prs = [tip, middle, base]): PRListResponse => ({
+    prs,
+    viewer: { login: "viewer", name: "Viewer" },
+    ownerSummaries: Object.fromEntries(
+      prs.map((pr) => [
+        `${pr.repo.toLowerCase()}#${pr.number}`,
+        { progress: { status: "current" as const } },
+      ]),
+    ),
+  });
+
+  function mockList(response: PRListResponse) {
+    getPRs.mockImplementation(async () => response);
+  }
+
+  function renderMine() {
+    return renderWithQuery(
+      <PRList tabID="mine" tabLabel="My PRs" repo={null} />,
+    );
+  }
+
+  test("a collapsed group renders its anchor, pill and stacked edge", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("grid");
+    const rows = screen.getAllByRole("gridcell");
+    expect(rows).toHaveLength(1);
+    expect(rows[0].textContent).toContain("Anchor change");
+    expect(rows[0].textContent).toContain("3 linked");
+    expect(rows[0].closest(".linked-frame-collapsed")).not.toBeNull();
+    expect(rows[0].querySelector("button")?.getAttribute("aria-expanded")).toBe(
+      "false",
+    );
+    const toggle = within(rows[0]).getByRole("button", {
+      name: "3 linked pull requests, collapsed",
+    });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.getAttribute("aria-controls")).toBeNull();
+    const bucket = rows[0].closest("section");
+    expect(within(bucket as HTMLElement).getByText("3")).toBeDefined();
+    expect(useUIStore.getState().selectedPR).toBeNull();
+  });
+
+  test("clicking the collapsed row expands and selects the anchor", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("grid");
+    fireEvent.click(screen.getAllByRole("gridcell")[0]);
+
+    const rows = screen.getAllByRole("gridcell");
+    expect(rows).toHaveLength(3);
+    const frame = rows[0].closest(".linked-frame-expanded");
+    expect(frame).not.toBeNull();
+    for (const child of rows.slice(1)) {
+      expect(child.classList.contains("linked-frame-child")).toBe(true);
+      expect(frame).toBe(
+        child.closest(".linked-frame-members")?.parentElement ?? null,
+      );
+    }
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining("Anchor change"),
+      expect.stringContaining("Child change"),
+      expect.stringContaining("Stack base change"),
+    ]);
+    expect(rows[0].querySelector("button")?.getAttribute("aria-expanded")).toBe(
+      "true",
+    );
+    const toggle = within(rows[0]).getByRole("button", {
+      name: "3 linked pull requests, expanded",
+    });
+    const membersId = toggle.getAttribute("aria-controls");
+    expect(membersId).toBeTruthy();
+    expect(document.getElementById(membersId ?? "")).toBe(
+      rows[1].closest(".linked-frame-members"),
+    );
+    expect(rows[1].getAttribute("aria-expanded")).toBeNull();
+    expect(rows[2].getAttribute("aria-expanded")).toBeNull();
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+  });
+
+  test("linked rows keep their own reason, dimming and severity rail", async () => {
+    const blockedParent = makePR({
+      repo: "acme/api",
+      number: 130,
+      title: "Blocked parent",
+      branch: "feature-base",
+      baseBranch: "main",
+      updatedAt: "2026-06-15T12:00:00Z",
+      ...mergeable,
+      reviewState: "changes_requested",
+    });
+    const waitingChild = makePR({
+      repo: "acme/api",
+      number: 129,
+      title: "Waiting child",
+      branch: "feature-middle",
+      baseBranch: "feature-base",
+      updatedAt: "2026-06-15T11:00:00Z",
+      ...mergeable,
+      checkStatus: "pending",
+    });
+    mockList({
+      prs: [blockedParent, waitingChild],
+      viewer: { login: "viewer", name: "Viewer" },
+      ownerSummaries: {
+        "acme/api#130": { progress: { status: "current" } },
+        "acme/api#129": { progress: { status: "current" } },
+      },
+    });
+    renderMine();
+    await screen.findByRole("grid");
+    fireEvent.click(
+      screen.getByRole("button", { name: /linked pull requests/ }),
+    );
+
+    const rows = screen.getAllByRole("gridcell");
+    expect(rows).toHaveLength(2);
+    expect(rows[1].textContent).toContain("Blocked parent");
+    expect(rows[1].textContent).toContain("Changes requested");
+    expect(rows[1].className).toContain("before:bg-danger");
+    expect(rows[0].textContent).toContain("Waiting child");
+    expect(rows[0].textContent).toContain("Checks running");
+    expect(rows[0].className).toContain("before:bg-line");
+    expect(rows[0].className).not.toContain("before:bg-danger");
+  });
+
+  test("the pill toggles expansion without changing selection", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("grid");
+    const pill = screen.getByText("3 linked");
+    fireEvent.click(pill);
+    expect(screen.getAllByRole("gridcell")).toHaveLength(3);
+    expect(useUIStore.getState().selectedPR).toBeNull();
+
+    fireEvent.click(screen.getByText("3 linked"));
+    expect(screen.getAllByRole("gridcell")).toHaveLength(1);
+    expect(useUIStore.getState().selectedPR).toBeNull();
+  });
+
+  test("selecting a middle member then collapsing moves selection to the anchor", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("grid");
+    fireEvent.click(screen.getAllByRole("gridcell")[0]);
+    fireEvent.click(screen.getByText("Child change"));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
+
+    fireEvent.click(screen.getByText("3 linked"));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+    expect(screen.getAllByRole("gridcell")).toHaveLength(1);
+  });
+
+  test("a selected middle member on mount keeps its group expanded", async () => {
+    useUIStore.setState({
+      selectedPR: "acme/api#129",
+      detailOpen: true,
+      activeTabID: "mine",
+    });
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("grid");
+    expect(screen.getAllByRole("gridcell")).toHaveLength(3);
+    expect(screen.getByText("Child change")).toBeDefined();
+  });
+
+  test("keyboard cursor skips hidden members and arrows expand and collapse", async () => {
+    const other = makePR({
+      repo: "acme/worker",
+      number: 8,
+      title: "Unrelated change",
+      updatedAt: "2026-06-15T09:00:00Z",
+    });
+    // Another row so moving past the collapsed group has somewhere to land.
+    mockList(linkedResponse([...linkedResponse().prs, other]));
+    renderMine();
+    await screen.findByRole("grid");
+    const listbox = screen.getByRole("grid");
+    expect(screen.getAllByRole("gridcell")).toHaveLength(2);
+
+    fireEvent.keyDown(listbox, { key: "j" });
+    expect(listbox.getAttribute("aria-activedescendant")).toBe(
+      screen.getAllByRole("gridcell")[1].id,
+    );
+
+    fireEvent.keyDown(listbox, { key: "k" });
+    expect(listbox.getAttribute("aria-activedescendant")).toBe(
+      screen.getAllByRole("gridcell")[0].id,
+    );
+    fireEvent.keyDown(listbox, { key: "ArrowRight" });
+    expect(screen.getAllByRole("gridcell")).toHaveLength(4);
+    expect(useUIStore.getState().selectedPR).toBeNull();
+
+    fireEvent.keyDown(listbox, { key: "ArrowLeft" });
+    expect(screen.getAllByRole("gridcell")).toHaveLength(2);
+  });
+
+  test("Enter on a collapsed anchor expands and selects it", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("grid");
+    const listbox = screen.getByRole("grid");
+    fireEvent.keyDown(listbox, { key: "Enter" });
+    expect(screen.getAllByRole("gridcell")).toHaveLength(3);
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+  });
+
+  test("a refreshed membership starts collapsed under its new key", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("grid");
+    fireEvent.click(screen.getByText("3 linked"));
+    expect(screen.getAllByRole("gridcell")).toHaveLength(3);
+
+    const newTip = makePR({
+      ...middle,
+      title: "Child change",
+      ...mergeable,
+    });
+    getPRs.mockImplementation(async () => linkedResponse([newTip, base]));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+    await waitFor(() =>
+      expect(screen.getAllByRole("gridcell")).toHaveLength(1),
+    );
+    expect(screen.getAllByRole("gridcell")[0].textContent).toContain(
+      "2 linked",
+    );
+  });
+
+  test("a selected middle member survives a membership refresh that re-anchors the group", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("grid");
+    fireEvent.click(
+      screen.getByRole("button", { name: /linked pull requests/ }),
+    );
+    fireEvent.click(screen.getByText("Stack base change"));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#127");
+
+    const newTip = makePR({
+      ...middle,
+      title: "Child change",
+      ...mergeable,
+    });
+    getPRs.mockImplementation(async () => linkedResponse([newTip, base]));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getAllByRole("gridcell")).toHaveLength(2),
+    );
+    const rows = screen.getAllByRole("gridcell");
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining("Child change"),
+      expect.stringContaining("Stack base change"),
+    ]);
+    expect(rows[0].querySelector("button")?.getAttribute("aria-expanded")).toBe(
+      "true",
+    );
+    expect(rows[1].getAttribute("aria-selected")).toBe("true");
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#127");
+  });
+
+  test("a selected middle member becoming the anchor keeps the selection", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("grid");
+    fireEvent.click(
+      screen.getByRole("button", { name: /linked pull requests/ }),
+    );
+    fireEvent.click(screen.getByText("Child change"));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
+
+    const newTip = makePR({
+      ...middle,
+      title: "Child change",
+      ...mergeable,
+    });
+    getPRs.mockImplementation(async () => linkedResponse([newTip, base]));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getAllByRole("gridcell")).toHaveLength(1),
+    );
+    const row = screen.getAllByRole("gridcell")[0];
+    expect(row.textContent).toContain("Child change");
+    expect(row.textContent).toContain("2 linked");
+    expect(row.getAttribute("aria-selected")).toBe("true");
+    expect(row.querySelector("button")?.getAttribute("aria-expanded")).toBe(
+      "false",
+    );
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
+  });
+
+  test("a selected anchor keeps its group open across a membership refresh", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("grid");
+    fireEvent.click(screen.getAllByRole("gridcell")[0]);
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+    expect(screen.getAllByRole("gridcell")).toHaveLength(3);
+
+    getPRs.mockImplementation(async () => linkedResponse([tip, middle]));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getAllByRole("gridcell")).toHaveLength(2),
+    );
+    const rows = screen.getAllByRole("gridcell");
+    expect(rows[0].getAttribute("aria-selected")).toBe("true");
+    expect(rows[0].querySelector("button")?.getAttribute("aria-expanded")).toBe(
+      "true",
+    );
+    expect(rows[0].querySelector("button")?.getAttribute("aria-label")).toBe(
+      "2 linked pull requests, expanded",
+    );
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+  });
+
+  test("filtering out a selected linked child keeps the selection", async () => {
+    const sibling = makePR({
+      repo: "acme/api",
+      number: 128,
+      title: "Sibling change",
+      branch: "feature-sibling",
+      baseBranch: "feature-base",
+      updatedAt: "2026-06-15T10:30:00Z",
+      ...mergeable,
+    });
+    const hiddenMiddle = makePR({
+      ...middle,
+      title: "Selected item",
+    });
+    mockList({
+      prs: [base, hiddenMiddle, sibling],
+      viewer: { login: "viewer", name: "Viewer" },
+      ownerSummaries: {
+        "acme/api#127": { progress: { status: "current" } },
+        "acme/api#129": { progress: { status: "current" } },
+        "acme/api#128": { progress: { status: "current" } },
+      },
+    });
+    renderMine();
+    await screen.findByRole("grid");
+    fireEvent.click(
+      screen.getByRole("button", { name: /linked pull requests/ }),
+    );
+    fireEvent.click(screen.getByText("Selected item"));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
+
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "/" });
+    fireEvent.change(screen.getByLabelText("Search pull requests"), {
+      target: { value: "change" },
+    });
+
+    await waitFor(() =>
+      expect(screen.getAllByRole("gridcell")).toHaveLength(1),
+    );
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
+  });
+
+  test("a stale collapse override does not hide a selected middle member", async () => {
+    const sibling = makePR({
+      repo: "acme/api",
+      number: 128,
+      title: "Sibling change",
+      branch: "feature-sibling",
+      baseBranch: "feature-base",
+      updatedAt: "2026-06-15T10:30:00Z",
+      ...mergeable,
+    });
+    const hiddenMiddle = makePR({
+      ...middle,
+      title: "Hidden item",
+    });
+    mockList({
+      prs: [base, hiddenMiddle, sibling],
+      viewer: { login: "viewer", name: "Viewer" },
+      ownerSummaries: {
+        "acme/api#127": { progress: { status: "current" } },
+        "acme/api#129": { progress: { status: "current" } },
+        "acme/api#128": { progress: { status: "current" } },
+      },
+    });
+    renderMine();
+    await screen.findByRole("grid");
+    // Collapse the full group, leaving a false override under its key.
+    fireEvent.click(screen.getByText("3 linked"));
+    fireEvent.click(screen.getByText("3 linked"));
+    expect(screen.getAllByRole("gridcell")).toHaveLength(1);
+
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "/" });
+    const search = screen.getByLabelText("Search pull requests");
+    fireEvent.change(search, { target: { value: "change" } });
+    await waitFor(() =>
+      expect(screen.getAllByRole("gridcell")).toHaveLength(1),
+    );
+
+    fireEvent.click(screen.getByText("2 linked"));
+    fireEvent.click(screen.getByText("Sibling change"));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#128");
+
+    fireEvent.change(search, { target: { value: "" } });
+    await waitFor(() =>
+      expect(screen.getAllByRole("gridcell")).toHaveLength(3),
+    );
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#128");
+    const selected = screen
+      .getAllByRole("gridcell")
+      .find((row) => row.getAttribute("aria-selected") === "true");
+    expect(selected?.textContent).toContain("Sibling change");
+  });
+
+  test("disclosure button keeps focus across expand and collapse", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("grid");
+    const expand = screen.getByRole("button", {
+      name: /linked pull requests/,
+    });
+    expand.focus();
+    fireEvent.click(expand);
+    const collapse = screen.getByRole("button", {
+      name: /linked pull requests/,
+    });
+    expect(collapse).toBe(expand);
+    expect(document.activeElement).toBe(collapse);
+    fireEvent.click(collapse);
+    const expandAgain = screen.getByRole("button", {
+      name: /linked pull requests/,
+    });
+    expect(expandAgain).toBe(expand);
+    expect(document.activeElement).toBe(expandAgain);
+  });
+
+  test("a selected anchor merging while filtered selects the visible base PR", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("grid");
+    fireEvent.click(screen.getByText("Anchor change"));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "/" });
+    fireEvent.change(screen.getByLabelText("Search pull requests"), {
+      target: { value: "Stack base change" },
+    });
+    await waitFor(() => expect(screen.queryByText("Anchor change")).toBeNull());
+
+    mockList(linkedResponse([middle, base]));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+
+    await waitFor(() =>
+      expect(useUIStore.getState().selectedPR).toBe("acme/api#127"),
+    );
+    const row = screen.getByRole("gridcell");
+    expect(row.textContent).toContain("Stack base change");
+    expect(row.getAttribute("aria-selected")).toBe("true");
+  });
+
+  test("incomplete coverage defers linked selection recovery until a complete refresh", async () => {
+    mockList(linkedResponse([tip, middle]));
+    renderMine();
+    await screen.findByRole("grid");
+    fireEvent.click(
+      screen.getByRole("button", { name: /linked pull requests/ }),
+    );
+    fireEvent.click(screen.getByText("Child change"));
+
+    mockList({
+      ...linkedResponse([]),
+      incompleteRepos: [{ repo: "Acme/API", status: "failed" }],
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+    await screen.findByText("Partial results · 1 incomplete");
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
+    expect(useUIStore.getState().detailOpen).toBe(true);
+
+    mockList(linkedResponse([tip]));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+    await waitFor(() =>
+      expect(useUIStore.getState().selectedPR).toBe("acme/api#130"),
+    );
+    expect(useUIStore.getState().detailOpen).toBe(true);
+  });
+
+  test.each(["filtered", "collapsed"])(
+    "a selected middle member merging re-anchors to a %s peer",
+    async (hiddenBy) => {
+      mockList(linkedResponse([tip, middle]));
+      renderMine();
+      await screen.findByRole("grid");
+      fireEvent.click(
+        screen.getByRole("button", { name: /linked pull requests/ }),
+      );
+      fireEvent.click(screen.getByText("Child change"));
+      expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
+
+      if (hiddenBy === "filtered") {
+        fireEvent.keyDown(screen.getByRole("grid"), { key: "/" });
+        fireEvent.change(screen.getByLabelText("Search pull requests"), {
+          target: { value: "Child" },
+        });
+        await waitFor(() =>
+          expect(screen.queryByText("Anchor change")).toBeNull(),
+        );
+      } else {
+        const bucket = screen.getByText("Anchor change").closest("section")!;
+        const header = within(bucket as HTMLElement).getByRole("columnheader");
+        fireEvent.click(within(header).getByRole("button"));
+        expect(screen.queryByText("Anchor change")).toBeNull();
+      }
+
+      mockList(linkedResponse([tip]));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Refresh from GitHub" }),
+      );
+      await waitFor(() =>
+        expect(useUIStore.getState().selectedPR).toBe("acme/api#130"),
+      );
+    },
+  );
+
+  test.each(["dismissed", "no survivors"])(
+    "linked selection handles refresh with %s",
+    async (scenario) => {
+      mockList(linkedResponse([tip, middle]));
+      renderMine();
+      await screen.findByRole("grid");
+      fireEvent.click(
+        screen.getByRole("button", { name: /linked pull requests/ }),
+      );
+      fireEvent.click(screen.getByText("Child change"));
+      expect(useUIStore.getState().detailOpen).toBe(true);
+
+      if (scenario === "dismissed") {
+        act(() => useUIStore.getState().closeDetail());
+      }
+      mockList(linkedResponse(scenario === "dismissed" ? [tip] : []));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Refresh from GitHub" }),
+      );
+      await waitFor(() => {
+        expect(useUIStore.getState().selectedPR).toBe(
+          scenario === "dismissed" ? "acme/api#130" : null,
+        );
+        expect(useUIStore.getState().detailOpen).toBe(false);
+      });
+    },
+  );
+
+  test("linked drafts expand within the drafts bucket", async () => {
+    mockList(
+      linkedResponse([
+        makePR({ ...tip, isDraft: true }),
+        makePR({ ...middle, isDraft: true }),
+      ]),
+    );
+    renderMine();
+    await screen.findByRole("grid");
+    const [draftTip] = screen.getAllByRole("gridcell");
+    expect(within(draftTip).getByText("draft")).toBeDefined();
+    expect(within(draftTip).getByText("2 linked")).toBeDefined();
+    const bucket = draftTip.closest("section") as HTMLElement;
+    expect(within(bucket).getByText("Your drafts")).toBeDefined();
+    expect(within(bucket).getByText("2")).toBeDefined();
+    fireEvent.click(
+      within(draftTip).getByRole("button", {
+        name: /linked pull requests/,
+      }),
+    );
+    const rows = within(bucket).getAllByRole("gridcell");
+    expect(rows).toHaveLength(2);
+    expect(within(rows[1]).getByText("draft")).toBeDefined();
+    expect(rows[1].textContent).toContain("Child change");
+  });
+
+  test("a selected anchor merging selects its standalone linked draft", async () => {
+    const draft = makePR({ ...middle, isDraft: true });
+    mockList(linkedResponse([tip, draft]));
+    renderMine();
+    await screen.findByRole("grid");
+    fireEvent.click(screen.getAllByRole("gridcell")[0]);
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+    expect(screen.getAllByRole("gridcell")[1].textContent).toContain("draft");
+
+    mockList(linkedResponse([draft]));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+
+    await waitFor(() =>
+      expect(useUIStore.getState().selectedPR).toBe("acme/api#129"),
+    );
+    expect(screen.getAllByRole("gridcell")).toHaveLength(1);
+  });
+
+  test("a selected anchor merging moves selection to the new anchor", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("grid");
+    fireEvent.click(screen.getAllByRole("gridcell")[0]);
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+    expect(screen.getAllByRole("gridcell")).toHaveLength(3);
+
+    const newTip = makePR({
+      ...middle,
+      title: "Child change",
+      ...mergeable,
+    });
+    getPRs.mockImplementation(async () => linkedResponse([newTip, base]));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+
+    await waitFor(() =>
+      expect(useUIStore.getState().selectedPR).toBe("acme/api#129"),
+    );
+    await waitFor(() =>
+      expect(screen.getAllByRole("gridcell")).toHaveLength(2),
+    );
+    const rows = screen.getAllByRole("gridcell");
+    expect(rows[0].textContent).toContain("Child change");
+    expect(rows[0].querySelector("button")?.getAttribute("aria-expanded")).toBe(
+      "true",
+    );
+    expect(rows[0].getAttribute("aria-selected")).toBe("true");
+    expect(rows[1].textContent).toContain("Stack base change");
   });
 });

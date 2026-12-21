@@ -10,11 +10,17 @@ type UsePRListCursorOptions = {
   keys: string[];
   /** Key of the open PR, or null. */
   selectedKey: string | null;
-  /** Scroll container that holds the listbox. */
+  /** Scroll container that holds the grid. */
   scrollRef: RefObject<HTMLElement | null>;
   /** Stable DOM id for one row key, used to scroll it into view. */
   optionID: (key: string) => string;
   onOpen: (key: string) => void;
+  /** Whether the key is a collapsed linked-group anchor that can expand. */
+  canExpand?: (key: string) => boolean;
+  onExpand?: (key: string) => void;
+  /** Whether the key is an expanded linked-group anchor that can collapse. */
+  canCollapse?: (key: string) => boolean;
+  onCollapse?: (key: string) => void;
   onSearch: () => void;
   onToggleFilters: () => void;
   onDismiss: () => void;
@@ -31,6 +37,10 @@ export function usePRListCursor({
   scrollRef,
   optionID,
   onOpen,
+  canExpand,
+  onExpand,
+  canCollapse,
+  onCollapse,
   onSearch,
   onToggleFilters,
   onDismiss,
@@ -71,7 +81,7 @@ export function usePRListCursor({
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
-      // A control inside the listbox (bucket head) owns its keys.
+      // A control inside the grid (bucket head) owns its keys.
       if (event.target !== event.currentTarget) return;
 
       switch (event.key) {
@@ -84,6 +94,16 @@ export function usePRListCursor({
         case "ArrowUp":
           event.preventDefault();
           move(-1);
+          break;
+        case "ArrowRight":
+          if (!cursorKey || !canExpand?.(cursorKey)) return;
+          event.preventDefault();
+          onExpand?.(cursorKey);
+          break;
+        case "ArrowLeft":
+          if (!cursorKey || !canCollapse?.(cursorKey)) return;
+          event.preventDefault();
+          onCollapse?.(cursorKey);
           break;
         case "Enter":
           if (!cursorKey) return;
@@ -106,11 +126,22 @@ export function usePRListCursor({
           break;
       }
     },
-    [cursorKey, move, onDismiss, onOpen, onSearch, onToggleFilters],
+    [
+      cursorKey,
+      move,
+      canCollapse,
+      canExpand,
+      onCollapse,
+      onDismiss,
+      onExpand,
+      onOpen,
+      onSearch,
+      onToggleFilters,
+    ],
   );
 
   // `scrollRef` is part of the contract even though ids locate the row, so the
-  // caller can keep focus on the listbox.
+  // caller can keep focus on the grid.
   void scrollRef;
 
   return { cursorKey, handleKeyDown };

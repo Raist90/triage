@@ -1,18 +1,30 @@
-import type { OwnerSummary, PR, PRListResponse } from "../../lib/types";
+import type { PR, PRListResponse } from "../../lib/types";
 import { mergeBlocker } from "./detail/usePRMutations";
+import {
+  linkedComponents,
+  prKey,
+  type DeckGroup,
+  type DeckPR,
+} from "./prLinks";
 
-export type DeckPR = PR & { ownerSummary?: OwnerSummary };
+export { prKey };
+export type { DeckGroup, DeckPR };
+
+type DeckItem =
+  { kind: "pr"; pr: DeckPR } | { kind: "group"; group: DeckGroup };
 
 export function withOwnerSummaries(
   prs: PR[],
   summaries: PRListResponse["ownerSummaries"],
 ): DeckPR[] {
-  return summaries
-    ? prs.map((pr) => ({
-        ...pr,
-        ownerSummary: summaries[prKey(pr).toLowerCase()],
-      }))
-    : prs;
+  if (!summaries) return prs;
+  return prs.map((pr) => {
+    const key = prKey(pr).toLowerCase();
+    return {
+      ...pr,
+      ownerSummary: summaries?.[key],
+    };
+  });
 }
 
 /** Bucket ids are per tab; the same id always means the same predicate. */
@@ -32,20 +44,14 @@ export type DeckSeverity = "blocked" | "warn" | "wait";
 type DeckBucket = {
   id: DeckBucketID;
   label: string;
-  /** Rows in this bucket, already ordered. */
-  rows: DeckPR[];
-};
-
-/** A rendered row in cursor order. */
-type DeckRowRef = {
-  pr: DeckPR;
-  bucket: DeckBucketID;
+  /** Top-level entries in this bucket, already ordered. */
+  items: DeckItem[];
+  /** Number of matching PRs in the bucket, including group members. */
+  count: number;
 };
 
 export type Deck = {
   buckets: DeckBucket[];
-  /** Every row of every non-empty bucket, in visual order. */
-  rows: DeckRowRef[];
 };
 
 type BucketDef = { id: DeckBucketID; label: string };
@@ -76,10 +82,6 @@ const SEVERITY_RANK: Record<DeckSeverity, number> = {
   warn: 1,
   wait: 2,
 };
-
-export function prKey(pr: Pick<PR, "repo" | "number">): string {
-  return `${pr.repo}#${pr.number}`;
-}
 
 function isDraft(pr: PR): boolean {
   return pr.isDraft;
@@ -281,28 +283,69 @@ export function deckOrder(
   return [...prs].sort((a, b) => compareRows(a, b, tab, viewer));
 }
 
+/** Linked groups over the full loaded set, independent of search and filters. */
+export function deckGroups(
+  prs: DeckPR[],
+  tab: string,
+  viewer: string,
+): DeckGroup[] {
+  if (tab !== "mine") return [];
+  return linkedComponents(deckOrder(prs, tab, viewer));
+}
+
 /**
  * Build the deck. `prs` must already be filtered and searched: bucket counts
  * and order describe the filtered set.
  */
 export function buildDeck(prs: DeckPR[], tab: string, viewer: string): Deck {
   const ordered = deckOrder(prs, tab, viewer);
-  const groups = new Map<DeckBucketID, DeckPR[]>();
-  for (const pr of ordered) {
-    const id = bucketFor(pr, tab, viewer);
-    const rows = groups.get(id);
-    if (rows) rows.push(pr);
-    else groups.set(id, [pr]);
+  const definitions = BUCKETS[tab] ?? BUCKETS.all;
+  const itemsByBucket = new Map<DeckBucketID, DeckItem[]>();
+
+  if (tab === "mine") {
+    const groups = linkedComponents(ordered);
+    const groupOf = new Map<string, DeckGroup>();
+    for (const group of groups) {
+      for (const member of group.members) groupOf.set(prKey(member), group);
+    }
+    const placed = new Set<string>();
+    for (const pr of ordered) {
+      const group = groupOf.get(prKey(pr));
+      if (group) {
+        if (placed.has(group.key)) continue;
+        placed.add(group.key);
+        // The first member in deck order determines the group’s priority.
+        const bucket = bucketFor(pr, tab, viewer);
+        const items = itemsByBucket.get(bucket) ?? [];
+        items.push({ kind: "group", group });
+        itemsByBucket.set(bucket, items);
+      } else {
+        const bucket = bucketFor(pr, tab, viewer);
+        const items = itemsByBucket.get(bucket) ?? [];
+        items.push({ kind: "pr", pr });
+        itemsByBucket.set(bucket, items);
+      }
+    }
+  } else {
+    for (const pr of ordered) {
+      const bucket = bucketFor(pr, tab, viewer);
+      const items = itemsByBucket.get(bucket) ?? [];
+      items.push({ kind: "pr", pr });
+      itemsByBucket.set(bucket, items);
+    }
   }
 
-  const buckets = (BUCKETS[tab] ?? BUCKETS.all)
-    .map((def) => ({ ...def, rows: groups.get(def.id) ?? [] }))
-    .filter((bucket) => bucket.rows.length > 0);
+  const buckets: DeckBucket[] = definitions
+    .map((def) => {
+      const items = itemsByBucket.get(def.id) ?? [];
+      const count = items.reduce(
+        (total, item) =>
+          total + (item.kind === "group" ? item.group.members.length : 1),
+        0,
+      );
+      return { ...def, items, count };
+    })
+    .filter((bucket) => bucket.items.length > 0);
 
-  const rows: DeckRowRef[] = [];
-  for (const bucket of buckets) {
-    for (const pr of bucket.rows) rows.push({ pr, bucket: bucket.id });
-  }
-
-  return { buckets, rows };
+  return { buckets };
 }
