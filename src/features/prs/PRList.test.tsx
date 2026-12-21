@@ -1008,6 +1008,34 @@ describe("PRList linked groups", () => {
     },
   );
 
+  test.each(["dismissed", "no survivors"])(
+    "linked selection handles refresh with %s",
+    async (scenario) => {
+      mockList(linkedResponse([anchor, child]));
+      renderMine();
+      await screen.findByRole("grid");
+      fireEvent.click(
+        screen.getByRole("button", { name: "Expand linked pull requests" }),
+      );
+      fireEvent.click(screen.getByText("Child change"));
+      expect(useUIStore.getState().detailOpen).toBe(true);
+
+      if (scenario === "dismissed") {
+        act(() => useUIStore.getState().closeDetail());
+      }
+      mockList(linkedResponse(scenario === "dismissed" ? [anchor] : []));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Refresh from GitHub" }),
+      );
+      await waitFor(() => {
+        expect(useUIStore.getState().selectedPR).toBe(
+          scenario === "dismissed" ? "acme/api#130" : null,
+        );
+        expect(useUIStore.getState().detailOpen).toBe(false);
+      });
+    },
+  );
+
   test("linked drafts expand within the drafts bucket", async () => {
     mockList(
       linkedResponse([

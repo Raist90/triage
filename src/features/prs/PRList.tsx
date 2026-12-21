@@ -143,8 +143,8 @@ export function PRList({ tabID, tabLabel, repo }: PRListProps) {
       : null;
 
   const pickPR = useCallback(
-    (pr: PR) => {
-      selectPR(prKey(pr));
+    (pr: PR, preserveDetail = false) => {
+      selectPR(prKey(pr), preserveDetail);
       // A row click opens the document with Context collapsed. Clearing any open
       // Context from the same PR is the remount's job.
       setDetailIntent({ prKey: prKey(pr), token: Date.now() });
@@ -153,6 +153,14 @@ export function PRList({ tabID, tabLabel, repo }: PRListProps) {
       void syncPRHead(queryClient, pr).catch(() => {});
     },
     [queryClient, selectPR, setDetailIntent],
+  );
+
+  const reanchorSelection = useCallback(
+    (pr: PR | null) => {
+      if (pr) pickPR(pr, true);
+      else selectPR(null);
+    },
+    [pickPR, selectPR],
   );
 
   function clearAllFilters() {
@@ -255,6 +263,7 @@ export function PRList({ tabID, tabLabel, repo }: PRListProps) {
         allPRs={allPRs}
         allGroups={allGroups}
         onPick={pickPR}
+        onReanchorSelection={reanchorSelection}
         onRetry={() => void query.refetch()}
         onClearFilters={clearAllFilters}
         onOpenSearch={openSearch}

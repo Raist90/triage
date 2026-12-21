@@ -80,7 +80,7 @@ type UIState = {
   detailIntent: DetailIntent | null;
   selectRepo: (repo: string | null) => void;
   setActiveTab: (tabID: string) => void;
-  selectPR: (pr: string | null) => void;
+  selectPR: (pr: string | null, preserveDetail?: boolean) => void;
   setDetailIntent: (intent: DetailIntent) => void;
   clearDetailIntent: () => void;
   closeDetail: () => void;
@@ -146,14 +146,15 @@ export const useUIStore = create<UIState>((set) => ({
       detailFullscreen: false,
       detailIntent: null,
     }),
-  selectPR: (pr) =>
-    set({
+  selectPR: (pr, preserveDetail) =>
+    set((state) => ({
       selectedPR: pr,
-      detailOpen: pr !== null,
+      detailOpen: pr !== null && (!preserveDetail || state.detailOpen),
+      detailFullscreen: pr !== null && state.detailFullscreen,
       // A plain row click opens the document. Row actions set the intent
       // right after selecting, so a stale intent must not survive.
       detailIntent: null,
-    }),
+    })),
   setDetailIntent: (intent) => set({ detailIntent: intent }),
   clearDetailIntent: () => set({ detailIntent: null }),
   closeDetail: () =>

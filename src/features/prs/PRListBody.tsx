@@ -72,6 +72,7 @@ export function PRListBody({
   allPRs,
   allGroups,
   onPick,
+  onReanchorSelection,
   onRetry,
   onClearFilters,
   onOpenSearch,
@@ -97,6 +98,7 @@ export function PRListBody({
   /** Linked groups over the full loaded set, before search and facet filters. */
   allGroups: DeckGroup[];
   onPick: (pr: PR) => void;
+  onReanchorSelection: (pr: PR | null) => void;
   onRetry: () => void;
   onClearFilters: () => void;
   onOpenSearch: () => void;
@@ -156,14 +158,22 @@ export function PRListBody({
           ? current
           : { ...current, [nextGroup.key]: true },
       );
-      onPick(nextGroup.anchor);
+      onReanchorSelection(nextGroup.anchor);
       return;
     }
     const survivor = oldGroup.members
       .map((member) => allPRs.get(prKey(member)))
       .find((pr) => pr !== undefined);
-    if (survivor) onPick(survivor);
-  }, [deck, selectedPR, allPRs, allGroups, isLoading, query.isError, onPick]);
+    onReanchorSelection(survivor ?? null);
+  }, [
+    deck,
+    selectedPR,
+    allPRs,
+    allGroups,
+    isLoading,
+    query.isError,
+    onReanchorSelection,
+  ]);
 
   const visibleRows: VisibleRow[] = [];
   const itemsByBucket = new Map<DeckBucketID, VisibleItem[]>();
@@ -234,7 +244,7 @@ export function PRListBody({
       selectedPR !== prKey(group.anchor) &&
       group.allKeys.has(selectedPR)
     ) {
-      onPick(group.anchor);
+      onReanchorSelection(group.anchor);
     }
   }
 
