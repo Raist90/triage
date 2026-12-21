@@ -547,9 +547,10 @@ describe("PRList linked groups", () => {
       "false",
     );
     const toggle = within(rows[0]).getByRole("button", {
-      name: "Expand linked pull requests",
+      name: "3 linked pull requests, collapsed",
     });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.getAttribute("aria-controls")).toBeNull();
     const bucket = rows[0].closest("section");
     expect(within(bucket as HTMLElement).getByText("1")).toBeDefined();
     expect(useUIStore.getState().selectedPR).toBeNull();
@@ -579,11 +580,14 @@ describe("PRList linked groups", () => {
     expect(rows[0].querySelector("button")?.getAttribute("aria-expanded")).toBe(
       "true",
     );
-    expect(
-      within(rows[0]).getByRole("button", {
-        name: "Collapse linked pull requests",
-      }),
-    ).toBeDefined();
+    const toggle = within(rows[0]).getByRole("button", {
+      name: "3 linked pull requests, expanded",
+    });
+    const membersId = toggle.getAttribute("aria-controls");
+    expect(membersId).toBeTruthy();
+    expect(document.getElementById(membersId ?? "")).toBe(
+      rows[1].closest(".linked-frame-members"),
+    );
     expect(rows[1].getAttribute("aria-expanded")).toBeNull();
     expect(rows[2].getAttribute("aria-expanded")).toBeNull();
     expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
@@ -621,7 +625,7 @@ describe("PRList linked groups", () => {
     renderMine();
     await screen.findByRole("grid");
     fireEvent.click(
-      screen.getByRole("button", { name: "Expand linked pull requests" }),
+      screen.getByRole("button", { name: /linked pull requests/ }),
     );
 
     const rows = screen.getAllByRole("gridcell");
@@ -747,7 +751,7 @@ describe("PRList linked groups", () => {
     renderMine();
     await screen.findByRole("grid");
     fireEvent.click(
-      screen.getByRole("button", { name: "Expand linked pull requests" }),
+      screen.getByRole("button", { name: /linked pull requests/ }),
     );
     fireEvent.click(screen.getByText("Stack tip"));
     expect(useUIStore.getState().selectedPR).toBe("acme/api#127");
@@ -784,7 +788,7 @@ describe("PRList linked groups", () => {
     renderMine();
     await screen.findByRole("grid");
     fireEvent.click(
-      screen.getByRole("button", { name: "Expand linked pull requests" }),
+      screen.getByRole("button", { name: /linked pull requests/ }),
     );
     fireEvent.click(screen.getByText("Child change"));
     expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
@@ -814,6 +818,33 @@ describe("PRList linked groups", () => {
     expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
   });
 
+  test("a selected anchor keeps its group open across a membership refresh", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("grid");
+    fireEvent.click(screen.getAllByRole("gridcell")[0]);
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+    expect(screen.getAllByRole("gridcell")).toHaveLength(3);
+
+    getPRs.mockImplementation(async () => linkedResponse([anchor, child]));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getAllByRole("gridcell")).toHaveLength(2),
+    );
+    const rows = screen.getAllByRole("gridcell");
+    expect(rows[0].getAttribute("aria-selected")).toBe("true");
+    expect(rows[0].querySelector("button")?.getAttribute("aria-expanded")).toBe(
+      "true",
+    );
+    expect(rows[0].querySelector("button")?.getAttribute("aria-label")).toBe(
+      "2 linked pull requests, expanded",
+    );
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+  });
+
   test("filtering out a selected linked child keeps the selection", async () => {
     const sibling = makePR({
       repo: "acme/api",
@@ -840,7 +871,7 @@ describe("PRList linked groups", () => {
     renderMine();
     await screen.findByRole("grid");
     fireEvent.click(
-      screen.getByRole("button", { name: "Expand linked pull requests" }),
+      screen.getByRole("button", { name: /linked pull requests/ }),
     );
     fireEvent.click(screen.getByText("Selected item"));
     expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
@@ -913,18 +944,18 @@ describe("PRList linked groups", () => {
     renderMine();
     await screen.findByRole("grid");
     const expand = screen.getByRole("button", {
-      name: "Expand linked pull requests",
+      name: /linked pull requests/,
     });
     expand.focus();
     fireEvent.click(expand);
     const collapse = screen.getByRole("button", {
-      name: "Collapse linked pull requests",
+      name: /linked pull requests/,
     });
     expect(collapse).toBe(expand);
     expect(document.activeElement).toBe(collapse);
     fireEvent.click(collapse);
     const expandAgain = screen.getByRole("button", {
-      name: "Expand linked pull requests",
+      name: /linked pull requests/,
     });
     expect(expandAgain).toBe(expand);
     expect(document.activeElement).toBe(expandAgain);
@@ -935,7 +966,7 @@ describe("PRList linked groups", () => {
     renderMine();
     await screen.findByRole("grid");
     fireEvent.click(
-      screen.getByRole("button", { name: "Expand linked pull requests" }),
+      screen.getByRole("button", { name: /linked pull requests/ }),
     );
     fireEvent.click(screen.getByText("Child change"));
     expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
@@ -969,7 +1000,7 @@ describe("PRList linked groups", () => {
       renderMine();
       await screen.findByRole("grid");
       fireEvent.click(
-        screen.getByRole("button", { name: "Expand linked pull requests" }),
+        screen.getByRole("button", { name: /linked pull requests/ }),
       );
       fireEvent.click(screen.getByText("Child change"));
       expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
@@ -1006,7 +1037,7 @@ describe("PRList linked groups", () => {
       renderMine();
       await screen.findByRole("grid");
       fireEvent.click(
-        screen.getByRole("button", { name: "Expand linked pull requests" }),
+        screen.getByRole("button", { name: /linked pull requests/ }),
       );
       fireEvent.click(screen.getByText("Child change"));
       expect(useUIStore.getState().detailOpen).toBe(true);
@@ -1043,7 +1074,7 @@ describe("PRList linked groups", () => {
     expect(within(bucket).getByText("Your drafts")).toBeDefined();
     fireEvent.click(
       within(draftAnchor).getByRole("button", {
-        name: "Expand linked pull requests",
+        name: /linked pull requests/,
       }),
     );
     const rows = within(bucket).getAllByRole("gridcell");

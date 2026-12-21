@@ -111,11 +111,10 @@ export function DeckRow({
                 group.onToggle();
               }}
               aria-expanded={group.expanded}
-              aria-label={
-                group.expanded
-                  ? "Collapse linked pull requests"
-                  : "Expand linked pull requests"
-              }
+              aria-controls={group.expanded ? `${optionId}-members` : undefined}
+              aria-label={`${group.count} linked pull requests, ${
+                group.expanded ? "expanded" : "collapsed"
+              }`}
               title={
                 group.expanded
                   ? "Collapse linked pull requests"

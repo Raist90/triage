@@ -139,7 +139,21 @@ export function PRListBody({
     if (isLoading || query.isError) return;
     const previous = previousGroups.current;
     previousGroups.current = allGroups;
-    if (!selectedPR || allPRs.has(selectedPR)) return;
+    if (!selectedPR) return;
+    if (allPRs.has(selectedPR)) {
+      const oldGroup = previous.find(
+        (group) => prKey(group.anchor) === selectedPR,
+      );
+      const nextGroup = allGroups.find(
+        (group) => prKey(group.anchor) === selectedPR,
+      );
+      if (!oldGroup || !nextGroup || oldGroup.key === nextGroup.key) return;
+      setGroupExpanded((current) => {
+        if (current[oldGroup.key] !== true) return current;
+        return { ...current, [nextGroup.key]: true };
+      });
+      return;
+    }
     const oldGroup = previous.find((group) => group.allKeys.has(selectedPR));
     if (!oldGroup) return;
     const overlaps = (group: DeckGroup) =>
@@ -466,7 +480,10 @@ export function PRListBody({
                           >
                             {renderRow(anchor)}
                             {anchor.expanded ? (
-                              <div className="linked-frame-members">
+                              <div
+                                id={`${optionID(prKey(anchor.pr))}-members`}
+                                className="linked-frame-members"
+                              >
                                 {children.map(renderRow)}
                               </div>
                             ) : null}
