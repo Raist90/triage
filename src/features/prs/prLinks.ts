@@ -8,7 +8,7 @@ export type DeckGroup = {
   /** Sorted member keys joined, so identity follows membership. */
   key: string;
   anchor: DeckPR;
-  /** Anchor first, then merge order. */
+  /** Stack order, with children before their parents. */
   members: DeckPR[];
   allKeys: Set<string>;
 };
@@ -110,15 +110,10 @@ export function linkedComponents(ordered: DeckPR[]): DeckGroup[] {
     const membersInOrder = ordered.filter((row) =>
       componentSet.has(normalizedKeyOf(row)),
     );
-    const anchor = membersInOrder[0];
+    const byNumber = membersInOrder.sort((a, b) => b.number - a.number);
+    const members = precedenceOrder(byNumber);
+    const anchor = members[0];
     if (!anchor) continue;
-    const mergeOrder = precedenceOrder(membersInOrder, ordered);
-    const members = [
-      anchor,
-      ...mergeOrder.filter(
-        (row) => normalizedKeyOf(row) !== normalizedKeyOf(anchor),
-      ),
-    ];
     const memberKeys = members.map((row) => prKey(row)).sort();
     groups.push({
       key: memberKeys.join("|"),
@@ -132,12 +127,14 @@ export function linkedComponents(ordered: DeckPR[]): DeckGroup[] {
 
 /**
  * Best-effort merge order: a branch child (a PR whose baseBranch is another
- * row's branch in the same repo) comes before that parent. Remaining members
- * and cycles keep deck order.
+ * row's branch in the same repo) comes before that parent. When several
+ * members are ready at once, `preferred` order breaks the tie; remaining
+ * members and cycles also keep `preferred` order. `preferred` defaults to
+ * `members`.
  */
 export function precedenceOrder(
   members: DeckPR[],
-  ordered: DeckPR[],
+  preferred: DeckPR[] = members,
 ): DeckPR[] {
   const memberByKey = new Map<string, DeckPR>();
   for (const pr of members) memberByKey.set(normalizedKeyOf(pr), pr);
@@ -160,7 +157,7 @@ export function precedenceOrder(
     before(child, parent);
   }
 
-  const orderedKeys = ordered
+  const orderedKeys = preferred
     .map((pr) => normalizedKeyOf(pr))
     .filter((key) => memberByKey.has(key));
   const rank = new Map(orderedKeys.map((key, index) => [key, index]));

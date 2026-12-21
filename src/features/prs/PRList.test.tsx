@@ -484,16 +484,16 @@ describe("PRList linked groups", () => {
     mergeable: "mergeable" as const,
     mergeStateStatus: "clean" as const,
   };
-  const anchor = makePR({
+  const tip = makePR({
     repo: "acme/api",
     number: 130,
     title: "Anchor change",
-    branch: "feature-base",
-    baseBranch: "main",
+    branch: "feature-tip",
+    baseBranch: "feature-middle",
     updatedAt: "2026-06-15T12:00:00Z",
     ...mergeable,
   });
-  const child = makePR({
+  const middle = makePR({
     repo: "acme/api",
     number: 129,
     title: "Child change",
@@ -502,18 +502,16 @@ describe("PRList linked groups", () => {
     updatedAt: "2026-06-15T11:00:00Z",
     ...mergeable,
   });
-  const grandchild = makePR({
+  const base = makePR({
     repo: "acme/api",
     number: 127,
-    title: "Stack tip",
-    branch: "feature-tip",
-    baseBranch: "feature-middle",
-    updatedAt: "2026-06-15T10:00:00Z",
+    title: "Stack base change",
+    branch: "feature-base",
+    baseBranch: "main",
+    updatedAt: "2026-06-15T13:00:00Z",
     ...mergeable,
   });
-  const linkedResponse = (
-    prs = [anchor, child, grandchild],
-  ): PRListResponse => ({
+  const linkedResponse = (prs = [tip, middle, base]): PRListResponse => ({
     prs,
     viewer: { login: "viewer", name: "Viewer" },
     ownerSummaries: Object.fromEntries(
@@ -574,8 +572,8 @@ describe("PRList linked groups", () => {
     }
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringContaining("Anchor change"),
-      expect.stringContaining("Stack tip"),
       expect.stringContaining("Child change"),
+      expect.stringContaining("Stack base change"),
     ]);
     expect(rows[0].querySelector("button")?.getAttribute("aria-expanded")).toBe(
       "true",
@@ -593,11 +591,11 @@ describe("PRList linked groups", () => {
     expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
   });
 
-  test("a linked child keeps its own reason, dimming and severity rail", async () => {
-    const blockedAnchor = makePR({
+  test("linked rows keep their own reason, dimming and severity rail", async () => {
+    const blockedParent = makePR({
       repo: "acme/api",
       number: 130,
-      title: "Blocked anchor",
+      title: "Blocked parent",
       branch: "feature-base",
       baseBranch: "main",
       updatedAt: "2026-06-15T12:00:00Z",
@@ -615,7 +613,7 @@ describe("PRList linked groups", () => {
       checkStatus: "pending",
     });
     mockList({
-      prs: [blockedAnchor, waitingChild],
+      prs: [blockedParent, waitingChild],
       viewer: { login: "viewer", name: "Viewer" },
       ownerSummaries: {
         "acme/api#130": { progress: { status: "current" } },
@@ -630,13 +628,13 @@ describe("PRList linked groups", () => {
 
     const rows = screen.getAllByRole("gridcell");
     expect(rows).toHaveLength(2);
-    expect(rows[0].textContent).toContain("Blocked anchor");
-    expect(rows[0].textContent).toContain("Changes requested");
-    expect(rows[0].className).toContain("before:bg-danger");
-    expect(rows[1].textContent).toContain("Waiting child");
-    expect(rows[1].textContent).toContain("Checks running");
-    expect(rows[1].className).toContain("before:bg-line");
-    expect(rows[1].className).not.toContain("before:bg-danger");
+    expect(rows[1].textContent).toContain("Blocked parent");
+    expect(rows[1].textContent).toContain("Changes requested");
+    expect(rows[1].className).toContain("before:bg-danger");
+    expect(rows[0].textContent).toContain("Waiting child");
+    expect(rows[0].textContent).toContain("Checks running");
+    expect(rows[0].className).toContain("before:bg-line");
+    expect(rows[0].className).not.toContain("before:bg-danger");
   });
 
   test("the pill toggles expansion without changing selection", async () => {
@@ -653,7 +651,7 @@ describe("PRList linked groups", () => {
     expect(useUIStore.getState().selectedPR).toBeNull();
   });
 
-  test("selecting a child then collapsing moves selection to the anchor", async () => {
+  test("selecting a middle member then collapsing moves selection to the anchor", async () => {
     mockList(linkedResponse());
     renderMine();
     await screen.findByRole("grid");
@@ -666,7 +664,7 @@ describe("PRList linked groups", () => {
     expect(screen.getAllByRole("gridcell")).toHaveLength(1);
   });
 
-  test("a selected child on mount keeps its group expanded", async () => {
+  test("a selected middle member on mount keeps its group expanded", async () => {
     useUIStore.setState({
       selectedPR: "acme/api#129",
       detailOpen: true,
@@ -727,14 +725,12 @@ describe("PRList linked groups", () => {
     fireEvent.click(screen.getByText("3 linked"));
     expect(screen.getAllByRole("gridcell")).toHaveLength(3);
 
-    const newAnchor = makePR({
-      ...child,
+    const newTip = makePR({
+      ...middle,
       title: "Child change",
       ...mergeable,
     });
-    getPRs.mockImplementation(async () =>
-      linkedResponse([newAnchor, grandchild]),
-    );
+    getPRs.mockImplementation(async () => linkedResponse([newTip, base]));
     fireEvent.click(
       screen.getByRole("button", { name: "Refresh from GitHub" }),
     );
@@ -746,24 +742,22 @@ describe("PRList linked groups", () => {
     );
   });
 
-  test("a selected child survives a membership refresh that re-anchors the group", async () => {
+  test("a selected middle member survives a membership refresh that re-anchors the group", async () => {
     mockList(linkedResponse());
     renderMine();
     await screen.findByRole("grid");
     fireEvent.click(
       screen.getByRole("button", { name: /linked pull requests/ }),
     );
-    fireEvent.click(screen.getByText("Stack tip"));
+    fireEvent.click(screen.getByText("Stack base change"));
     expect(useUIStore.getState().selectedPR).toBe("acme/api#127");
 
-    const newAnchor = makePR({
-      ...child,
+    const newTip = makePR({
+      ...middle,
       title: "Child change",
       ...mergeable,
     });
-    getPRs.mockImplementation(async () =>
-      linkedResponse([newAnchor, grandchild]),
-    );
+    getPRs.mockImplementation(async () => linkedResponse([newTip, base]));
     fireEvent.click(
       screen.getByRole("button", { name: "Refresh from GitHub" }),
     );
@@ -774,7 +768,7 @@ describe("PRList linked groups", () => {
     const rows = screen.getAllByRole("gridcell");
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringContaining("Child change"),
-      expect.stringContaining("Stack tip"),
+      expect.stringContaining("Stack base change"),
     ]);
     expect(rows[0].querySelector("button")?.getAttribute("aria-expanded")).toBe(
       "true",
@@ -783,7 +777,7 @@ describe("PRList linked groups", () => {
     expect(useUIStore.getState().selectedPR).toBe("acme/api#127");
   });
 
-  test("a selected child becoming the anchor keeps the selection", async () => {
+  test("a selected middle member becoming the anchor keeps the selection", async () => {
     mockList(linkedResponse());
     renderMine();
     await screen.findByRole("grid");
@@ -793,14 +787,12 @@ describe("PRList linked groups", () => {
     fireEvent.click(screen.getByText("Child change"));
     expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
 
-    const newAnchor = makePR({
-      ...child,
+    const newTip = makePR({
+      ...middle,
       title: "Child change",
       ...mergeable,
     });
-    getPRs.mockImplementation(async () =>
-      linkedResponse([newAnchor, grandchild]),
-    );
+    getPRs.mockImplementation(async () => linkedResponse([newTip, base]));
     fireEvent.click(
       screen.getByRole("button", { name: "Refresh from GitHub" }),
     );
@@ -826,7 +818,7 @@ describe("PRList linked groups", () => {
     expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
     expect(screen.getAllByRole("gridcell")).toHaveLength(3);
 
-    getPRs.mockImplementation(async () => linkedResponse([anchor, child]));
+    getPRs.mockImplementation(async () => linkedResponse([tip, middle]));
     fireEvent.click(
       screen.getByRole("button", { name: "Refresh from GitHub" }),
     );
@@ -855,15 +847,15 @@ describe("PRList linked groups", () => {
       updatedAt: "2026-06-15T10:30:00Z",
       ...mergeable,
     });
-    const hiddenChild = makePR({
-      ...child,
+    const hiddenMiddle = makePR({
+      ...middle,
       title: "Selected item",
     });
     mockList({
-      prs: [anchor, hiddenChild, sibling],
+      prs: [base, hiddenMiddle, sibling],
       viewer: { login: "viewer", name: "Viewer" },
       ownerSummaries: {
-        "acme/api#130": { progress: { status: "current" } },
+        "acme/api#127": { progress: { status: "current" } },
         "acme/api#129": { progress: { status: "current" } },
         "acme/api#128": { progress: { status: "current" } },
       },
@@ -887,7 +879,7 @@ describe("PRList linked groups", () => {
     expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
   });
 
-  test("a stale collapse override does not hide a selected child", async () => {
+  test("a stale collapse override does not hide a selected middle member", async () => {
     const sibling = makePR({
       repo: "acme/api",
       number: 128,
@@ -897,15 +889,15 @@ describe("PRList linked groups", () => {
       updatedAt: "2026-06-15T10:30:00Z",
       ...mergeable,
     });
-    const hiddenChild = makePR({
-      ...child,
+    const hiddenMiddle = makePR({
+      ...middle,
       title: "Hidden item",
     });
     mockList({
-      prs: [anchor, hiddenChild, sibling],
+      prs: [base, hiddenMiddle, sibling],
       viewer: { login: "viewer", name: "Viewer" },
       ownerSummaries: {
-        "acme/api#130": { progress: { status: "current" } },
+        "acme/api#127": { progress: { status: "current" } },
         "acme/api#129": { progress: { status: "current" } },
         "acme/api#128": { progress: { status: "current" } },
       },
@@ -961,7 +953,7 @@ describe("PRList linked groups", () => {
     expect(document.activeElement).toBe(expandAgain);
   });
 
-  test("a selected anchor merging while filtered selects the visible stack tip", async () => {
+  test("a selected anchor merging while filtered selects the visible base PR", async () => {
     mockList(linkedResponse());
     renderMine();
     await screen.findByRole("grid");
@@ -970,11 +962,11 @@ describe("PRList linked groups", () => {
 
     fireEvent.keyDown(screen.getByRole("grid"), { key: "/" });
     fireEvent.change(screen.getByLabelText("Search pull requests"), {
-      target: { value: "Stack tip" },
+      target: { value: "Stack base change" },
     });
     await waitFor(() => expect(screen.queryByText("Anchor change")).toBeNull());
 
-    mockList(linkedResponse([child, grandchild]));
+    mockList(linkedResponse([middle, base]));
     fireEvent.click(
       screen.getByRole("button", { name: "Refresh from GitHub" }),
     );
@@ -983,12 +975,12 @@ describe("PRList linked groups", () => {
       expect(useUIStore.getState().selectedPR).toBe("acme/api#127"),
     );
     const row = screen.getByRole("gridcell");
-    expect(row.textContent).toContain("Stack tip");
+    expect(row.textContent).toContain("Stack base change");
     expect(row.getAttribute("aria-selected")).toBe("true");
   });
 
   test("incomplete coverage defers linked selection recovery until a complete refresh", async () => {
-    mockList(linkedResponse([anchor, child]));
+    mockList(linkedResponse([tip, middle]));
     renderMine();
     await screen.findByRole("grid");
     fireEvent.click(
@@ -1007,7 +999,7 @@ describe("PRList linked groups", () => {
     expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
     expect(useUIStore.getState().detailOpen).toBe(true);
 
-    mockList(linkedResponse([anchor]));
+    mockList(linkedResponse([tip]));
     fireEvent.click(
       screen.getByRole("button", { name: "Refresh from GitHub" }),
     );
@@ -1018,9 +1010,9 @@ describe("PRList linked groups", () => {
   });
 
   test.each(["filtered", "collapsed"])(
-    "a selected child merging re-anchors to a %s peer",
+    "a selected middle member merging re-anchors to a %s peer",
     async (hiddenBy) => {
-      mockList(linkedResponse([anchor, child]));
+      mockList(linkedResponse([tip, middle]));
       renderMine();
       await screen.findByRole("grid");
       fireEvent.click(
@@ -1044,7 +1036,7 @@ describe("PRList linked groups", () => {
         expect(screen.queryByText("Anchor change")).toBeNull();
       }
 
-      mockList(linkedResponse([anchor]));
+      mockList(linkedResponse([tip]));
       fireEvent.click(
         screen.getByRole("button", { name: "Refresh from GitHub" }),
       );
@@ -1057,7 +1049,7 @@ describe("PRList linked groups", () => {
   test.each(["dismissed", "no survivors"])(
     "linked selection handles refresh with %s",
     async (scenario) => {
-      mockList(linkedResponse([anchor, child]));
+      mockList(linkedResponse([tip, middle]));
       renderMine();
       await screen.findByRole("grid");
       fireEvent.click(
@@ -1069,7 +1061,7 @@ describe("PRList linked groups", () => {
       if (scenario === "dismissed") {
         act(() => useUIStore.getState().closeDetail());
       }
-      mockList(linkedResponse(scenario === "dismissed" ? [anchor] : []));
+      mockList(linkedResponse(scenario === "dismissed" ? [tip] : []));
       fireEvent.click(
         screen.getByRole("button", { name: "Refresh from GitHub" }),
       );
@@ -1085,20 +1077,20 @@ describe("PRList linked groups", () => {
   test("linked drafts expand within the drafts bucket", async () => {
     mockList(
       linkedResponse([
-        makePR({ ...anchor, isDraft: true }),
-        makePR({ ...child, isDraft: true }),
+        makePR({ ...tip, isDraft: true }),
+        makePR({ ...middle, isDraft: true }),
       ]),
     );
     renderMine();
     await screen.findByRole("grid");
-    const [draftAnchor] = screen.getAllByRole("gridcell");
-    expect(within(draftAnchor).getByText("draft")).toBeDefined();
-    expect(within(draftAnchor).getByText("2 linked")).toBeDefined();
-    const bucket = draftAnchor.closest("section") as HTMLElement;
+    const [draftTip] = screen.getAllByRole("gridcell");
+    expect(within(draftTip).getByText("draft")).toBeDefined();
+    expect(within(draftTip).getByText("2 linked")).toBeDefined();
+    const bucket = draftTip.closest("section") as HTMLElement;
     expect(within(bucket).getByText("Your drafts")).toBeDefined();
     expect(within(bucket).getByText("2")).toBeDefined();
     fireEvent.click(
-      within(draftAnchor).getByRole("button", {
+      within(draftTip).getByRole("button", {
         name: /linked pull requests/,
       }),
     );
@@ -1109,8 +1101,8 @@ describe("PRList linked groups", () => {
   });
 
   test("a selected anchor merging selects its standalone linked draft", async () => {
-    const draft = makePR({ ...child, isDraft: true });
-    mockList(linkedResponse([anchor, draft]));
+    const draft = makePR({ ...middle, isDraft: true });
+    mockList(linkedResponse([tip, draft]));
     renderMine();
     await screen.findByRole("grid");
     fireEvent.click(screen.getAllByRole("gridcell")[0]);
@@ -1136,14 +1128,12 @@ describe("PRList linked groups", () => {
     expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
     expect(screen.getAllByRole("gridcell")).toHaveLength(3);
 
-    const newAnchor = makePR({
-      ...child,
+    const newTip = makePR({
+      ...middle,
       title: "Child change",
       ...mergeable,
     });
-    getPRs.mockImplementation(async () =>
-      linkedResponse([newAnchor, grandchild]),
-    );
+    getPRs.mockImplementation(async () => linkedResponse([newTip, base]));
     fireEvent.click(
       screen.getByRole("button", { name: "Refresh from GitHub" }),
     );
@@ -1160,6 +1150,6 @@ describe("PRList linked groups", () => {
       "true",
     );
     expect(rows[0].getAttribute("aria-selected")).toBe("true");
-    expect(rows[1].textContent).toContain("Stack tip");
+    expect(rows[1].textContent).toContain("Stack base change");
   });
 });

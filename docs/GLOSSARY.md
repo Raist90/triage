@@ -21,8 +21,10 @@ skill.
   the Context row.
 - **Linked PRs**: open PRs in My PRs connected by a same-repo parent-branch
   pair. Connected rows fold into one linked PR group; the **anchor** is the
-  member first in Deck order and sits in its own bucket with a member-count
-  pill. Other members keep their own reason, dimming and severity rail.
+  stack tip (the member with no linked child) and sits in the group's bucket
+  with a member-count pill. The group sits in the bucket of its highest-priority
+  member in Deck order; other members keep their own reason, dimming and
+  severity rail.
 
 ## Review
 

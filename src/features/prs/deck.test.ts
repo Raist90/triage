@@ -279,7 +279,7 @@ describe("linked PR groups", () => {
     mergeStateStatus: "clean" as const,
   };
 
-  test("mixed draft groups sit in their ready anchor's bucket", () => {
+  test("mixed draft groups sit in their ready member's bucket", () => {
     const parent = pr(130, {
       repo: "acme/api",
       branch: "parent-base",
@@ -350,12 +350,13 @@ describe("linked PR groups", () => {
     expect(item.group.members.every((member) => member.isDraft)).toBe(true);
   });
 
-  test("a group sits in its anchor's bucket and counts every member", () => {
-    const anchor = pr(130, {
+  test("a group sits in its highest-priority member's bucket and counts every member", () => {
+    const parent = pr(130, {
       repo: "acme/api",
       branch: "parent-base",
       baseBranch: "main",
       ...mergeable,
+      reviewState: "changes_requested",
     });
     const child = pr(129, {
       repo: "acme/api",
@@ -363,15 +364,15 @@ describe("linked PR groups", () => {
       baseBranch: "parent-base",
       ...mergeable,
     });
-    const deck = buildDeck([anchor, child], "mine", viewer);
-    expect(deck.buckets.map((bucket) => bucket.id)).toEqual(["ready"]);
+    const deck = buildDeck([parent, child], "mine", viewer);
+    expect(deck.buckets.map((bucket) => bucket.id)).toEqual(["blocked"]);
     expect(deck.buckets[0].items).toHaveLength(1);
     expect(deck.buckets[0].count).toBe(2);
     const item = deck.buckets[0].items[0];
     expect(item.kind).toBe("group");
     if (item.kind !== "group") return;
-    expect(item.group.anchor).toBe(anchor);
-    expect(item.group.members).toEqual([anchor, child]);
+    expect(item.group.anchor).toBe(child);
+    expect(item.group.members).toEqual([child, parent]);
     expect(item.group.key).toBe("acme/api#129|acme/api#130");
   });
 
@@ -422,14 +423,16 @@ describe("linked PR groups", () => {
     expect(beforeItem.kind).toBe("group");
     if (beforeItem.kind !== "group") return;
 
-    const after = buildDeck([second, third], "mine", viewer);
+    expect(beforeItem.group.members).toEqual([third, second, first]);
+
+    const after = buildDeck([first, second], "mine", viewer);
     const afterItem = after.buckets[0].items[0];
     expect(afterItem.kind).toBe("group");
     if (afterItem.kind !== "group") return;
     expect(afterItem.group.anchor).toBe(second);
-    expect(afterItem.group.key).toBe("acme/api#128|acme/api#129");
+    expect(afterItem.group.key).toBe("acme/api#129|acme/api#130");
     expect(afterItem.group.key).not.toBe(beforeItem.group.key);
-    expect(afterItem.group.members).toEqual([second, third]);
+    expect(afterItem.group.members).toEqual([second, first]);
   });
 
   test("other tabs stay flat even when rows connect", () => {

@@ -237,7 +237,7 @@ export function PRListBody({
         const anchor: AnchorRow = {
           role: "anchor",
           pr: group.anchor,
-          bucket: bucket.id,
+          bucket: bucketFor(group.anchor, tabID, viewer),
           group,
           expanded: groupOpen(group),
         };
