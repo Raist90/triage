@@ -11,6 +11,7 @@ import type {
   ArtifactResponse,
   Checkpoint,
   PRListResponse,
+  RebaseStatus,
   ReviewDelta,
   PRCommentsResponse,
   PRDetailResponse,
@@ -119,6 +120,15 @@ const explainArtifact: ArtifactResponse = {
   },
 };
 
+const getRebaseJob = mock(async (): Promise<RebaseStatus> => ({
+  configured: true,
+}));
+const startRebase = mock(async (): Promise<RebaseStatus> => ({
+  configured: true,
+}));
+const checkRebase = mock(async (): Promise<RebaseStatus> => ({
+  configured: true,
+}));
 const getConfig = mock(async () => makeConfig());
 const getPR = mock(
   async (args: {
@@ -179,6 +189,14 @@ const mergePR = mock(async () => ({ ok: true }));
 
 mock.module("../../lib/api", () => ({
   ...actualApi,
+  getRunner: async () => ({
+    executable: "/bin/codex",
+    args: ["exec"],
+    env: [],
+  }),
+  getRebaseJob,
+  startRebase,
+  checkRebase,
   getConfig,
   getPR,
   getPRDiff,
@@ -205,6 +223,9 @@ beforeEach(() => {
     },
     true,
   );
+  getRebaseJob.mockImplementation(async () => ({ configured: true }));
+  startRebase.mockClear();
+  checkRebase.mockClear();
   getConfig.mockClear();
   getPR.mockClear();
   getPRDiff.mockClear();
@@ -856,5 +877,96 @@ describe("PRDetail Manage", () => {
     // Nothing hidden is left consuming Escape; it closes the detail.
     fireEvent.keyDown(window, { key: "Escape" });
     expect(useUIStore.getState().detailOpen).toBe(false);
+  });
+});
+
+describe("Conflict panel", () => {
+  const own = makePR({
+    ...pr,
+    viewerLogin: pr.author,
+    isDraft: true,
+    baseBranch: "release/2.x",
+    mergeable: "conflicting",
+  });
+  const job = {
+    owner: "acme",
+    repo: "web",
+    number: own.number,
+    branch: own.branch,
+    target: own.baseBranch,
+    originalHeadSHA: own.headSHA,
+    startedAt: "2026-06-15T12:00:00Z",
+    message: "Resolving conflicts",
+    log: "running checks",
+  };
+  beforeEach(() => {
+    getPR.mockImplementation(async () => ({ pr: own, context: [] }));
+  });
+
+  test("starts once on an own draft and keeps the log collapsed", async () => {
+    startRebase.mockImplementation(async () => ({
+      configured: true,
+      job: { ...job, status: "running" as const },
+    }));
+    await renderDetail();
+    expect(
+      await screen.findByText("Merge conflicts with release/2.x"),
+    ).toBeDefined();
+    const start = await screen.findByText("Rebase and update branch");
+    fireEvent.click(start);
+    await screen.findByText("Rebasing");
+    expect(screen.queryByText("Rebase and update branch")).toBeNull();
+    expect(startRebase).toHaveBeenCalledTimes(1);
+    expect(startRebase).toHaveBeenCalledWith("acme", "web", 42, own.headSHA);
+    expect(screen.getByText("running checks").closest("details")?.open).toBe(
+      false,
+    );
+  });
+
+  test("offers runner setup for an unconfigured runner", async () => {
+    getRebaseJob.mockImplementation(async () => ({ configured: false }));
+    await renderDetail();
+    fireEvent.click(await screen.findByText("Set up a runner in Settings"));
+    expect(useUIStore.getState().settingsOpen).toBe(true);
+  });
+
+  test("hides the action on a fork", async () => {
+    getPR.mockImplementation(async () => ({
+      pr: { ...own, isCrossRepository: true },
+      context: [],
+    }));
+    await renderDetail();
+    expect(screen.queryByLabelText("Rebase job")).toBeNull();
+  });
+
+  test("blocks another PR while the runner is active", async () => {
+    getRebaseJob.mockImplementation(async () => ({
+      configured: true,
+      job: { ...job, number: 43, status: "running" as const },
+    }));
+    await renderDetail();
+    expect(
+      (
+        (await screen.findByText(
+          "Rebase and update branch",
+        )) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+  });
+
+  test("asks for a fresh verdict after an unconfirmed exit", async () => {
+    getRebaseJob.mockImplementation(async () => ({
+      configured: true,
+      job: { ...job, status: "unconfirmed" as const, message: "Runner exited" },
+    }));
+    checkRebase.mockImplementation(async () => ({
+      configured: true,
+      job: { ...job, status: "updated" as const, message: "Head changed" },
+    }));
+    await renderDetail();
+    expect(await screen.findByText("Runner exited")).toBeDefined();
+    fireEvent.click(screen.getByText("Refresh PR"));
+    expect(await screen.findByText("Branch updated")).toBeDefined();
+    expect(startRebase).toHaveBeenCalledTimes(0);
   });
 });

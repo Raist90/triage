@@ -49,6 +49,8 @@ export const EMPTY_PR_FILTERS: PRFilters = {
 };
 
 type UIState = {
+  settingsOpen: boolean;
+  setSettingsOpen: (settingsOpen: boolean) => void;
   selectedRepo: string | null;
   activeTabID: string | null;
   selectedPR: string | null;
@@ -112,6 +114,8 @@ function toggle<T>(values: T[], value: T): T[] {
 
 export const useUIStore = create<UIState>((set) => ({
   selectedRepo: null,
+  settingsOpen: false,
+  setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   activeTabID: null,
   selectedPR: null,
   detailOpen: false,

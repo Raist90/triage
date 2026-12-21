@@ -28,17 +28,19 @@ type Viewer struct {
 // PR is the list/detail shape shared by every route. Enums are normalized to
 // lowercase so the webview never has to know GitHub's spelling.
 type PR struct {
-	Number      int    `json:"number"`
-	Title       string `json:"title"`
-	URL         string `json:"url"`
-	Author      string `json:"author"`
-	Repo        string `json:"repo"`
-	HeadSHA     string `json:"headSHA"`
-	Branch      string `json:"branch"`
-	BaseSHA     string `json:"baseSHA,omitempty"`
-	BaseBranch  string `json:"baseBranch"`
-	CheckStatus string `json:"checkStatus" enum:"success,failure,pending,expected,error,none" doc:"Rolled-up CI state"`
-	ReviewState string `json:"reviewState" enum:"approved,changes_requested,review_required,none" doc:"Review decision on the pull request"`
+	HeadRepo          string `json:"headRepo"`
+	IsCrossRepository bool   `json:"isCrossRepository"`
+	Number            int    `json:"number"`
+	Title             string `json:"title"`
+	URL               string `json:"url"`
+	Author            string `json:"author"`
+	Repo              string `json:"repo"`
+	HeadSHA           string `json:"headSHA"`
+	Branch            string `json:"branch"`
+	BaseSHA           string `json:"baseSHA,omitempty"`
+	BaseBranch        string `json:"baseBranch"`
+	CheckStatus       string `json:"checkStatus" enum:"success,failure,pending,expected,error,none" doc:"Rolled-up CI state"`
+	ReviewState       string `json:"reviewState" enum:"approved,changes_requested,review_required,none" doc:"Review decision on the pull request"`
 	// ViewerReview is the viewer's latest review on the PR ("approved",
 	// "changes_requested", ...). Populated on list and detail responses when
 	// GitHub reports a viewer review.

@@ -35,6 +35,12 @@ type (
 // registerRoutes declares every operation. Inputs, query and body tags are the
 // contract; the committed openapi.json is generated from this list.
 func (s *Server) registerRoutes(api huma.API) {
+	huma.Get(api, "/runner", s.getRunner)
+	huma.Post(api, "/runner", s.saveRunner)
+	huma.Delete(api, "/runner", s.removeRunner)
+	huma.Get(api, "/rebase-job", s.getRebaseJob)
+	huma.Post(api, "/rebase-job/check", s.checkRebase)
+	huma.Post(api, "/pr/{owner}/{repo}/{number}/rebase-jobs", s.startRebase)
 	huma.Register(api, huma.Operation{
 		OperationID: "health",
 		Method:      http.MethodGet,

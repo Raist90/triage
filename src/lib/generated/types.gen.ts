@@ -330,7 +330,9 @@ export type Pr = {
    * Pull request body, markdown
    */
   description: string;
+  headRepo: string;
   headSHA: string;
+  isCrossRepository: boolean;
   isDraft: boolean;
   /**
    * Commit the merge created on the base branch
@@ -426,6 +428,29 @@ export type PublishDraftResponse = {
   reviewID: number;
 };
 
+export type RebaseInputBody = {
+  expectedHeadSHA: string;
+};
+
+export type RebaseJob = {
+  branch: string;
+  finishedAt?: string;
+  log: string;
+  message: string;
+  number: number;
+  originalHeadSHA: string;
+  owner: string;
+  repo: string;
+  startedAt: string;
+  status: "running" | "failed" | "updated" | "unconfirmed";
+  target: string;
+};
+
+export type RebaseStatus = {
+  configured: boolean;
+  job?: RebaseJob;
+};
+
 export type RepoCoverage = {
   repo: string;
   status: "failed" | "capped";
@@ -491,6 +516,20 @@ export type Revision = {
   baseBranch: string;
   baseSHA: string;
   headSHA: string;
+};
+
+export type RunnerConfig = {
+  args: Array<string>;
+  env: {
+    [key: string]: string;
+  };
+  executable: string;
+};
+
+export type RunnerView = {
+  args: Array<string>;
+  env: Array<string>;
+  executable: string;
 };
 
 export type SemanticChange = {
@@ -1184,6 +1223,46 @@ export type MergePrResponses = {
 
 export type MergePrResponse = MergePrResponses[keyof MergePrResponses];
 
+export type PostPrByOwnerByRepoByNumberRebaseJobsData = {
+  body: RebaseInputBody;
+  path: {
+    /**
+     * Repository owner
+     */
+    owner: string;
+    /**
+     * Repository name
+     */
+    repo: string;
+    /**
+     * Pull request number
+     */
+    number: number;
+  };
+  query?: never;
+  url: "/pr/{owner}/{repo}/{number}/rebase-jobs";
+};
+
+export type PostPrByOwnerByRepoByNumberRebaseJobsErrors = {
+  /**
+   * Error
+   */
+  default: ApiError;
+};
+
+export type PostPrByOwnerByRepoByNumberRebaseJobsError =
+  PostPrByOwnerByRepoByNumberRebaseJobsErrors[keyof PostPrByOwnerByRepoByNumberRebaseJobsErrors];
+
+export type PostPrByOwnerByRepoByNumberRebaseJobsResponses = {
+  /**
+   * OK
+   */
+  200: RebaseStatus;
+};
+
+export type PostPrByOwnerByRepoByNumberRebaseJobsResponse =
+  PostPrByOwnerByRepoByNumberRebaseJobsResponses[keyof PostPrByOwnerByRepoByNumberRebaseJobsResponses];
+
 export type SubmitReviewData = {
   body: ReviewRequest;
   path: {
@@ -1340,6 +1419,135 @@ export type ListPrsResponses = {
 };
 
 export type ListPrsResponse = ListPrsResponses[keyof ListPrsResponses];
+
+export type GetRebaseJobData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/rebase-job";
+};
+
+export type GetRebaseJobErrors = {
+  /**
+   * Error
+   */
+  default: ApiError;
+};
+
+export type GetRebaseJobError = GetRebaseJobErrors[keyof GetRebaseJobErrors];
+
+export type GetRebaseJobResponses = {
+  /**
+   * OK
+   */
+  200: RebaseStatus;
+};
+
+export type GetRebaseJobResponse =
+  GetRebaseJobResponses[keyof GetRebaseJobResponses];
+
+export type PostRebaseJobCheckData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/rebase-job/check";
+};
+
+export type PostRebaseJobCheckErrors = {
+  /**
+   * Error
+   */
+  default: ApiError;
+};
+
+export type PostRebaseJobCheckError =
+  PostRebaseJobCheckErrors[keyof PostRebaseJobCheckErrors];
+
+export type PostRebaseJobCheckResponses = {
+  /**
+   * OK
+   */
+  200: RebaseStatus;
+};
+
+export type PostRebaseJobCheckResponse =
+  PostRebaseJobCheckResponses[keyof PostRebaseJobCheckResponses];
+
+export type DeleteRunnerData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/runner";
+};
+
+export type DeleteRunnerErrors = {
+  /**
+   * Error
+   */
+  default: ApiError;
+};
+
+export type DeleteRunnerError = DeleteRunnerErrors[keyof DeleteRunnerErrors];
+
+export type DeleteRunnerResponses = {
+  /**
+   * OK
+   */
+  200: OkResponse;
+};
+
+export type DeleteRunnerResponse =
+  DeleteRunnerResponses[keyof DeleteRunnerResponses];
+
+export type GetRunnerData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/runner";
+};
+
+export type GetRunnerErrors = {
+  /**
+   * Error
+   */
+  default: ApiError;
+};
+
+export type GetRunnerError = GetRunnerErrors[keyof GetRunnerErrors];
+
+export type GetRunnerResponses = {
+  /**
+   * OK
+   */
+  200: RunnerView;
+};
+
+export type GetRunnerResponse = GetRunnerResponses[keyof GetRunnerResponses];
+
+export type PostRunnerData = {
+  body: RunnerConfig;
+  path?: never;
+  query?: never;
+  url: "/runner";
+};
+
+export type PostRunnerErrors = {
+  /**
+   * Error
+   */
+  default: ApiError;
+};
+
+export type PostRunnerError = PostRunnerErrors[keyof PostRunnerErrors];
+
+export type PostRunnerResponses = {
+  /**
+   * OK
+   */
+  200: RunnerView;
+};
+
+export type PostRunnerResponse = PostRunnerResponses[keyof PostRunnerResponses];
 
 export type ClearWorktreesData = {
   body?: never;

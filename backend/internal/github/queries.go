@@ -8,6 +8,8 @@ const listFields = `        number
         updatedAt
         isDraft
         state
+        headRepository { nameWithOwner }
+        isCrossRepository
         headRefName
         headRefOid
         baseRefName
@@ -69,6 +71,8 @@ const detailQuery = `query PRDetail($owner: String!, $name: String!, $number: In
       mergedAt
       mergedBy { login }
       mergeCommit { oid }
+      headRepository { nameWithOwner }
+      isCrossRepository
       headRefName
       headRefOid
       baseRefName

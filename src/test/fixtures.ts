@@ -57,6 +57,8 @@ export function makePR(pr: Partial<PR> = {}): PR {
     number: 42,
     title: "Add checkout flow",
     author: "octocat",
+    headRepo: pr.repo ?? "acme/web",
+    isCrossRepository: false,
     branch: "feat/checkout",
     baseBranch: "main",
     state: "open",

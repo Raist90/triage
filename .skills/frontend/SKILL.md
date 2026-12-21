@@ -93,6 +93,9 @@ stay side by side; reviewing is the only flow that matters.
   user asks, never silently. Previous reviews are expandable in the review bar
   by commit SHA. Their findings are read-only and have no navigation into the
   current diff.
+- **Rebase:** Show the conflict panel below the detail bar for eligible own PRs
+  and the current job. Share one job query across detail and rows. Keep deck
+  order and keyboard navigation stable while progress replaces the row reason.
 - **PR detail:** open PRs are one screen, not places or tabs. 44px detail bar
   (`repo#number`, branch, fullscreen, owner review checkpoint actions, Manage, GitHub; a review-bar toggle below
   `wide`) → a collapsed 40px Context row (stored entries or PR body fallback, expands in place) → the 44px

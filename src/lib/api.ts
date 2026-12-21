@@ -1,5 +1,8 @@
 import { getHandshake } from "./handshake";
 import type {
+  RebaseStatus,
+  RunnerView,
+  RunnerConfig,
   ArtifactResponse,
   Checkpoint,
   CheckpointStatus,
@@ -380,4 +383,31 @@ function errorEnvelope(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+export function getRunner(): Promise<RunnerView> {
+  return request("/runner");
+}
+export function saveRunner(config: RunnerConfig): Promise<RunnerView> {
+  return request("/runner", { method: "POST", body: config });
+}
+export async function removeRunner(): Promise<void> {
+  await request("/runner", { method: "DELETE" });
+}
+export function getRebaseJob(): Promise<RebaseStatus> {
+  return request("/rebase-job");
+}
+export function checkRebase(): Promise<RebaseStatus> {
+  return request("/rebase-job/check", { method: "POST" });
+}
+export function startRebase(
+  owner: string,
+  repo: string,
+  number: number,
+  expectedHeadSHA: string,
+): Promise<RebaseStatus> {
+  return request(`${prPath(owner + "/" + repo, number)}/rebase-jobs`, {
+    method: "POST",
+    body: { expectedHeadSHA },
+  });
 }

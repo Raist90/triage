@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { GitPullRequest } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import type { ConnectionState } from "./components/ConnectionStatus";
 import { EmptyState } from "./components/EmptyState";
 import { ErrorState } from "./components/ErrorState";
@@ -20,7 +20,8 @@ import { useUIStore } from "./stores/ui";
 export function App() {
   const configQuery = useQuery({ queryKey: ["config"], queryFn: getConfig });
   const healthQuery = useQuery({ queryKey: ["health"], queryFn: getHealth });
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsOpen = useUIStore((state) => state.settingsOpen);
+  const setSettingsOpen = useUIStore((state) => state.setSettingsOpen);
   const windowFullscreen = useWindowFullscreen();
 
   const selectedRepo = useUIStore((state) => state.selectedRepo);

@@ -1,9 +1,12 @@
+import type { RebaseJob } from "../../lib/types";
+import { RebaseReason } from "./RebaseReason";
 import { cx } from "../../lib/cx";
 import { formatRelative } from "../../lib/time";
 import { reasonFor, severityFor, type DeckPR } from "./deck";
 
 export function DraftRow({
   pr,
+  job,
   optionId,
   cursor,
   selected,
@@ -12,6 +15,7 @@ export function DraftRow({
   onPick,
 }: {
   pr: DeckPR;
+  job?: RebaseJob;
   optionId: string;
   cursor: boolean;
   selected: boolean;
@@ -62,7 +66,7 @@ export function DraftRow({
         className="basis-full truncate text-meta text-fg-muted"
         title={reason}
       >
-        {reason}
+        {job ? <RebaseReason job={job} /> : reason}
       </span>
     </div>
   );

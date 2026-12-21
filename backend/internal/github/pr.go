@@ -50,6 +50,10 @@ func (c *Client) GetPR(ctx context.Context, owner, repo string, number int) (PR,
 
 // prNode mirrors the GraphQL selection shared by list and detail queries.
 type prNode struct {
+	HeadRepository struct {
+		NameWithOwner string `json:"nameWithOwner"`
+	} `json:"headRepository"`
+	IsCrossRepository  bool   `json:"isCrossRepository"`
 	Typename           string `json:"__typename"`
 	Number             int    `json:"number"`
 	Title              string `json:"title"`
@@ -195,6 +199,8 @@ func (n prNode) toPR() PR {
 		Author:             n.Author.Login,
 		Repo:               n.Repository.NameWithOwner,
 		HeadSHA:            n.HeadRefOid,
+		HeadRepo:           n.HeadRepository.NameWithOwner,
+		IsCrossRepository:  n.IsCrossRepository,
 		Branch:             n.HeadRefName,
 		BaseBranch:         n.BaseRefName,
 		BaseSHA:            n.BaseRefOid,

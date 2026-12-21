@@ -17,11 +17,14 @@ import {
 import { QueryClient } from "@tanstack/react-query";
 import * as actualApi from "../../lib/api";
 import { LIVE_BASE_MS } from "../../lib/liveRefresh";
-import type { PRListResponse } from "../../lib/types";
+import type { PRListResponse, RebaseStatus } from "../../lib/types";
 import { useUIStore } from "../../stores/ui";
 import { makeDiffResponse, makePR } from "../../test/fixtures";
 import { createTestQueryClient, renderWithQuery } from "../../test/render";
 
+const getRebaseJob = mock(async (): Promise<RebaseStatus> => ({
+  configured: true,
+}));
 const getPRs = mock(async (): Promise<PRListResponse> => ({
   prs: [],
   viewer: { login: "viewer", name: "Viewer" },
@@ -32,6 +35,7 @@ const getPRDiff = mock(async () => makeDiffResponse([]));
 
 mock.module("../../lib/api", () => ({
   ...actualApi,
+  getRebaseJob,
   getPRs,
   getPR,
   getPRDiff,
@@ -46,6 +50,7 @@ beforeEach(() => {
   // The snapshot is taken at module load; an earlier test file in the same
   // process may have left a selection behind.
   useUIStore.setState({ selectedPR: null, detailOpen: false });
+  getRebaseJob.mockImplementation(async () => ({ configured: true }));
   getPRs.mockClear();
   getPR.mockClear();
   getPRDiff.mockClear();
@@ -473,3 +478,50 @@ describe("PRList", () => {
     ).toBeDefined();
   });
 });
+
+for (const status of ["failed", "updated"] as const) {
+  test(`rebase status on a draft survives refresh and invalidates detail when ${status}`, async () => {
+    const job = {
+      owner: "acme",
+      repo: "web",
+      number: oldest.number,
+      branch: oldest.branch,
+      target: oldest.baseBranch,
+      originalHeadSHA: oldest.headSHA,
+      startedAt: "2026-06-15T12:00:00Z",
+      message: "Process exited",
+      log: "",
+    };
+    getRebaseJob.mockImplementation(async () => ({
+      configured: true,
+      job: { ...job, status: "running" as const },
+    }));
+    getPRs.mockImplementation(async () =>
+      listResponse([
+        oldest,
+        { ...middle, number: oldest.number, repo: "acme/api" },
+      ]),
+    );
+    const { client } = await renderList();
+    expect(await screen.findByText("Rebasing")).toBeDefined();
+    const detailKey = ["pr", oldest.repo, oldest.number];
+    client.setQueryData(detailKey, { pr: oldest });
+    getRebaseJob.mockImplementation(async () => ({
+      configured: true,
+      job: { ...job, status },
+    }));
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["rebase-job"] });
+    });
+    await waitFor(() =>
+      expect(client.getQueryState(detailKey)?.isInvalidated).toBe(true),
+    );
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["prs"] });
+    });
+    const row = screen.getByText("Oldest draft").closest("[role=option]");
+    expect(row?.textContent).toContain(
+      status === "failed" ? "Rebase failed · Process exited" : "Branch updated",
+    );
+  });
+}

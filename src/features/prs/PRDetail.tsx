@@ -13,6 +13,7 @@ import { useOwnerReview } from "./detail/useOwnerReview";
 import { CheckpointControls, DiffScope } from "./detail/CheckpointControls";
 import { DiffDocument } from "./detail/DiffDocument";
 import { ManageMenu } from "./detail/ManageMenu";
+import { RebaseJobPanel } from "./RebaseJobPanel";
 import { PRDetailBar } from "./detail/PRDetailBar";
 import { PRDetailContext } from "./detail/PRDetailContext";
 import { PRStatePanel } from "./detail/PRStatePanel";
@@ -363,6 +364,7 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
 
       {detail ? (
         <PRDetailContext value={detail}>
+          {isOpen ? <RebaseJobPanel key={prKey} pr={detail.pr} /> : null}
           {isOpen ? <PRStatePanel /> : null}
 
           {isOpen ? (
