@@ -81,4 +81,30 @@ describe("PublishDraft", () => {
     expect(screen.queryByRole("button", { name: /Replace draft/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Discard draft" })).toBeDefined();
   });
+
+  test("dismissed findings are excluded from the publish count", () => {
+    renderDraft({
+      findings: [
+        finding("f1"),
+        { ...finding("f2"), dismissed: true },
+        { ...finding("f3"), severity: "praise" },
+      ],
+      comments: [],
+      pending: false,
+    });
+
+    expect(
+      screen.getByRole("button", { name: "Publish 1 finding" }),
+    ).toBeDefined();
+  });
+
+  test("when every finding is dismissed there is no publish control", () => {
+    renderDraft({
+      findings: [{ ...finding("f1"), dismissed: true }],
+      comments: [],
+      pending: false,
+    });
+
+    expect(screen.queryByRole("button", { name: /Publish/ })).toBeNull();
+  });
 });

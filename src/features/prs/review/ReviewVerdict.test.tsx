@@ -17,6 +17,16 @@ function makeFinding(overrides: Partial<ReviewFinding>): ReviewFinding {
   };
 }
 
+function renderVerdict(
+  review: ReviewDocument,
+  verdict: ReviewDocument["verdict"] = review.verdict,
+  findings: ReviewFinding[] = review.findings,
+) {
+  return render(
+    <ReviewVerdict review={review} findings={findings} verdict={verdict} />,
+  );
+}
+
 describe("ReviewVerdict", () => {
   test("lists only present categories in fixed order with security first", () => {
     const review: ReviewDocument = {
@@ -28,7 +38,7 @@ describe("ReviewVerdict", () => {
       ],
       verdict: { safeToMerge: true, summary: "Safe with notes." },
     };
-    render(<ReviewVerdict review={review} />);
+    renderVerdict(review);
 
     expect(screen.getByText("Safe to merge")).toBeDefined();
     expect(screen.getByText(/3 warnings · 1 nitpick/)).toBeDefined();
@@ -51,14 +61,50 @@ describe("ReviewVerdict", () => {
   });
 
   test("omits the category row when there are no findings", () => {
-    render(
-      <ReviewVerdict
-        review={{
-          findings: [],
-          verdict: { safeToMerge: true, summary: "Clean." },
-        }}
-      />,
-    );
+    renderVerdict({
+      findings: [],
+      verdict: { safeToMerge: true, summary: "Clean." },
+    });
     expect(screen.queryByText(/correctness|security|tests/)).toBeNull();
+  });
+
+  test("shows the changed note instead of the overridden note when dismissal flipped the verdict", () => {
+    const review: ReviewDocument = {
+      findings: [makeFinding({ severity: "blocking", dismissed: true })],
+      verdict: {
+        safeToMerge: false,
+        summary: "Server said safe.",
+        overridden: true,
+      },
+    };
+    renderVerdict(review, { ...review.verdict, safeToMerge: true }, [
+      makeFinding({ id: "f2", severity: "warning" }),
+    ]);
+
+    expect(screen.getByText("Safe to merge")).toBeDefined();
+    expect(
+      screen.getByText("Verdict changed: a blocking finding was dismissed."),
+    ).toBeDefined();
+    expect(screen.queryByText(/Verdict corrected/)).toBeNull();
+    expect(screen.getByText("1 warning")).toBeDefined();
+  });
+
+  test("keeps the overridden note when dismissal did not change the verdict", () => {
+    renderVerdict({
+      findings: [makeFinding({ severity: "warning" })],
+      verdict: {
+        safeToMerge: false,
+        summary: "Server said safe.",
+        overridden: true,
+      },
+    });
+
+    expect(screen.getByText("Needs work")).toBeDefined();
+    expect(
+      screen.getByText(
+        "Verdict corrected: a blocking finding cannot be safe to merge.",
+      ),
+    ).toBeDefined();
+    expect(screen.queryByText(/Verdict changed/)).toBeNull();
   });
 });

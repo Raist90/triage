@@ -20,6 +20,7 @@ import { PRSummary } from "./detail/PRSummary";
 import { ReviewBar } from "./detail/ReviewBar";
 import { isArtifactStale } from "./detail/artifact";
 import { useArtifact } from "./detail/useArtifact";
+import { useFindingDismissal } from "./detail/useFindingDismissal";
 import { usePRMutations } from "./detail/usePRMutations";
 import { useReview } from "./detail/useReview";
 import type { DiffTarget } from "./diff/diffSelection";
@@ -164,6 +165,7 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
   );
   const review = useReview(repo, number);
   const mutations = usePRMutations(repo, number);
+  const findingDismissal = useFindingDismissal(repo, number);
 
   // The diff is the document; comments only load while the PR is open.
   const diffComments = useDiffComments(repo, number, Boolean(isOpen));
@@ -314,8 +316,16 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
       review: currentReview,
       artifact,
       stale: reviewStale,
+      comments: diffComments.comments,
+      dismissal: findingDismissal,
     }),
-    [currentReview, artifact, reviewStale],
+    [
+      currentReview,
+      artifact,
+      reviewStale,
+      diffComments.comments,
+      findingDismissal,
+    ],
   );
 
   // Pending and error are the only states without a loaded PR, so one element
@@ -417,6 +427,7 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
                   onFocusFinding={focusFinding}
                   inlineComments={diffComments.comments}
                   onFocusComment={focusComment}
+                  dismissal={findingDismissal}
                   open={barOpen}
                 />
               </div>

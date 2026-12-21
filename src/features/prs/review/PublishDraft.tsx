@@ -6,6 +6,7 @@ import {
   publishReviewDraft,
 } from "../../../lib/api";
 import type { InlineComment, ReviewFinding } from "../../../lib/types";
+import { publishableFindings } from "./reviewState";
 
 /**
  * Publishes the review's findings into one pending review on GitHub. Nothing is
@@ -29,9 +30,7 @@ export function PublishDraft({
   pending: boolean;
 }) {
   const queryClient = useQueryClient();
-  const publishable = findings.filter(
-    (finding) => finding.severity !== "praise",
-  );
+  const publishable = publishableFindings(findings);
   // The server builds its published set from the PR-wide comment list, which
   // excludes an unsubmitted draft, and skips a finding with a marker anchored
   // on the current diff. Match that: a pending draft's own comments are not

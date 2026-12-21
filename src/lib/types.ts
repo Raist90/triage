@@ -36,6 +36,7 @@ export type {
   ReviewDelta,
   Revision,
   SemanticChange,
+  SetFindingDismissedResponse as FindingDismissalResponse,
   Span as DiffSpan,
   TabConfig as Tab,
   Walkthrough,

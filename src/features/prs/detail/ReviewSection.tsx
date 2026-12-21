@@ -1,6 +1,7 @@
+import { CircleSlash } from "lucide-react";
 import { useId } from "react";
 import { StatusIcon } from "../../../components/StatusBadge";
-import { Button } from "../../../components/ui";
+import { Button, IconButton } from "../../../components/ui";
 import { cx } from "../../../lib/cx";
 import type {
   ActionArtifact,
@@ -11,8 +12,16 @@ import type {
 } from "../../../lib/types";
 import { FindingCategoryTag } from "../review/FindingCategoryTag";
 import { PublishDraft } from "../review/PublishDraft";
-import { artifactProvenance } from "./artifact";
 import { ReviewVerdict } from "../review/ReviewVerdict";
+import {
+  activeFindings,
+  dismissedFindings,
+  effectiveVerdict,
+  liveFindingComment,
+  publishedFindingTitle,
+} from "../review/reviewState";
+import { artifactProvenance } from "./artifact";
+import type { FindingDismissalController } from "./useFindingDismissal";
 
 const SEVERITY_RAIL: Record<ReviewSeverity, string> = {
   blocking: "before:bg-danger",
@@ -22,8 +31,10 @@ const SEVERITY_RAIL: Record<ReviewSeverity, string> = {
 };
 
 /**
- * Review as a bar section: the PR's GitHub state, the artifact verdict and a
- * compact index of every finding. The finding text lives on its diff line.
+ * Review as a bar section: the PR's GitHub state, the effective verdict and a
+ * compact index of every active finding. Dismissed findings leave the index
+ * for a collapsed group below the review. The finding text lives on its diff
+ * line.
  */
 export function ReviewSection({
   pr,
@@ -35,6 +46,7 @@ export function ReviewSection({
   onRetry,
   comments,
   onFocusFinding,
+  dismissal,
 }: {
   pr: PR;
   artifact: ActionArtifact | undefined;
@@ -47,6 +59,8 @@ export function ReviewSection({
   /** Submitted and pending review comments. */
   comments: InlineComment[];
   onFocusFinding: (finding: ReviewFinding) => void;
+  /** Dismiss or restore a finding on this head. */
+  dismissal: FindingDismissalController;
 }) {
   const securityHeadingId = useId();
   const current = stale ? undefined : artifact?.review;
@@ -54,12 +68,14 @@ export function ReviewSection({
     stale && artifact ? [artifact, ...previousReviews] : previousReviews
   ).filter((entry) => entry.sha !== pr.headSHA && entry.review);
   const provenance = artifactProvenance(artifact);
-  const securityFindings =
-    current?.findings.filter((finding) => finding.category === "security") ??
-    [];
-  const otherFindings =
-    current?.findings.filter((finding) => finding.category !== "security") ??
-    [];
+  const active = current ? activeFindings(current.findings) : [];
+  const dismissed = current ? dismissedFindings(current.findings) : [];
+  const securityFindings = active.filter(
+    (finding) => finding.category === "security",
+  );
+  const otherFindings = active.filter(
+    (finding) => finding.category !== "security",
+  );
 
   return (
     <section aria-label="Review">
@@ -86,10 +102,14 @@ export function ReviewSection({
         </p>
       ) : current ? (
         <>
-          <ReviewVerdict review={current} />
+          <ReviewVerdict
+            review={current}
+            findings={active}
+            verdict={effectiveVerdict(current)}
+          />
 
-          {current.findings.length > 0 ? (
-            <div className="mt-2 divide-y divide-line [&>div:first-child>button:first-of-type]:pt-0 [&>div:last-child>button:last-of-type]:pb-0">
+          {active.length > 0 ? (
+            <div className="mt-2 divide-y divide-line [&>div:first-child>div>button:first-of-type]:pt-0 [&>div:last-child>div>button:first-of-type]:pb-0">
               {securityFindings.length > 0 ? (
                 <div
                   role="group"
@@ -109,6 +129,8 @@ export function ReviewSection({
                     <FindingIndexRow
                       key={finding.id}
                       finding={finding}
+                      comments={comments}
+                      dismissal={dismissal}
                       onFocusFinding={onFocusFinding}
                     />
                   ))}
@@ -120,6 +142,8 @@ export function ReviewSection({
                     <FindingIndexRow
                       key={finding.id}
                       finding={finding}
+                      comments={comments}
+                      dismissal={dismissal}
                       onFocusFinding={onFocusFinding}
                     />
                   ))}
@@ -128,7 +152,7 @@ export function ReviewSection({
             </div>
           ) : (
             <p className="text-meta text-fg-faint">
-              {current.unverified
+              {dismissed.length === 0 && current.unverified
                 ? "No finding could be verified against the changed code."
                 : "No issues found in the changed code."}
             </p>
@@ -179,14 +203,21 @@ export function ReviewSection({
           your harness to run a Triage review on this PR.
         </p>
       )}
-      {history.length > 0 ? (
+      {dismissed.length > 0 || history.length > 0 ? (
         <div className="mt-3 border-t border-line pt-3">
-          <h3 className="mb-2 text-micro font-medium tracking-[0.08em] text-fg-faint uppercase">
-            Previous reviews
-          </h3>
-          {history.map((entry) => (
-            <PreviousReview key={entry.sha} artifact={entry} />
-          ))}
+          {dismissed.length > 0 ? (
+            <DismissedFindings findings={dismissed} dismissal={dismissal} />
+          ) : null}
+          {history.length > 0 ? (
+            <>
+              <h3 className="mb-2 text-micro font-medium tracking-[0.08em] text-fg-faint uppercase">
+                Previous reviews
+              </h3>
+              {history.map((entry) => (
+                <PreviousReview key={entry.sha} artifact={entry} />
+              ))}
+            </>
+          ) : null}
         </div>
       ) : null}
     </section>
@@ -195,30 +226,116 @@ export function ReviewSection({
 
 function FindingIndexRow({
   finding,
+  comments,
+  dismissal,
   onFocusFinding,
 }: {
   finding: ReviewFinding;
+  comments: InlineComment[];
+  dismissal: FindingDismissalController;
   onFocusFinding: (finding: ReviewFinding) => void;
 }) {
+  const published = liveFindingComment(comments, finding.id);
+  const pending = dismissal.pendingID === finding.id;
+  const disabled = published !== undefined || pending;
+  const error =
+    dismissal.error?.findingID === finding.id ? dismissal.error.message : null;
   return (
-    <button
-      type="button"
-      onClick={() => onFocusFinding(finding)}
-      title={`${finding.file}:${finding.line} · ${finding.title}`}
+    <div
       className={cx(
-        "relative flex flex-col gap-1 border-b border-line/55 py-2 pr-0 pl-3 text-left last:border-b-0",
+        "relative border-b border-line/55 last:border-b-0",
         "before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full",
         SEVERITY_RAIL[finding.severity] ?? "before:bg-line-strong",
       )}
     >
-      <span className="flex min-w-0 items-center gap-2">
-        <span className="min-w-0 flex-1 truncate font-mono text-micro text-fg-faint">
-          {finding.file}:{finding.line}
-        </span>
-        <FindingCategoryTag category={finding.category} variant="index" />
-      </span>
-      <span className="truncate text-meta text-fg-body">{finding.title}</span>
-    </button>
+      <div className="flex min-w-0 items-center gap-1 pr-1">
+        <button
+          type="button"
+          onClick={() => onFocusFinding(finding)}
+          title={`${finding.file}:${finding.line} · ${finding.title}`}
+          className="flex min-w-0 flex-1 flex-col gap-1 py-2 pl-3 text-left"
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="min-w-0 flex-1 truncate font-mono text-micro text-fg-faint">
+              {finding.file}:{finding.line}
+            </span>
+            <FindingCategoryTag category={finding.category} variant="index" />
+          </span>
+          <span className="truncate text-meta text-fg-body">
+            {finding.title}
+          </span>
+        </button>
+        <IconButton
+          label={`Dismiss finding ${finding.title}`}
+          title={
+            published ? publishedFindingTitle(published) : "Dismiss finding"
+          }
+          disabled={disabled}
+          onClick={() => dismissal.setDismissed(finding.id, true)}
+        >
+          <CircleSlash className="size-3.5" aria-hidden />
+        </IconButton>
+      </div>
+      {error ? (
+        <p role="alert" className="px-3 pb-2 text-meta text-danger">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function DismissedFindings({
+  findings,
+  dismissal,
+}: {
+  findings: ReviewFinding[];
+  dismissal: FindingDismissalController;
+}) {
+  return (
+    <details className="border-b border-line py-2 first-of-type:pt-0 last-of-type:border-b-0 last-of-type:pb-0">
+      <summary className="cursor-pointer rounded-sm text-meta text-fg-muted hover:text-fg">
+        Dismissed findings ({findings.length})
+      </summary>
+      {findings.map((finding) => {
+        const pending = dismissal.pendingID === finding.id;
+        const error =
+          dismissal.error?.findingID === finding.id
+            ? dismissal.error.message
+            : null;
+        return (
+          <div
+            key={finding.id}
+            className="relative mt-2 pl-3 before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:rounded-full before:bg-line-strong"
+          >
+            <div className="font-mono text-meta text-fg-faint">
+              {finding.file}:{finding.line}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-meta text-fg-muted">
+              <span>{finding.severity}</span>
+              <FindingCategoryTag category={finding.category} variant="index" />
+            </div>
+            <h4 className="mt-1 text-meta font-medium wrap-anywhere text-fg">
+              {finding.title}
+            </h4>
+            <Button
+              variant="outline"
+              className="mt-1"
+              disabled={pending}
+              title="Restore finding"
+              onClick={() => dismissal.setDismissed(finding.id, false)}
+            >
+              Restore
+            </Button>
+            {error ? (
+              <p role="alert" className="mt-1 text-meta text-danger">
+                {error}
+              </p>
+            ) : null}
+          </div>
+        );
+      })}
+    </details>
   );
 }
 
