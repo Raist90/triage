@@ -10,6 +10,7 @@ import {
 
 type DeckRowProps = {
   pr: DeckPR;
+  rebaseStatus?: string;
   optionId: string;
   /** Keyboard cursor position; independent of selection. */
   cursor: boolean;
@@ -31,6 +32,7 @@ const RAIL: Record<string, string> = {
 
 export function DeckRow({
   pr,
+  rebaseStatus,
   optionId,
   cursor,
   selected,
@@ -84,7 +86,7 @@ export function DeckRow({
           #{pr.number}
         </span>
         <span
-          title={reasonFor(pr, tab)}
+          title={rebaseStatus ?? reasonFor(pr, tab)}
           className={cx(
             "min-w-0 truncate",
             bucket === "re-review" ? "text-accent" : "text-fg-muted",

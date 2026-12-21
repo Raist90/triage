@@ -36,6 +36,28 @@ type (
 // contract; the committed openapi.json is generated from this list.
 func (s *Server) registerRoutes(api huma.API) {
 	huma.Register(api, huma.Operation{
+		OperationID: "get-rebase-run",
+		Method:      http.MethodGet,
+		Path:        "/rebase-run",
+		Summary:     "Read the current Codex rebase run",
+		Tags:        []string{"prs"},
+	}, s.getRebaseRun)
+	huma.Register(api, huma.Operation{
+		OperationID: "start-rebase-run",
+		Method:      http.MethodPost,
+		Path:        "/pr/{owner}/{repo}/{number}/rebase-run",
+		Summary:     "Start a background Codex rebase",
+		Tags:        []string{"prs"},
+	}, s.startRebaseRun)
+	huma.Register(api, huma.Operation{
+		OperationID: "refresh-rebase-run",
+		Method:      http.MethodPost,
+		Path:        "/pr/{owner}/{repo}/{number}/rebase-run/refresh",
+		Summary:     "Refresh the PR head for a completed Codex rebase",
+		Tags:        []string{"prs"},
+	}, s.refreshRebaseRun)
+
+	huma.Register(api, huma.Operation{
 		OperationID: "health",
 		Method:      http.MethodGet,
 		Path:        "/health",

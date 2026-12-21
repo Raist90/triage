@@ -30,6 +30,8 @@ export type {
   Pr as PR,
   PrDetailResponse as PRDetailResponse,
   PublishDraftResponse as ReviewDraftResponse,
+  RebaseOutputBody,
+  RebaseRun,
   RepoView,
   Response as PRDiffResponse,
   Review as ReviewDocument,

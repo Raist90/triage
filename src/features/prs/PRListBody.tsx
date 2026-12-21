@@ -12,6 +12,7 @@ import { useUIStore, type PRFilters } from "../../stores/ui";
 import { DeckRow } from "./DeckRow";
 import { DraftRow } from "./DraftRow";
 import { prKey, type Deck, type DeckBucketID } from "./deck";
+import { runForPR, runLabel, useRebaseRun } from "./useRebaseRun";
 import { usePRListCursor } from "./usePRListCursor";
 
 type PRListBodyProps = {
@@ -63,6 +64,7 @@ export function PRListBody({
   onCloseFilters,
   onClearSelection,
 }: PRListBodyProps) {
+  const { data: rebase } = useRebaseRun();
   const scrollEdges = useScrollEdges(listRef);
   const live = !isLoading && !query.isError && visibleCount > 0;
 
@@ -192,6 +194,7 @@ export function PRListBody({
                     {bucket.rows.map((pr) =>
                       bucket.id === "drafts" ? (
                         <DraftRow
+                          rebaseStatus={runLabel(runForPR(rebase?.run, pr))}
                           key={prKey(pr)}
                           pr={pr}
                           optionId={optionID(prKey(pr))}
@@ -203,6 +206,7 @@ export function PRListBody({
                         />
                       ) : (
                         <DeckRow
+                          rebaseStatus={runLabel(runForPR(rebase?.run, pr))}
                           key={prKey(pr)}
                           pr={pr}
                           optionId={optionID(prKey(pr))}

@@ -28,6 +28,7 @@ type Viewer struct {
 // PR is the list/detail shape shared by every route. Enums are normalized to
 // lowercase so the webview never has to know GitHub's spelling.
 type PR struct {
+	HeadRepo    string `json:"headRepo,omitempty"`
 	Number      int    `json:"number"`
 	Title       string `json:"title"`
 	URL         string `json:"url"`

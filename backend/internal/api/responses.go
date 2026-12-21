@@ -58,8 +58,9 @@ type commentsResponse struct {
 
 // repoView is the webview-safe repo entry.
 type repoView struct {
-	Owner string `json:"owner"`
-	Name  string `json:"name"`
+	HasRepoPath bool   `json:"hasRepoPath,omitempty"`
+	Owner       string `json:"owner"`
+	Name        string `json:"name"`
 }
 
 type configResponse struct {

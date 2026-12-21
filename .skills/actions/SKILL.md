@@ -5,7 +5,7 @@ description: Use when working on harness-driven Explain/Review over MCP, review 
 
 # Harness-driven reviews
 
-Triage does not run a model or a model CLI. The user's harness owns the model,
+For Review and Explain, the user's harness owns the model,
 agent loop and subagents; Triage owns the PR data, disposable worktree,
 validation, context and artifacts. The contract is a stdio MCP bridge.
 

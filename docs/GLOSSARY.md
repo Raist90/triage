@@ -46,6 +46,12 @@ skill.
 - **Pending comment**: a comment on the draft review that is not submitted yet,
   rendered in place of the finding that produced it.
 
+## Branch updates
+
+- **Rebase run**: one background Codex session started from a conflicting PR.
+  Codex rebases onto the PR's base branch and updates its head with a lease.
+  Triage shows **Branch updated** when GitHub reports a new head commit.
+
 ## Platform
 
 - **Guideline**: a repository instruction file read by Review for convention
