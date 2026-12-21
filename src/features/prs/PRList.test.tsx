@@ -1128,6 +1128,136 @@ describe("PRList linked groups", () => {
     expect(screen.getAllByRole("gridcell")).toHaveLength(1);
   });
 
+  test("clicking the expanded anchor while a child is selected keeps the group open", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("grid");
+    fireEvent.click(
+      screen.getByRole("button", { name: /linked pull requests/ }),
+    );
+    fireEvent.click(screen.getByText("Child change"));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
+
+    const anchorRow = screen.getAllByRole("gridcell")[0];
+    fireEvent.click(anchorRow);
+
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+    expect(screen.getAllByRole("gridcell")).toHaveLength(3);
+    expect(
+      anchorRow.querySelector("button")?.getAttribute("aria-expanded"),
+    ).toBe("true");
+  });
+
+  test("a selected anchor demoted to child keeps the selection and group open", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("grid");
+    fireEvent.click(screen.getAllByRole("gridcell")[0]);
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+    expect(screen.getAllByRole("gridcell")).toHaveLength(3);
+
+    const newAnchor = makePR({
+      ...anchor,
+      number: 131,
+      title: "Blocked parent",
+      branch: "feature-parent",
+      baseBranch: "main",
+      updatedAt: "2026-06-15T13:00:00Z",
+      reviewState: "changes_requested",
+    });
+    const demoted = makePR({ ...anchor, baseBranch: "feature-parent" });
+    mockList(linkedResponse([newAnchor, demoted, child]));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getAllByRole("gridcell")).toHaveLength(3),
+    );
+    const rows = screen.getAllByRole("gridcell");
+    expect(rows[0].textContent).toContain("Blocked parent");
+    expect(rows[0].querySelector("button")?.getAttribute("aria-expanded")).toBe(
+      "true",
+    );
+    const selected = rows.find(
+      (row) => row.getAttribute("aria-selected") === "true",
+    );
+    expect(selected?.textContent).toContain("Anchor change");
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+  });
+
+  test("filtered selection recovery falls back to the unfiltered group anchor", async () => {
+    const unrelated = makePR({
+      repo: "acme/worker",
+      number: 8,
+      title: "Unrelated change",
+      updatedAt: "2026-06-15T09:00:00Z",
+    });
+    mockList(linkedResponse([anchor, child, grandchild, unrelated]));
+    renderMine();
+    await screen.findByRole("grid");
+    fireEvent.click(
+      screen.getByRole("button", { name: /linked pull requests/ }),
+    );
+    fireEvent.click(screen.getByText("Stack tip"));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#127");
+
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "/" });
+    fireEvent.change(screen.getByLabelText("Search pull requests"), {
+      target: { value: "Unrelated" },
+    });
+    await waitFor(() => expect(screen.queryByText("Stack tip")).toBeNull());
+
+    mockList(linkedResponse([anchor, child, unrelated]));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+    await waitFor(() =>
+      expect(useUIStore.getState().selectedPR).toBe("acme/api#130"),
+    );
+  });
+
+  test("arrow keys are inert on plain rows, expanded anchors and children", async () => {
+    const other = makePR({
+      repo: "acme/worker",
+      number: 8,
+      title: "Unrelated change",
+      updatedAt: "2026-06-15T09:00:00Z",
+    });
+    mockList(linkedResponse([anchor, child, other]));
+    renderMine();
+    await screen.findByRole("grid");
+    const listbox = screen.getByRole("grid");
+    expect(screen.getAllByRole("gridcell")).toHaveLength(2);
+
+    fireEvent.keyDown(listbox, { key: "ArrowLeft" });
+    expect(screen.getAllByRole("gridcell")).toHaveLength(2);
+
+    fireEvent.keyDown(listbox, { key: "j" });
+    const plainID = screen.getAllByRole("gridcell")[1].id;
+    expect(listbox.getAttribute("aria-activedescendant")).toBe(plainID);
+    fireEvent.keyDown(listbox, { key: "ArrowRight" });
+    fireEvent.keyDown(listbox, { key: "ArrowLeft" });
+    expect(screen.getAllByRole("gridcell")).toHaveLength(2);
+    expect(useUIStore.getState().selectedPR).toBeNull();
+    expect(listbox.getAttribute("aria-activedescendant")).toBe(plainID);
+
+    fireEvent.keyDown(listbox, { key: "k" });
+    fireEvent.keyDown(listbox, { key: "ArrowRight" });
+    expect(screen.getAllByRole("gridcell")).toHaveLength(3);
+    fireEvent.keyDown(listbox, { key: "ArrowRight" });
+    expect(screen.getAllByRole("gridcell")).toHaveLength(3);
+
+    fireEvent.keyDown(listbox, { key: "j" });
+    const childID = screen.getAllByRole("gridcell")[1].id;
+    expect(listbox.getAttribute("aria-activedescendant")).toBe(childID);
+    fireEvent.keyDown(listbox, { key: "ArrowRight" });
+    fireEvent.keyDown(listbox, { key: "ArrowLeft" });
+    expect(screen.getAllByRole("gridcell")).toHaveLength(3);
+    expect(useUIStore.getState().selectedPR).toBeNull();
+    expect(listbox.getAttribute("aria-activedescendant")).toBe(childID);
+  });
+
   test("a selected anchor merging moves selection to the new anchor", async () => {
     mockList(linkedResponse());
     renderMine();

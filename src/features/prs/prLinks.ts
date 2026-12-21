@@ -1,28 +1,7 @@
-import type { OwnerSummary, PR } from "../../lib/types";
-
-export type DeckPR = PR & {
-  ownerSummary?: OwnerSummary;
-};
-
-export type DeckGroup = {
-  /** Sorted member keys joined, so identity follows membership. */
-  key: string;
-  anchor: DeckPR;
-  /** Anchor first, then merge order. */
-  members: DeckPR[];
-  allKeys: Set<string>;
-};
+import type { DeckGroup, DeckPR } from "./deck";
 
 export function prKey(pr: Pick<DeckPR, "repo" | "number">): string {
   return `${pr.repo}#${pr.number}`;
-}
-
-function normalizedKey(repo: string, number: number): string {
-  return `${repo.toLowerCase()}#${number}`;
-}
-
-function normalizedKeyOf(pr: Pick<DeckPR, "repo" | "number">): string {
-  return normalizedKey(pr.repo, pr.number);
 }
 
 function branchKey(repo: string, branch: string): string {
@@ -38,14 +17,14 @@ type LinkEdge = { child: string; parent: string };
 
 function buildIndex(prs: DeckPR[]): LinkIndex {
   const byKey = new Map<string, DeckPR>();
-  for (const pr of prs) byKey.set(normalizedKeyOf(pr), pr);
+  for (const pr of prs) byKey.set(prKey(pr), pr);
   const branches = new Map<string, string[]>();
   for (const pr of prs) {
     if (!pr.branch) continue;
     const key = branchKey(pr.repo, pr.branch);
     const owners = branches.get(key);
-    if (owners) owners.push(normalizedKeyOf(pr));
-    else branches.set(key, [normalizedKeyOf(pr)]);
+    if (owners) owners.push(prKey(pr));
+    else branches.set(key, [prKey(pr)]);
   }
   return { byKey, branches };
 }
@@ -54,7 +33,7 @@ function branchEdges(prs: DeckPR[], index: LinkIndex): LinkEdge[] {
   const edges: LinkEdge[] = [];
   const seen = new Set<string>();
   for (const pr of prs) {
-    const key = normalizedKeyOf(pr);
+    const key = prKey(pr);
     if (!pr.baseBranch) continue;
     const parents = index.branches.get(branchKey(pr.repo, pr.baseBranch)) ?? [];
     for (const parent of parents) {
@@ -92,7 +71,7 @@ export function linkedComponents(ordered: DeckPR[]): DeckGroup[] {
   const seen = new Set<string>();
   const groups: DeckGroup[] = [];
   for (const pr of ordered) {
-    const start = normalizedKeyOf(pr);
+    const start = prKey(pr);
     if (seen.has(start)) continue;
     const stack = [start];
     const component: string[] = [];
@@ -108,16 +87,14 @@ export function linkedComponents(ordered: DeckPR[]): DeckGroup[] {
     if (component.length < 2) continue;
     const componentSet = new Set(component);
     const membersInOrder = ordered.filter((row) =>
-      componentSet.has(normalizedKeyOf(row)),
+      componentSet.has(prKey(row)),
     );
     const anchor = membersInOrder[0];
     if (!anchor) continue;
     const mergeOrder = precedenceOrder(membersInOrder, ordered);
     const members = [
       anchor,
-      ...mergeOrder.filter(
-        (row) => normalizedKeyOf(row) !== normalizedKeyOf(anchor),
-      ),
+      ...mergeOrder.filter((row) => prKey(row) !== prKey(anchor)),
     ];
     const memberKeys = members.map((row) => prKey(row)).sort();
     groups.push({
@@ -140,7 +117,7 @@ export function precedenceOrder(
   ordered: DeckPR[],
 ): DeckPR[] {
   const memberByKey = new Map<string, DeckPR>();
-  for (const pr of members) memberByKey.set(normalizedKeyOf(pr), pr);
+  for (const pr of members) memberByKey.set(prKey(pr), pr);
   const edges = new Map<string, Set<string>>();
   const indegree = new Map<string, number>();
   for (const key of memberByKey.keys()) {
@@ -161,7 +138,7 @@ export function precedenceOrder(
   }
 
   const orderedKeys = ordered
-    .map((pr) => normalizedKeyOf(pr))
+    .map((pr) => prKey(pr))
     .filter((key) => memberByKey.has(key));
   const rank = new Map(orderedKeys.map((key, index) => [key, index]));
   const remaining = new Map(

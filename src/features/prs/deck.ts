@@ -1,14 +1,21 @@
-import type { PR, PRListResponse } from "../../lib/types";
+import type { OwnerSummary, PR, PRListResponse } from "../../lib/types";
 import { mergeBlocker } from "./detail/usePRMutations";
-import {
-  linkedComponents,
-  prKey,
-  type DeckGroup,
-  type DeckPR,
-} from "./prLinks";
+import { linkedComponents, prKey } from "./prLinks";
 
 export { prKey };
-export type { DeckGroup, DeckPR };
+
+export type DeckPR = PR & {
+  ownerSummary?: OwnerSummary;
+};
+
+export type DeckGroup = {
+  /** Sorted member keys joined, so identity follows membership. */
+  key: string;
+  anchor: DeckPR;
+  /** Anchor first, then merge order. */
+  members: DeckPR[];
+  allKeys: Set<string>;
+};
 
 type DeckItem =
   { kind: "pr"; pr: DeckPR } | { kind: "group"; group: DeckGroup };

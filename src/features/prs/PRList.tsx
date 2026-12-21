@@ -90,18 +90,12 @@ export function PRList({
   );
   const allGroups = useMemo(
     () =>
-      visible.length === prs.length
-        ? deck.buckets.flatMap((bucket) =>
-            bucket.items.flatMap((item) =>
-              item.kind === "group" ? [item.group] : [],
-            ),
-          )
-        : deckGroups(
-            withOwnerSummaries(prs, query.data?.ownerSummaries),
-            tabID,
-            viewer,
-          ),
-    [visible.length, prs, deck, tabID, viewer, query.data?.ownerSummaries],
+      deckGroups(
+        withOwnerSummaries(prs, query.data?.ownerSummaries),
+        tabID,
+        viewer,
+      ),
+    [prs, query.data?.ownerSummaries, tabID, viewer],
   );
   const chips = useMemo(() => filterChips(prs, filters), [prs, filters]);
 

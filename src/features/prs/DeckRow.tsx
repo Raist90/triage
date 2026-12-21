@@ -2,6 +2,7 @@ import { ChevronDown, Layers } from "lucide-react";
 import { PillToggle } from "../../components/ui";
 import { cx } from "../../lib/cx";
 import { formatRelative } from "../../lib/time";
+import { DraftBadge } from "./DraftBadge";
 import {
   isDim,
   reasonFor,
@@ -26,7 +27,7 @@ export function DeckRow({
   showRepo,
   group,
   child = false,
-  onClick,
+  onPick,
 }: {
   pr: DeckPR;
   optionId: string;
@@ -42,7 +43,7 @@ export function DeckRow({
   /** Linked-group membership when this row is an anchor or child. */
   group?: { count: number; expanded: boolean; onToggle: () => void };
   child?: boolean;
-  onClick: () => void;
+  onPick: () => void;
 }) {
   const dim = !selected && isDim(pr, tab, bucket);
 
@@ -52,7 +53,7 @@ export function DeckRow({
         id={optionId}
         role="gridcell"
         aria-selected={selected}
-        onClick={onClick}
+        onClick={onPick}
         className={cx(
           "group relative grid h-13 w-full cursor-default grid-cols-[minmax(0,1fr)_auto] content-center gap-x-3 gap-y-1 rounded-sm pr-2 text-left transition-colors duration-120",
           child ? "linked-frame-child pl-6" : "pl-3",
@@ -76,11 +77,7 @@ export function DeckRow({
               "group-hover:text-[color-mix(in_oklab,var(--color-fg)_92%,var(--color-accent))]",
           )}
         >
-          {pr.isDraft ? (
-            <span className="mr-2 rounded-sm border border-line px-1 font-mono text-micro text-fg-faint">
-              draft
-            </span>
-          ) : null}
+          {pr.isDraft ? <DraftBadge className="mr-2" /> : null}
           {pr.title}
         </span>
         <span className="self-center font-mono text-micro whitespace-nowrap text-fg-faint tabular-nums">

@@ -1,5 +1,6 @@
 import { cx } from "../../lib/cx";
 import { formatRelative } from "../../lib/time";
+import { DraftBadge } from "./DraftBadge";
 import { reasonFor, severityFor, type DeckPR } from "./deck";
 
 export function DraftRow({
@@ -42,9 +43,7 @@ export function DraftRow({
               ),
         )}
       >
-        <span className="shrink-0 rounded-sm border border-line px-1 font-mono text-micro text-fg-faint">
-          draft
-        </span>
+        <DraftBadge />
         <span className="min-w-0 flex-1 truncate text-ui transition-colors duration-120 group-hover:text-fg">
           {pr.title}
         </span>

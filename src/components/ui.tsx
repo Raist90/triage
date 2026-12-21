@@ -44,7 +44,7 @@ export function PillToggle({
     <button
       type={type}
       className={cx(
-        "ml-auto inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[color-mix(in_oklab,var(--color-accent)_28%,var(--color-line-strong))] bg-[color-mix(in_oklab,var(--color-accent)_9%,var(--color-surface))] px-1 font-mono text-micro whitespace-nowrap text-fg-body transition-colors hover:border-[color-mix(in_oklab,var(--color-accent)_55%,var(--color-line-strong))] hover:bg-[color-mix(in_oklab,var(--color-accent)_15%,var(--color-surface))]",
+        "ml-auto inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[color-mix(in_oklab,var(--color-accent)_28%,var(--color-line-strong))] bg-[color-mix(in_oklab,var(--color-accent)_9%,var(--color-surface))] px-1 font-mono text-micro whitespace-nowrap text-fg-body tabular-nums transition-colors hover:border-[color-mix(in_oklab,var(--color-accent)_55%,var(--color-line-strong))] hover:bg-[color-mix(in_oklab,var(--color-accent)_15%,var(--color-surface))]",
         className,
       )}
       {...props}

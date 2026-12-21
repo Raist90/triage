@@ -113,4 +113,19 @@ describe("precedenceOrder", () => {
       parent,
     ]);
   });
+
+  test("keeps deck order when branches form a cycle", () => {
+    const first = linked("acme/api", 1, {
+      branch: "cycle-a",
+      baseBranch: "cycle-b",
+    });
+    const second = linked("acme/api", 2, {
+      branch: "cycle-b",
+      baseBranch: "cycle-a",
+    });
+    expect(precedenceOrder([first, second], [first, second])).toEqual([
+      first,
+      second,
+    ]);
+  });
 });

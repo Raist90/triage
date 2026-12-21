@@ -371,18 +371,19 @@
 }
 
 /* Linked PR group frame: the accent frame treatment from the linked-Deck
-   mock. A collapsed anchor gets a stacked-card edge; an expanded group shares
-   one border while children hang from a thin connector spine. */
+   mock. A collapsed anchor gets a stacked-card edge; an expanded group hangs
+   children from a thin connector spine. Geometry derives from the spacing
+   token so row metrics and the spine stay aligned. */
 @utility linked-frame-collapsed {
   position: relative;
-  padding-bottom: 3px;
+  padding-bottom: calc(var(--spacing) * 1);
   &::after {
     content: "";
     position: absolute;
-    right: 10px;
+    right: calc(var(--spacing) * 2);
     bottom: 0;
-    left: 10px;
-    height: 5px;
+    left: calc(var(--spacing) * 2);
+    height: calc(var(--spacing) * 1);
     border: 1px solid
       color-mix(in oklab, var(--color-accent) 14%, var(--color-line-strong));
     border-top: 0;
@@ -394,16 +395,7 @@
 
 @utility linked-frame-expanded {
   position: relative;
-  margin: 2px 0 6px;
-  overflow: hidden;
-  border: 1px solid
-    color-mix(in oklab, var(--color-accent) 30%, var(--color-line-strong));
-  border-radius: var(--radius-md);
-  background: color-mix(in oklab, var(--color-surface) 36%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-accent) 6%, transparent);
-  & [role="gridcell"] {
-    border-radius: 0;
-  }
+  margin: calc(var(--spacing) * 1) 0;
 }
 
 @utility linked-frame-members {
@@ -413,7 +405,7 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    left: 14px;
+    left: calc(var(--spacing) * 3);
     width: 1px;
     background: color-mix(
       in oklab,
@@ -429,18 +421,19 @@
   &::after {
     content: "";
     position: absolute;
-    top: 19px;
-    left: 11.5px;
-    width: 5px;
-    height: 5px;
+    top: 50%;
+    left: calc(var(--spacing) * 3);
+    width: calc(var(--spacing) * 1);
+    height: calc(var(--spacing) * 1);
     border-radius: 999px;
     background: color-mix(
       in oklab,
       var(--color-accent) 55%,
       var(--color-line-strong)
     );
-    box-shadow: 0 0 0 2px
+    box-shadow: 0 0 0 calc(var(--spacing) * 0.5)
       color-mix(in oklab, var(--color-surface) 80%, transparent);
+    transform: translate(-50%, -50%);
     pointer-events: none;
   }
   &[aria-selected="true"]::after {

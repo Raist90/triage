@@ -3,6 +3,7 @@ import { makePR } from "../../test/fixtures";
 import {
   bucketFor,
   buildDeck,
+  deckGroups,
   deckOrder,
   isDim,
   reasonFor,
@@ -449,5 +450,34 @@ describe("linked PR groups", () => {
         bucket.items.every((item) => item.kind === "pr"),
       ),
     ).toBe(true);
+  });
+});
+
+describe("deckGroups", () => {
+  const parent = pr(1, {
+    repo: "acme/api",
+    branch: "feature-base",
+    baseBranch: "main",
+    updatedAt: "2026-06-15T12:00:00Z",
+  });
+  const child = pr(2, {
+    repo: "acme/api",
+    branch: "feature-child",
+    baseBranch: "feature-base",
+    updatedAt: "2026-06-15T11:00:00Z",
+  });
+
+  test("returns [] outside My PRs", () => {
+    expect(deckGroups([parent, child], "all", viewer)).toEqual([]);
+    expect(deckGroups([parent, child], "review", viewer)).toEqual([]);
+  });
+
+  test("returns linked groups over the full input set for My PRs", () => {
+    const groups = deckGroups([parent, child], "mine", viewer);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].anchor).toBe(parent);
+    expect(groups[0].members).toEqual([parent, child]);
+    expect(groups[0].key).toBe("acme/api#1|acme/api#2");
+    expect(groups[0].allKeys).toEqual(new Set(["acme/api#1", "acme/api#2"]));
   });
 });

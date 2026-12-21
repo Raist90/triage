@@ -1,12 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type RefObject,
-} from "react";
+import { useCallback, useEffect, useState, type RefObject } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
 import { Button, MicroLabel } from "../../components/ui";
@@ -25,6 +19,7 @@ import {
   type DeckGroup,
   type DeckPR,
 } from "./deck";
+import { useLinkedGroups } from "./useLinkedGroups";
 import { usePRListCursor } from "./usePRListCursor";
 
 type AnchorRow = {
@@ -119,102 +114,19 @@ export function PRListBody({
 
   // Group expansion is keyed by membership, so a group that re-anchors after a
   // merge starts collapsed under its new key unless it holds the selection.
-  const [groupExpanded, setGroupExpanded] = useState<
-    Partial<Record<string, boolean>>
-  >({});
-
-  function groupOpen(group: DeckGroup): boolean {
-    const override = groupExpanded[group.key];
-    const hasSelectedChild =
-      selectedPR !== null &&
-      selectedPR !== prKey(group.anchor) &&
-      group.allKeys.has(selectedPR);
-    if (override === false && hasSelectedChild) return true;
-    if (override !== undefined) return override;
-    return hasSelectedChild;
-  }
-
-  const previousGroups = useRef<DeckGroup[]>([]);
-  useEffect(() => {
-    if (isLoading || query.isError || query.isPlaceholderData) return;
-    const previous = previousGroups.current;
-    const incompleteRepos = new Set(
-      query.data?.incompleteRepos?.map(({ repo }) => repo.toLowerCase()),
-    );
-    const isIncomplete = (group: DeckGroup) =>
-      incompleteRepos.has(group.anchor.repo.toLowerCase());
-    previousGroups.current = [
-      ...allGroups.filter((group) => !isIncomplete(group)),
-      ...previous.filter(isIncomplete),
-    ];
-    if (!selectedPR) return;
-    if (allPRs.has(selectedPR)) {
-      const oldGroup = previous.find(
-        (group) => prKey(group.anchor) === selectedPR,
-      );
-      const nextGroup = allGroups.find(
-        (group) => prKey(group.anchor) === selectedPR,
-      );
-      if (
-        !oldGroup ||
-        isIncomplete(oldGroup) ||
-        !nextGroup ||
-        oldGroup.key === nextGroup.key
-      )
-        return;
-      setGroupExpanded((current) => {
-        if (current[oldGroup.key] !== true) return current;
-        return { ...current, [nextGroup.key]: true };
-      });
-      return;
-    }
-    const oldGroup = previous.find((group) => group.allKeys.has(selectedPR));
-    if (!oldGroup || isIncomplete(oldGroup)) return;
-    const overlaps = (group: DeckGroup) =>
-      [...group.allKeys].some((key) => oldGroup.allKeys.has(key));
-
-    const visibleItems = deck.buckets
-      .filter((bucket) => !collapsed[bucket.id])
-      .flatMap((bucket) => bucket.items);
-    const visibleGroup = visibleItems.find(
-      (item) => item.kind === "group" && overlaps(item.group),
-    );
-    const visiblePeer = visibleItems.find(
-      (item) => item.kind === "pr" && oldGroup.allKeys.has(prKey(item.pr)),
-    );
-    if (!visibleGroup && visiblePeer?.kind === "pr") {
-      onReanchorSelection(visiblePeer.pr);
-      return;
-    }
-    const nextGroup =
-      visibleGroup?.kind === "group"
-        ? visibleGroup.group
-        : allGroups.find(overlaps);
-    if (nextGroup) {
-      setGroupExpanded((current) =>
-        current[nextGroup.key]
-          ? current
-          : { ...current, [nextGroup.key]: true },
-      );
-      onReanchorSelection(nextGroup.anchor);
-      return;
-    }
-    const survivor = oldGroup.members
-      .map((member) => allPRs.get(prKey(member)))
-      .find((pr) => pr !== undefined);
-    onReanchorSelection(survivor ?? null);
-  }, [
-    deck,
-    selectedPR,
-    allPRs,
-    allGroups,
-    isLoading,
-    query.isError,
-    query.isPlaceholderData,
-    query.data?.incompleteRepos,
-    collapsed,
-    onReanchorSelection,
-  ]);
+  const { groupOpen, collapseGroup, expandGroup, toggleGroup } =
+    useLinkedGroups({
+      deck,
+      selectedPR,
+      allPRs,
+      allGroups,
+      isLoading,
+      isError: query.isError,
+      isPlaceholderData: query.isPlaceholderData,
+      incompleteRepos: query.data?.incompleteRepos,
+      collapsed,
+      onReanchorSelection,
+    });
 
   const visibleRows: VisibleRow[] = [];
   const itemsByBucket = new Map<DeckBucketID, VisibleItem[]>();
@@ -260,55 +172,14 @@ export function PRListBody({
   const keys = visibleRows.map((row) => prKey(row.pr));
   const byKey = new Map(visibleRows.map((row) => [prKey(row.pr), row]));
 
-  const currentGroupKeys = new Set<string>();
-  for (const bucket of deck.buckets) {
-    for (const item of bucket.items) {
-      if (item.kind === "group") currentGroupKeys.add(item.group.key);
-    }
-  }
-
-  function pruneGroupExpanded(
-    current: Partial<Record<string, boolean>>,
-  ): Partial<Record<string, boolean>> {
-    return Object.fromEntries(
-      Object.entries(current).filter(([key]) => currentGroupKeys.has(key)),
-    );
-  }
-
-  function collapseGroup(group: DeckGroup) {
-    setGroupExpanded((current) => ({
-      ...pruneGroupExpanded(current),
-      [group.key]: false,
-    }));
-    if (
-      selectedPR &&
-      selectedPR !== prKey(group.anchor) &&
-      group.allKeys.has(selectedPR)
-    ) {
-      onReanchorSelection(group.anchor);
-    }
-  }
-
-  function expandGroup(group: DeckGroup) {
-    setGroupExpanded((current) => ({
-      ...pruneGroupExpanded(current),
-      [group.key]: true,
-    }));
-  }
-
-  function toggleGroup(group: DeckGroup) {
-    if (groupOpen(group)) collapseGroup(group);
-    else expandGroup(group);
-  }
-
-  function selectCollapsedAnchor(group: DeckGroup) {
+  function selectAnchor(group: DeckGroup) {
     expandGroup(group);
     onPick(group.anchor);
   }
 
   function handleRowClick(row: VisibleRow) {
-    if (row.role === "anchor" && !row.expanded) {
-      selectCollapsedAnchor(row.group);
+    if (row.role === "anchor") {
+      selectAnchor(row.group);
       return;
     }
     onPick(row.pr);
@@ -322,11 +193,8 @@ export function PRListBody({
     onOpen: (key) => {
       const row = byKey.get(key);
       if (!row) return;
-      if (row.role === "anchor" && !row.expanded) {
-        selectCollapsedAnchor(row.group);
-      } else {
-        onPick(row.pr);
-      }
+      if (row?.role === "anchor") selectAnchor(row.group);
+      else onPick(row.pr);
     },
     canExpand: (key) => {
       const row = byKey.get(key);
@@ -395,7 +263,7 @@ export function PRListBody({
             : undefined
         }
         child={row.role === "child"}
-        onClick={() => handleRowClick(row)}
+        onPick={() => handleRowClick(row)}
       />
     );
   }
