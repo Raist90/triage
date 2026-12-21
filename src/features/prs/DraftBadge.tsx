@@ -5,7 +5,7 @@ export function DraftBadge({ className }: { className?: string }) {
   return (
     <span
       className={cx(
-        "shrink-0 rounded-sm border border-line px-1 text-micro text-fg-faint",
+        "shrink-0 rounded-sm border border-line px-1 text-micro tracking-[0.06em] text-fg-faint",
         className,
       )}
     >

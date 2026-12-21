@@ -4,6 +4,7 @@ import { mergeBlocker } from "./detail/usePRMutations";
 import { linkedComponents, prKey } from "./prLinks";
 
 export { prKey };
+/** Facade for existing callers; new type-only imports use deckTypes directly. */
 export type { DeckGroup, DeckPR } from "./deckTypes";
 
 type DeckItem =
