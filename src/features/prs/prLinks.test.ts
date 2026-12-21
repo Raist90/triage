@@ -75,6 +75,25 @@ describe("linkedComponents", () => {
     );
   });
 
+  test("prefers the higher PR number when sibling branches are equally eligible", () => {
+    const parent = linked("acme/api", 100, {
+      branch: "feature-base",
+      baseBranch: "main",
+    });
+    const lowTip = linked("acme/api", 101, {
+      branch: "feature-low",
+      baseBranch: "feature-base",
+    });
+    const highTip = linked("acme/api", 102, {
+      branch: "feature-high",
+      baseBranch: "feature-base",
+    });
+    const groups = linkedComponents([lowTip, parent, highTip]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].anchor).toBe(highTip);
+    expect(groups[0].members).toEqual([highTip, lowTip, parent]);
+  });
+
   test("filters and missing parents split or omit groups", () => {
     const parent = linked("acme/api", 2, {
       branch: "import-status",

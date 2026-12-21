@@ -111,7 +111,7 @@ export function linkedComponents(ordered: DeckPR[]): DeckGroup[] {
       componentSet.has(normalizedKeyOf(row)),
     );
     const byNumber = membersInOrder.sort((a, b) => b.number - a.number);
-    const members = precedenceOrder(byNumber, byNumber);
+    const members = precedenceOrder(byNumber);
     const anchor = members[0];
     if (!anchor) continue;
     const memberKeys = members.map((row) => prKey(row)).sort();
@@ -127,12 +127,14 @@ export function linkedComponents(ordered: DeckPR[]): DeckGroup[] {
 
 /**
  * Best-effort merge order: a branch child (a PR whose baseBranch is another
- * row's branch in the same repo) comes before that parent. Remaining members
- * and cycles keep deck order.
+ * row's branch in the same repo) comes before that parent. When several
+ * members are ready at once, `preferred` order breaks the tie; remaining
+ * members and cycles also keep `preferred` order. `preferred` defaults to
+ * `members`.
  */
 export function precedenceOrder(
   members: DeckPR[],
-  ordered: DeckPR[],
+  preferred: DeckPR[] = members,
 ): DeckPR[] {
   const memberByKey = new Map<string, DeckPR>();
   for (const pr of members) memberByKey.set(normalizedKeyOf(pr), pr);
@@ -155,7 +157,7 @@ export function precedenceOrder(
     before(child, parent);
   }
 
-  const orderedKeys = ordered
+  const orderedKeys = preferred
     .map((pr) => normalizedKeyOf(pr))
     .filter((key) => memberByKey.has(key));
   const rank = new Map(orderedKeys.map((key, index) => [key, index]));
