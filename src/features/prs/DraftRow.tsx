@@ -64,7 +64,7 @@ export function DraftRow({
         className="basis-full truncate text-meta text-fg-muted"
         title={rebaseStatus ?? reason}
       >
-        {reason}
+        {rebaseStatus ?? reason}
       </span>
     </div>
   );

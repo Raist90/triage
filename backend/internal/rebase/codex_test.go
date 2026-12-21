@@ -19,7 +19,7 @@ func TestRunCodex(t *testing.T) {
 	script := `#!/bin/sh
 set -eu
 [ -z "${GITHUB_TOKEN-}${LINEAR_API_KEY-}${TRIAGE_TOKEN-}" ]
-[ "$*" = 'exec --model gpt-6.2-sol --json --sandbox danger-full-access -c approval_policy="never" -' ]
+[ "$*" = 'exec --model gpt-6.2-sol --json --sandbox workspace-write -c approval_policy="never" -c sandbox_workspace_write.network_access=false -' ]
 pwd > launch-dir
 cat > prompt
 printf '%s\n' '{"type":"thread.started","thread_id":"test-session"}'
@@ -33,7 +33,7 @@ exit 3
 	var session string
 	var log testLog
 	prompt := "Rebase acme/web#7 onto release/2.x"
-	err := Run(dir, prompt, func(id string) { session = id }, &log)
+	err := run(dir, prompt, nil, func(id string) { session = id }, &log)
 	if err == nil || !strings.Contains(err.Error(), "exit status 3") {
 		t.Fatalf("Run error = %v", err)
 	}

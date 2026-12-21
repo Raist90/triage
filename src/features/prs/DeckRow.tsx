@@ -92,7 +92,7 @@ export function DeckRow({
             bucket === "re-review" ? "text-accent" : "text-fg-muted",
           )}
         >
-          {reasonFor(pr, tab)}
+          {rebaseStatus ?? reasonFor(pr, tab)}
         </span>
       </span>
     </div>

@@ -22,7 +22,10 @@ export function useRebaseRun(track = false) {
 export function runForPR(run: RebaseRun | undefined, pr: PR) {
   if (
     run?.number === pr.number &&
-    run.repo.toLowerCase() === pr.repo.toLowerCase()
+    run.repo.toLowerCase() === pr.repo.toLowerCase() &&
+    (run.status === "running" ||
+      (run.status === "updated" ? run.headSHA : run.originalHeadSHA) ===
+        pr.headSHA)
   ) {
     return run;
   }

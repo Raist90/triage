@@ -13,17 +13,21 @@ import (
 
 const maxLog = 16 << 10
 
-// Run starts one Codex session with no terminal and no dependency on the
+// run starts one Codex session with no terminal and no dependency on the
 // initiating HTTP request. The user's local Codex login supplies model access.
-func Run(dir, prompt string, session func(string), log io.Writer) error {
+func run(dir, prompt string, lock *os.File, session func(string), log io.Writer) error {
 	cmd := exec.Command("codex", "exec", "--model", "gpt-6.2-sol", "--json",
-		"--sandbox", "danger-full-access", "-c", `approval_policy="never"`, "-")
+		"--sandbox", "workspace-write", "-c", `approval_policy="never"`,
+		"-c", "sandbox_workspace_write.network_access=false", "-")
 	cmd.Dir = dir
+	if lock != nil {
+		cmd.ExtraFiles = []*os.File{lock}
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Stdin = strings.NewReader(prompt)
 	cmd.Stderr = log
 	cmd.Env = []string{}
-	for _, key := range []string{"HOME", "PATH", "USER", "LOGNAME", "TMPDIR", "LANG", "SSH_AUTH_SOCK"} {
+	for _, key := range []string{"HOME", "PATH", "USER", "LOGNAME", "TMPDIR", "LANG"} {
 		if value, ok := os.LookupEnv(key); ok {
 			cmd.Env = append(cmd.Env, key+"="+value)
 		}
