@@ -314,7 +314,8 @@ export function buildDeck(prs: DeckPR[], tab: string, viewer: string): Deck {
       if (group) {
         if (placed.has(group.key)) continue;
         placed.add(group.key);
-        const bucket = bucketFor(group.anchor, tab, viewer);
+        // The first member in deck order determines the group’s priority.
+        const bucket = bucketFor(pr, tab, viewer);
         const items = itemsByBucket.get(bucket) ?? [];
         items.push({ kind: "group", group });
         itemsByBucket.set(bucket, items);

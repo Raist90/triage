@@ -488,8 +488,8 @@ describe("PRList linked groups", () => {
     repo: "acme/api",
     number: 130,
     title: "Anchor change",
-    branch: "feature-base",
-    baseBranch: "main",
+    branch: "feature-tip",
+    baseBranch: "feature-middle",
     updatedAt: "2026-06-15T12:00:00Z",
     ...mergeable,
   });
@@ -505,10 +505,10 @@ describe("PRList linked groups", () => {
   const grandchild = makePR({
     repo: "acme/api",
     number: 127,
-    title: "Stack tip",
-    branch: "feature-tip",
-    baseBranch: "feature-middle",
-    updatedAt: "2026-06-15T10:00:00Z",
+    title: "Stack base change",
+    branch: "feature-base",
+    baseBranch: "main",
+    updatedAt: "2026-06-15T13:00:00Z",
     ...mergeable,
   });
   const linkedResponse = (
@@ -574,8 +574,8 @@ describe("PRList linked groups", () => {
     }
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringContaining("Anchor change"),
-      expect.stringContaining("Stack tip"),
       expect.stringContaining("Child change"),
+      expect.stringContaining("Stack base change"),
     ]);
     expect(rows[0].querySelector("button")?.getAttribute("aria-expanded")).toBe(
       "true",
@@ -593,11 +593,11 @@ describe("PRList linked groups", () => {
     expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
   });
 
-  test("a linked child keeps its own reason, dimming and severity rail", async () => {
-    const blockedAnchor = makePR({
+  test("linked rows keep their own reason, dimming and severity rail", async () => {
+    const blockedParent = makePR({
       repo: "acme/api",
       number: 130,
-      title: "Blocked anchor",
+      title: "Blocked parent",
       branch: "feature-base",
       baseBranch: "main",
       updatedAt: "2026-06-15T12:00:00Z",
@@ -615,7 +615,7 @@ describe("PRList linked groups", () => {
       checkStatus: "pending",
     });
     mockList({
-      prs: [blockedAnchor, waitingChild],
+      prs: [blockedParent, waitingChild],
       viewer: { login: "viewer", name: "Viewer" },
       ownerSummaries: {
         "acme/api#130": { progress: { status: "current" } },
@@ -630,13 +630,13 @@ describe("PRList linked groups", () => {
 
     const rows = screen.getAllByRole("gridcell");
     expect(rows).toHaveLength(2);
-    expect(rows[0].textContent).toContain("Blocked anchor");
-    expect(rows[0].textContent).toContain("Changes requested");
-    expect(rows[0].className).toContain("before:bg-danger");
-    expect(rows[1].textContent).toContain("Waiting child");
-    expect(rows[1].textContent).toContain("Checks running");
-    expect(rows[1].className).toContain("before:bg-line");
-    expect(rows[1].className).not.toContain("before:bg-danger");
+    expect(rows[1].textContent).toContain("Blocked parent");
+    expect(rows[1].textContent).toContain("Changes requested");
+    expect(rows[1].className).toContain("before:bg-danger");
+    expect(rows[0].textContent).toContain("Waiting child");
+    expect(rows[0].textContent).toContain("Checks running");
+    expect(rows[0].className).toContain("before:bg-line");
+    expect(rows[0].className).not.toContain("before:bg-danger");
   });
 
   test("the pill toggles expansion without changing selection", async () => {
@@ -753,7 +753,7 @@ describe("PRList linked groups", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /linked pull requests/ }),
     );
-    fireEvent.click(screen.getByText("Stack tip"));
+    fireEvent.click(screen.getByText("Stack base change"));
     expect(useUIStore.getState().selectedPR).toBe("acme/api#127");
 
     const newAnchor = makePR({
@@ -774,7 +774,7 @@ describe("PRList linked groups", () => {
     const rows = screen.getAllByRole("gridcell");
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringContaining("Child change"),
-      expect.stringContaining("Stack tip"),
+      expect.stringContaining("Stack base change"),
     ]);
     expect(rows[0].querySelector("button")?.getAttribute("aria-expanded")).toBe(
       "true",
@@ -860,10 +860,10 @@ describe("PRList linked groups", () => {
       title: "Selected item",
     });
     mockList({
-      prs: [anchor, hiddenChild, sibling],
+      prs: [grandchild, hiddenChild, sibling],
       viewer: { login: "viewer", name: "Viewer" },
       ownerSummaries: {
-        "acme/api#130": { progress: { status: "current" } },
+        "acme/api#127": { progress: { status: "current" } },
         "acme/api#129": { progress: { status: "current" } },
         "acme/api#128": { progress: { status: "current" } },
       },
@@ -902,10 +902,10 @@ describe("PRList linked groups", () => {
       title: "Hidden item",
     });
     mockList({
-      prs: [anchor, hiddenChild, sibling],
+      prs: [grandchild, hiddenChild, sibling],
       viewer: { login: "viewer", name: "Viewer" },
       ownerSummaries: {
-        "acme/api#130": { progress: { status: "current" } },
+        "acme/api#127": { progress: { status: "current" } },
         "acme/api#129": { progress: { status: "current" } },
         "acme/api#128": { progress: { status: "current" } },
       },
@@ -961,7 +961,7 @@ describe("PRList linked groups", () => {
     expect(document.activeElement).toBe(expandAgain);
   });
 
-  test("a selected anchor merging while filtered selects the visible stack tip", async () => {
+  test("a selected anchor merging while filtered selects the visible base PR", async () => {
     mockList(linkedResponse());
     renderMine();
     await screen.findByRole("grid");
@@ -970,7 +970,7 @@ describe("PRList linked groups", () => {
 
     fireEvent.keyDown(screen.getByRole("grid"), { key: "/" });
     fireEvent.change(screen.getByLabelText("Search pull requests"), {
-      target: { value: "Stack tip" },
+      target: { value: "Stack base change" },
     });
     await waitFor(() => expect(screen.queryByText("Anchor change")).toBeNull());
 
@@ -983,7 +983,7 @@ describe("PRList linked groups", () => {
       expect(useUIStore.getState().selectedPR).toBe("acme/api#127"),
     );
     const row = screen.getByRole("gridcell");
-    expect(row.textContent).toContain("Stack tip");
+    expect(row.textContent).toContain("Stack base change");
     expect(row.getAttribute("aria-selected")).toBe("true");
   });
 
@@ -1160,6 +1160,6 @@ describe("PRList linked groups", () => {
       "true",
     );
     expect(rows[0].getAttribute("aria-selected")).toBe("true");
-    expect(rows[1].textContent).toContain("Stack tip");
+    expect(rows[1].textContent).toContain("Stack base change");
   });
 });

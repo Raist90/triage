@@ -8,7 +8,7 @@ export type DeckGroup = {
   /** Sorted member keys joined, so identity follows membership. */
   key: string;
   anchor: DeckPR;
-  /** Anchor first, then merge order. */
+  /** Stack order, with children before their parents. */
   members: DeckPR[];
   allKeys: Set<string>;
 };
@@ -110,15 +110,10 @@ export function linkedComponents(ordered: DeckPR[]): DeckGroup[] {
     const membersInOrder = ordered.filter((row) =>
       componentSet.has(normalizedKeyOf(row)),
     );
-    const anchor = membersInOrder[0];
+    const byNumber = membersInOrder.sort((a, b) => b.number - a.number);
+    const members = precedenceOrder(byNumber, byNumber);
+    const anchor = members[0];
     if (!anchor) continue;
-    const mergeOrder = precedenceOrder(membersInOrder, ordered);
-    const members = [
-      anchor,
-      ...mergeOrder.filter(
-        (row) => normalizedKeyOf(row) !== normalizedKeyOf(anchor),
-      ),
-    ];
     const memberKeys = members.map((row) => prKey(row)).sort();
     groups.push({
       key: memberKeys.join("|"),
