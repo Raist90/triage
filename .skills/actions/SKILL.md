@@ -22,9 +22,14 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   carrying a stable `code` and `message`. Tool descriptors advertise
   read-only, destructive and open-world hints. Unknown arguments in closed
   schema objects return `invalid_input` before the handler runs.
-- **Tools.** `list_prs`, `get_pr`, `get_diff`, `start_review`, `read_brief`,
-  `save_review`, `delete_finding`, `clear_review`, `add_context`,
-  `remove_context`, `write_explain`. Every PR tool requires a repo tracked in
+- **Tools.** `list_prs`, `get_pr`, `get_diff`, `list_findings`, `start_review`,
+  `read_brief`, `save_review`, `delete_finding`, `clear_review`, `add_context`,
+  `remove_context`, `write_explain`. `list_findings` reads the current or
+  latest review, returns active findings, the user-dismissed entries with id,
+  file, line, severity, category and title, and the effective verdict. `get_pr`
+  counts active findings in `findingCount`, adds `dismissedCount` and reports
+  the effective verdict. Only the user dismisses or restores through the app's
+  PATCH route; replacing a review resets the flag. Every PR tool requires a repo tracked in
   `config.Repos`; no tool accepts a filesystem path. `read_brief` resolves a
   section name through the stored brief manifest and returns a bounded line
   slice from a byte offset (`nextOffset` resumes, even mid-line after the 16 KB

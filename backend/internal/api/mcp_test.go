@@ -399,6 +399,162 @@ func TestMCPGetPRReviewSummaryCurrentAndStale(t *testing.T) {
 	}
 }
 
+func TestMCPGetPRAndListFindingsDismissedCounts(t *testing.T) {
+	api := newTestAPI(t)
+	current := actions.Artifact{
+		ActionID:  "review",
+		SHA:       api.head,
+		CreatedAt: time.Now().UTC(),
+		Origin:    "mcp",
+		Review: &review.Review{
+			Verdict: review.Verdict{SafeToMerge: false, Summary: "Needs work."},
+			Findings: []review.Finding{
+				{ID: "F1", Severity: review.SeverityBlocking, Category: review.CategoryCorrectness, Title: "One", Claim: "claim one", File: "README.md", Line: 1, Anchored: true, Dismissed: true},
+				{ID: "F2", Severity: review.SeverityWarning, Category: review.CategoryTests, Title: "Two", Claim: "claim two", File: "README.md", Line: 1, Anchored: true},
+				{ID: "F3", Severity: review.SeverityPraise, Category: review.CategoryDesign, Title: "Three", Claim: "claim three", File: "README.md", Line: 1, Anchored: true, Dismissed: true},
+			},
+		},
+	}
+	if err := api.store.Put("acme", "web", 1, current); err != nil {
+		t.Fatal(err)
+	}
+
+	out, isErr := callTool(t, api.server.mcp, "get_pr", map[string]any{"repo": "acme/web", "number": 1})
+	if isErr {
+		t.Fatalf("get_pr error = %v", out)
+	}
+	summary := out["review"].(map[string]any)
+	if int(summary["findingCount"].(float64)) != 1 || int(summary["dismissedCount"].(float64)) != 2 {
+		t.Fatalf("get_pr counts = %v, want 1 active and 2 dismissed", summary)
+	}
+	verdict := summary["verdict"].(map[string]any)
+	if verdict["safeToMerge"] != true || verdict["summary"] != "Needs work." {
+		t.Fatalf("get_pr effective verdict = %v", verdict)
+	}
+
+	out, isErr = callTool(t, api.server.mcp, "list_findings", map[string]any{"repo": "acme/web", "number": 1})
+	if isErr {
+		t.Fatalf("list_findings error = %v", out)
+	}
+	if out["repo"] != "acme/web" || int(out["number"].(float64)) != 1 || out["headSHA"] != api.head || out["reviewSHA"] != api.head || out["status"] != "current" {
+		t.Fatalf("list_findings identity = %v", out)
+	}
+	if out["verdict"].(map[string]any)["safeToMerge"] != true {
+		t.Fatalf("list_findings verdict = %v", out["verdict"])
+	}
+	findings := out["findings"].([]any)
+	if len(findings) != 1 {
+		t.Fatalf("active findings = %v, want only F2", findings)
+	}
+	active := findings[0].(map[string]any)
+	if active["id"] != "F2" || active["claim"] != "claim two" || active["title"] != "Two" {
+		t.Fatalf("active finding = %v, want full F2 fields", active)
+	}
+	dismissed := out["dismissed"].([]any)
+	if len(dismissed) != 2 {
+		t.Fatalf("dismissed findings = %v, want F1 and F3", dismissed)
+	}
+	first := dismissed[0].(map[string]any)
+	if first["id"] != "F1" || first["file"] != "README.md" || int(first["line"].(float64)) != 1 || first["severity"] != "blocking" || first["category"] != "correctness" || first["title"] != "One" {
+		t.Fatalf("dismissed entry = %v", first)
+	}
+	if _, leaked := first["claim"]; leaked {
+		t.Fatalf("dismissed entry leaks claim: %v", first)
+	}
+
+	// A stale review reports its own effective verdict and status.
+	older := actions.Artifact{
+		ActionID:  "review",
+		SHA:       "oldsha",
+		CreatedAt: time.Now().UTC().Add(time.Hour),
+		Origin:    "mcp",
+		Review: &review.Review{
+			Verdict: review.Verdict{SafeToMerge: false, Summary: "Old verdict."},
+			Findings: []review.Finding{
+				{ID: "F1", Severity: review.SeverityWarning, Category: review.CategoryCorrectness, Title: "Old dismissed", Claim: "c", File: "README.md", Line: 1, Anchored: true, Dismissed: true},
+			},
+		},
+	}
+	if err := api.store.Put("acme", "web", 1, older); err != nil {
+		t.Fatal(err)
+	}
+	if err := api.store.Delete("acme", "web", 1, api.head, "review"); err != nil {
+		t.Fatal(err)
+	}
+	out, isErr = callTool(t, api.server.mcp, "list_findings", map[string]any{"repo": "acme/web", "number": 1})
+	if isErr {
+		t.Fatalf("stale list_findings error = %v", out)
+	}
+	if out["status"] != "stale" || out["reviewSHA"] != "oldsha" || out["headSHA"] != api.head {
+		t.Fatalf("stale list_findings identity = %v", out)
+	}
+	if len(out["findings"].([]any)) != 0 || len(out["dismissed"].([]any)) != 1 {
+		t.Fatalf("stale list_findings split = findings %v dismissed %v", out["findings"], out["dismissed"])
+	}
+	out, isErr = callTool(t, api.server.mcp, "get_pr", map[string]any{"repo": "acme/web", "number": 1})
+	if isErr {
+		t.Fatalf("stale get_pr error = %v", out)
+	}
+	summary = out["review"].(map[string]any)
+	if summary["status"] != "stale" || int(summary["findingCount"].(float64)) != 0 || int(summary["dismissedCount"].(float64)) != 1 {
+		t.Fatalf("stale get_pr counts = %v", summary)
+	}
+
+	if err := api.store.Delete("acme", "web", 1, "oldsha", "review"); err != nil {
+		t.Fatal(err)
+	}
+	out, isErr = callTool(t, api.server.mcp, "list_findings", map[string]any{"repo": "acme/web", "number": 1})
+	if !isErr || toolErrorCode(t, out) != "not_found" {
+		t.Fatalf("missing review list_findings = %v isErr=%v, want not_found", out, isErr)
+	}
+}
+
+func TestMCPSaveReviewReplaceResetsDismissals(t *testing.T) {
+	api := newTestAPI(t)
+	if _, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1}); isErr {
+		t.Fatal("start_review failed")
+	}
+	findings := []any{map[string]any{
+		"severity": "warning", "category": "correctness", "title": "Dismiss me", "claim": "claim",
+		"file": "README.md", "evidence": "head",
+	}}
+	out, isErr := callTool(t, api.server.mcp, "save_review", map[string]any{
+		"repo": "acme/web", "number": 1, "headSHA": api.head,
+		"verdict":  map[string]any{"safeToMerge": true, "summary": "ok"},
+		"findings": findings,
+	})
+	if isErr {
+		t.Fatalf("save_review error = %v", out)
+	}
+	before, ok := api.store.Get("acme", "web", 1, api.head, "review")
+	if !ok || before.Review == nil || len(before.Review.Findings) != 1 {
+		t.Fatalf("stored review = %+v", before)
+	}
+	if _, err := api.store.Update("acme", "web", 1, api.head, "review", func(artifact *actions.Artifact) error {
+		artifact.Review.Findings[0].Dismissed = true
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	previousID := before.Review.Findings[0].ID
+
+	out, isErr = callTool(t, api.server.mcp, "save_review", map[string]any{
+		"repo": "acme/web", "number": 1, "headSHA": api.head, "replace": true,
+		"verdict":  map[string]any{"safeToMerge": true, "summary": "ok"},
+		"findings": findings,
+	})
+	if isErr {
+		t.Fatalf("replace save_review error = %v", out)
+	}
+	after, ok := api.store.Get("acme", "web", 1, api.head, "review")
+	if !ok || after.Review == nil || len(after.Review.Findings) != 1 {
+		t.Fatalf("stored review after replace = %+v", after)
+	}
+	if after.Review.Findings[0].ID != previousID || after.Review.Findings[0].Dismissed {
+		t.Fatalf("finding after replace = %+v, want id %s and active", after.Review.Findings[0], previousID)
+	}
+}
+
 func TestMCPEmptyHeadSHANeverReportsOlderReviewAsCurrent(t *testing.T) {
 	api := newTestAPI(t)
 	if err := api.store.Put("acme", "web", 1, actions.Artifact{
@@ -1289,6 +1445,7 @@ func TestMCPAdvertisedToolsRejectUnknownArguments(t *testing.T) {
 		"list_prs":       {ReadOnlyHint: true, OpenWorldHint: true},
 		"get_pr":         {ReadOnlyHint: true, OpenWorldHint: true},
 		"get_diff":       {ReadOnlyHint: true, OpenWorldHint: true},
+		"list_findings":  {ReadOnlyHint: true, OpenWorldHint: true},
 		"start_review":   {DestructiveHint: true, OpenWorldHint: true},
 		"read_brief":     {ReadOnlyHint: true},
 		"save_review":    {DestructiveHint: true, OpenWorldHint: true},
