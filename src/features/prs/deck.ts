@@ -46,6 +46,8 @@ type DeckBucket = {
   label: string;
   /** Top-level entries in this bucket, already ordered. */
   items: DeckItem[];
+  /** Number of matching PRs in the bucket, including group members. */
+  count: number;
 };
 
 export type Deck = {
@@ -333,7 +335,15 @@ export function buildDeck(prs: DeckPR[], tab: string, viewer: string): Deck {
   }
 
   const buckets: DeckBucket[] = definitions
-    .map((def) => ({ ...def, items: itemsByBucket.get(def.id) ?? [] }))
+    .map((def) => {
+      const items = itemsByBucket.get(def.id) ?? [];
+      const count = items.reduce(
+        (total, item) =>
+          total + (item.kind === "group" ? item.group.members.length : 1),
+        0,
+      );
+      return { ...def, items, count };
+    })
     .filter((bucket) => bucket.items.length > 0);
 
   return { buckets };

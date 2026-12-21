@@ -552,7 +552,7 @@ describe("PRList linked groups", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(toggle.getAttribute("aria-controls")).toBeNull();
     const bucket = rows[0].closest("section");
-    expect(within(bucket as HTMLElement).getByText("1")).toBeDefined();
+    expect(within(bucket as HTMLElement).getByText("3")).toBeDefined();
     expect(useUIStore.getState().selectedPR).toBeNull();
   });
 
@@ -1096,6 +1096,7 @@ describe("PRList linked groups", () => {
     expect(within(draftAnchor).getByText("2 linked")).toBeDefined();
     const bucket = draftAnchor.closest("section") as HTMLElement;
     expect(within(bucket).getByText("Your drafts")).toBeDefined();
+    expect(within(bucket).getByText("2")).toBeDefined();
     fireEvent.click(
       within(draftAnchor).getByRole("button", {
         name: /linked pull requests/,
