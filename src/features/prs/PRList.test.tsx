@@ -539,7 +539,10 @@ describe("PRList linked groups", () => {
     expect(rows[0].textContent).toContain("Anchor change");
     expect(rows[0].textContent).toContain("3 linked");
     expect(rows[0].getAttribute("aria-expanded")).toBe("false");
-    expect(rows[0].closest(".linked-frame-collapsed")).not.toBeNull();
+    const toggle = within(rows[0]).getByRole("button", {
+      name: "Expand linked pull requests",
+    });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
     const bucket = rows[0].closest("section");
     expect(within(bucket as HTMLElement).getByText("1")).toBeDefined();
     expect(useUIStore.getState().selectedPR).toBeNull();
@@ -559,10 +562,58 @@ describe("PRList linked groups", () => {
       expect.stringContaining("Web consumer"),
     ]);
     expect(rows[0].getAttribute("aria-expanded")).toBe("true");
-    expect(rows[0].closest(".linked-frame-expanded")).not.toBeNull();
-    expect(rows[0].className).toContain("pl-3");
-    expect(rows[1].className).toContain("pl-6");
+    expect(
+      within(rows[0]).getByRole("button", {
+        name: "Collapse linked pull requests",
+      }),
+    ).toBeDefined();
+    expect(rows[1].getAttribute("aria-expanded")).toBeNull();
+    expect(rows[2].getAttribute("aria-expanded")).toBeNull();
     expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+  });
+
+  test("a linked child keeps its own reason, dimming and severity rail", async () => {
+    const blockedAnchor = makePR({
+      repo: "acme/api",
+      number: 130,
+      title: "Blocked anchor",
+      updatedAt: "2026-06-15T12:00:00Z",
+      ...mergeable,
+      reviewState: "changes_requested",
+    });
+    const waitingChild = makePR({
+      repo: "acme/api",
+      number: 129,
+      title: "Waiting child",
+      updatedAt: "2026-06-15T11:00:00Z",
+      ...mergeable,
+    });
+    mockList({
+      prs: [blockedAnchor, waitingChild],
+      viewer: { login: "viewer", name: "Viewer" },
+      ownerSummaries: {
+        "acme/api#130": { progress: { status: "current" } },
+        "acme/api#129": { progress: { status: "current" } },
+      },
+      dependencies: {
+        "acme/api#129": [{ repo: "acme/api", number: 130, state: "open" }],
+      },
+    });
+    renderMine();
+    await screen.findByRole("listbox");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Expand linked pull requests" }),
+    );
+
+    const rows = screen.getAllByRole("option");
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain("Blocked anchor");
+    expect(rows[0].textContent).toContain("Changes requested");
+    expect(rows[0].className).toContain("before:bg-danger");
+    expect(rows[1].textContent).toContain("Waiting child");
+    expect(rows[1].textContent).toContain("Waiting on acme/api #130");
+    expect(rows[1].className).toContain("before:bg-line");
+    expect(rows[1].className).not.toContain("before:bg-danger");
   });
 
   test("the pill toggles expansion without changing selection", async () => {
@@ -669,5 +720,109 @@ describe("PRList linked groups", () => {
     );
     await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(1));
     expect(screen.getAllByRole("option")[0].textContent).toContain("2 linked");
+  });
+
+  test("a selected child survives a membership refresh that re-anchors the group", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("listbox");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Expand linked pull requests" }),
+    );
+    fireEvent.click(screen.getByText("Web consumer"));
+    expect(useUIStore.getState().selectedPR).toBe("acme/web#214");
+
+    const newAnchor = makePR({
+      ...child,
+      title: "Child change",
+      ...mergeable,
+    });
+    getPRs.mockImplementation(async () => ({
+      ...linkedResponse([newAnchor, grandchild]),
+      dependencies: {
+        "acme/web#214": [{ repo: "acme/api", number: 129, state: "open" }],
+      },
+    }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(2));
+    const rows = screen.getAllByRole("option");
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining("Child change"),
+      expect.stringContaining("Web consumer"),
+    ]);
+    expect(rows[0].getAttribute("aria-expanded")).toBe("true");
+    expect(rows[1].getAttribute("aria-selected")).toBe("true");
+    expect(useUIStore.getState().selectedPR).toBe("acme/web#214");
+  });
+
+  test("a selected child becoming the anchor keeps the selection", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("listbox");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Expand linked pull requests" }),
+    );
+    fireEvent.click(screen.getByText("Child change"));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
+
+    const newAnchor = makePR({
+      ...child,
+      title: "Child change",
+      ...mergeable,
+    });
+    getPRs.mockImplementation(async () => ({
+      ...linkedResponse([newAnchor, grandchild]),
+      dependencies: {
+        "acme/web#214": [{ repo: "acme/api", number: 129, state: "open" }],
+      },
+    }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(1));
+    const row = screen.getAllByRole("option")[0];
+    expect(row.textContent).toContain("Child change");
+    expect(row.textContent).toContain("2 linked");
+    expect(row.getAttribute("aria-selected")).toBe("true");
+    expect(row.getAttribute("aria-expanded")).toBe("false");
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
+  });
+
+  test("a selected anchor merging moves selection to the new anchor", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("listbox");
+    fireEvent.click(screen.getAllByRole("option")[0]);
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+    expect(screen.getAllByRole("option")).toHaveLength(3);
+
+    const newAnchor = makePR({
+      ...child,
+      title: "Child change",
+      ...mergeable,
+    });
+    getPRs.mockImplementation(async () => ({
+      ...linkedResponse([newAnchor, grandchild]),
+      dependencies: {
+        "acme/web#214": [{ repo: "acme/api", number: 129, state: "open" }],
+      },
+    }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+
+    await waitFor(() =>
+      expect(useUIStore.getState().selectedPR).toBe("acme/api#129"),
+    );
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(2));
+    const rows = screen.getAllByRole("option");
+    expect(rows[0].textContent).toContain("Child change");
+    expect(rows[0].getAttribute("aria-expanded")).toBe("true");
+    expect(rows[0].getAttribute("aria-selected")).toBe("true");
+    expect(rows[1].textContent).toContain("Web consumer");
   });
 });

@@ -10,25 +10,6 @@ import {
   type DeckPR,
 } from "./deck";
 
-type DeckRowProps = {
-  pr: DeckPR;
-  optionId: string;
-  /** Keyboard cursor position; independent of selection. */
-  cursor: boolean;
-  /** The open PR. */
-  selected: boolean;
-  /** Waiting buckets are de-emphasised. */
-  tab: string;
-  bucket: DeckBucketID;
-  /** Show the repo name only when the list spans repositories. */
-  showRepo: boolean;
-  /** Linked-group membership when this row is an anchor or child. */
-  group?: { key: string; count: number; expanded: boolean };
-  collapsedAnchor?: boolean;
-  child?: boolean;
-  onClick: (event: MouseEvent<HTMLDivElement>) => void;
-};
-
 const RAIL: Record<string, string> = {
   blocked: "before:bg-danger",
   warn: "before:bg-fg-muted",
@@ -44,10 +25,25 @@ export function DeckRow({
   bucket,
   showRepo,
   group,
-  collapsedAnchor = false,
   child = false,
   onClick,
-}: DeckRowProps) {
+}: {
+  pr: DeckPR;
+  optionId: string;
+  /** Keyboard cursor position; independent of selection. */
+  cursor: boolean;
+  /** The open PR. */
+  selected: boolean;
+  /** Waiting buckets are de-emphasised. */
+  tab: string;
+  bucket: DeckBucketID;
+  /** Show the repo name only when the list spans repositories. */
+  showRepo: boolean;
+  /** Linked-group membership when this row is an anchor or child. */
+  group?: { count: number; expanded: boolean };
+  child?: boolean;
+  onClick: (event: MouseEvent<HTMLDivElement>) => void;
+}) {
   const dim = !selected && isDim(pr, tab, bucket);
 
   return (
@@ -56,9 +52,6 @@ export function DeckRow({
       role="option"
       aria-selected={selected}
       aria-expanded={group ? group.expanded : undefined}
-      data-group-key={group?.key}
-      data-collapsed-anchor={collapsedAnchor ? "true" : undefined}
-      data-linked-child={child ? "true" : undefined}
       onClick={onClick}
       className={cx(
         "group relative grid h-13 w-full cursor-default grid-cols-[minmax(0,1fr)_auto] content-center gap-x-3 gap-y-1 rounded-sm pr-2 text-left transition-colors duration-120",
@@ -107,8 +100,15 @@ export function DeckRow({
           {reasonFor(pr, tab)}
         </span>
         {group ? (
-          <span
+          <button
+            type="button"
             data-linked-toggle="true"
+            aria-expanded={group.expanded}
+            aria-label={
+              group.expanded
+                ? "Collapse linked pull requests"
+                : "Expand linked pull requests"
+            }
             title={
               group.expanded
                 ? "Collapse linked pull requests"
@@ -125,7 +125,7 @@ export function DeckRow({
               )}
               aria-hidden
             />
-          </span>
+          </button>
         ) : null}
       </span>
     </div>
