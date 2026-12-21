@@ -279,7 +279,7 @@ describe("linked PR groups", () => {
     mergeStateStatus: "clean" as const,
   };
 
-  test("drafts join linked groups in the drafts bucket", () => {
+  test("mixed draft groups sit in their ready anchor's bucket", () => {
     const parent = pr(130, {
       repo: "acme/api",
       branch: "parent-base",
