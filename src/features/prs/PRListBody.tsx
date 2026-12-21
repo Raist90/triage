@@ -478,7 +478,7 @@ export function PRListBody({
                         {bucket.label}
                       </MicroLabel>
                       <span className="inline-flex h-3.5 items-center rounded-[3px] bg-fg/5 px-1 font-mono text-micro text-fg-faint tabular-nums">
-                        {bucket.items.length}
+                        {bucket.count}
                       </span>
                       <ChevronDown
                         className={cx(

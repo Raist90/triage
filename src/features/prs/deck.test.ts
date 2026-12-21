@@ -314,6 +314,7 @@ describe("linked PR groups", () => {
     expect(deck.buckets.map((bucket) => bucket.id)).toEqual(["ready"]);
     const ready = deck.buckets[0];
     expect(ready.items).toHaveLength(2);
+    expect(ready.count).toBe(4);
     expect(ready.items.every((item) => item.kind === "group")).toBe(true);
     for (const item of ready.items) {
       if (item.kind !== "group") continue;
@@ -341,6 +342,7 @@ describe("linked PR groups", () => {
 
     expect(deck.buckets.map((bucket) => bucket.id)).toEqual(["drafts"]);
     expect(deck.buckets[0].items).toHaveLength(1);
+    expect(deck.buckets[0].count).toBe(2);
     const item = deck.buckets[0].items[0];
     expect(item.kind).toBe("group");
     if (item.kind !== "group") return;
@@ -348,7 +350,7 @@ describe("linked PR groups", () => {
     expect(item.group.members.every((member) => member.isDraft)).toBe(true);
   });
 
-  test("a group sits in its anchor's bucket and counts once there", () => {
+  test("a group sits in its anchor's bucket and counts every member", () => {
     const anchor = pr(130, {
       repo: "acme/api",
       branch: "parent-base",
@@ -364,6 +366,7 @@ describe("linked PR groups", () => {
     const deck = buildDeck([anchor, child], "mine", viewer);
     expect(deck.buckets.map((bucket) => bucket.id)).toEqual(["ready"]);
     expect(deck.buckets[0].items).toHaveLength(1);
+    expect(deck.buckets[0].count).toBe(2);
     const item = deck.buckets[0].items[0];
     expect(item.kind).toBe("group");
     if (item.kind !== "group") return;

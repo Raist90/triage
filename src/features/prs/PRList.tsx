@@ -20,19 +20,21 @@ import {
 } from "./prFilters";
 import { buildDeck, deckGroups, prKey, withOwnerSummaries } from "./deck";
 
-type PRListProps = {
-  tabID: string;
-  tabLabel: string;
-  repo: string | null;
-};
-
 type RefreshFailure = {
   message: string;
   /** The list's dataUpdatedAt when the manual refresh failed. */
   listDataAt: number;
 };
 
-export function PRList({ tabID, tabLabel, repo }: PRListProps) {
+export function PRList({
+  tabID,
+  tabLabel,
+  repo,
+}: {
+  tabID: string;
+  tabLabel: string;
+  repo: string | null;
+}) {
   const queryClient = useQueryClient();
   const queryKey = ["prs", repo, tabID] as const;
 
@@ -78,23 +80,28 @@ export function PRList({ tabID, tabLabel, repo }: PRListProps) {
   // Keying the surface by tab/repo resets local state (cursor, collapse) on a
   // scope change without an effect.
   const scopeKey = `${tabID}:${repo ?? ""}`;
+  const visibleDeckPRs = useMemo(
+    () => withOwnerSummaries(visible, query.data?.ownerSummaries),
+    [visible, query.data?.ownerSummaries],
+  );
   const deck = useMemo(
-    () =>
-      buildDeck(
-        withOwnerSummaries(visible, query.data?.ownerSummaries),
-        tabID,
-        viewer,
-      ),
-    [visible, tabID, viewer, query.data?.ownerSummaries],
+    () => buildDeck(visibleDeckPRs, tabID, viewer),
+    [visibleDeckPRs, tabID, viewer],
   );
   const allGroups = useMemo(
     () =>
-      deckGroups(
-        withOwnerSummaries(prs, query.data?.ownerSummaries),
-        tabID,
-        viewer,
-      ),
-    [prs, tabID, viewer, query.data?.ownerSummaries],
+      visible.length === prs.length
+        ? deck.buckets.flatMap((bucket) =>
+            bucket.items.flatMap((item) =>
+              item.kind === "group" ? [item.group] : [],
+            ),
+          )
+        : deckGroups(
+            withOwnerSummaries(prs, query.data?.ownerSummaries),
+            tabID,
+            viewer,
+          ),
+    [visible.length, prs, deck, tabID, viewer, query.data?.ownerSummaries],
   );
   const chips = useMemo(() => filterChips(prs, filters), [prs, filters]);
 
