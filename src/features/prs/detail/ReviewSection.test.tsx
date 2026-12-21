@@ -2,12 +2,14 @@ import { describe, expect, mock, test } from "bun:test";
 import { fireEvent, screen, within } from "@testing-library/react";
 import type {
   ActionArtifact,
+  InlineComment,
   ReviewDocument,
   ReviewFinding,
 } from "../../../lib/types";
-import { makePR } from "../../../test/fixtures";
+import { makeInlineComment, makePR } from "../../../test/fixtures";
 import { renderWithQuery } from "../../../test/render";
 import { ReviewSection } from "./ReviewSection";
+import type { FindingDismissalController } from "./useFindingDismissal";
 
 const artifact: ActionArtifact = {
   action: "review",
@@ -45,6 +47,17 @@ const review: ReviewDocument = {
   verdict: { safeToMerge: false, summary: "One blocking finding." },
 };
 
+function makeDismissal(
+  overrides: Partial<FindingDismissalController> = {},
+): FindingDismissalController {
+  return {
+    pendingID: null,
+    error: null,
+    setDismissed: () => {},
+    ...overrides,
+  };
+}
+
 function renderSection({
   artifact: current = artifact,
   review: currentReview = review,
@@ -53,6 +66,8 @@ function renderSection({
   error = null,
   onRetry = () => {},
   onFocusFinding = () => {},
+  comments = [],
+  dismissal = makeDismissal(),
 }: {
   artifact?: ActionArtifact | null;
   review?: ReviewDocument;
@@ -61,6 +76,8 @@ function renderSection({
   error?: string | null;
   onRetry?: () => void;
   onFocusFinding?: (finding: ReviewFinding) => void;
+  comments?: InlineComment[];
+  dismissal?: FindingDismissalController;
 } = {}) {
   return renderWithQuery(
     <ReviewSection
@@ -74,8 +91,9 @@ function renderSection({
       loading={loading}
       error={error}
       onRetry={onRetry}
-      comments={[]}
+      comments={comments}
       onFocusFinding={onFocusFinding}
+      dismissal={dismissal}
     />,
   );
 }
@@ -157,7 +175,7 @@ describe("ReviewSection", () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(screen.getAllByText("Missing input bound")).toHaveLength(1);
-    expect(within(securityGroup).getAllByRole("button")).toEqual([securityRow]);
+    expect(within(securityGroup).getAllByRole("button")).toHaveLength(2);
     expect(
       within(securityRow).getByText("security").querySelector("svg"),
     ).not.toBeNull();
@@ -237,6 +255,7 @@ describe("ReviewSection", () => {
         onRetry={() => {}}
         comments={[]}
         onFocusFinding={() => {}}
+        dismissal={makeDismissal()}
       />,
     );
     expect(
@@ -244,5 +263,132 @@ describe("ReviewSection", () => {
     ).toBeDefined();
     expect(screen.queryByText(/via MCP/)).toBeNull();
     expect(screen.queryByRole("button", { name: /Start review/ })).toBeNull();
+  });
+
+  test("each active index row has a jump button and a separate dismiss button", () => {
+    const setDismissed = mock(() => {});
+    renderSection({ dismissal: makeDismissal({ setDismissed }) });
+    const row = screen.getByText("Skipped commit").closest("div")!;
+    expect(within(row).getAllByRole("button")).toHaveLength(2);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Dismiss finding Skipped commit" }),
+    );
+    expect(setDismissed).toHaveBeenCalledWith("finding-1", true);
+  });
+
+  test("dismissed findings leave the index for the collapsed group and can restore", () => {
+    const setDismissed = mock(() => {});
+    const dismissedFinding: ReviewFinding = {
+      ...finding,
+      dismissed: true,
+      title: "Skipped commit",
+    };
+    renderSection({
+      review: {
+        findings: [dismissedFinding],
+        verdict: { safeToMerge: false, summary: "One blocking finding." },
+      },
+      dismissal: makeDismissal({ setDismissed }),
+    });
+
+    expect(screen.queryByRole("button", { name: /src\/app\.ts:2/ })).toBeNull();
+    expect(
+      screen.getByText("No issues found in the changed code."),
+    ).toBeDefined();
+    const group = screen
+      .getByText("Dismissed findings (1)")
+      .closest("details")!;
+    expect((group as HTMLDetailsElement).open).toBe(false);
+    fireEvent.click(screen.getByText("Dismissed findings (1)"));
+    expect(within(group).getByText("Skipped commit")).toBeDefined();
+    expect(within(group).getByText("blocking")).toBeDefined();
+    expect(within(group).getByText("correctness")).toBeDefined();
+    fireEvent.click(within(group).getByRole("button", { name: "Restore" }));
+    expect(setDismissed).toHaveBeenCalledWith("finding-1", false);
+  });
+
+  test("dismissing the last blocking finding shows a safe verdict with a changed note", () => {
+    renderSection({
+      review: {
+        findings: [
+          {
+            ...finding,
+            id: "blocking",
+            dismissed: true,
+            title: "Blocking one",
+            file: "src/app.ts",
+            line: 2,
+          },
+          {
+            ...finding,
+            id: "warning",
+            severity: "warning",
+            title: "Warning remains",
+            file: "src/app.ts",
+            line: 4,
+          },
+        ],
+        verdict: {
+          safeToMerge: false,
+          summary: "One blocking finding.",
+        },
+      },
+    });
+
+    expect(screen.getByText("Safe to merge")).toBeDefined();
+    expect(screen.getByText("1 warning")).toBeDefined();
+    expect(screen.queryByText(/1 blocking/)).toBeNull();
+    expect(
+      screen.getByText("Verdict changed: a blocking finding was dismissed."),
+    ).toBeDefined();
+    expect(screen.getByText("Warning remains")).toBeDefined();
+  });
+
+  test("a published finding disables dismiss with the comment title; outdated does not", () => {
+    renderSection({
+      comments: [
+        makeInlineComment({
+          findingID: "finding-1",
+          outdated: true,
+          author: "viewer",
+        }),
+      ],
+    });
+    const enabled = screen.getByRole("button", {
+      name: "Dismiss finding Skipped commit",
+    });
+    expect((enabled as HTMLButtonElement).disabled).toBe(false);
+
+    renderSection({
+      comments: [
+        makeInlineComment({
+          findingID: "finding-1",
+          author: "maya",
+        }),
+      ],
+    });
+    const buttons = screen.getAllByRole("button", {
+      name: "Dismiss finding Skipped commit",
+    });
+    const disabled = buttons[buttons.length - 1] as HTMLButtonElement;
+    expect(disabled.disabled).toBe(true);
+    expect(disabled.title).toBe(
+      "Already published in an inline comment by @maya",
+    );
+  });
+
+  test("shows the dismiss error beside the finding whose control failed", () => {
+    renderSection({
+      dismissal: makeDismissal({
+        error: {
+          findingID: "finding-1",
+          message: "Already has an inline review comment",
+        },
+      }),
+    });
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Already has an inline review comment",
+    );
   });
 });

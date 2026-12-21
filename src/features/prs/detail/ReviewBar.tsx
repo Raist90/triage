@@ -9,6 +9,7 @@ import { ConversationSection } from "./ConversationSection";
 import { ExplainSection } from "./ExplainSection";
 import { ReviewPanel } from "./ReviewPanel";
 import { ReviewSection } from "./ReviewSection";
+import type { FindingDismissalController } from "./useFindingDismissal";
 
 /**
  * The fixed 300px column: review state and index, conversation and explanation.
@@ -30,6 +31,7 @@ export function ReviewBar({
   onFocusFinding,
   inlineComments,
   onFocusComment,
+  dismissal,
   open,
 }: {
   pr: PR;
@@ -48,6 +50,8 @@ export function ReviewBar({
   /** Submitted and pending review comments, newest source of truth. */
   inlineComments: InlineComment[];
   onFocusComment: (comment: InlineComment) => void;
+  /** Dismiss or restore a finding on the current-head review artifact. */
+  dismissal: FindingDismissalController;
   /** Below the wide breakpoint: hidden unless the detail bar toggled it. */
   open: boolean;
 }) {
@@ -73,6 +77,7 @@ export function ReviewBar({
           onRetry={onRetryReview}
           comments={inlineComments}
           onFocusFinding={onFocusFinding}
+          dismissal={dismissal}
         />
         <ConversationSection
           comments={comments}

@@ -90,7 +90,12 @@ stay side by side; reviewing is the only flow that matters.
   the index publishes the
   findings as a single draft review on GitHub (praise excluded, nothing public
   until the review is submitted); an existing draft is only replaced when the
-  user asks, never silently. Previous reviews are expandable in the review bar
+  user asks, never silently. Dismissed findings are skipped when publishing.
+  Each active index row and finding thread has Dismiss; a live inline comment
+  disables it. A dismissed finding leaves the index for a collapsed
+  `Dismissed findings (N)` group and its diff thread collapses to one muted row
+  with Show, Hide and Restore. Dismissing the last blocking finding flips the
+  effective verdict and shows the changed note. Previous reviews are expandable in the review bar
   by commit SHA. Their findings are read-only and have no navigation into the
   current diff.
 - **PR detail:** open PRs are one screen, not places or tabs. 44px detail bar

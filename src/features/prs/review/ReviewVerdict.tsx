@@ -5,6 +5,7 @@ import {
   REVIEW_SEVERITY_ORDER,
   type ReviewCategory,
   type ReviewDocument,
+  type ReviewFinding,
   type ReviewSeverity,
 } from "../../../lib/types";
 
@@ -56,17 +57,28 @@ const SEVERITY_BAR: Record<ReviewSeverity, string> = {
 };
 
 /**
- * Verdict banner: the server verdict is the headline, the severity mix is one
- * proportional strip under it, and the summary is prose.
+ * Verdict banner: the effective server verdict is the headline, the active
+ * severity mix is one proportional strip under it, and the summary is prose.
+ * Active findings drive the counts; dismissing the last blocking finding
+ * changes the verdict and says so instead of the overridden note.
  */
-export function ReviewVerdict({ review }: { review: ReviewDocument }) {
-  const { safeToMerge, summary, overridden } = review.verdict;
-  const counts = countSeverities(review.findings);
-  const total = review.findings.length;
+export function ReviewVerdict({
+  review,
+  findings,
+  verdict,
+}: {
+  review: ReviewDocument;
+  findings: ReviewFinding[];
+  verdict: ReviewDocument["verdict"];
+}) {
+  const { safeToMerge, summary, overridden } = verdict;
+  const changed = safeToMerge !== review.verdict.safeToMerge;
+  const counts = countSeverities(findings);
+  const total = findings.length;
   const parts = REVIEW_SEVERITY_ORDER.filter(
     (severity) => counts[severity] > 0,
   ).map((severity) => countLabel(severity, counts[severity]));
-  const categoryCounts = countCategories(review.findings);
+  const categoryCounts = countCategories(findings);
   const categories = REVIEW_CATEGORY_ORDER.filter(
     (category) => categoryCounts[category] > 0,
   );
@@ -129,7 +141,11 @@ export function ReviewVerdict({ review }: { review: ReviewDocument }) {
         <p className="mt-3 max-w-[68ch] text-prose text-fg-body">{summary}</p>
       ) : null}
 
-      {overridden ? (
+      {changed ? (
+        <p className="mt-1 text-meta text-fg-faint">
+          Verdict changed: a blocking finding was dismissed.
+        </p>
+      ) : overridden ? (
         <p className="mt-1 text-meta text-fg-faint">
           {safeToMerge
             ? "Verdict corrected: an empty review with nothing blocking is safe to merge."
