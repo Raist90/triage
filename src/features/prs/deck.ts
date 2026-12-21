@@ -2,6 +2,7 @@ import type { PR, PRListDependency, PRListResponse } from "../../lib/types";
 import { mergeBlocker } from "./detail/usePRMutations";
 import {
   linkedComponents,
+  normalizedKey,
   prKey,
   type DeckGroup,
   type DeckPR,
@@ -109,12 +110,12 @@ function hasMergeConflicts(pr: PR): boolean {
 
 /** First unresolved direct dependency and the count of unresolved links. */
 function directDependencyWait(pr: DeckPR): string | null {
-  const self = `${pr.repo.toLowerCase()}#${pr.number}`;
+  const self = normalizedKey(pr.repo, pr.number);
   const seen = new Set<string>();
   const unresolved: PRListDependency[] = [];
   for (const dependency of pr.dependencies ?? []) {
     if (dependency.state === "merged") continue;
-    const key = `${dependency.repo.toLowerCase()}#${dependency.number}`;
+    const key = normalizedKey(dependency.repo, dependency.number);
     if (key === self || seen.has(key)) continue;
     seen.add(key);
     unresolved.push(dependency);

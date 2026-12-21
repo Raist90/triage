@@ -1,5 +1,4 @@
 import { ChevronDown, Layers } from "lucide-react";
-import type { MouseEvent } from "react";
 import { PillToggle } from "../../components/ui";
 import { cx } from "../../lib/cx";
 import { formatRelative } from "../../lib/time";
@@ -41,9 +40,9 @@ export function DeckRow({
   /** Show the repo name only when the list spans repositories. */
   showRepo: boolean;
   /** Linked-group membership when this row is an anchor or child. */
-  group?: { count: number; expanded: boolean };
+  group?: { count: number; expanded: boolean; onToggle: () => void };
   child?: boolean;
-  onClick: (event: MouseEvent<HTMLDivElement>) => void;
+  onClick: () => void;
 }) {
   const dim = !selected && isDim(pr, tab, bucket);
 
@@ -107,7 +106,10 @@ export function DeckRow({
           </span>
           {group ? (
             <PillToggle
-              data-linked-toggle="true"
+              onClick={(event) => {
+                event.stopPropagation();
+                group.onToggle();
+              }}
               aria-expanded={group.expanded}
               aria-label={
                 group.expanded

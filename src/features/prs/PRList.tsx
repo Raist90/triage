@@ -58,7 +58,10 @@ export function PRList({ tabID, tabLabel, repo }: PRListProps) {
   });
 
   const prs = useMemo(() => query.data?.prs ?? [], [query.data]);
-  const allPRKeys = useMemo(() => new Set(prs.map(prKey)), [prs]);
+  const allPRs = useMemo(
+    () => new Map(prs.map((pr) => [prKey(pr), pr])),
+    [prs],
+  );
   const incompleteRepos = query.isPlaceholderData
     ? []
     : (query.data?.incompleteRepos ?? []);
@@ -249,7 +252,7 @@ export function PRList({ tabID, tabLabel, repo }: PRListProps) {
         repo={repo}
         viewer={viewer}
         selectedPR={selectedPR}
-        allPRKeys={allPRKeys}
+        allPRs={allPRs}
         allGroups={allGroups}
         onPick={pickPR}
         onRetry={() => void query.refetch()}

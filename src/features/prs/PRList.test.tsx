@@ -540,6 +540,7 @@ describe("PRList linked groups", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].textContent).toContain("Anchor change");
     expect(rows[0].textContent).toContain("3 linked");
+    expect(rows[0].closest(".linked-frame-collapsed")).not.toBeNull();
     expect(rows[0].querySelector("button")?.getAttribute("aria-expanded")).toBe(
       "false",
     );
@@ -560,6 +561,14 @@ describe("PRList linked groups", () => {
 
     const rows = screen.getAllByRole("gridcell");
     expect(rows).toHaveLength(3);
+    const frame = rows[0].closest(".linked-frame-expanded");
+    expect(frame).not.toBeNull();
+    for (const child of rows.slice(1)) {
+      expect(child.classList.contains("linked-frame-child")).toBe(true);
+      expect(frame).toBe(
+        child.closest(".linked-frame-members")?.parentElement ?? null,
+      );
+    }
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringContaining("Anchor change"),
       expect.stringContaining("Child change"),
@@ -960,6 +969,68 @@ describe("PRList linked groups", () => {
     const row = screen.getAllByRole("gridcell")[0];
     expect(row.textContent).toContain("Anchor change");
     expect(row.getAttribute("aria-selected")).toBe("true");
+  });
+
+  test.each(["filtered", "collapsed"])(
+    "a selected child merging re-anchors to a %s peer",
+    async (hiddenBy) => {
+      mockList(linkedResponse([anchor, child]));
+      renderMine();
+      await screen.findByRole("grid");
+      fireEvent.click(
+        screen.getByRole("button", { name: "Expand linked pull requests" }),
+      );
+      fireEvent.click(screen.getByText("Child change"));
+      expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
+
+      if (hiddenBy === "filtered") {
+        fireEvent.keyDown(screen.getByRole("grid"), { key: "/" });
+        fireEvent.change(screen.getByLabelText("Search pull requests"), {
+          target: { value: "Child" },
+        });
+        await waitFor(() =>
+          expect(screen.queryByText("Anchor change")).toBeNull(),
+        );
+      } else {
+        const bucket = screen.getByText("Anchor change").closest("section")!;
+        const header = within(bucket as HTMLElement).getByRole("columnheader");
+        fireEvent.click(within(header).getByRole("button"));
+        expect(screen.queryByText("Anchor change")).toBeNull();
+      }
+
+      mockList(linkedResponse([anchor]));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Refresh from GitHub" }),
+      );
+      await waitFor(() =>
+        expect(useUIStore.getState().selectedPR).toBe("acme/api#130"),
+      );
+    },
+  );
+
+  test("linked drafts expand within the drafts bucket", async () => {
+    mockList(
+      linkedResponse([
+        makePR({ ...anchor, isDraft: true }),
+        makePR({ ...child, isDraft: true }),
+      ]),
+    );
+    renderMine();
+    await screen.findByRole("grid");
+    const [draftAnchor] = screen.getAllByRole("gridcell");
+    expect(within(draftAnchor).getByText("draft")).toBeDefined();
+    expect(within(draftAnchor).getByText("2 linked")).toBeDefined();
+    const bucket = draftAnchor.closest("section") as HTMLElement;
+    expect(within(bucket).getByText("Your drafts")).toBeDefined();
+    fireEvent.click(
+      within(draftAnchor).getByRole("button", {
+        name: "Expand linked pull requests",
+      }),
+    );
+    const rows = within(bucket).getAllByRole("gridcell");
+    expect(rows).toHaveLength(2);
+    expect(within(rows[1]).getByText("draft")).toBeDefined();
+    expect(rows[1].textContent).toContain("Child change");
   });
 
   test("a selected anchor merging selects its standalone linked draft", async () => {

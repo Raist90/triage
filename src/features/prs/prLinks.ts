@@ -18,7 +18,7 @@ export function prKey(pr: Pick<DeckPR, "repo" | "number">): string {
   return `${pr.repo}#${pr.number}`;
 }
 
-function normalizedKey(repo: string, number: number): string {
+export function normalizedKey(repo: string, number: number): string {
   return `${repo.toLowerCase()}#${number}`;
 }
 

@@ -386,7 +386,7 @@
     border: 1px solid
       color-mix(in oklab, var(--color-accent) 14%, var(--color-line-strong));
     border-top: 0;
-    border-radius: 0 0 5px 5px;
+    border-radius: 0 0 var(--radius-sm) var(--radius-sm);
     background: color-mix(in oklab, var(--color-surface) 70%, transparent);
     pointer-events: none;
   }
@@ -398,10 +398,10 @@
   overflow: hidden;
   border: 1px solid
     color-mix(in oklab, var(--color-accent) 30%, var(--color-line-strong));
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: color-mix(in oklab, var(--color-surface) 36%, transparent);
   box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-accent) 6%, transparent);
-  & [role="option"] {
+  & [role="gridcell"] {
     border-radius: 0;
   }
 }
