@@ -18,7 +18,7 @@ import {
   hasFacetFilters,
   type FilterChip,
 } from "./prFilters";
-import { buildDeck, prKey, withOwnerSummaries } from "./deck";
+import { buildDeck, deckGroups, prKey, withOwnerSummaries } from "./deck";
 
 type PRListProps = {
   tabID: string;
@@ -93,6 +93,19 @@ export function PRList({ tabID, tabLabel, repo }: PRListProps) {
       query.data?.ownerSummaries,
       query.data?.dependencies,
     ],
+  );
+  const allGroups = useMemo(
+    () =>
+      deckGroups(
+        withOwnerSummaries(
+          prs,
+          query.data?.ownerSummaries,
+          query.data?.dependencies,
+        ),
+        tabID,
+        viewer,
+      ),
+    [prs, tabID, viewer, query.data?.ownerSummaries, query.data?.dependencies],
   );
   const chips = useMemo(() => filterChips(prs, filters), [prs, filters]);
 
@@ -237,6 +250,7 @@ export function PRList({ tabID, tabLabel, repo }: PRListProps) {
         viewer={viewer}
         selectedPR={selectedPR}
         allPRKeys={allPRKeys}
+        allGroups={allGroups}
         onPick={pickPR}
         onRetry={() => void query.refetch()}
         onClearFilters={clearAllFilters}

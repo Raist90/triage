@@ -305,6 +305,16 @@ export function deckOrder(
   return [...prs].sort((a, b) => compareRows(a, b, tab, viewer));
 }
 
+/** Linked groups over the full loaded set, independent of search and filters. */
+export function deckGroups(
+  prs: DeckPR[],
+  tab: string,
+  viewer: string,
+): DeckGroup[] {
+  if (tab !== "mine") return [];
+  return linkedComponents(deckOrder(prs, tab, viewer));
+}
+
 /**
  * Build the deck. `prs` must already be filtered and searched: bucket counts
  * and order describe the filtered set.

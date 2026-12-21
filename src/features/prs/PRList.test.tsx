@@ -908,6 +908,60 @@ describe("PRList linked groups", () => {
     expect(selected?.textContent).toContain("Sibling change");
   });
 
+  test("disclosure button keeps focus across expand and collapse", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("grid");
+    const expand = screen.getByRole("button", {
+      name: "Expand linked pull requests",
+    });
+    expand.focus();
+    fireEvent.click(expand);
+    const collapse = screen.getByRole("button", {
+      name: "Collapse linked pull requests",
+    });
+    expect(collapse).toBe(expand);
+    expect(document.activeElement).toBe(collapse);
+    fireEvent.click(collapse);
+    const expandAgain = screen.getByRole("button", {
+      name: "Expand linked pull requests",
+    });
+    expect(expandAgain).toBe(expand);
+    expect(document.activeElement).toBe(expandAgain);
+  });
+
+  test("a selected child merging while filtered selects its visible peer", async () => {
+    mockList(linkedResponse([anchor, child]));
+    renderMine();
+    await screen.findByRole("grid");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Expand linked pull requests" }),
+    );
+    fireEvent.click(screen.getByText("Child change"));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
+
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "/" });
+    fireEvent.change(screen.getByLabelText("Search pull requests"), {
+      target: { value: "Anchor" },
+    });
+    await waitFor(() =>
+      expect(screen.getAllByRole("gridcell")).toHaveLength(1),
+    );
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
+
+    mockList(linkedResponse([anchor]));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+
+    await waitFor(() =>
+      expect(useUIStore.getState().selectedPR).toBe("acme/api#130"),
+    );
+    const row = screen.getAllByRole("gridcell")[0];
+    expect(row.textContent).toContain("Anchor change");
+    expect(row.getAttribute("aria-selected")).toBe("true");
+  });
+
   test("a selected anchor merging selects its standalone linked draft", async () => {
     const draft = makePR({ ...child, isDraft: true });
     mockList({
