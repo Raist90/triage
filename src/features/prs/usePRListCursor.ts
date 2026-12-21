@@ -10,7 +10,7 @@ type UsePRListCursorOptions = {
   keys: string[];
   /** Key of the open PR, or null. */
   selectedKey: string | null;
-  /** Scroll container that holds the listbox. */
+  /** Scroll container that holds the grid. */
   scrollRef: RefObject<HTMLElement | null>;
   /** Stable DOM id for one row key, used to scroll it into view. */
   optionID: (key: string) => string;
@@ -81,7 +81,7 @@ export function usePRListCursor({
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
-      // A control inside the listbox (bucket head) owns its keys.
+      // A control inside the grid (bucket head) owns its keys.
       if (event.target !== event.currentTarget) return;
 
       switch (event.key) {
@@ -141,7 +141,7 @@ export function usePRListCursor({
   );
 
   // `scrollRef` is part of the contract even though ids locate the row, so the
-  // caller can keep focus on the listbox.
+  // caller can keep focus on the grid.
   void scrollRef;
 
   return { cursorKey, handleKeyDown };

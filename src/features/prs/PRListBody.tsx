@@ -80,7 +80,7 @@ export function PRListBody({
   onClearSelection,
 }: {
   query: UseQueryResult<PRListResponse, Error>;
-  /** Focus and scroll container; also the listbox while rows exist. */
+  /** Focus and scroll container; also the grid while rows exist. */
   listRef: RefObject<HTMLDivElement | null>;
   deck: Deck;
   prsCount: number;
@@ -133,11 +133,13 @@ export function PRListBody({
   const previousGroups = useRef<DeckGroup[]>([]);
   useEffect(() => {
     const groups: DeckGroup[] = [];
+    const standalone: DeckPR[] = [];
     const currentKeys = new Set<string>();
     for (const bucket of deck.buckets) {
       for (const item of bucket.items) {
         if (item.kind === "pr") {
           currentKeys.add(prKey(item.pr));
+          if (!collapsed[bucket.id]) standalone.push(item.pr);
           continue;
         }
         groups.push(item.group);
@@ -157,14 +159,18 @@ export function PRListBody({
         prKey(group.anchor) !== selectedPR &&
         [...group.allKeys].some((key) => oldGroup.allKeys.has(key)),
     );
-    if (!nextGroup) return;
+    if (!nextGroup) {
+      const survivor = standalone.find((pr) => oldGroup.allKeys.has(prKey(pr)));
+      if (survivor) onPick(survivor);
+      return;
+    }
     setGroupExpanded((current) =>
       current[nextGroup.key] === true
         ? current
         : { ...current, [nextGroup.key]: true },
     );
     onPick(nextGroup.anchor);
-  }, [deck, selectedPR, allPRKeys, onPick]);
+  }, [deck, selectedPR, allPRKeys, collapsed, onPick]);
 
   const visibleRows: VisibleRow[] = [];
   const itemsByBucket = new Map<DeckBucketID, VisibleItem[]>();
@@ -376,7 +382,7 @@ export function PRListBody({
   return (
     <div
       ref={listRef}
-      role={keys.length > 0 ? "listbox" : "group"}
+      role={keys.length > 0 ? "grid" : "group"}
       aria-label={`${tabLabel} pull requests`}
       aria-activedescendant={
         keys.length > 0 && cursorKey ? optionID(cursorKey) : undefined
@@ -436,28 +442,33 @@ export function PRListBody({
             return (
               <section
                 key={bucket.id}
-                className="px-2 pb-1 [&:not(:first-child)>button]:border-t"
+                role={keys.length > 0 ? "rowgroup" : undefined}
+                className="group/bucket px-2 pb-1"
               >
-                <button
-                  type="button"
-                  aria-expanded={!isCollapsed}
-                  onClick={() => toggleBucket(bucket.id)}
-                  className="flex w-full items-center gap-2 border-line px-1 py-2 text-left"
-                >
-                  <MicroLabel className="text-fg-muted">
-                    {bucket.label}
-                  </MicroLabel>
-                  <span className="inline-flex h-3.5 items-center rounded-[3px] bg-fg/5 px-1 font-mono text-micro text-fg-faint tabular-nums">
-                    {bucket.items.length}
-                  </span>
-                  <ChevronDown
-                    className={cx(
-                      "ml-auto size-3.5 text-fg-faint transition-transform",
-                      isCollapsed && "-rotate-90",
-                    )}
-                    aria-hidden
-                  />
-                </button>
+                <div role={keys.length > 0 ? "row" : undefined}>
+                  <div role={keys.length > 0 ? "columnheader" : undefined}>
+                    <button
+                      type="button"
+                      aria-expanded={!isCollapsed}
+                      onClick={() => toggleBucket(bucket.id)}
+                      className="flex w-full items-center gap-2 border-line px-1 py-2 text-left group-not-first/bucket:border-t"
+                    >
+                      <MicroLabel className="text-fg-muted">
+                        {bucket.label}
+                      </MicroLabel>
+                      <span className="inline-flex h-3.5 items-center rounded-[3px] bg-fg/5 px-1 font-mono text-micro text-fg-faint tabular-nums">
+                        {bucket.items.length}
+                      </span>
+                      <ChevronDown
+                        className={cx(
+                          "ml-auto size-3.5 text-fg-faint transition-transform",
+                          isCollapsed && "-rotate-90",
+                        )}
+                        aria-hidden
+                      />
+                    </button>
+                  </div>
+                </div>
 
                 {isCollapsed ? null : (
                   <div className="flex flex-col">
