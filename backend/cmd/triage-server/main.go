@@ -177,8 +177,10 @@ func run(logger *slog.Logger, parentPID int) error {
 		}
 	}()
 
+	service := api.NewServer(cfg, store, gh, artifacts, contexts, checkpoint.New(filepath.Join(filepath.Dir(cfgPath), "checkpoints")), briefs, worktrees, token, logger)
+	defer service.StopRebase()
 	server := &http.Server{
-		Handler:           api.NewServer(cfg, store, gh, artifacts, contexts, checkpoint.New(filepath.Join(filepath.Dir(cfgPath), "checkpoints")), briefs, worktrees, token, logger).Handler(),
+		Handler:           service.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,

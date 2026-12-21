@@ -1,3 +1,5 @@
+import type { RebaseJob } from "../../lib/types";
+import { RebaseReason } from "./RebaseReason";
 import { cx } from "../../lib/cx";
 import { formatRelative } from "../../lib/time";
 import {
@@ -8,8 +10,25 @@ import {
   type DeckPR,
 } from "./deck";
 
-type DeckRowProps = {
+const RAIL: Record<string, string> = {
+  blocked: "before:bg-danger",
+  warn: "before:bg-fg-muted",
+  wait: "before:bg-line-strong",
+};
+
+export function DeckRow({
+  pr,
+  job,
+  optionId,
+  cursor,
+  selected,
+  tab,
+  bucket,
+  showRepo,
+  onPick,
+}: {
   pr: DeckPR;
+  job?: RebaseJob;
   optionId: string;
   /** Keyboard cursor position; independent of selection. */
   cursor: boolean;
@@ -21,24 +40,7 @@ type DeckRowProps = {
   /** Show the repo name only when the list spans repositories. */
   showRepo: boolean;
   onPick: () => void;
-};
-
-const RAIL: Record<string, string> = {
-  blocked: "before:bg-danger",
-  warn: "before:bg-fg-muted",
-  wait: "before:bg-line-strong",
-};
-
-export function DeckRow({
-  pr,
-  optionId,
-  cursor,
-  selected,
-  tab,
-  bucket,
-  showRepo,
-  onPick,
-}: DeckRowProps) {
+}) {
   const dim = !selected && isDim(pr, tab, bucket);
 
   return (
@@ -90,7 +92,7 @@ export function DeckRow({
             bucket === "re-review" ? "text-accent" : "text-fg-muted",
           )}
         >
-          {reasonFor(pr, tab)}
+          {job ? <RebaseReason job={job} /> : reasonFor(pr, tab)}
         </span>
       </span>
     </div>

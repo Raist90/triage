@@ -3,9 +3,17 @@ name: actions
 description: Use when working on harness-driven Explain/Review over MCP, review briefs and guides, finding validation against the diff, review worktrees, context entries, artifact storage, or the runtime handshake. Covers internal/mcp, internal/runtimefile, internal/contextstore, internal/actions, internal/review, internal/briefstore and internal/worktree.
 ---
 
+# Background rebases
+
+Only an explicit **Rebase and update branch** action starts the Settings-approved
+runner. The sidecar verifies the live PR and runs one process in the configured
+repo path. The harness owns checkout, conflict resolution, tests and leased push.
+Keep status in memory and refresh GitHub on every exit. A changed head confirms
+an update. MCP cannot configure or launch the runner.
+
 # Harness-driven reviews
 
-Triage does not run a model or a model CLI. The user's harness owns the model,
+For Explain and Review, Triage never launches a model CLI. The user's harness owns the model,
 agent loop and subagents; Triage owns the PR data, disposable worktree,
 validation, context and artifacts. The contract is a stdio MCP bridge.
 

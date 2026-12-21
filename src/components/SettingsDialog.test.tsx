@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { fireEvent, screen } from "@testing-library/react";
+import type { RunnerConfig } from "../lib/types";
 import * as actualApi from "../lib/api";
 import { makeConfig } from "../test/fixtures";
 import { renderWithQuery } from "../test/render";
@@ -8,8 +9,22 @@ const invalidateCache = mock(async () => ({ cleared: 2 }));
 const clearArtifacts = mock(async () => ({ cleared: 3 }));
 const clearWorktrees = mock(async () => ({ cleared: 1 }));
 
+const getRunner = mock(async () => ({
+  executable: "/bin/cli",
+  args: ["exec"],
+  env: ["MODEL_KEY"],
+}));
+const saveRunner = mock(async ({ executable, args, env }: RunnerConfig) => ({
+  executable,
+  args,
+  env: Object.keys(env),
+}));
+const removeRunner = mock(async () => {});
 mock.module("../lib/api", () => ({
   ...actualApi,
+  getRunner,
+  saveRunner,
+  removeRunner,
   invalidateCache,
   clearArtifacts,
   clearWorktrees,
@@ -37,6 +52,33 @@ function renderDialog(onClose = () => {}) {
 }
 
 describe("SettingsDialog", () => {
+  test("approves literal arguments and clears entered values after saving", async () => {
+    const { client } = renderDialog();
+    const invalidate = mock(client.invalidateQueries.bind(client));
+    client.invalidateQueries = invalidate;
+    const value =
+      await screen.findByLabelText<HTMLInputElement>("Variable value");
+    expect(value.type).toBe("password");
+    expect(value.value).toBe("");
+    expect(screen.getByDisplayValue("MODEL_KEY")).toBeDefined();
+    fireEvent.change(value, { target: { value: "sample" } });
+    fireEvent.change(screen.getByLabelText(/Arguments/), {
+      target: { value: "exec\n$HOME with spaces" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save and approve" }));
+    expect(await screen.findByText("Runner approved.")).toBeDefined();
+    expect(saveRunner).toHaveBeenCalledWith({
+      executable: "/bin/cli",
+      args: ["exec", "$HOME with spaces"],
+      env: { MODEL_KEY: "sample" },
+    });
+    expect(value.value).toBe("");
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["rebase-job"] });
+    fireEvent.click(screen.getByRole("button", { name: "Remove runner" }));
+    expect(await screen.findByText("Runner removed.")).toBeDefined();
+    expect(removeRunner).toHaveBeenCalledTimes(1);
+    expect(screen.queryByLabelText("Variable value")).toBeNull();
+  });
   test("refreshing data reports the number of cleared responses", async () => {
     const { client } = renderDialog();
     const invalidate = mock(client.invalidateQueries.bind(client));

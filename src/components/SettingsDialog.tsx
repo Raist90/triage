@@ -9,15 +9,18 @@ import {
 } from "../lib/api";
 import type { Config } from "../lib/types";
 import { BrandMark } from "./BrandMark";
+import { RunnerSettings } from "./RunnerSettings";
 import { Button, MicroLabel } from "./ui";
 
-type SettingsDialogProps = {
+export function SettingsDialog({
+  open,
+  config,
+  onClose,
+}: {
   open: boolean;
   config: Config | undefined;
   onClose: () => void;
-};
-
-export function SettingsDialog({ open, config, onClose }: SettingsDialogProps) {
+}) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<"cache" | "artifacts" | "worktrees" | null>(
     null,
@@ -104,7 +107,7 @@ export function SettingsDialog({ open, config, onClose }: SettingsDialogProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-title"
-        className="flex max-h-full w-full max-w-md surface-in flex-col overflow-hidden rounded-md elevated"
+        className="flex max-h-full w-full max-w-xl surface-in flex-col overflow-hidden rounded-md elevated"
       >
         <div className="flex h-11 shrink-0 items-center justify-between border-b border-line pr-1 pl-4">
           <div className="flex items-center gap-2">
@@ -180,6 +183,8 @@ export function SettingsDialog({ open, config, onClose }: SettingsDialogProps) {
               </Button>
             </div>
           </section>
+
+          <RunnerSettings />
 
           <section className="mt-6">
             <MicroLabel>Reset</MicroLabel>

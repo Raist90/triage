@@ -9,32 +9,11 @@ import { cx } from "../../lib/cx";
 import type { PR, PRListResponse } from "../../lib/types";
 import { scrollEdgeClass, useScrollEdges } from "../../lib/useScrollEdges";
 import { useUIStore, type PRFilters } from "../../stores/ui";
+import { jobForPR, useRebaseJob } from "./useRebaseJob";
 import { DeckRow } from "./DeckRow";
 import { DraftRow } from "./DraftRow";
 import { prKey, type Deck, type DeckBucketID } from "./deck";
 import { usePRListCursor } from "./usePRListCursor";
-
-type PRListBodyProps = {
-  query: UseQueryResult<PRListResponse, Error>;
-  /** Focus and scroll container; also the listbox while rows exist. */
-  listRef: RefObject<HTMLDivElement | null>;
-  deck: Deck;
-  prsCount: number;
-  visibleCount: number;
-  filters: PRFilters;
-  isLoading: boolean;
-  tabID: string;
-  tabLabel: string;
-  repo: string | null;
-  selectedPR: string | null;
-  onPick: (pr: PR) => void;
-  onRetry: () => void;
-  onClearFilters: () => void;
-  onOpenSearch: () => void;
-  onToggleFilters: () => void;
-  onCloseFilters: () => void;
-  onClearSelection: () => void;
-};
 
 const optionID = (key: string) =>
   `pr-option-${key.replace(/[^A-Za-z0-9_-]+/g, "-")}`;
@@ -62,7 +41,28 @@ export function PRListBody({
   onToggleFilters,
   onCloseFilters,
   onClearSelection,
-}: PRListBodyProps) {
+}: {
+  query: UseQueryResult<PRListResponse, Error>;
+  /** Focus and scroll container; also the listbox while rows exist. */
+  listRef: RefObject<HTMLDivElement | null>;
+  deck: Deck;
+  prsCount: number;
+  visibleCount: number;
+  filters: PRFilters;
+  isLoading: boolean;
+  tabID: string;
+  tabLabel: string;
+  repo: string | null;
+  selectedPR: string | null;
+  onPick: (pr: PR) => void;
+  onRetry: () => void;
+  onClearFilters: () => void;
+  onOpenSearch: () => void;
+  onToggleFilters: () => void;
+  onCloseFilters: () => void;
+  onClearSelection: () => void;
+}) {
+  const { data } = useRebaseJob(true);
   const scrollEdges = useScrollEdges(listRef);
   const live = !isLoading && !query.isError && visibleCount > 0;
 
@@ -194,6 +194,7 @@ export function PRListBody({
                         <DraftRow
                           key={prKey(pr)}
                           pr={pr}
+                          job={jobForPR(data?.job, pr)}
                           optionId={optionID(prKey(pr))}
                           cursor={cursorKey === prKey(pr)}
                           selected={selectedPR === prKey(pr)}
@@ -205,6 +206,7 @@ export function PRListBody({
                         <DeckRow
                           key={prKey(pr)}
                           pr={pr}
+                          job={jobForPR(data?.job, pr)}
                           optionId={optionID(prKey(pr))}
                           cursor={cursorKey === prKey(pr)}
                           selected={selectedPR === prKey(pr)}

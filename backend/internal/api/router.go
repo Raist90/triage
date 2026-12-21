@@ -24,7 +24,7 @@ import (
 // version when the response shapes change; the spec is committed and diffed.
 const (
 	apiTitle   = "Triage"
-	apiVersion = "0.4.0"
+	apiVersion = "0.5.0"
 )
 
 // allowedOrigins are the only origins the webview can use: the Vite dev server
@@ -37,6 +37,7 @@ var allowedOrigins = map[string]struct{}{
 
 // Server holds the dependencies handed to every handler.
 type Server struct {
+	rebases     rebaseState
 	cfg         config.Config
 	cache       *cache.Cache
 	github      *github.Client

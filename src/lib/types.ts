@@ -9,6 +9,10 @@
 import type { Finding, Pr } from "./generated";
 
 export type {
+  RebaseStatus,
+  RunnerView,
+  RunnerConfig,
+  RebaseJob,
   Artifact as ActionArtifact,
   ArtifactResponse,
   ClearedResponse as InvalidateCacheResponse,

@@ -913,8 +913,14 @@
             "description": "Pull request body, markdown",
             "type": "string"
           },
+          "headRepo": {
+            "type": "string"
+          },
           "headSHA": {
             "type": "string"
+          },
+          "isCrossRepository": {
+            "type": "boolean"
           },
           "isDraft": {
             "type": "boolean"
@@ -1003,6 +1009,8 @@
           }
         },
         "required": [
+          "headRepo",
+          "isCrossRepository",
           "number",
           "title",
           "url",
@@ -1110,6 +1118,93 @@
           "ok",
           "reviewID",
           "comments"
+        ],
+        "type": "object"
+      },
+      "RebaseInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "expectedHeadSHA": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "expectedHeadSHA"
+        ],
+        "type": "object"
+      },
+      "RebaseJob": {
+        "additionalProperties": false,
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "finishedAt": {
+            "type": "string"
+          },
+          "log": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "originalHeadSHA": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "failed",
+              "updated",
+              "unconfirmed"
+            ],
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner",
+          "repo",
+          "number",
+          "branch",
+          "target",
+          "originalHeadSHA",
+          "status",
+          "startedAt",
+          "message",
+          "log"
+        ],
+        "type": "object"
+      },
+      "RebaseStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "job": {
+            "$ref": "#/components/schemas/RebaseJob"
+          }
+        },
+        "required": [
+          "configured"
         ],
         "type": "object"
       },
@@ -1317,6 +1412,58 @@
           "headSHA",
           "baseBranch",
           "baseSHA"
+        ],
+        "type": "object"
+      },
+      "RunnerConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "args": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "env": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "executable": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "executable",
+          "args",
+          "env"
+        ],
+        "type": "object"
+      },
+      "RunnerView": {
+        "additionalProperties": false,
+        "properties": {
+          "args": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "env": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "executable": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "executable",
+          "args",
+          "env"
         ],
         "type": "object"
       },
@@ -1620,7 +1767,7 @@
   "info": {
     "description": "Local sidecar API for the Triage desktop app. Bearer token required on every route except GET /health.",
     "title": "Triage",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2682,6 +2829,80 @@
         ]
       }
     },
+    "/pr/{owner}/{repo}/{number}/rebase-jobs": {
+      "post": {
+        "operationId": "post-pr-by-owner-by-repo-by-number-rebase-jobs",
+        "parameters": [
+          {
+            "description": "Repository owner",
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "description": "Repository owner",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Repository name",
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "description": "Repository name",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Pull request number",
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "description": "Pull request number",
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RebaseInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebaseStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Post pr by owner by repo by number rebase jobs"
+      }
+    },
     "/pr/{owner}/{repo}/{number}/review": {
       "post": {
         "description": "Submits the viewer's pending review when one exists, otherwise creates a review with the body.",
@@ -2965,6 +3186,152 @@
         "tags": [
           "prs"
         ]
+      }
+    },
+    "/rebase-job": {
+      "get": {
+        "operationId": "get-rebase-job",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebaseStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get rebase job"
+      }
+    },
+    "/rebase-job/check": {
+      "post": {
+        "operationId": "post-rebase-job-check",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebaseStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Post rebase job check"
+      }
+    },
+    "/runner": {
+      "delete": {
+        "operationId": "delete-runner",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete runner"
+      },
+      "get": {
+        "operationId": "get-runner",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunnerView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get runner"
+      },
+      "post": {
+        "operationId": "post-runner",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunnerConfig"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunnerView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Post runner"
       }
     },
     "/worktrees/clear": {

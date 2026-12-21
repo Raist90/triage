@@ -89,6 +89,32 @@ Optional setup:
    Settings shows the config file path and any parse error. Invalid entries are
    dropped and reported there instead of stopping the app.
 
+## Background rebases (PoC)
+
+Set the tracked repository's local checkout in `repoPaths`. In Settings, choose
+Runner and enter an absolute executable path. For Codex, run `which codex` to
+find the path and enter these arguments, one per line.
+
+```text
+exec
+--ephemeral
+--approve-for-me
+--model
+gpt-6.2-sol
+-
+```
+
+Sign in to the CLI separately. Approve only a trusted command. Triage runs it
+as your user in that checkout. It can read local files and credentials, and
+its output appears in Job details. CLI permissions can still block Git or
+network access.
+
+On a conflicting same-repository PR you authored, **Rebase and update branch**
+authorizes the runner to resolve conflicts and push with a lease. Triage tracks
+one run at a time until the next run or restart. Keep the app open. If the
+runner exits without a confirmed head change, use **Refresh PR** and inspect
+the branch before retrying. There is no automatic rollback.
+
 ## Commands
 
 Run them from the repo root with `make`:

@@ -20,6 +20,14 @@ skill.
 - **Context**: stored context entries, or the PR body when none exist, shown in
   the Context row.
 
+## Background rebases
+
+- **Runner** is the local command approved in Settings. It owns the checkout,
+  conflict resolution, tests and leased push.
+- **Rebase job** is one run for a conflicting PR, shared by its row and detail.
+- **Branch updated** means GitHub reported a different head commit. The PR's
+  mergeability remains a separate GitHub result.
+
 ## Review
 
 - **Review checkpoint**: the exact PR revision the Viewer marked reviewed in

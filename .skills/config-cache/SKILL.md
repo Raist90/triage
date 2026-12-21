@@ -47,6 +47,11 @@ and prompts belong to the user's harness. `GET /config` returns user, repos,
 tabs, linear, `configPath` and `configError`, never action availability. See
 `skill://actions`.
 
+Runner approval is separate. Settings saves the command through `/runner` to
+`~/.triage/runner.json` atomically at mode 0600. Return only environment names.
+Pass only allowlisted variables and approved overrides to the child process.
+Invalidate PR detail and lists when it exits, including on failure.
+
 Migration rule: every hardcoded value must sit behind the `Config` struct. Do not
 scatter repo names, org names or Linear IDs through components or queries.
 
