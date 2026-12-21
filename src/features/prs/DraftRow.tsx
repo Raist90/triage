@@ -4,6 +4,7 @@ import { reasonFor, severityFor, type DeckPR } from "./deck";
 
 export function DraftRow({
   pr,
+  rebaseStatus,
   optionId,
   cursor,
   selected,
@@ -12,6 +13,7 @@ export function DraftRow({
   onPick,
 }: {
   pr: DeckPR;
+  rebaseStatus?: string;
   optionId: string;
   cursor: boolean;
   selected: boolean;
@@ -60,9 +62,9 @@ export function DraftRow({
       </span>
       <span
         className="basis-full truncate text-meta text-fg-muted"
-        title={reason}
+        title={rebaseStatus ?? reason}
       >
-        {reason}
+        {rebaseStatus ?? reason}
       </span>
     </div>
   );

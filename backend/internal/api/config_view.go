@@ -8,12 +8,12 @@ import (
 )
 
 // configView derives what the webview may know: no model lists, prompts or
-// executable paths. Action readiness is gone because harnesses own the model
-// loop; only the config file and tracked repos remain.
+// executable paths. Provider action readiness is gone because harnesses own
+// the model loop; repos carry hasRepoPath so local Git actions can be gated.
 func (s *Server) configView(_ context.Context) configResponse {
 	repos := make([]repoView, 0, len(s.cfg.Repos))
 	for _, repo := range s.cfg.Repos {
-		repos = append(repos, repoView{Owner: repo.Owner, Name: repo.Name})
+		repos = append(repos, repoView{Owner: repo.Owner, Name: repo.Name, HasRepoPath: repo.Path != ""})
 	}
 	return configResponse{
 		User:        s.cfg.User,

@@ -11,7 +11,13 @@ import { scrollEdgeClass, useScrollEdges } from "../../lib/useScrollEdges";
 import { useUIStore, type PRFilters } from "../../stores/ui";
 import { DeckRow } from "./DeckRow";
 import { DraftRow } from "./DraftRow";
-import { prKey, type Deck, type DeckBucketID } from "./deck";
+import { hasMergeConflicts, prKey, type Deck, type DeckBucketID } from "./deck";
+import {
+  runForPR,
+  runLabel,
+  useRebaseExitRefresh,
+  useRebaseRuns,
+} from "./useRebaseRun";
 import { usePRListCursor } from "./usePRListCursor";
 
 type PRListBodyProps = {
@@ -63,6 +69,20 @@ export function PRListBody({
   onCloseFilters,
   onClearSelection,
 }: PRListBodyProps) {
+  const conflicting = deck.rows
+    .filter(({ pr }) => hasMergeConflicts(pr))
+    .map(({ pr }) => pr);
+  const rebaseQueries = useRebaseRuns(conflicting);
+  const rebaseRuns = rebaseQueries.map((rebaseQuery) => rebaseQuery.data?.run);
+  useRebaseExitRefresh(rebaseRuns);
+  const rebaseByKey = new Map(
+    conflicting.map((pr, index) => [prKey(pr), rebaseRuns[index]]),
+  );
+  const rebaseStatus = (pr: PR) => {
+    const run = runForPR(rebaseByKey.get(prKey(pr)), pr);
+    if (!run) return undefined;
+    return run.status === "running" ? runLabel(run) : undefined;
+  };
   const scrollEdges = useScrollEdges(listRef);
   const live = !isLoading && !query.isError && visibleCount > 0;
 
@@ -192,6 +212,7 @@ export function PRListBody({
                     {bucket.rows.map((pr) =>
                       bucket.id === "drafts" ? (
                         <DraftRow
+                          rebaseStatus={rebaseStatus(pr)}
                           key={prKey(pr)}
                           pr={pr}
                           optionId={optionID(prKey(pr))}
@@ -203,6 +224,7 @@ export function PRListBody({
                         />
                       ) : (
                         <DeckRow
+                          rebaseStatus={rebaseStatus(pr)}
                           key={prKey(pr)}
                           pr={pr}
                           optionId={optionID(prKey(pr))}

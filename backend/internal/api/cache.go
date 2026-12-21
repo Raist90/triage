@@ -18,7 +18,7 @@ type prVars struct {
 
 // prDetailRoute is the stable cache route for one PR's detail. Bump it when the
 // detail response shape changes so old cache entries are not decoded into it.
-const prDetailRoute = "pr-detail-v8"
+const prDetailRoute = "pr-detail-v9"
 
 // prListRoute is the stable cache route for one tab's PR list. Bump it when the
 // list row shape changes so old cache entries are not decoded into it.

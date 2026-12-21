@@ -69,6 +69,7 @@ const detailQuery = `query PRDetail($owner: String!, $name: String!, $number: In
       mergedAt
       mergedBy { login }
       mergeCommit { oid }
+      headRepository { nameWithOwner }
       headRefName
       headRefOid
       baseRefName

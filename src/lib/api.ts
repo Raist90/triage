@@ -10,6 +10,7 @@ import type {
   PRDetailResponse,
   PRDiffResponse,
   PRListResponse,
+  RebaseOutputBody,
   ReviewDelta,
   Revision,
   ReviewDraftResponse,
@@ -282,6 +283,24 @@ export function getArtifact({
   return request<ArtifactResponse>(
     `${prPath(repo, number)}/artifacts/${kind}${query}`,
   );
+}
+
+export function getRebaseRun(
+  repo: string,
+  number: number,
+): Promise<RebaseOutputBody> {
+  return request(`${prPath(repo, number)}/rebase-run`);
+}
+
+export function startRebaseRun(
+  repo: string,
+  number: number,
+  headSHA: string,
+): Promise<RebaseOutputBody> {
+  return request(`${prPath(repo, number)}/rebase-run`, {
+    method: "POST",
+    body: { headSHA },
+  });
 }
 
 function prPath(repo: string, number: number): string {

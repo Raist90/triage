@@ -330,6 +330,7 @@ export type Pr = {
    * Pull request body, markdown
    */
   description: string;
+  headRepo?: string;
   headSHA: string;
   isDraft: boolean;
   /**
@@ -426,12 +427,36 @@ export type PublishDraftResponse = {
   reviewID: number;
 };
 
+export type RebaseInputBody = {
+  headSHA: string;
+};
+
+export type RebaseOutputBody = {
+  run: RebaseRunView;
+};
+
+export type RebaseRunView = {
+  baseBranch: string;
+  branch: string;
+  exitCode?: number;
+  finishedAt?: string;
+  headSHA: string;
+  log?: string;
+  number: number;
+  repo: string;
+  runID: string;
+  sessionID?: string;
+  startedAt: string;
+  status: "running" | "succeeded" | "failed" | "lost";
+} | null;
+
 export type RepoCoverage = {
   repo: string;
   status: "failed" | "capped";
 };
 
 export type RepoView = {
+  hasRepoPath?: boolean;
   name: string;
   owner: string;
 };
@@ -1183,6 +1208,85 @@ export type MergePrResponses = {
 };
 
 export type MergePrResponse = MergePrResponses[keyof MergePrResponses];
+
+export type GetRebaseRunData = {
+  body?: never;
+  path: {
+    /**
+     * Repository owner
+     */
+    owner: string;
+    /**
+     * Repository name
+     */
+    repo: string;
+    /**
+     * Pull request number
+     */
+    number: number;
+  };
+  query?: never;
+  url: "/pr/{owner}/{repo}/{number}/rebase-run";
+};
+
+export type GetRebaseRunErrors = {
+  /**
+   * Error
+   */
+  default: ApiError;
+};
+
+export type GetRebaseRunError = GetRebaseRunErrors[keyof GetRebaseRunErrors];
+
+export type GetRebaseRunResponses = {
+  /**
+   * OK
+   */
+  200: RebaseOutputBody;
+};
+
+export type GetRebaseRunResponse =
+  GetRebaseRunResponses[keyof GetRebaseRunResponses];
+
+export type StartRebaseRunData = {
+  body: RebaseInputBody;
+  path: {
+    /**
+     * Repository owner
+     */
+    owner: string;
+    /**
+     * Repository name
+     */
+    repo: string;
+    /**
+     * Pull request number
+     */
+    number: number;
+  };
+  query?: never;
+  url: "/pr/{owner}/{repo}/{number}/rebase-run";
+};
+
+export type StartRebaseRunErrors = {
+  /**
+   * Error
+   */
+  default: ApiError;
+};
+
+export type StartRebaseRunError =
+  StartRebaseRunErrors[keyof StartRebaseRunErrors];
+
+export type StartRebaseRunResponses = {
+  /**
+   * OK
+   */
+  200: RebaseOutputBody;
+};
+
+export type StartRebaseRunResponse =
+  StartRebaseRunResponses[keyof StartRebaseRunResponses];
 
 export type SubmitReviewData = {
   body: ReviewRequest;

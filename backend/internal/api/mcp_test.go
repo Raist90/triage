@@ -150,6 +150,7 @@ func newTestAPI(t *testing.T) *testAPI {
 	cfg.Repos = []config.Repo{{Owner: "acme", Name: "web", Path: clone}}
 	gh := github.NewClientWithBaseURL("test", provider.server.URL+"/graphql", provider.server.URL)
 	server := NewServer(cfg, c, gh, artifacts, contexts, nil, briefs, worktrees, "token", nil)
+	server.rebaseDir = filepath.Join(base, "rebase-runs")
 	return &testAPI{server: server, store: artifacts, context: contexts, repo: cfg.Repos[0], work: clone, root: root, briefs: briefs, briefDir: briefDir, contextDir: contextDir, head: head, provider: provider}
 }
 

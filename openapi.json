@@ -913,6 +913,9 @@
             "description": "Pull request body, markdown",
             "type": "string"
           },
+          "headRepo": {
+            "type": "string"
+          },
           "headSHA": {
             "type": "string"
           },
@@ -1113,6 +1116,96 @@
         ],
         "type": "object"
       },
+      "RebaseInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "headSHA": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "headSHA"
+        ],
+        "type": "object"
+      },
+      "RebaseOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "run": {
+            "$ref": "#/components/schemas/RebaseRunView"
+          }
+        },
+        "required": [
+          "run"
+        ],
+        "type": "object"
+      },
+      "RebaseRunView": {
+        "additionalProperties": false,
+        "properties": {
+          "baseBranch": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "exitCode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "finishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "headSHA": {
+            "type": "string"
+          },
+          "log": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "runID": {
+            "type": "string"
+          },
+          "sessionID": {
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "succeeded",
+              "failed",
+              "lost"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "runID",
+          "repo",
+          "number",
+          "branch",
+          "baseBranch",
+          "headSHA",
+          "status",
+          "startedAt"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
       "RepoCoverage": {
         "additionalProperties": false,
         "properties": {
@@ -1136,6 +1229,9 @@
       "RepoView": {
         "additionalProperties": false,
         "properties": {
+          "hasRepoPath": {
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
@@ -1620,7 +1716,7 @@
   "info": {
     "description": "Local sidecar API for the Triage desktop app. Bearer token required on every route except GET /health.",
     "title": "Triage",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2677,6 +2773,148 @@
           }
         },
         "summary": "Squash merge your own pull request",
+        "tags": [
+          "prs"
+        ]
+      }
+    },
+    "/pr/{owner}/{repo}/{number}/rebase-run": {
+      "get": {
+        "operationId": "get-rebase-run",
+        "parameters": [
+          {
+            "description": "Repository owner",
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "description": "Repository owner",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Repository name",
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "description": "Repository name",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Pull request number",
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "description": "Pull request number",
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebaseOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read the newest Codex rebase run for a pull request",
+        "tags": [
+          "prs"
+        ]
+      },
+      "post": {
+        "operationId": "start-rebase-run",
+        "parameters": [
+          {
+            "description": "Repository owner",
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "description": "Repository owner",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Repository name",
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "description": "Repository name",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Pull request number",
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "description": "Pull request number",
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RebaseInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebaseOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start a background Codex rebase",
         "tags": [
           "prs"
         ]

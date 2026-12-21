@@ -26,6 +26,7 @@ package; `internal/api` orchestrates and never talks to HTTP providers inline.
 | `internal/runtimefile/`  | `~/.triage/runtime.json` handshake lifecycle                             |
 | `internal/review/`       | review brief, guide, types, sanitize, guidelines — see `skill://actions` |
 | `internal/worktree/`     | disposable git worktrees — see `skill://actions`                         |
+| `internal/rebase/`       | detached Codex conflict-rebase runs under `~/.triage/rebase-runs`       |
 | `internal/cache/`        | on-disk cache, TTL, invalidation — see `skill://config-cache`            |
 | `internal/config/`       | the single source of truth for app settings — see `skill://config-cache` |
 

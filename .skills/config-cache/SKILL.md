@@ -31,7 +31,8 @@ edited:
   `owner/name`, matched case-insensitively, and values expand `~`. A repo
   without a usable path is still tracked; the MCP tools fail with
   `repo_path_missing` (`No local path configured`, `Path does not exist`,
-  `Not a git repository`), and `GET /config` does not report action readiness.
+  `Not a git repository`), and `GET /config` reports only `hasRepoPath` per repo
+  so local Git actions such as conflict rebase can be gated before starting.
   A missing path is never a config error.
 - Unknown keys are rejected (`DisallowUnknownFields`) so a typo like `"repo"`
   fails loudly instead of silently doing nothing.
@@ -43,9 +44,9 @@ edited:
   and `configError`, and Settings shows both.
 
 `Tabs` and `Cache` TTLs stay in Go. Tabs are product structure; model choice
-and prompts belong to the user's harness. `GET /config` returns user, repos,
-tabs, linear, `configPath` and `configError`, never action availability. See
-`skill://actions`.
+and prompts belong to the user's harness. `GET /config` returns user, repos (with `hasRepoPath`),
+tabs, linear, `configPath` and `configError`, never model/provider readiness.
+See `skill://actions`.
 
 Migration rule: every hardcoded value must sit behind the `Config` struct. Do not
 scatter repo names, org names or Linear IDs through components or queries.

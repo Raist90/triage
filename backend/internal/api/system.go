@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"net/http"
+
+	"github.com/Raist90/triage/backend/internal/rebase"
 )
 
 // getHealth is the one unauthenticated route; the auth middleware exempts it.
@@ -44,6 +46,14 @@ func (s *Server) clearWorktreesHandler(ctx context.Context, _ *struct{}) (*clear
 	if err != nil {
 		s.logger.Error("worktree clear failed", "err", err)
 		return nil, errorf(http.StatusInternalServerError, codeInternal, "failed to clear worktrees")
+	}
+	if s.rebaseDir != "" {
+		rebaseCleared, err := rebase.Clear(s.rebaseDir)
+		if err != nil {
+			s.logger.Error("rebase clear failed", "err", err)
+			return nil, errorf(http.StatusInternalServerError, codeInternal, "failed to clear rebase worktrees")
+		}
+		cleared += rebaseCleared
 	}
 	if s.briefs != nil {
 		if _, err := s.briefs.Clear(); err != nil {
