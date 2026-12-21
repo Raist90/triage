@@ -98,6 +98,15 @@ describe("linkedComponents", () => {
     expect(linkedComponents([a, b])).toHaveLength(1);
     expect(linkedComponents([a, b]).flatMap((g) => g.members)).toEqual([a, b]);
   });
+
+  test("a self dependency adds no group and keeps order unchanged", () => {
+    const a = linked("acme/api", 1, {
+      dependencies: [{ repo: "acme/api", number: 1, state: "open" }],
+    });
+    const b = linked("acme/web", 2);
+    expect(linkedComponents([a, b])).toEqual([]);
+    expect(precedenceOrder([a, b], [a, b])).toEqual([a, b]);
+  });
 });
 
 describe("precedenceOrder", () => {
@@ -118,6 +127,22 @@ describe("precedenceOrder", () => {
       apiChild,
       apiParent,
       web,
+    ]);
+  });
+
+  test("an explicit dependency overrides a stacked branch edge between the same pair", () => {
+    const parent = linked("acme/api", 2, {
+      branch: "import-status",
+      baseBranch: "main",
+    });
+    const child = linked("acme/api", 1, {
+      branch: "import-status-ui",
+      baseBranch: "import-status",
+      dependencies: [{ repo: "acme/api", number: 2, state: "open" }],
+    });
+    expect(precedenceOrder([child, parent], [child, parent])).toEqual([
+      parent,
+      child,
     ]);
   });
 });

@@ -5,7 +5,9 @@ import type {
   PRListResponse,
 } from "../../lib/types";
 import { mergeBlocker } from "./detail/usePRMutations";
-import { linkedComponents } from "./prLinks";
+import { linkedComponents, prKey } from "./prLinks";
+
+export { prKey };
 
 export type DeckPR = PR & {
   ownerSummary?: OwnerSummary;
@@ -61,16 +63,8 @@ type DeckBucket = {
   items: DeckItem[];
 };
 
-/** A rendered row in cursor order. */
-type DeckRowRef = {
-  pr: DeckPR;
-  bucket: DeckBucketID;
-};
-
 export type Deck = {
   buckets: DeckBucket[];
-  /** Every PR row of every non-empty bucket, in visual order. */
-  rows: DeckRowRef[];
 };
 
 type BucketDef = { id: DeckBucketID; label: string };
@@ -102,10 +96,6 @@ const SEVERITY_RANK: Record<DeckSeverity, number> = {
   wait: 2,
 };
 
-export function prKey(pr: Pick<PR, "repo" | "number">): string {
-  return `${pr.repo}#${pr.number}`;
-}
-
 function isDraft(pr: PR): boolean {
   return pr.isDraft;
 }
@@ -132,9 +122,16 @@ function hasMergeConflicts(pr: PR): boolean {
 
 /** First unresolved direct dependency and the count of unresolved links. */
 function directDependencyWait(pr: DeckPR): string | null {
-  const unresolved = (pr.dependencies ?? []).filter(
-    (dependency) => dependency.state !== "merged",
-  );
+  const self = `${pr.repo.toLowerCase()}#${pr.number}`;
+  const seen = new Set<string>();
+  const unresolved: PRListDependency[] = [];
+  for (const dependency of pr.dependencies ?? []) {
+    if (dependency.state === "merged") continue;
+    const key = `${dependency.repo.toLowerCase()}#${dependency.number}`;
+    if (key === self || seen.has(key)) continue;
+    seen.add(key);
+    unresolved.push(dependency);
+  }
   const first = unresolved[0];
   if (!first) return null;
   const base = `Waiting on ${first.repo} #${first.number}`;
@@ -331,7 +328,9 @@ export function buildDeck(prs: DeckPR[], tab: string, viewer: string): Deck {
   const itemsByBucket = new Map<DeckBucketID, DeckItem[]>();
 
   if (tab === "mine") {
-    const groups = linkedComponents(ordered);
+    // Drafts keep their own row and actions in the drafts bucket, so they stay
+    // out of linked groups even when a dependency or branch link exists.
+    const groups = linkedComponents(ordered.filter((pr) => !isDraft(pr)));
     const groupOf = new Map<string, DeckGroup>();
     for (const group of groups) {
       for (const member of group.members) groupOf.set(prKey(member), group);
@@ -366,21 +365,5 @@ export function buildDeck(prs: DeckPR[], tab: string, viewer: string): Deck {
     .map((def) => ({ ...def, items: itemsByBucket.get(def.id) ?? [] }))
     .filter((bucket) => bucket.items.length > 0);
 
-  const rows: DeckRowRef[] = [];
-  for (const bucket of buckets) {
-    for (const item of bucket.items) {
-      if (item.kind === "pr") {
-        rows.push({ pr: item.pr, bucket: bucket.id });
-      } else {
-        for (const member of item.group.members) {
-          rows.push({
-            pr: member,
-            bucket: bucketFor(member, tab, viewer),
-          });
-        }
-      }
-    }
-  }
-
-  return { buckets, rows };
+  return { buckets };
 }
