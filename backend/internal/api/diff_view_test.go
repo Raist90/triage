@@ -34,7 +34,7 @@ func TestPRDiffRejectsRetargetDuringFetch(t *testing.T) {
 	defer provider.Close()
 
 	client := github.NewClientWithBaseURL("test", provider.URL+"/graphql", provider.URL)
-	server := NewServer(config.Default(), cache.New(t.TempDir()), client, nil, nil, nil, nil, nil, testToken, nil)
+	server := NewServer(config.Default(), cache.New(t.TempDir()), client, nil, nil, nil, nil, nil, nil, testToken, nil)
 	handler := server.Handler()
 	const route = "/pr/Acme/Web/1/diff"
 	if got := serve(handler, http.MethodGet, route, ""); got.Code != http.StatusConflict {

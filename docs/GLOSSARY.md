@@ -19,6 +19,9 @@ skill.
   diff and review bar.
 - **Context**: stored context entries, or the PR body when none exist, shown in
   the Context row.
+- **PR dependency**: an owner-recorded directed link from a downstream PR to an
+  upstream PR that must land first. A merged upstream satisfies the link; an
+  open, closed-without-merge or unknown upstream stays unresolved.
 
 ## Review
 

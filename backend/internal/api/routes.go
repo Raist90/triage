@@ -22,14 +22,15 @@ type PRPath struct {
 
 // Output wrappers. Huma documents the Body field as the success response.
 type (
-	okOutput       struct{ Body okResponse }
-	clearedOutput  struct{ Body clearedResponse }
-	configOutput   struct{ Body configResponse }
-	prListOutput   struct{ Body prListResponse }
-	prDetailOutput struct{ Body prDetailResponse }
-	diffOutput     struct{ Body diff.Response }
-	commentsOutput struct{ Body commentsResponse }
-	artifactOutput struct{ Body artifactResponse }
+	okOutput         struct{ Body okResponse }
+	clearedOutput    struct{ Body clearedResponse }
+	configOutput     struct{ Body configResponse }
+	prListOutput     struct{ Body prListResponse }
+	prDetailOutput   struct{ Body prDetailResponse }
+	diffOutput       struct{ Body diff.Response }
+	commentsOutput   struct{ Body commentsResponse }
+	artifactOutput   struct{ Body artifactResponse }
+	dependencyOutput struct{ Body dependencyListResponse }
 )
 
 // registerRoutes declares every operation. Inputs, query and body tags are the
@@ -202,6 +203,31 @@ func (s *Server) registerRoutes(api huma.API) {
 		Summary:     "Delete your own inline review comment",
 		Tags:        []string{"comments"},
 	}, s.deleteComment)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "list-pr-dependencies",
+		Method:      http.MethodGet,
+		Path:        "/pr/{owner}/{repo}/{number}/dependencies",
+		Summary:     "Direct upstream dependencies for one pull request",
+		Tags:        []string{"prs"},
+	}, s.getPRDependencies)
+
+	huma.Register(api, huma.Operation{
+		OperationID:  "add-pr-dependency",
+		Method:       http.MethodPost,
+		Path:         "/pr/{owner}/{repo}/{number}/dependencies",
+		Summary:      "Record one direct upstream dependency",
+		MaxBodyBytes: maxPRStateBody,
+		Tags:         []string{"prs"},
+	}, s.addPRDependency)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "remove-pr-dependency",
+		Method:      http.MethodDelete,
+		Path:        "/pr/{owner}/{repo}/{number}/dependencies/{targetOwner}/{targetRepo}/{targetNumber}",
+		Summary:     "Remove one direct upstream dependency",
+		Tags:        []string{"prs"},
+	}, s.deletePRDependency)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "get-artifact",

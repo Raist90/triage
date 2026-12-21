@@ -56,7 +56,8 @@ type currentReviewSummary struct {
 
 type prListResponse struct {
 	github.ListResult
-	OwnerSummaries map[string]ownerSummary `json:"ownerSummaries,omitempty"`
+	OwnerSummaries map[string]ownerSummary       `json:"ownerSummaries,omitempty"`
+	Dependencies   map[string][]PRListDependency `json:"dependencies,omitempty" doc:"Direct upstream links keyed by normalized repo#number"`
 }
 
 func revisionFor(pr github.PR) checkpoint.Revision {

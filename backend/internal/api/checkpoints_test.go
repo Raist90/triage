@@ -63,7 +63,7 @@ func TestOwnerCheckpointAndDelta(t *testing.T) {
 	cfg := config.Default()
 	cfg.Repos = []config.Repo{{Owner: "Acme", Name: "Web"}}
 	checkpoints := checkpoint.New(t.TempDir())
-	server := NewServer(cfg, cache.New(t.TempDir()), github.NewClientWithBaseURL("test", provider.URL+"/graphql", provider.URL), nil, nil, checkpoints, nil, nil, "token", nil)
+	server := NewServer(cfg, cache.New(t.TempDir()), github.NewClientWithBaseURL("test", provider.URL+"/graphql", provider.URL), nil, nil, nil, checkpoints, nil, nil, "token", nil)
 	handler := server.Handler()
 	request := func(method, path string, body any) *httptest.ResponseRecorder {
 		t.Helper()
@@ -200,7 +200,7 @@ func TestOwnerSummaryOnlyUsesCurrentHeadReview(t *testing.T) {
 	cfg := config.Default()
 	cfg.Repos = []config.Repo{{Owner: "Acme", Name: "Web"}}
 	artifacts := actions.NewStore(t.TempDir())
-	server := NewServer(cfg, nil, nil, artifacts, nil, checkpoint.New(t.TempDir()), nil, nil, "token", nil)
+	server := NewServer(cfg, nil, nil, artifacts, nil, nil, checkpoint.New(t.TempDir()), nil, nil, "token", nil)
 	document := &review.Review{Findings: []review.Finding{{Severity: review.SeverityBlocking}}}
 	result := github.ListResult{
 		Viewer: github.Viewer{Login: "viewer"},

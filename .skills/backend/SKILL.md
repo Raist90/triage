@@ -23,6 +23,7 @@ package; `internal/api` orchestrates and never talks to HTTP providers inline.
 | `internal/briefstore/`   | `~/.triage/briefs` review brief files, manifest and bounded reads        |
 | `internal/mcp/`          | JSON-RPC subset, tool dispatch, stdio bridge                             |
 | `internal/contextstore/` | per-PR context entries, caps and atomic writes                           |
+| `internal/prdependencies/` | local directed PR dependency links, cycle and cap checks                |
 | `internal/runtimefile/`  | `~/.triage/runtime.json` handshake lifecycle                             |
 | `internal/review/`       | review brief, guide, types, sanitize, guidelines — see `skill://actions` |
 | `internal/worktree/`     | disposable git worktrees — see `skill://actions`                         |

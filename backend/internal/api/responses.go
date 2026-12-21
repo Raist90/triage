@@ -22,6 +22,7 @@ type prDetailResponse struct {
 	OwnerCheckpoint *checkpointStatus    `json:"ownerCheckpoint,omitempty"`
 	PR              github.PR            `json:"pr"`
 	Context         []contextstore.Entry `json:"context" doc:"Stored context entries for this pull request"`
+	Dependencies    []PRDependency       `json:"dependencies" doc:"Direct upstream dependencies for this pull request"`
 }
 
 // reviewRequest is the POST body for a review. Event is APPROVE,

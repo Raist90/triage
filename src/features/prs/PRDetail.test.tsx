@@ -127,7 +127,7 @@ const getPR = mock(
     refresh?: boolean;
   }): Promise<PRDetailResponse> => {
     void args;
-    return { pr, context: [] };
+    return { pr, context: [], dependencies: [] };
   },
 );
 const getPRDiff = mock(async () => diff);
@@ -215,7 +215,7 @@ beforeEach(() => {
   deleteReviewCheckpoint.mockClear();
   getReviewDelta.mockClear();
   getConfig.mockImplementation(async () => makeConfig());
-  getPR.mockImplementation(async () => ({ pr, context: [] }));
+  getPR.mockImplementation(async () => ({ pr, context: [], dependencies: [] }));
   getPRDiff.mockImplementation(async () => diff);
   getArtifact.mockImplementation(async () => ({}));
   getPRComments.mockImplementation(async () => ({ comments: [] }));
@@ -288,6 +288,7 @@ describe("Owner review checkpoint", () => {
     getPR.mockImplementation(async () => ({
       pr: owned,
       context: [],
+      dependencies: [],
       ownerCheckpoint: { status: "absent" },
     }));
     getPRDiff.mockImplementation(async () => ({ ...diff, headSHA: ownerHead }));
@@ -339,6 +340,7 @@ describe("Owner review checkpoint", () => {
     getPR.mockImplementation(async () => ({
       pr: owned,
       context: [],
+      dependencies: [],
       ownerCheckpoint: deleteReviewCheckpoint.mock.calls.length
         ? { status: "absent" }
         : { status: "current", checkpoint },
@@ -362,6 +364,7 @@ describe("Owner review checkpoint", () => {
     getPR.mockImplementation(async () => ({
       pr: owned,
       context: [],
+      dependencies: [],
       ownerCheckpoint: {
         status: "superseded",
         checkpoint: { ...checkpoint, headSHA: previousHead },
@@ -394,6 +397,7 @@ describe("Owner review checkpoint", () => {
     getPR.mockImplementation(async () => ({
       pr: owned,
       context: [],
+      dependencies: [],
       ownerCheckpoint: {
         status: "superseded",
         checkpoint: { ...checkpoint, headSHA: previousHead },
@@ -427,6 +431,7 @@ describe("Owner review checkpoint", () => {
     getPR.mockImplementation(async () => ({
       pr: owned,
       context: [],
+      dependencies: [],
       ownerCheckpoint: {
         status: "superseded",
         checkpoint: { ...checkpoint, headSHA: previousHead },
@@ -530,6 +535,7 @@ describe("PRDetail document", () => {
           createdAt: "2026-06-15T10:00:00Z",
         },
       ],
+      dependencies: [],
     }));
     await renderDetail();
 
@@ -704,6 +710,7 @@ describe("PRDetail receipts and errors", () => {
         mergeCommitSHA: "9f3c2abffee12",
       }),
       context: [],
+      dependencies: [],
     }));
     renderWithQuery(<PRDetail repo="acme/web" number={42} />);
 
@@ -717,6 +724,7 @@ describe("PRDetail receipts and errors", () => {
     getPR.mockImplementation(async () => ({
       pr: makePR({ state: "closed", isDraft: false }),
       context: [],
+      dependencies: [],
     }));
     renderWithQuery(<PRDetail repo="acme/web" number={42} />);
 
@@ -736,7 +744,11 @@ describe("PRDetail receipts and errors", () => {
     ).toBeDefined();
     expect(screen.getByText("GitHub is unavailable")).toBeDefined();
 
-    getPR.mockImplementation(async () => ({ pr, context: [] }));
+    getPR.mockImplementation(async () => ({
+      pr,
+      context: [],
+      dependencies: [],
+    }));
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
     expect(await screen.findByText("added line")).toBeDefined();
@@ -751,7 +763,11 @@ describe("PRDetail receipts and errors", () => {
     let detailCalls = 0;
     getPR.mockImplementation(async () => {
       detailCalls += 1;
-      return { pr: detailCalls === 1 ? pr : movedPR, context: [] };
+      return {
+        pr: detailCalls === 1 ? pr : movedPR,
+        context: [],
+        dependencies: [],
+      };
     });
     getPRDiff.mockImplementation(async () => movedDiff);
 
@@ -791,6 +807,7 @@ describe("PRDetail Manage", () => {
     getPR.mockImplementation(async () => ({
       pr: merged ? mergedPR : myPR,
       context: [],
+      dependencies: [],
     }));
     useUIStore.setState({ detailFullscreen: true });
     await renderDetail();
@@ -832,6 +849,7 @@ describe("PRDetail Manage", () => {
     getPR.mockImplementation(async () => ({
       pr: merged ? mergedPR : myPR,
       context: [],
+      dependencies: [],
     }));
     const { client } = await renderDetail();
 

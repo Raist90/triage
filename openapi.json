@@ -1,6 +1,34 @@
 {
   "components": {
     "schemas": {
+      "AddDependencyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "description": "Upstream pull request number",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "rationale": {
+            "description": "Short merge-order reason",
+            "type": "string"
+          },
+          "repo": {
+            "description": "Tracked upstream owner/name",
+            "type": "string"
+          },
+          "source": {
+            "description": "Optional origin label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo",
+          "number"
+        ],
+        "type": "object"
+      },
       "ApiError": {
         "additionalProperties": false,
         "properties": {
@@ -361,6 +389,21 @@
         "required": [
           "safeToMerge",
           "blocking"
+        ],
+        "type": "object"
+      },
+      "DependencyListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "dependencies": {
+            "items": {
+              "$ref": "#/components/schemas/PRDependency"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "dependencies"
         ],
         "type": "object"
       },
@@ -1025,6 +1068,68 @@
         ],
         "type": "object"
       },
+      "PRDependency": {
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "state": {
+            "description": "Resolved upstream state",
+            "enum": [
+              "open",
+              "merged",
+              "closed",
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo",
+          "number",
+          "state"
+        ],
+        "type": "object"
+      },
+      "PRListDependency": {
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "state": {
+            "description": "Resolved upstream state",
+            "enum": [
+              "open",
+              "merged",
+              "closed",
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo",
+          "number",
+          "state"
+        ],
+        "type": "object"
+      },
       "PrDetailResponse": {
         "additionalProperties": false,
         "properties": {
@@ -1032,6 +1137,13 @@
             "description": "Stored context entries for this pull request",
             "items": {
               "$ref": "#/components/schemas/Entry"
+            },
+            "type": "array"
+          },
+          "dependencies": {
+            "description": "Direct upstream dependencies for this pull request",
+            "items": {
+              "$ref": "#/components/schemas/PRDependency"
             },
             "type": "array"
           },
@@ -1044,13 +1156,24 @@
         },
         "required": [
           "pr",
-          "context"
+          "context",
+          "dependencies"
         ],
         "type": "object"
       },
       "PrListResponse": {
         "additionalProperties": false,
         "properties": {
+          "dependencies": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/PRListDependency"
+              },
+              "type": "array"
+            },
+            "description": "Direct upstream links keyed by normalized repo#number",
+            "type": "object"
+          },
           "incompleteRepos": {
             "items": {
               "$ref": "#/components/schemas/RepoCoverage"
@@ -1620,7 +1743,7 @@
   "info": {
     "description": "Local sidecar API for the Triage desktop app. Bearer token required on every route except GET /health.",
     "title": "Triage",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2448,6 +2571,259 @@
         "summary": "Delete your own inline review comment",
         "tags": [
           "comments"
+        ]
+      }
+    },
+    "/pr/{owner}/{repo}/{number}/dependencies": {
+      "get": {
+        "operationId": "list-pr-dependencies",
+        "parameters": [
+          {
+            "description": "Repository owner",
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "description": "Repository owner",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Repository name",
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "description": "Repository name",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Pull request number",
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "description": "Pull request number",
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Bypass cached metadata for missing upstreams",
+            "explode": false,
+            "in": "query",
+            "name": "refresh",
+            "schema": {
+              "description": "Bypass cached metadata for missing upstreams",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DependencyListResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Direct upstream dependencies for one pull request",
+        "tags": [
+          "prs"
+        ]
+      },
+      "post": {
+        "operationId": "add-pr-dependency",
+        "parameters": [
+          {
+            "description": "Repository owner",
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "description": "Repository owner",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Repository name",
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "description": "Repository name",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Pull request number",
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "description": "Pull request number",
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddDependencyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DependencyListResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Record one direct upstream dependency",
+        "tags": [
+          "prs"
+        ]
+      }
+    },
+    "/pr/{owner}/{repo}/{number}/dependencies/{targetOwner}/{targetRepo}/{targetNumber}": {
+      "delete": {
+        "operationId": "remove-pr-dependency",
+        "parameters": [
+          {
+            "description": "Repository owner",
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "description": "Repository owner",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Repository name",
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "description": "Repository name",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Pull request number",
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "description": "Pull request number",
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Upstream repository owner",
+            "in": "path",
+            "name": "targetOwner",
+            "required": true,
+            "schema": {
+              "description": "Upstream repository owner",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Upstream repository name",
+            "in": "path",
+            "name": "targetRepo",
+            "required": true,
+            "schema": {
+              "description": "Upstream repository name",
+              "pattern": "^[A-Za-z0-9_.-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Upstream pull request number",
+            "in": "path",
+            "name": "targetNumber",
+            "required": true,
+            "schema": {
+              "description": "Upstream pull request number",
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DependencyListResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove one direct upstream dependency",
+        "tags": [
+          "prs"
         ]
       }
     },
