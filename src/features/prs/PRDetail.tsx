@@ -1,12 +1,20 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ErrorState } from "../../components/ErrorState";
-import { describeError, getPR } from "../../lib/api";
+import { describeError, getConfig, getPR } from "../../lib/api";
 import { cx } from "../../lib/cx";
 import { useLiveRefresh } from "../../lib/liveRefresh";
-import { diffQueryKey, loadDiffForHead } from "../../lib/prRefresh";
-import type { InlineComment, ReviewFinding } from "../../lib/types";
+import { openExternal } from "../../lib/open";
+import { diffQueryKey, loadDiffForHead, syncPRHead } from "../../lib/prRefresh";
+import type {
+  InlineComment,
+  PRDependency,
+  PRListResponse,
+  ReviewFinding,
+} from "../../lib/types";
 import { useUIStore } from "../../stores/ui";
+import { prKey as listPRKey } from "./deck";
+import { filterPRs } from "./prFilters";
 import { ContextRow } from "./detail/ContextRow";
 import { DetailSkeleton } from "./detail/DetailSkeleton";
 import { useOwnerReview } from "./detail/useOwnerReview";
@@ -20,11 +28,14 @@ import { PRSummary } from "./detail/PRSummary";
 import { ReviewBar } from "./detail/ReviewBar";
 import { isArtifactStale } from "./detail/artifact";
 import { useArtifact } from "./detail/useArtifact";
+import { usePRDependencies } from "./detail/usePRDependencies";
 import { usePRMutations } from "./detail/usePRMutations";
 import { useReview } from "./detail/useReview";
 import type { DiffTarget } from "./diff/diffSelection";
 import { ReviewFindingsContext } from "./diff/ReviewFindingsContext";
 import { useDiffComments } from "./diff/useDiffComments";
+
+const EMPTY_DEPENDENCIES: PRDependency[] = [];
 
 type PRDetailProps = {
   repo: string;
@@ -164,6 +175,9 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
   );
   const review = useReview(repo, number);
   const mutations = usePRMutations(repo, number);
+  const dependencies = detailQuery.data?.dependencies ?? EMPTY_DEPENDENCIES;
+  const dependencyController = usePRDependencies(repo, number);
+  const configQuery = useQuery({ queryKey: ["config"], queryFn: getConfig });
 
   // The diff is the document; comments only load while the PR is open.
   const diffComments = useDiffComments(repo, number, Boolean(isOpen));
@@ -300,11 +314,39 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
     ? describeError(explainArtifactQuery.error)
     : null;
 
+  function openDependency(dependency: PRDependency) {
+    if (dependency.state !== "open") {
+      void openExternal(
+        `https://github.com/${dependency.repo}/pull/${dependency.number}`,
+      );
+      return;
+    }
+    const scope = useUIStore.getState();
+    const list = queryClient.getQueryData<PRListResponse>([
+      "prs",
+      scope.selectedRepo,
+      scope.activeTabID,
+    ]);
+    const loaded = list
+      ? filterPRs(list.prs, scope.prFilters).find(
+          (row) =>
+            row.repo.toLowerCase() === dependency.repo.toLowerCase() &&
+            row.number === dependency.number,
+        )
+      : undefined;
+    const key = loaded
+      ? listPRKey(loaded)
+      : `${dependency.repo}#${dependency.number}`;
+    scope.selectPR(key);
+    scope.setDetailIntent({ prKey: key, token: Date.now() });
+    if (loaded) void syncPRHead(queryClient, loaded).catch(() => {});
+  }
+
   // One value for the bar and the body. Stable as long as the PR and the two
   // memoized controllers are, so an unrelated pane render wakes no consumer.
   const detail = useMemo(
-    () => (pr ? { pr, mutations, review } : null),
-    [pr, mutations, review],
+    () => (pr ? { pr, mutations, review, dependencies } : null),
+    [pr, mutations, review, dependencies],
   );
 
   // Findings re-render every hunk that reads the context, so keep the value
@@ -379,8 +421,15 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
                   <ContextRow
                     description={detail.pr.description}
                     entries={detailQuery.data?.context ?? []}
+                    dependencies={dependencies}
+                    repos={configQuery.data?.repos ?? []}
                     open={contextOpen}
                     onToggle={() => setContextOpen((current) => !current)}
+                    onJumpToDependency={openDependency}
+                    onAddDependency={dependencyController.add}
+                    onRemoveDependency={dependencyController.remove}
+                    dependencyPending={dependencyController.pending}
+                    dependencyError={dependencyController.error}
                   />
                   <DiffDocument
                     pr={detail.pr}

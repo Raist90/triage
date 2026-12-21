@@ -10,6 +10,7 @@ import * as actualApi from "../../lib/api";
 import type {
   ArtifactResponse,
   Checkpoint,
+  PRDependenciesResponse,
   PRListResponse,
   ReviewDelta,
   PRCommentsResponse,
@@ -176,6 +177,22 @@ const getReviewDelta = mock(
   }),
 );
 const mergePR = mock(async () => ({ ok: true }));
+const addPRDependency = mock(
+  async (
+    input: Parameters<typeof actualApi.addPRDependency>[0],
+  ): Promise<PRDependenciesResponse> => {
+    void input;
+    return { dependencies: [] };
+  },
+);
+const removePRDependency = mock(
+  async (
+    input: Parameters<typeof actualApi.removePRDependency>[0],
+  ): Promise<PRDependenciesResponse> => {
+    void input;
+    return { dependencies: [] };
+  },
+);
 
 mock.module("../../lib/api", () => ({
   ...actualApi,
@@ -185,6 +202,8 @@ mock.module("../../lib/api", () => ({
   getArtifact,
   getPRComments,
   mergePR,
+  addPRDependency,
+  removePRDependency,
   saveReviewCheckpoint,
   deleteReviewCheckpoint,
   getReviewDelta,
@@ -211,6 +230,8 @@ beforeEach(() => {
   getArtifact.mockClear();
   getPRComments.mockClear();
   mergePR.mockClear();
+  addPRDependency.mockClear();
+  removePRDependency.mockClear();
   saveReviewCheckpoint.mockClear();
   deleteReviewCheckpoint.mockClear();
   getReviewDelta.mockClear();
@@ -219,6 +240,8 @@ beforeEach(() => {
   getPRDiff.mockImplementation(async () => diff);
   getArtifact.mockImplementation(async () => ({}));
   getPRComments.mockImplementation(async () => ({ comments: [] }));
+  addPRDependency.mockImplementation(async () => ({ dependencies: [] }));
+  removePRDependency.mockImplementation(async () => ({ dependencies: [] }));
 });
 
 afterAll(() => {
@@ -874,5 +897,227 @@ describe("PRDetail Manage", () => {
     // Nothing hidden is left consuming Escape; it closes the detail.
     fireEvent.keyDown(window, { key: "Escape" });
     expect(useUIStore.getState().detailOpen).toBe(false);
+  });
+});
+
+describe("PRDetail dependencies", () => {
+  const openDependency = {
+    repo: "acme/api",
+    number: 128,
+    state: "open" as const,
+    rationale: "API progress fields must land first",
+  };
+
+  test("shows direct dependencies in Context and adds and removes links", async () => {
+    getConfig.mockImplementation(async () =>
+      makeConfig({
+        repos: [
+          { owner: "acme", name: "web" },
+          { owner: "acme", name: "api" },
+        ],
+      }),
+    );
+    getPR.mockImplementation(async () => ({
+      pr,
+      context: [],
+      dependencies: [openDependency],
+    }));
+    addPRDependency.mockImplementation(async () => ({
+      dependencies: [
+        openDependency,
+        {
+          repo: "acme/api",
+          number: 130,
+          state: "open" as const,
+          rationale: "Needs the endpoint",
+        },
+      ],
+    }));
+    removePRDependency.mockImplementation(async () => ({
+      dependencies: [openDependency],
+    }));
+    await renderDetail();
+
+    // Collapsed Context still surfaces the first unresolved dependency.
+    expect(screen.getByText("Waiting on")).toBeDefined();
+    expect(
+      screen.getAllByText("API progress fields must land first").length,
+    ).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole("button", { name: /Context/ }));
+    expect(screen.getByText("Dependencies")).toBeDefined();
+    expect(screen.getByText("Open")).toBeDefined();
+
+    fireEvent.click(screen.getByText("Add dependency"));
+    fireEvent.change(screen.getByLabelText(/Tracked repo/), {
+      target: { value: "acme/api" },
+    });
+    fireEvent.change(screen.getByLabelText(/PR number/), {
+      target: { value: "130" },
+    });
+    fireEvent.change(screen.getByLabelText(/Rationale/), {
+      target: { value: "Needs the endpoint" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(addPRDependency).toHaveBeenCalled());
+    expect(addPRDependency).toHaveBeenCalledWith({
+      repo: "acme/web",
+      number: 42,
+      targetRepo: "acme/api",
+      targetNumber: 130,
+      rationale: "Needs the endpoint",
+    });
+    expect(await screen.findByText("Needs the endpoint")).toBeDefined();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove acme/api #130" }),
+    );
+    await waitFor(() => expect(removePRDependency).toHaveBeenCalled());
+    expect(removePRDependency).toHaveBeenCalledWith({
+      repo: "acme/web",
+      number: 42,
+      targetRepo: "acme/api",
+      targetNumber: 130,
+    });
+  });
+
+  test("jumps to an open upstream PR and links a resolved one to GitHub", async () => {
+    const upstream = makePR({
+      repo: "acme/api",
+      number: 128,
+      title: "API upstream",
+    });
+    const client = createTestQueryClient();
+    client.setQueryData(["prs", null, "mine"], {
+      prs: [upstream],
+      viewer: { login: "viewer", name: "Viewer" },
+    } satisfies PRListResponse);
+    useUIStore.setState({
+      selectedRepo: null,
+      activeTabID: "mine",
+      selectedPR: "acme/web#42",
+      detailOpen: true,
+    });
+    getPR.mockImplementation(async () => ({
+      pr,
+      context: [],
+      dependencies: [
+        openDependency,
+        {
+          repo: "acme/api",
+          number: 121,
+          state: "merged" as const,
+        },
+      ],
+    }));
+    renderWithQuery(<PRDetail repo="acme/web" number={42} tabID="mine" />, {
+      client,
+    });
+    await screen.findByText("added line");
+
+    fireEvent.click(screen.getByRole("button", { name: /Context/ }));
+    fireEvent.click(screen.getByRole("button", { name: "acme/api #128" }));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#128");
+
+    const external = screen.getByRole("link", { name: /acme\/api #121/ });
+    expect(external.getAttribute("href")).toBe(
+      "https://github.com/acme/api/pull/121",
+    );
+  });
+
+  test("a successful merge clears dependent summaries in the cached list", async () => {
+    const myPR = makePR({
+      author: "viewer",
+      viewerLogin: "viewer",
+      mergeable: "mergeable",
+      mergeStateStatus: "clean",
+    });
+    const mergedPR = makePR({
+      ...myPR,
+      state: "merged",
+      mergedAt: "2026-06-15T12:00:00Z",
+      mergedBy: "viewer",
+      mergeCommitSHA: "9f3c2abffee12",
+    });
+    const downstream = makePR({
+      repo: "acme/web",
+      number: 214,
+      title: "Web consumer",
+    });
+    let merged = false;
+    getPR.mockImplementation(async () => ({
+      pr: merged ? mergedPR : myPR,
+      context: [],
+      dependencies: [],
+    }));
+    mergePR.mockImplementation(async () => {
+      merged = true;
+      return { ok: true };
+    });
+    const client = createTestQueryClient();
+    client.setQueryData(["prs", null, "mine"], {
+      prs: [myPR, downstream],
+      viewer: { login: "viewer", name: "Viewer" },
+      dependencies: {
+        "acme/web#214": [
+          { repo: "acme/web", number: 42, state: "open" as const },
+        ],
+      },
+    } satisfies PRListResponse);
+    renderWithQuery(<PRDetail repo="acme/web" number={42} tabID="mine" />, {
+      client,
+    });
+    await screen.findByText("added line");
+
+    fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Squash merge" }));
+    fireEvent.click(
+      within(screen.getByLabelText("Confirm squash merge")).getByRole(
+        "button",
+        { name: "Squash merge" },
+      ),
+    );
+    await waitFor(() => expect(mergePR).toHaveBeenCalled());
+    await screen.findByText(/Merged into/);
+    const cached = client.getQueryData<PRListResponse>(["prs", null, "mine"]);
+    expect(cached?.dependencies?.["acme/web#214"]?.[0]?.state).toBe("merged");
+  });
+
+  test("merge confirmation names unresolved dependencies", async () => {
+    const myPR = makePR({
+      author: "viewer",
+      viewerLogin: "viewer",
+      mergeable: "mergeable",
+      mergeStateStatus: "clean",
+    });
+    getPR.mockImplementation(async () => ({
+      pr: myPR,
+      context: [],
+      dependencies: [
+        openDependency,
+        {
+          repo: "acme/api",
+          number: 129,
+          state: "unknown" as const,
+        },
+        {
+          repo: "acme/api",
+          number: 121,
+          state: "merged" as const,
+        },
+      ],
+    }));
+    await renderDetail();
+
+    fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Squash merge" }));
+    const confirm = screen.getByLabelText("Confirm squash merge");
+    expect(
+      within(confirm).getByText(
+        "Unresolved dependencies: acme/api #128 is open and acme/api #129 has unknown status.",
+      ),
+    ).toBeDefined();
+    expect(within(confirm).queryByText(/acme\/api #121/)).toBeNull();
   });
 });

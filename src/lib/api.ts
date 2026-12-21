@@ -7,6 +7,7 @@ import type {
   HealthResponse,
   InvalidateCacheResponse,
   PRCommentsResponse,
+  PRDependenciesResponse,
   PRDetailResponse,
   PRDiffResponse,
   PRListResponse,
@@ -192,6 +193,58 @@ export function closePR({ repo, number }: PROptions): Promise<{ ok: boolean }> {
   return request<{ ok: boolean }>(`${prPath(repo, number)}/close`, {
     method: "POST",
   });
+}
+
+type AddPRDependencyOptions = PROptions & {
+  targetRepo: string;
+  targetNumber: number;
+  rationale?: string;
+  source?: string;
+};
+
+/** Record that this PR depends on an upstream PR. Owner links only; no merge. */
+export function addPRDependency({
+  repo,
+  number,
+  targetRepo,
+  targetNumber,
+  rationale,
+  source,
+}: AddPRDependencyOptions): Promise<PRDependenciesResponse> {
+  return request<PRDependenciesResponse>(
+    `${prPath(repo, number)}/dependencies`,
+    {
+      method: "POST",
+      body: {
+        repo: targetRepo,
+        number: targetNumber,
+        rationale: rationale ?? "",
+        source: source ?? "",
+      },
+    },
+  );
+}
+
+type RemovePRDependencyOptions = PROptions & {
+  targetRepo: string;
+  targetNumber: number;
+};
+
+/** Remove one recorded direct upstream dependency from this PR. */
+export function removePRDependency({
+  repo,
+  number,
+  targetRepo,
+  targetNumber,
+}: RemovePRDependencyOptions): Promise<PRDependenciesResponse> {
+  const [owner, name] = targetRepo.split("/");
+  if (!owner || !name) {
+    throw new ApiError("bad_request", "Invalid upstream repo", 0);
+  }
+  return request<PRDependenciesResponse>(
+    `${prPath(repo, number)}/dependencies/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/${targetNumber}`,
+    { method: "DELETE" },
+  );
 }
 
 export function getPRComments({

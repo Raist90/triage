@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { PR } from "../../../lib/types";
+import type { PR, PRDependency } from "../../../lib/types";
 import type { PRMutationController } from "./usePRMutations";
 import type { ReviewController } from "./useReview";
 
@@ -16,6 +16,7 @@ export type PRDetailValue = {
   pr: PR;
   mutations: PRMutationController;
   review: ReviewController;
+  dependencies: PRDependency[];
 };
 
 export const PRDetailContext = createContext<PRDetailValue | null>(null);
