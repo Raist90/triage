@@ -81,34 +81,20 @@ export function PRList({ tabID, tabLabel, repo }: PRListProps) {
   const deck = useMemo(
     () =>
       buildDeck(
-        withOwnerSummaries(
-          visible,
-          query.data?.ownerSummaries,
-          query.data?.dependencies,
-        ),
+        withOwnerSummaries(visible, query.data?.ownerSummaries),
         tabID,
         viewer,
       ),
-    [
-      visible,
-      tabID,
-      viewer,
-      query.data?.ownerSummaries,
-      query.data?.dependencies,
-    ],
+    [visible, tabID, viewer, query.data?.ownerSummaries],
   );
   const allGroups = useMemo(
     () =>
       deckGroups(
-        withOwnerSummaries(
-          prs,
-          query.data?.ownerSummaries,
-          query.data?.dependencies,
-        ),
+        withOwnerSummaries(prs, query.data?.ownerSummaries),
         tabID,
         viewer,
       ),
-    [prs, tabID, viewer, query.data?.ownerSummaries, query.data?.dependencies],
+    [prs, tabID, viewer, query.data?.ownerSummaries],
   );
   const chips = useMemo(() => filterChips(prs, filters), [prs, filters]);
 

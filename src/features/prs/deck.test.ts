@@ -271,7 +271,7 @@ describe("buildDeck", () => {
   });
 });
 
-describe("linked PR groups and dependency blockers", () => {
+describe("linked PR groups", () => {
   const mergeable = {
     reviewState: "none" as const,
     checkStatus: "success" as const,
@@ -279,128 +279,18 @@ describe("linked PR groups and dependency blockers", () => {
     mergeStateStatus: "clean" as const,
   };
 
-  test("an unresolved direct dependency keeps an otherwise ready PR waiting", () => {
-    const one = pr(1, {
-      ...mergeable,
-      dependencies: [{ repo: "acme/api", number: 128, state: "open" }],
-    });
-    expect(bucketFor(one, "mine", viewer)).toBe("waiting");
-    expect(reasonFor(one, "mine")).toBe("Waiting on acme/api #128");
-
-    const two = pr(2, {
-      ...mergeable,
-      dependencies: [
-        { repo: "acme/api", number: 128, state: "open" },
-        { repo: "acme/api", number: 129, state: "unknown" },
-        { repo: "acme/api", number: 127, state: "merged" },
-      ],
-    });
-    expect(reasonFor(two, "mine")).toBe(
-      "Waiting on acme/api #128 · 2 unresolved",
-    );
-
-    const cleared = pr(3, {
-      ...mergeable,
-      dependencies: [{ repo: "acme/api", number: 128, state: "merged" }],
-    });
-    expect(bucketFor(cleared, "mine", viewer)).toBe("ready");
-    expect(reasonFor(cleared, "mine")).toBe("GitHub reports mergeable");
-  });
-
-  test("a closed-without-merge dependency stays unresolved", () => {
-    const one = pr(1, {
-      ...mergeable,
-      dependencies: [{ repo: "acme/api", number: 128, state: "closed" }],
-    });
-    expect(bucketFor(one, "mine", viewer)).toBe("waiting");
-    expect(reasonFor(one, "mine")).toBe("Waiting on acme/api #128");
-  });
-
-  test("a merged dependency listed first does not hide the unresolved one", () => {
-    const one = pr(1, {
-      ...mergeable,
-      dependencies: [
-        { repo: "acme/api", number: 127, state: "merged" },
-        { repo: "acme/api", number: 128, state: "open" },
-      ],
-    });
-    expect(bucketFor(one, "mine", viewer)).toBe("waiting");
-    expect(reasonFor(one, "mine")).toBe("Waiting on acme/api #128");
-  });
-
-  test("dependency wait ignores self links and deduplicates unresolved entries", () => {
-    const one = pr(4, {
-      ...mergeable,
-      dependencies: [
-        { repo: "ACME/API", number: 128, state: "open" },
-        { repo: "acme/api", number: 128, state: "unknown" },
-        { repo: "acme/web", number: 4, state: "open" },
-      ],
-    });
-    expect(reasonFor(one, "mine")).toBe("Waiting on ACME/API #128");
-
-    const selfOnly = pr(5, {
-      ...mergeable,
-      dependencies: [{ repo: "acme/web", number: 5, state: "open" }],
-    });
-    expect(bucketFor(selfOnly, "mine", viewer)).toBe("ready");
-    expect(reasonFor(selfOnly, "mine")).toBe("GitHub reports mergeable");
-  });
-
-  test("dependencies wait only after blockers, first pass and re-review", () => {
-    const dependency = [
-      { repo: "acme/api", number: 128, state: "open" as const },
-    ];
-    const blocked = pr(1, {
-      ...mergeable,
-      reviewState: "changes_requested",
-      dependencies: dependency,
-    });
-    expect(bucketFor(blocked, "mine", viewer)).toBe("blocked");
-    expect(reasonFor(blocked, "mine")).toBe("Changes requested");
-
-    const failingChecks = pr(2, {
-      ...mergeable,
-      checkStatus: "failure",
-      dependencies: dependency,
-    });
-    expect(bucketFor(failingChecks, "mine", viewer)).toBe("blocked");
-    expect(reasonFor(failingChecks, "mine")).toBe("Checks failing");
-
-    const firstPass = pr(3, {
-      ...mergeable,
-      ownerSummary: { progress: { status: "absent" } },
-      dependencies: dependency,
-    });
-    expect(bucketFor(firstPass, "mine", viewer)).toBe("first-pass");
-    expect(reasonFor(firstPass, "mine")).toBe("Needs first pass");
-
-    const revised = pr(4, {
-      ...mergeable,
-      baseBranch: "main",
-      ownerSummary: {
-        progress: {
-          status: "superseded",
-          checkpoint: {
-            headSHA: "old",
-            baseSHA: "",
-            baseBranch: "main",
-            reviewedAt: "2026-06-15T12:00:00Z",
-          },
-        },
-      },
-      dependencies: dependency,
-    });
-    expect(bucketFor(revised, "mine", viewer)).toBe("re-review");
-    expect(reasonFor(revised, "mine")).toBe("New push since your review");
-  });
-
   test("drafts join linked groups in the drafts bucket", () => {
-    const parent = pr(130, { repo: "acme/api", ...mergeable });
+    const parent = pr(130, {
+      repo: "acme/api",
+      branch: "parent-base",
+      baseBranch: "main",
+      ...mergeable,
+    });
     const draftChild = pr(129, {
       repo: "acme/api",
+      branch: "parent-child",
+      baseBranch: "parent-base",
       isDraft: true,
-      dependencies: [{ repo: "acme/api", number: 130, state: "open" }],
     });
     const draftParent = pr(131, {
       repo: "acme/api",
@@ -461,12 +351,15 @@ describe("linked PR groups and dependency blockers", () => {
   test("a group sits in its anchor's bucket and counts once there", () => {
     const anchor = pr(130, {
       repo: "acme/api",
+      branch: "parent-base",
+      baseBranch: "main",
       ...mergeable,
     });
     const child = pr(129, {
       repo: "acme/api",
+      branch: "parent-child",
+      baseBranch: "parent-base",
       ...mergeable,
-      dependencies: [{ repo: "acme/api", number: 130, state: "open" }],
     });
     const deck = buildDeck([anchor, child], "mine", viewer);
     expect(deck.buckets.map((bucket) => bucket.id)).toEqual(["ready"]);
@@ -477,16 +370,21 @@ describe("linked PR groups and dependency blockers", () => {
     expect(item.group.anchor).toBe(anchor);
     expect(item.group.members).toEqual([anchor, child]);
     expect(item.group.key).toBe("acme/api#129|acme/api#130");
-    expect(bucketFor(child, "mine", viewer)).toBe("waiting");
   });
 
   test("the anchor stays first inside the group even when it is downstream", () => {
-    const upstream = pr(1, { repo: "acme/api", ...mergeable });
+    const upstream = pr(1, {
+      repo: "acme/api",
+      branch: "parent-base",
+      baseBranch: "main",
+      ...mergeable,
+    });
     const anchor = pr(2, {
-      repo: "acme/web",
+      repo: "acme/api",
+      branch: "parent-child",
+      baseBranch: "parent-base",
       ...mergeable,
       reviewState: "changes_requested",
-      dependencies: [{ repo: "acme/api", number: 1, state: "open" }],
     });
     const deck = buildDeck([upstream, anchor], "mine", viewer);
     expect(deck.buckets.map((bucket) => bucket.id)).toEqual(["blocked"]);
@@ -498,16 +396,23 @@ describe("linked PR groups and dependency blockers", () => {
   });
 
   test("removing a merged anchor re-anchors and changes the group key", () => {
-    const first = pr(130, { repo: "acme/api", ...mergeable });
+    const first = pr(130, {
+      repo: "acme/api",
+      branch: "parent-base",
+      baseBranch: "main",
+      ...mergeable,
+    });
     const second = pr(129, {
       repo: "acme/api",
+      branch: "parent-middle",
+      baseBranch: "parent-base",
       ...mergeable,
-      dependencies: [{ repo: "acme/api", number: 130, state: "merged" }],
     });
     const third = pr(128, {
       repo: "acme/api",
+      branch: "parent-tip",
+      baseBranch: "parent-middle",
       ...mergeable,
-      dependencies: [{ repo: "acme/api", number: 129, state: "open" }],
     });
     const before = buildDeck([first, second, third], "mine", viewer);
     const beforeItem = before.buckets[0].items[0];

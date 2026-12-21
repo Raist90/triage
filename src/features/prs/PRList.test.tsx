@@ -488,6 +488,8 @@ describe("PRList linked groups", () => {
     repo: "acme/api",
     number: 130,
     title: "Anchor change",
+    branch: "feature-base",
+    baseBranch: "main",
     updatedAt: "2026-06-15T12:00:00Z",
     ...mergeable,
   });
@@ -495,13 +497,17 @@ describe("PRList linked groups", () => {
     repo: "acme/api",
     number: 129,
     title: "Child change",
+    branch: "feature-middle",
+    baseBranch: "feature-base",
     updatedAt: "2026-06-15T11:00:00Z",
     ...mergeable,
   });
   const grandchild = makePR({
-    repo: "acme/web",
-    number: 214,
-    title: "Web consumer",
+    repo: "acme/api",
+    number: 127,
+    title: "Stack tip",
+    branch: "feature-tip",
+    baseBranch: "feature-middle",
     updatedAt: "2026-06-15T10:00:00Z",
     ...mergeable,
   });
@@ -516,10 +522,6 @@ describe("PRList linked groups", () => {
         { progress: { status: "current" as const } },
       ]),
     ),
-    dependencies: {
-      "acme/api#129": [{ repo: "acme/api", number: 130, state: "open" }],
-      "acme/web#214": [{ repo: "acme/api", number: 129, state: "open" }],
-    },
   });
 
   function mockList(response: PRListResponse) {
@@ -571,8 +573,8 @@ describe("PRList linked groups", () => {
     }
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringContaining("Anchor change"),
+      expect.stringContaining("Stack tip"),
       expect.stringContaining("Child change"),
-      expect.stringContaining("Web consumer"),
     ]);
     expect(rows[0].querySelector("button")?.getAttribute("aria-expanded")).toBe(
       "true",
@@ -592,6 +594,8 @@ describe("PRList linked groups", () => {
       repo: "acme/api",
       number: 130,
       title: "Blocked anchor",
+      branch: "feature-base",
+      baseBranch: "main",
       updatedAt: "2026-06-15T12:00:00Z",
       ...mergeable,
       reviewState: "changes_requested",
@@ -600,8 +604,11 @@ describe("PRList linked groups", () => {
       repo: "acme/api",
       number: 129,
       title: "Waiting child",
+      branch: "feature-middle",
+      baseBranch: "feature-base",
       updatedAt: "2026-06-15T11:00:00Z",
       ...mergeable,
+      checkStatus: "pending",
     });
     mockList({
       prs: [blockedAnchor, waitingChild],
@@ -609,9 +616,6 @@ describe("PRList linked groups", () => {
       ownerSummaries: {
         "acme/api#130": { progress: { status: "current" } },
         "acme/api#129": { progress: { status: "current" } },
-      },
-      dependencies: {
-        "acme/api#129": [{ repo: "acme/api", number: 130, state: "open" }],
       },
     });
     renderMine();
@@ -626,7 +630,7 @@ describe("PRList linked groups", () => {
     expect(rows[0].textContent).toContain("Changes requested");
     expect(rows[0].className).toContain("before:bg-danger");
     expect(rows[1].textContent).toContain("Waiting child");
-    expect(rows[1].textContent).toContain("Waiting on acme/api #130");
+    expect(rows[1].textContent).toContain("Checks running");
     expect(rows[1].className).toContain("before:bg-line");
     expect(rows[1].className).not.toContain("before:bg-danger");
   });
@@ -724,12 +728,9 @@ describe("PRList linked groups", () => {
       title: "Child change",
       ...mergeable,
     });
-    getPRs.mockImplementation(async () => ({
-      ...linkedResponse([newAnchor, grandchild]),
-      dependencies: {
-        "acme/web#214": [{ repo: "acme/api", number: 129, state: "open" }],
-      },
-    }));
+    getPRs.mockImplementation(async () =>
+      linkedResponse([newAnchor, grandchild]),
+    );
     fireEvent.click(
       screen.getByRole("button", { name: "Refresh from GitHub" }),
     );
@@ -748,20 +749,17 @@ describe("PRList linked groups", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Expand linked pull requests" }),
     );
-    fireEvent.click(screen.getByText("Web consumer"));
-    expect(useUIStore.getState().selectedPR).toBe("acme/web#214");
+    fireEvent.click(screen.getByText("Stack tip"));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#127");
 
     const newAnchor = makePR({
       ...child,
       title: "Child change",
       ...mergeable,
     });
-    getPRs.mockImplementation(async () => ({
-      ...linkedResponse([newAnchor, grandchild]),
-      dependencies: {
-        "acme/web#214": [{ repo: "acme/api", number: 129, state: "open" }],
-      },
-    }));
+    getPRs.mockImplementation(async () =>
+      linkedResponse([newAnchor, grandchild]),
+    );
     fireEvent.click(
       screen.getByRole("button", { name: "Refresh from GitHub" }),
     );
@@ -772,13 +770,13 @@ describe("PRList linked groups", () => {
     const rows = screen.getAllByRole("gridcell");
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringContaining("Child change"),
-      expect.stringContaining("Web consumer"),
+      expect.stringContaining("Stack tip"),
     ]);
     expect(rows[0].querySelector("button")?.getAttribute("aria-expanded")).toBe(
       "true",
     );
     expect(rows[1].getAttribute("aria-selected")).toBe("true");
-    expect(useUIStore.getState().selectedPR).toBe("acme/web#214");
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#127");
   });
 
   test("a selected child becoming the anchor keeps the selection", async () => {
@@ -796,12 +794,9 @@ describe("PRList linked groups", () => {
       title: "Child change",
       ...mergeable,
     });
-    getPRs.mockImplementation(async () => ({
-      ...linkedResponse([newAnchor, grandchild]),
-      dependencies: {
-        "acme/web#214": [{ repo: "acme/api", number: 129, state: "open" }],
-      },
-    }));
+    getPRs.mockImplementation(async () =>
+      linkedResponse([newAnchor, grandchild]),
+    );
     fireEvent.click(
       screen.getByRole("button", { name: "Refresh from GitHub" }),
     );
@@ -824,6 +819,8 @@ describe("PRList linked groups", () => {
       repo: "acme/api",
       number: 128,
       title: "Sibling change",
+      branch: "feature-sibling",
+      baseBranch: "feature-base",
       updatedAt: "2026-06-15T10:30:00Z",
       ...mergeable,
     });
@@ -838,10 +835,6 @@ describe("PRList linked groups", () => {
         "acme/api#130": { progress: { status: "current" } },
         "acme/api#129": { progress: { status: "current" } },
         "acme/api#128": { progress: { status: "current" } },
-      },
-      dependencies: {
-        "acme/api#129": [{ repo: "acme/api", number: 130, state: "open" }],
-        "acme/api#128": [{ repo: "acme/api", number: 130, state: "open" }],
       },
     });
     renderMine();
@@ -868,6 +861,8 @@ describe("PRList linked groups", () => {
       repo: "acme/api",
       number: 128,
       title: "Sibling change",
+      branch: "feature-sibling",
+      baseBranch: "feature-base",
       updatedAt: "2026-06-15T10:30:00Z",
       ...mergeable,
     });
@@ -882,10 +877,6 @@ describe("PRList linked groups", () => {
         "acme/api#130": { progress: { status: "current" } },
         "acme/api#129": { progress: { status: "current" } },
         "acme/api#128": { progress: { status: "current" } },
-      },
-      dependencies: {
-        "acme/api#129": [{ repo: "acme/api", number: 130, state: "open" }],
-        "acme/api#128": [{ repo: "acme/api", number: 130, state: "open" }],
       },
     });
     renderMine();
@@ -1063,12 +1054,7 @@ describe("PRList linked groups", () => {
 
   test("a selected anchor merging selects its standalone linked draft", async () => {
     const draft = makePR({ ...child, isDraft: true });
-    mockList({
-      ...linkedResponse([anchor, draft]),
-      dependencies: {
-        "acme/api#129": [{ repo: "acme/api", number: 130, state: "open" }],
-      },
-    });
+    mockList(linkedResponse([anchor, draft]));
     renderMine();
     await screen.findByRole("grid");
     fireEvent.click(screen.getAllByRole("gridcell")[0]);
@@ -1099,12 +1085,9 @@ describe("PRList linked groups", () => {
       title: "Child change",
       ...mergeable,
     });
-    getPRs.mockImplementation(async () => ({
-      ...linkedResponse([newAnchor, grandchild]),
-      dependencies: {
-        "acme/web#214": [{ repo: "acme/api", number: 129, state: "open" }],
-      },
-    }));
+    getPRs.mockImplementation(async () =>
+      linkedResponse([newAnchor, grandchild]),
+    );
     fireEvent.click(
       screen.getByRole("button", { name: "Refresh from GitHub" }),
     );
@@ -1121,6 +1104,6 @@ describe("PRList linked groups", () => {
       "true",
     );
     expect(rows[0].getAttribute("aria-selected")).toBe("true");
-    expect(rows[1].textContent).toContain("Web consumer");
+    expect(rows[1].textContent).toContain("Stack tip");
   });
 });

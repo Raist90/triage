@@ -1,8 +1,7 @@
-import type { PR, PRListDependency, PRListResponse } from "../../lib/types";
+import type { PR, PRListResponse } from "../../lib/types";
 import { mergeBlocker } from "./detail/usePRMutations";
 import {
   linkedComponents,
-  normalizedKey,
   prKey,
   type DeckGroup,
   type DeckPR,
@@ -17,15 +16,13 @@ type DeckItem =
 export function withOwnerSummaries(
   prs: PR[],
   summaries: PRListResponse["ownerSummaries"],
-  dependencies?: PRListResponse["dependencies"],
 ): DeckPR[] {
-  if (!summaries && !dependencies) return prs;
+  if (!summaries) return prs;
   return prs.map((pr) => {
     const key = prKey(pr).toLowerCase();
     return {
       ...pr,
       ownerSummary: summaries?.[key],
-      dependencies: dependencies?.[key],
     };
   });
 }
@@ -108,26 +105,6 @@ function hasMergeConflicts(pr: PR): boolean {
   return pr.mergeable === "conflicting" || pr.mergeStateStatus === "dirty";
 }
 
-/** First unresolved direct dependency and the count of unresolved links. */
-function directDependencyWait(pr: DeckPR): string | null {
-  const self = normalizedKey(pr.repo, pr.number);
-  const seen = new Set<string>();
-  const unresolved: PRListDependency[] = [];
-  for (const dependency of pr.dependencies ?? []) {
-    if (dependency.state === "merged") continue;
-    const key = normalizedKey(dependency.repo, dependency.number);
-    if (key === self || seen.has(key)) continue;
-    seen.add(key);
-    unresolved.push(dependency);
-  }
-  const first = unresolved[0];
-  if (!first) return null;
-  const base = `Waiting on ${first.repo} #${first.number}`;
-  return unresolved.length > 1
-    ? `${base} · ${unresolved.length} unresolved`
-    : base;
-}
-
 function ownerPriority(pr: DeckPR): { bucket: DeckBucketID; reason: string } {
   const summary = pr.ownerSummary;
   const progress = summary?.progress;
@@ -158,8 +135,6 @@ function ownerPriority(pr: DeckPR): { bucket: DeckBucketID; reason: string } {
       bucket: progress?.status === "superseded" ? "re-review" : "first-pass",
       reason: due,
     };
-  const dependencyWait = directDependencyWait(pr);
-  if (dependencyWait) return { bucket: "waiting", reason: dependencyWait };
   if (progress?.status !== "current" && !pr.isDraft)
     return { bucket: "waiting", reason: "Review checkpoint unavailable" };
   if (

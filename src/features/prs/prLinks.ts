@@ -1,8 +1,7 @@
-import type { OwnerSummary, PR, PRListDependency } from "../../lib/types";
+import type { OwnerSummary, PR } from "../../lib/types";
 
 export type DeckPR = PR & {
   ownerSummary?: OwnerSummary;
-  dependencies?: PRListDependency[];
 };
 
 export type DeckGroup = {
@@ -18,7 +17,7 @@ export function prKey(pr: Pick<DeckPR, "repo" | "number">): string {
   return `${pr.repo}#${pr.number}`;
 }
 
-export function normalizedKey(repo: string, number: number): string {
+function normalizedKey(repo: string, number: number): string {
   return `${repo.toLowerCase()}#${number}`;
 }
 
@@ -37,11 +36,6 @@ type LinkIndex = {
 
 type LinkEdge = { child: string; parent: string };
 
-type LinkEdges = {
-  dependencies: { upstream: string; dependent: string }[];
-  branches: LinkEdge[];
-};
-
 function buildIndex(prs: DeckPR[]): LinkIndex {
   const byKey = new Map<string, DeckPR>();
   for (const pr of prs) byKey.set(normalizedKeyOf(pr), pr);
@@ -56,29 +50,9 @@ function buildIndex(prs: DeckPR[]): LinkIndex {
   return { byKey, branches };
 }
 
-function unorderedPair(a: string, b: string): string {
-  return a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`;
-}
-
-function linkEdges(prs: DeckPR[], index: LinkIndex): LinkEdges {
-  const dependencies: LinkEdges["dependencies"] = [];
-  const branches: LinkEdges["branches"] = [];
-  const dependencyPairs = new Set<string>();
-  const seenDependencies = new Set<string>();
-  for (const pr of prs) {
-    const key = normalizedKeyOf(pr);
-    for (const dependency of pr.dependencies ?? []) {
-      const upstream = normalizedKey(dependency.repo, dependency.number);
-      if (upstream === key || !index.byKey.has(upstream)) continue;
-      const edgeKey = `${upstream}\u0000${key}`;
-      if (seenDependencies.has(edgeKey)) continue;
-      seenDependencies.add(edgeKey);
-      dependencies.push({ upstream, dependent: key });
-      dependencyPairs.add(unorderedPair(upstream, key));
-    }
-  }
-
-  const seenBranches = new Set<string>();
+function branchEdges(prs: DeckPR[], index: LinkIndex): LinkEdge[] {
+  const edges: LinkEdge[] = [];
+  const seen = new Set<string>();
   for (const pr of prs) {
     const key = normalizedKeyOf(pr);
     if (!pr.baseBranch) continue;
@@ -86,26 +60,23 @@ function linkEdges(prs: DeckPR[], index: LinkIndex): LinkEdges {
     for (const parent of parents) {
       const parentPR = index.byKey.get(parent);
       if (!parentPR || parentPR.branch === pr.branch) continue;
-      // An explicit dependency already gives the direction between this pair.
-      if (dependencyPairs.has(unorderedPair(key, parent))) continue;
       const edgeKey = `${key}\u0000${parent}`;
-      if (seenBranches.has(edgeKey)) continue;
-      seenBranches.add(edgeKey);
-      branches.push({ child: key, parent });
+      if (seen.has(edgeKey)) continue;
+      seen.add(edgeKey);
+      edges.push({ child: key, parent });
     }
   }
-  return { dependencies, branches };
+  return edges;
 }
 
 /**
  * Connected components of the undirected link graph over the filtered rows.
- * Explicit dependency edges join two loaded open rows; in one repo a row's
- * baseBranch also joins the row whose branch it targets when the branch names
- * differ. Components of one row are omitted.
+ * In one repo a row's baseBranch joins the row whose branch it targets when
+ * the branch names differ. Components of one row are omitted.
  */
 export function linkedComponents(ordered: DeckPR[]): DeckGroup[] {
   const index = buildIndex(ordered);
-  const edges = linkEdges(ordered, index);
+  const edges = branchEdges(ordered, index);
   const adj = new Map<string, Set<string>>();
   for (const key of index.byKey.keys()) adj.set(key, new Set());
   function link(a: string, b: string) {
@@ -114,10 +85,7 @@ export function linkedComponents(ordered: DeckPR[]): DeckGroup[] {
     adj.get(b)?.add(a);
   }
 
-  for (const { upstream, dependent } of edges.dependencies) {
-    link(upstream, dependent);
-  }
-  for (const { child, parent } of edges.branches) {
+  for (const { child, parent } of edges) {
     link(child, parent);
   }
 
@@ -163,10 +131,9 @@ export function linkedComponents(ordered: DeckPR[]): DeckGroup[] {
 }
 
 /**
- * Best-effort merge order: an upstream explicit dependency comes before its
- * dependent, and a branch child (a PR whose baseBranch is another row's branch
- * in the same repo) comes before that parent. Remaining members and cycles keep
- * deck order.
+ * Best-effort merge order: a branch child (a PR whose baseBranch is another
+ * row's branch in the same repo) comes before that parent. Remaining members
+ * and cycles keep deck order.
  */
 export function precedenceOrder(
   members: DeckPR[],
@@ -189,10 +156,8 @@ export function precedenceOrder(
   }
 
   const index = buildIndex(members);
-  const links = linkEdges(members, index);
-  for (const { child, parent } of links.branches) before(child, parent);
-  for (const { upstream, dependent } of links.dependencies) {
-    before(upstream, dependent);
+  for (const { child, parent } of branchEdges(members, index)) {
+    before(child, parent);
   }
 
   const orderedKeys = ordered
