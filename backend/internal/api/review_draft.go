@@ -82,6 +82,10 @@ func (s *Server) publishReviewDraft(ctx context.Context, in *publishDraftInput) 
 		if finding.Severity == review.SeverityPraise {
 			continue
 		}
+		// The user dismissed this finding for this head; leave it out.
+		if finding.Dismissed {
+			continue
+		}
 		if finding.ID != "" {
 			if _, done := publishedFindings[finding.ID]; done {
 				continue

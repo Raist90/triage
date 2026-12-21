@@ -36,6 +36,11 @@ skill.
 - **Finding**: an inline review point anchored to a file and line of the PR
   head. It is the only thing that becomes an inline review thread. Findings the
   server refuses to show stay listed as **dropped findings** with a reason.
+- **Dismissed finding**: a finding the user set aside for this review head. It
+  leaves the finding index and the counts, stays on its diff line as a
+  collapsed thread, is skipped when publishing, and is listed for a coding
+  agent in `list_findings` so the harness skips it. Replacing the review or
+  moving to a new head forgets it.
 - **Verdict**: the review's overall call (`safeToMerge`, summary, overridden).
 
 ## Publishing
