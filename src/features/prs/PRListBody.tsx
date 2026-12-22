@@ -1,12 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type RefObject,
-} from "react";
+import { Fragment, useCallback, useEffect, type RefObject } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
 import { Button, MicroLabel } from "../../components/ui";
@@ -17,40 +11,14 @@ import { scrollEdgeClass, useScrollEdges } from "../../lib/useScrollEdges";
 import { useUIStore, type PRFilters } from "../../stores/ui";
 import { DeckRow } from "./DeckRow";
 import { DraftRow } from "./DraftRow";
+import { prKey, type Deck, type DeckBucketID } from "./deck";
 import {
-  bucketFor,
-  prKey,
-  type Deck,
-  type DeckBucketID,
-  type DeckGroup,
-  type DeckPR,
-} from "./deck";
+  optionID,
+  standaloneEntry,
+  type DeckEntry,
+  type DeckRowEntry,
+} from "./deckPresentation";
 import { usePRListCursor } from "./usePRListCursor";
-
-type AnchorRow = {
-  role: "anchor";
-  pr: DeckPR;
-  bucket: DeckBucketID;
-  group: DeckGroup;
-  expanded: boolean;
-};
-
-type ChildRow = {
-  role: "child";
-  pr: DeckPR;
-  bucket: DeckBucketID;
-  group: DeckGroup;
-};
-
-type VisibleRow =
-  { role: "pr"; pr: DeckPR; bucket: DeckBucketID } | AnchorRow | ChildRow;
-
-type VisibleItem =
-  | { kind: "row"; row: VisibleRow }
-  | { kind: "group"; key: string; anchor: AnchorRow; children: ChildRow[] };
-
-const optionID = (key: string) =>
-  `pr-option-${key.replace(/[^A-Za-z0-9_-]+/g, "-")}`;
 
 /**
  * The deck viewport. It stays mounted across loading, error and empty answers,
@@ -67,12 +35,11 @@ export function PRListBody({
   tabID,
   tabLabel,
   repo,
-  viewer,
   selectedPR,
-  allPRs,
-  allGroups,
+  presentation,
+  collapsed,
+  onToggleBucket,
   onPick,
-  onReanchorSelection,
   onRetry,
   onClearFilters,
   onOpenSearch,
@@ -91,14 +58,11 @@ export function PRListBody({
   tabID: string;
   tabLabel: string;
   repo: string | null;
-  viewer: string;
   selectedPR: string | null;
-  /** Every loaded PR before search and facet filters. */
-  allPRs: ReadonlyMap<string, PR>;
-  /** Linked groups over the full loaded set, before search and facet filters. */
-  allGroups: DeckGroup[];
+  presentation?: Deck<DeckEntry>;
+  collapsed: Partial<Record<DeckBucketID, boolean>>;
+  onToggleBucket: (id: DeckBucketID) => void;
   onPick: (pr: PR) => void;
-  onReanchorSelection: (pr: PR | null) => void;
   onRetry: () => void;
   onClearFilters: () => void;
   onOpenSearch: () => void;
@@ -109,210 +73,27 @@ export function PRListBody({
   const scrollEdges = useScrollEdges(listRef);
   const live = !isLoading && !query.isError && visibleCount > 0;
 
-  // Collapse is local and session-only; the list remounts on tab/repo change.
-  const [collapsed, setCollapsed] = useState<
-    Partial<Record<DeckBucketID, boolean>>
-  >({});
-  const toggleBucket = useCallback((id: DeckBucketID) => {
-    setCollapsed((current) => ({ ...current, [id]: !current[id] }));
-  }, []);
-
-  // Group expansion is keyed by membership, so a group that re-anchors after a
-  // merge starts collapsed under its new key unless it holds the selection.
-  const [groupExpanded, setGroupExpanded] = useState<
-    Partial<Record<string, boolean>>
-  >({});
-
-  function groupOpen(group: DeckGroup): boolean {
-    const override = groupExpanded[group.key];
-    const hasSelectedChild =
-      selectedPR !== null &&
-      selectedPR !== prKey(group.anchor) &&
-      group.allKeys.has(selectedPR);
-    if (override === false && hasSelectedChild) return true;
-    if (override !== undefined) return override;
-    return hasSelectedChild;
-  }
-
-  const previousGroups = useRef<DeckGroup[]>([]);
-  useEffect(() => {
-    if (isLoading || query.isError || query.isPlaceholderData) return;
-    const previous = previousGroups.current;
-    const incompleteRepos = new Set(
-      query.data?.incompleteRepos?.map(({ repo }) => repo.toLowerCase()),
-    );
-    const isIncomplete = (group: DeckGroup) =>
-      incompleteRepos.has(group.anchor.repo.toLowerCase());
-    previousGroups.current = [
-      ...allGroups.filter((group) => !isIncomplete(group)),
-      ...previous.filter(isIncomplete),
-    ];
-    if (!selectedPR) return;
-    if (allPRs.has(selectedPR)) {
-      const oldGroup = previous.find(
-        (group) => prKey(group.anchor) === selectedPR,
-      );
-      const nextGroup = allGroups.find(
-        (group) => prKey(group.anchor) === selectedPR,
-      );
-      if (
-        !oldGroup ||
-        isIncomplete(oldGroup) ||
-        !nextGroup ||
-        oldGroup.key === nextGroup.key
+  const buckets =
+    presentation?.buckets ??
+    deck.buckets.map((bucket) => ({
+      ...bucket,
+      items: bucket.items.map(({ pr }) => standaloneEntry(pr, bucket.id)),
+    }));
+  const rows = live
+    ? buckets.flatMap((bucket) =>
+        collapsed[bucket.id] ? [] : bucket.items.flatMap((item) => item.rows),
       )
-        return;
-      setGroupExpanded((current) => {
-        if (current[oldGroup.key] !== true) return current;
-        return { ...current, [nextGroup.key]: true };
-      });
-      return;
-    }
-    const oldGroup = previous.find((group) => group.allKeys.has(selectedPR));
-    if (!oldGroup || isIncomplete(oldGroup)) return;
-    const overlaps = (group: DeckGroup) =>
-      [...group.allKeys].some((key) => oldGroup.allKeys.has(key));
+    : [];
+  const keys = rows.map((row) => prKey(row.pr));
+  const byKey = new Map(rows.map((row) => [prKey(row.pr), row]));
 
-    const visibleItems = deck.buckets
-      .filter((bucket) => !collapsed[bucket.id])
-      .flatMap((bucket) => bucket.items);
-    const visibleGroup = visibleItems.find(
-      (item) => item.kind === "group" && overlaps(item.group),
-    );
-    const visiblePeer = visibleItems.find(
-      (item) => item.kind === "pr" && oldGroup.allKeys.has(prKey(item.pr)),
-    );
-    if (!visibleGroup && visiblePeer?.kind === "pr") {
-      onReanchorSelection(visiblePeer.pr);
-      return;
-    }
-    const nextGroup =
-      visibleGroup?.kind === "group"
-        ? visibleGroup.group
-        : allGroups.find(overlaps);
-    if (nextGroup) {
-      setGroupExpanded((current) =>
-        current[nextGroup.key]
-          ? current
-          : { ...current, [nextGroup.key]: true },
-      );
-      onReanchorSelection(nextGroup.anchor);
-      return;
-    }
-    const survivor = oldGroup.members
-      .map((member) => allPRs.get(prKey(member)))
-      .find((pr) => pr !== undefined);
-    onReanchorSelection(survivor ?? null);
-  }, [
-    deck,
-    selectedPR,
-    allPRs,
-    allGroups,
-    isLoading,
-    query.isError,
-    query.isPlaceholderData,
-    query.data?.incompleteRepos,
-    collapsed,
-    onReanchorSelection,
-  ]);
-
-  const visibleRows: VisibleRow[] = [];
-  const itemsByBucket = new Map<DeckBucketID, VisibleItem[]>();
-  if (live) {
-    for (const bucket of deck.buckets) {
-      if (collapsed[bucket.id]) continue;
-      const items: VisibleItem[] = [];
-      for (const item of bucket.items) {
-        if (item.kind === "pr") {
-          const row: VisibleRow = {
-            role: "pr",
-            pr: item.pr,
-            bucket: bucket.id,
-          };
-          visibleRows.push(row);
-          items.push({ kind: "row", row });
-          continue;
-        }
-        const group = item.group;
-        const anchor: AnchorRow = {
-          role: "anchor",
-          pr: group.anchor,
-          bucket: bucketFor(group.anchor, tabID, viewer),
-          group,
-          expanded: groupOpen(group),
-        };
-        visibleRows.push(anchor);
-        const children: ChildRow[] = (
-          anchor.expanded ? group.members.slice(1) : []
-        ).map((member) => ({
-          role: "child",
-          pr: member,
-          bucket: bucketFor(member, tabID, viewer),
-          group,
-        }));
-        visibleRows.push(...children);
-        items.push({ kind: "group", key: group.key, anchor, children });
-      }
-      itemsByBucket.set(bucket.id, items);
-    }
-  }
-
-  const keys = visibleRows.map((row) => prKey(row.pr));
-  const byKey = new Map(visibleRows.map((row) => [prKey(row.pr), row]));
-
-  const currentGroupKeys = new Set<string>();
-  for (const bucket of deck.buckets) {
-    for (const item of bucket.items) {
-      if (item.kind === "group") currentGroupKeys.add(item.group.key);
-    }
-  }
-
-  function pruneGroupExpanded(
-    current: Partial<Record<string, boolean>>,
-  ): Partial<Record<string, boolean>> {
-    return Object.fromEntries(
-      Object.entries(current).filter(([key]) => currentGroupKeys.has(key)),
-    );
-  }
-
-  function collapseGroup(group: DeckGroup) {
-    setGroupExpanded((current) => ({
-      ...pruneGroupExpanded(current),
-      [group.key]: false,
-    }));
-    if (
-      selectedPR &&
-      selectedPR !== prKey(group.anchor) &&
-      group.allKeys.has(selectedPR)
-    ) {
-      onReanchorSelection(group.anchor);
-    }
-  }
-
-  function expandGroup(group: DeckGroup) {
-    setGroupExpanded((current) => ({
-      ...pruneGroupExpanded(current),
-      [group.key]: true,
-    }));
-  }
-
-  function toggleGroup(group: DeckGroup) {
-    if (groupOpen(group)) collapseGroup(group);
-    else expandGroup(group);
-  }
-
-  function selectCollapsedAnchor(group: DeckGroup) {
-    expandGroup(group);
-    onPick(group.anchor);
-  }
-
-  function handleRowClick(row: VisibleRow) {
-    if (row.role === "anchor" && !row.expanded) {
-      selectCollapsedAnchor(row.group);
-      return;
-    }
-    onPick(row.pr);
-  }
+  const openRow = useCallback(
+    (row: DeckRowEntry) => {
+      row.onOpen?.();
+      onPick(row.pr);
+    },
+    [onPick],
+  );
 
   const { cursorKey, handleKeyDown } = usePRListCursor({
     keys,
@@ -321,29 +102,12 @@ export function PRListBody({
     optionID,
     onOpen: (key) => {
       const row = byKey.get(key);
-      if (!row) return;
-      if (row.role === "anchor" && !row.expanded) {
-        selectCollapsedAnchor(row.group);
-      } else {
-        onPick(row.pr);
-      }
+      if (row) openRow(row);
     },
-    canExpand: (key) => {
-      const row = byKey.get(key);
-      return row?.role === "anchor" && !row.expanded;
-    },
-    onExpand: (key) => {
-      const row = byKey.get(key);
-      if (row?.role === "anchor") expandGroup(row.group);
-    },
-    canCollapse: (key) => {
-      const row = byKey.get(key);
-      return row?.role === "anchor" && row.expanded;
-    },
-    onCollapse: (key) => {
-      const row = byKey.get(key);
-      if (row?.role === "anchor") collapseGroup(row.group);
-    },
+    canExpand: (key) => !!byKey.get(key)?.onExpand,
+    onExpand: (key) => byKey.get(key)?.onExpand?.(),
+    canCollapse: (key) => !!byKey.get(key)?.onCollapse,
+    onCollapse: (key) => byKey.get(key)?.onCollapse?.(),
     onSearch: onOpenSearch,
     onToggleFilters,
     onDismiss: () => {
@@ -359,18 +123,9 @@ export function PRListBody({
     if (!detailOpen) listRef.current?.focus();
   }, [detailOpen, listRef]);
 
-  function renderRow(row: VisibleRow) {
+  function renderRow(row: DeckRowEntry) {
     const key = prKey(row.pr);
-    const group =
-      row.role === "anchor"
-        ? {
-            count: row.group.members.length,
-            expanded: row.expanded,
-            onToggle: () => toggleGroup(row.group),
-          }
-        : undefined;
-    const child = row.role === "child";
-    if (row.bucket === "drafts") {
+    if (row.useDraftRow) {
       return (
         <DraftRow
           key={key}
@@ -380,9 +135,8 @@ export function PRListBody({
           selected={selectedPR === key}
           tab={tabID}
           showRepo={repo === null}
-          group={group}
-          child={child}
-          onPick={() => handleRowClick(row)}
+          accessory={row.accessory}
+          onPick={() => openRow(row)}
         />
       );
     }
@@ -396,9 +150,8 @@ export function PRListBody({
         tab={tabID}
         bucket={row.bucket}
         showRepo={repo === null}
-        group={group}
-        child={child}
-        onClick={() => handleRowClick(row)}
+        accessory={row.accessory}
+        onClick={() => openRow(row)}
       />
     );
   }
@@ -460,9 +213,8 @@ export function PRListBody({
         />
       ) : (
         <>
-          {deck.buckets.map((bucket) => {
+          {buckets.map((bucket) => {
             const isCollapsed = collapsed[bucket.id] === true;
-            const items = itemsByBucket.get(bucket.id) ?? [];
             return (
               <section
                 key={bucket.id}
@@ -474,7 +226,7 @@ export function PRListBody({
                     <button
                       type="button"
                       aria-expanded={!isCollapsed}
-                      onClick={() => toggleBucket(bucket.id)}
+                      onClick={() => onToggleBucket(bucket.id)}
                       className="flex w-full items-center gap-2 border-line px-1 py-2 text-left group-not-first/bucket:border-t"
                     >
                       <MicroLabel className="text-fg-muted">
@@ -496,38 +248,15 @@ export function PRListBody({
 
                 {isCollapsed ? null : (
                   <div className="flex flex-col">
-                    {items.map((item) => {
-                      if (item.kind === "group") {
-                        const { anchor, children } = item;
-                        const lastMember =
-                          children[children.length - 1]?.pr ?? anchor.pr;
-                        const lastDraft =
-                          bucketFor(lastMember, tabID, viewer) === "drafts";
-                        return (
-                          <div
-                            key={item.key}
-                            className={cx(
-                              "linked-group",
-                              anchor.expanded && "linked-group-open",
-                            )}
-                            data-draft={
-                              anchor.expanded && lastDraft ? "true" : undefined
-                            }
-                          >
-                            {renderRow(anchor)}
-                            {anchor.expanded ? (
-                              <div
-                                id={`${optionID(prKey(anchor.pr))}-members`}
-                                className="linked-group-members"
-                              >
-                                {children.map(renderRow)}
-                              </div>
-                            ) : null}
-                          </div>
-                        );
-                      }
-                      return renderRow(item.row);
-                    })}
+                    {bucket.items.map((item) =>
+                      item.render ? (
+                        <Fragment key={item.key}>
+                          {item.render(renderRow)}
+                        </Fragment>
+                      ) : (
+                        item.rows.map(renderRow)
+                      ),
+                    )}
                   </div>
                 )}
               </section>

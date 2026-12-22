@@ -7,6 +7,10 @@ import {
   describeError,
   invalidateCache,
 } from "../lib/api";
+import {
+  readLinkedPRsFlag,
+  writeLinkedPRsFlag,
+} from "../features/prs/linked/linkedPRsFlag";
 import type { Config } from "../lib/types";
 import { BrandMark } from "./BrandMark";
 import { Button, MicroLabel } from "./ui";
@@ -158,6 +162,31 @@ export function SettingsDialog({ open, config, onClose }: SettingsDialogProps) {
                 ))}
               </div>
             )}
+          </section>
+
+          <section className="mt-6">
+            <label className="flex items-center gap-2 text-ui text-fg">
+              <input
+                type="checkbox"
+                className="size-4 accent-accent"
+                defaultChecked={readLinkedPRsFlag()}
+                onChange={(event) => {
+                  const input = event.currentTarget;
+                  try {
+                    writeLinkedPRsFlag(input.checked);
+                    setError(null);
+                  } catch {
+                    input.checked = !input.checked;
+                    setError("Couldn’t save the Linked PRs setting.");
+                  }
+                }}
+                aria-describedby="linked-prs-restart"
+              />
+              Linked PRs in My PRs
+            </label>
+            <p id="linked-prs-restart" className="mt-2 text-meta text-fg-muted">
+              Restart Triage to apply this setting.
+            </p>
           </section>
 
           <section className="mt-6">

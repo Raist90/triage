@@ -1,8 +1,8 @@
+import type { ReactNode } from "react";
 import { GitPullRequest, GitPullRequestDraft } from "lucide-react";
 import { cx } from "../../lib/cx";
 import { formatRelative } from "../../lib/time";
 import { reasonStatusFor, type DeckPR } from "./deck";
-import { GroupToggle } from "./GroupToggle";
 import { StatusReason } from "./StatusReason";
 
 function DiffStat({ pr }: { pr: DeckPR }) {
@@ -26,7 +26,7 @@ export function DraftRow({
   selected,
   tab,
   showRepo,
-  group,
+  accessory,
   onPick,
 }: {
   pr: DeckPR;
@@ -36,9 +36,7 @@ export function DraftRow({
   tab: string;
   /** Show the repo name only when the list spans repositories. */
   showRepo: boolean;
-  /** Linked-group membership when this row is an anchor or child. */
-  group?: { count: number; expanded: boolean; onToggle: () => void };
-  child?: boolean;
+  accessory?: ReactNode;
   onPick: () => void;
 }) {
   const reason = reasonStatusFor(pr, tab);
@@ -102,14 +100,7 @@ export function DraftRow({
             <span className="flex-1" />
           )}
           <DiffStat pr={pr} />
-          {group ? (
-            <GroupToggle
-              optionId={optionId}
-              count={group.count}
-              expanded={group.expanded}
-              onToggle={group.onToggle}
-            />
-          ) : null}
+          {accessory}
         </span>
       </div>
     </div>

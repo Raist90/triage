@@ -1,17 +1,12 @@
 import type { PR, PRListResponse } from "../../lib/types";
 import { mergeBlocker } from "./detail/usePRMutations";
-import {
-  linkedComponents,
-  prKey,
-  type DeckGroup,
-  type DeckPR,
-} from "./prLinks";
+import type { OwnerSummary } from "../../lib/types";
 
-export { prKey };
-export type { DeckGroup, DeckPR };
+export type DeckPR = PR & { ownerSummary?: OwnerSummary };
 
-type DeckItem =
-  { kind: "pr"; pr: DeckPR } | { kind: "group"; group: DeckGroup };
+export function prKey(pr: Pick<PR, "repo" | "number">): string {
+  return `${pr.repo}#${pr.number}`;
+}
 
 export function withOwnerSummaries(
   prs: PR[],
@@ -70,17 +65,17 @@ const WAITING_REASON: PRReason = {
   tone: "muted",
 };
 
-type DeckBucket = {
+type DeckBucket<Item> = {
   id: DeckBucketID;
   label: string;
   /** Top-level entries in this bucket, already ordered. */
-  items: DeckItem[];
+  items: Item[];
   /** Number of matching PRs in the bucket, including group members. */
   count: number;
 };
 
-export type Deck = {
-  buckets: DeckBucket[];
+export type Deck<Item = { kind: "pr"; pr: DeckPR }> = {
+  buckets: DeckBucket<Item>[];
 };
 
 type BucketDef = { id: DeckBucketID; label: string };
@@ -414,69 +409,30 @@ export function deckOrder(
   return [...prs].sort((a, b) => compareRows(a, b, tab, viewer));
 }
 
-/** Linked groups over the full loaded set, independent of search and filters. */
-export function deckGroups(
-  prs: DeckPR[],
-  tab: string,
-  viewer: string,
-): DeckGroup[] {
-  if (tab !== "mine") return [];
-  return linkedComponents(deckOrder(prs, tab, viewer));
-}
-
-/**
- * Build the deck. `prs` must already be filtered and searched: bucket counts
- * and order describe the filtered set.
- */
+/** Build the Deck from the PRs that match the current filters. */
 export function buildDeck(prs: DeckPR[], tab: string, viewer: string): Deck {
   const ordered = deckOrder(prs, tab, viewer);
   const definitions = BUCKETS[tab] ?? BUCKETS.all;
-  const itemsByBucket = new Map<DeckBucketID, DeckItem[]>();
+  const itemsByBucket = new Map<DeckBucketID, DeckPR[]>();
 
-  if (tab === "mine") {
-    const groups = linkedComponents(ordered);
-    const groupOf = new Map<string, DeckGroup>();
-    for (const group of groups) {
-      for (const member of group.members) groupOf.set(prKey(member), group);
-    }
-    const placed = new Set<string>();
-    for (const pr of ordered) {
-      const group = groupOf.get(prKey(pr));
-      if (group) {
-        if (placed.has(group.key)) continue;
-        placed.add(group.key);
-        // The first member in deck order determines the group’s priority.
-        const bucket = bucketFor(pr, tab, viewer);
-        const items = itemsByBucket.get(bucket) ?? [];
-        items.push({ kind: "group", group });
-        itemsByBucket.set(bucket, items);
-      } else {
-        const bucket = bucketFor(pr, tab, viewer);
-        const items = itemsByBucket.get(bucket) ?? [];
-        items.push({ kind: "pr", pr });
-        itemsByBucket.set(bucket, items);
-      }
-    }
-  } else {
-    for (const pr of ordered) {
-      const bucket = bucketFor(pr, tab, viewer);
-      const items = itemsByBucket.get(bucket) ?? [];
-      items.push({ kind: "pr", pr });
-      itemsByBucket.set(bucket, items);
-    }
+  for (const pr of ordered) {
+    const bucket = bucketFor(pr, tab, viewer);
+    const members = itemsByBucket.get(bucket) ?? [];
+    members.push(pr);
+    itemsByBucket.set(bucket, members);
   }
 
-  const buckets: DeckBucket[] = definitions
-    .map((def) => {
-      const items = itemsByBucket.get(def.id) ?? [];
-      const count = items.reduce(
-        (total, item) =>
-          total + (item.kind === "group" ? item.group.members.length : 1),
-        0,
-      );
-      return { ...def, items, count };
-    })
-    .filter((bucket) => bucket.items.length > 0);
-
-  return { buckets };
+  return {
+    buckets: definitions.flatMap((definition) => {
+      const members = itemsByBucket.get(definition.id);
+      if (!members) return [];
+      return [
+        {
+          ...definition,
+          count: members.length,
+          items: members.map((pr) => ({ kind: "pr" as const, pr })),
+        },
+      ];
+    }),
+  };
 }

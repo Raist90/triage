@@ -37,6 +37,32 @@ function renderDialog(onClose = () => {}) {
 }
 
 describe("SettingsDialog", () => {
+  test("the Linked PRs setting persists both states", () => {
+    const key = "triage.linkedPRs";
+    try {
+      const dialog = renderDialog();
+      fireEvent.click(
+        screen.getByRole("checkbox", {
+          name: "Linked PRs in My PRs",
+          checked: true,
+        }),
+      );
+      expect(localStorage.getItem(key)).toBe("false");
+      dialog.unmount();
+
+      renderDialog();
+      fireEvent.click(
+        screen.getByRole("checkbox", {
+          name: "Linked PRs in My PRs",
+          checked: false,
+        }),
+      );
+      expect(localStorage.getItem(key)).toBe("true");
+    } finally {
+      localStorage.removeItem(key);
+    }
+  });
+
   test("refreshing data reports the number of cleared responses", async () => {
     const { client } = renderDialog();
     const invalidate = mock(client.invalidateQueries.bind(client));
