@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { makePR } from "../../test/fixtures";
-import type { DeckPR } from "./deck";
+import { makePR } from "../../../test/fixtures";
+import type { DeckPR } from "../deck";
 import { linkedComponents, precedenceOrder } from "./prLinks";
 
 function linked(

@@ -10,6 +10,8 @@ import {
   type DeckPR,
 } from "./deck";
 
+import { groupDeck } from "./linked/groupDeck";
+
 const viewer = "viewer";
 
 function pr(number: number, overrides: Partial<DeckPR> = {}): DeckPR {
@@ -271,6 +273,10 @@ describe("buildDeck", () => {
   });
 });
 
+function buildLinkedDeck(prs: DeckPR[], tab: string, viewer: string) {
+  return groupDeck(buildDeck(prs, tab, viewer));
+}
+
 describe("linked PR groups", () => {
   const mergeable = {
     reviewState: "none" as const,
@@ -305,7 +311,7 @@ describe("linked PR groups", () => {
       baseBranch: "draft-base",
       ...mergeable,
     });
-    const deck = buildDeck(
+    const deck = buildLinkedDeck(
       [parent, draftChild, draftParent, child],
       "mine",
       viewer,
@@ -338,7 +344,7 @@ describe("linked PR groups", () => {
       isDraft: true,
       updatedAt: "2026-06-15T09:00:00Z",
     });
-    const deck = buildDeck([draftChild, draftParent], "mine", viewer);
+    const deck = buildLinkedDeck([draftChild, draftParent], "mine", viewer);
 
     expect(deck.buckets.map((bucket) => bucket.id)).toEqual(["drafts"]);
     expect(deck.buckets[0].items).toHaveLength(1);
@@ -364,7 +370,7 @@ describe("linked PR groups", () => {
       baseBranch: "parent-base",
       ...mergeable,
     });
-    const deck = buildDeck([parent, child], "mine", viewer);
+    const deck = buildLinkedDeck([parent, child], "mine", viewer);
     expect(deck.buckets.map((bucket) => bucket.id)).toEqual(["blocked"]);
     expect(deck.buckets[0].items).toHaveLength(1);
     expect(deck.buckets[0].count).toBe(2);
@@ -390,7 +396,7 @@ describe("linked PR groups", () => {
       ...mergeable,
       reviewState: "changes_requested",
     });
-    const deck = buildDeck([upstream, anchor], "mine", viewer);
+    const deck = buildLinkedDeck([upstream, anchor], "mine", viewer);
     expect(deck.buckets.map((bucket) => bucket.id)).toEqual(["blocked"]);
     const item = deck.buckets[0].items[0];
     expect(item.kind).toBe("group");
@@ -418,14 +424,14 @@ describe("linked PR groups", () => {
       baseBranch: "parent-middle",
       ...mergeable,
     });
-    const before = buildDeck([first, second, third], "mine", viewer);
+    const before = buildLinkedDeck([first, second, third], "mine", viewer);
     const beforeItem = before.buckets[0].items[0];
     expect(beforeItem.kind).toBe("group");
     if (beforeItem.kind !== "group") return;
 
     expect(beforeItem.group.members).toEqual([third, second, first]);
 
-    const after = buildDeck([first, second], "mine", viewer);
+    const after = buildLinkedDeck([first, second], "mine", viewer);
     const afterItem = after.buckets[0].items[0];
     expect(afterItem.kind).toBe("group");
     if (afterItem.kind !== "group") return;
@@ -433,24 +439,5 @@ describe("linked PR groups", () => {
     expect(afterItem.group.key).toBe("acme/api#129|acme/api#130");
     expect(afterItem.group.key).not.toBe(beforeItem.group.key);
     expect(afterItem.group.members).toEqual([second, first]);
-  });
-
-  test("other tabs stay flat even when rows connect", () => {
-    const parent = pr(1, {
-      repo: "acme/api",
-      branch: "main",
-      baseBranch: "main",
-    });
-    const child = pr(2, {
-      repo: "acme/api",
-      branch: "child",
-      baseBranch: "main",
-    });
-    const deck = buildDeck([parent, child], "all", viewer);
-    expect(
-      deck.buckets.every((bucket) =>
-        bucket.items.every((item) => item.kind === "pr"),
-      ),
-    ).toBe(true);
   });
 });

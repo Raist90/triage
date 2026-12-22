@@ -3,7 +3,13 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useCallback, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 import { describeError, getPRs } from "../../lib/api";
 import { useLiveRefresh } from "../../lib/liveRefresh";
 import { refreshOpenPR, syncPRHead } from "../../lib/prRefresh";
@@ -18,7 +24,15 @@ import {
   hasFacetFilters,
   type FilterChip,
 } from "./prFilters";
-import { buildDeck, deckGroups, prKey, withOwnerSummaries } from "./deck";
+import {
+  buildDeck,
+  prKey,
+  withOwnerSummaries,
+  type DeckBucketID,
+} from "./deck";
+
+import { LinkedPRListBody } from "./linked/LinkedPRListBody";
+import { readLinkedPRsFlag } from "./linked/linkedPRsFlag";
 
 type RefreshFailure = {
   message: string;
@@ -35,6 +49,7 @@ export function PRList({
   tabLabel: string;
   repo: string | null;
 }) {
+  const [linkedPRs] = useState(readLinkedPRsFlag);
   const queryClient = useQueryClient();
   const queryKey = ["prs", repo, tabID] as const;
 
@@ -60,10 +75,6 @@ export function PRList({
   });
 
   const prs = useMemo(() => query.data?.prs ?? [], [query.data]);
-  const allPRs = useMemo(
-    () => new Map(prs.map((pr) => [prKey(pr), pr])),
-    [prs],
-  );
   const incompleteRepos = query.isPlaceholderData
     ? []
     : (query.data?.incompleteRepos ?? []);
@@ -87,21 +98,6 @@ export function PRList({
   const deck = useMemo(
     () => buildDeck(visibleDeckPRs, tabID, viewer),
     [visibleDeckPRs, tabID, viewer],
-  );
-  const allGroups = useMemo(
-    () =>
-      visible.length === prs.length
-        ? deck.buckets.flatMap((bucket) =>
-            bucket.items.flatMap((item) =>
-              item.kind === "group" ? [item.group] : [],
-            ),
-          )
-        : deckGroups(
-            withOwnerSummaries(prs, query.data?.ownerSummaries),
-            tabID,
-            viewer,
-          ),
-    [visible.length, prs, deck, tabID, viewer, query.data?.ownerSummaries],
   );
   const chips = useMemo(() => filterChips(prs, filters), [prs, filters]);
 
@@ -239,8 +235,9 @@ export function PRList({
         </p>
       ) : null}
 
-      <PRListBody
+      <PRListDeck
         key={scopeKey}
+        linkedPRs={linkedPRs}
         query={query}
         listRef={listRef}
         deck={deck}
@@ -253,8 +250,6 @@ export function PRList({
         repo={repo}
         viewer={viewer}
         selectedPR={selectedPR}
-        allPRs={allPRs}
-        allGroups={allGroups}
         onPick={pickPR}
         onReanchorSelection={reanchorSelection}
         onRetry={() => void query.refetch()}
@@ -277,4 +272,37 @@ export function PRList({
       </div>
     </div>
   );
+}
+
+function PRListDeck({
+  linkedPRs,
+  viewer,
+  onReanchorSelection,
+  ...props
+}: Omit<
+  ComponentProps<typeof PRListBody>,
+  "collapsed" | "onToggleBucket" | "presentation"
+> & {
+  linkedPRs: boolean;
+  viewer: string;
+  onReanchorSelection: (pr: PR | null) => void;
+}) {
+  const [collapsed, setCollapsed] = useState<
+    Partial<Record<DeckBucketID, boolean>>
+  >({});
+  const toggleBucket = useCallback((id: DeckBucketID) => {
+    setCollapsed((current) => ({ ...current, [id]: !current[id] }));
+  }, []);
+  const bodyProps = { ...props, collapsed, onToggleBucket: toggleBucket };
+
+  if (props.tabID === "mine" && linkedPRs) {
+    return (
+      <LinkedPRListBody
+        {...bodyProps}
+        viewer={viewer}
+        onReanchorSelection={onReanchorSelection}
+      />
+    );
+  }
+  return <PRListBody {...bodyProps} />;
 }

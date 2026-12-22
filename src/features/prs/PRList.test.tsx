@@ -532,6 +532,58 @@ describe("PRList linked groups", () => {
     );
   }
 
+  test("the startup flag bypasses grouping and selection recovery until enabled again", async () => {
+    const key = "triage.linkedPRs";
+    localStorage.setItem(key, "false");
+    try {
+      const blockedBase = { ...base, checkStatus: "failure" as const };
+      mockList(linkedResponse([tip, middle, blockedBase]));
+      const list = renderMine();
+
+      await screen.findByRole("grid");
+      expect(screen.getAllByRole("gridcell")).toHaveLength(3);
+      expect(screen.getAllByRole("gridcell")[0].textContent).toContain(
+        base.title,
+      );
+      expect(
+        screen.queryByRole("button", { name: /linked pull requests/ }),
+      ).toBeNull();
+
+      fireEvent.click(screen.getByText(tip.title));
+      expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+      mockList(linkedResponse([middle, blockedBase]));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Refresh from GitHub" }),
+      );
+      await waitFor(() => expect(screen.queryByText(tip.title)).toBeNull());
+      expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+      list.unmount();
+
+      localStorage.setItem(key, "true");
+      useUIStore.setState({ selectedPR: null, detailOpen: false });
+      renderMine();
+      await screen.findByRole("button", {
+        name: "2 linked pull requests, collapsed",
+      });
+      expect(screen.getAllByRole("gridcell")).toHaveLength(1);
+    } finally {
+      localStorage.removeItem(key);
+    }
+  });
+
+  test.each(["all", "review"])(
+    "%s stays flat with Linked PRs enabled",
+    async (tabID) => {
+      mockList(linkedResponse());
+      renderWithQuery(<PRList tabID={tabID} tabLabel={tabID} repo={null} />);
+      await screen.findByRole("grid");
+      expect(screen.getAllByRole("gridcell")).toHaveLength(3);
+      expect(
+        screen.queryByRole("button", { name: /linked pull requests/ }),
+      ).toBeNull();
+    },
+  );
+
   test("a collapsed group renders its anchor, pill and stacked edge", async () => {
     mockList(linkedResponse());
     renderMine();

@@ -1,5 +1,4 @@
-import { ChevronDown, Layers } from "lucide-react";
-import { PillToggle } from "../../components/ui";
+import type { ReactNode } from "react";
 import { cx } from "../../lib/cx";
 import { formatRelative } from "../../lib/time";
 import {
@@ -24,8 +23,8 @@ export function DeckRow({
   tab,
   bucket,
   showRepo,
-  group,
-  child = false,
+  accessory,
+  className = "pl-3",
   onClick,
 }: {
   pr: DeckPR;
@@ -39,9 +38,8 @@ export function DeckRow({
   bucket: DeckBucketID;
   /** Show the repo name only when the list spans repositories. */
   showRepo: boolean;
-  /** Linked-group membership when this row is an anchor or child. */
-  group?: { count: number; expanded: boolean; onToggle: () => void };
-  child?: boolean;
+  accessory?: ReactNode;
+  className?: string;
   onClick: () => void;
 }) {
   const dim = !selected && isDim(pr, tab, bucket);
@@ -55,7 +53,7 @@ export function DeckRow({
         onClick={onClick}
         className={cx(
           "group relative grid h-13 w-full cursor-default grid-cols-[minmax(0,1fr)_auto] content-center gap-x-3 gap-y-1 rounded-sm pr-2 text-left transition-colors duration-120",
-          child ? "linked-frame-child pl-6" : "pl-3",
+          className,
           "before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full",
           selected
             ? "row-selected"
@@ -104,34 +102,7 @@ export function DeckRow({
           >
             {reasonFor(pr, tab)}
           </span>
-          {group ? (
-            <PillToggle
-              onClick={(event) => {
-                event.stopPropagation();
-                group.onToggle();
-              }}
-              aria-expanded={group.expanded}
-              aria-controls={group.expanded ? `${optionId}-members` : undefined}
-              aria-label={`${group.count} linked pull requests, ${
-                group.expanded ? "expanded" : "collapsed"
-              }`}
-              title={
-                group.expanded
-                  ? "Collapse linked pull requests"
-                  : "Expand linked pull requests"
-              }
-            >
-              <Layers className="size-3 text-accent" aria-hidden />
-              <span>{group.count} linked</span>
-              <ChevronDown
-                className={cx(
-                  "size-3 text-fg-muted transition-transform",
-                  group.expanded && "rotate-180",
-                )}
-                aria-hidden
-              />
-            </PillToggle>
-          ) : null}
+          {accessory}
         </span>
       </div>
     </div>
