@@ -361,7 +361,16 @@ export function PRListBody({
 
   function renderRow(row: VisibleRow) {
     const key = prKey(row.pr);
-    if (row.role === "pr" && row.bucket === "drafts") {
+    const group =
+      row.role === "anchor"
+        ? {
+            count: row.group.members.length,
+            expanded: row.expanded,
+            onToggle: () => toggleGroup(row.group),
+          }
+        : undefined;
+    const child = row.role === "child";
+    if (row.bucket === "drafts") {
       return (
         <DraftRow
           key={key}
@@ -371,7 +380,9 @@ export function PRListBody({
           selected={selectedPR === key}
           tab={tabID}
           showRepo={repo === null}
-          onPick={() => onPick(row.pr)}
+          group={group}
+          child={child}
+          onPick={() => handleRowClick(row)}
         />
       );
     }
@@ -385,16 +396,8 @@ export function PRListBody({
         tab={tabID}
         bucket={row.bucket}
         showRepo={repo === null}
-        group={
-          row.role === "anchor"
-            ? {
-                count: row.group.members.length,
-                expanded: row.expanded,
-                onToggle: () => toggleGroup(row.group),
-              }
-            : undefined
-        }
-        child={row.role === "child"}
+        group={group}
+        child={child}
         onClick={() => handleRowClick(row)}
       />
     );
@@ -496,20 +499,26 @@ export function PRListBody({
                     {items.map((item) => {
                       if (item.kind === "group") {
                         const { anchor, children } = item;
+                        const lastMember =
+                          children[children.length - 1]?.pr ?? anchor.pr;
+                        const lastDraft =
+                          bucketFor(lastMember, tabID, viewer) === "drafts";
                         return (
                           <div
                             key={item.key}
-                            className={
-                              anchor.expanded
-                                ? "linked-frame-expanded"
-                                : "linked-frame-collapsed"
+                            className={cx(
+                              "linked-group",
+                              anchor.expanded && "linked-group-open",
+                            )}
+                            data-draft={
+                              anchor.expanded && lastDraft ? "true" : undefined
                             }
                           >
                             {renderRow(anchor)}
                             {anchor.expanded ? (
                               <div
                                 id={`${optionID(prKey(anchor.pr))}-members`}
-                                className="linked-frame-members"
+                                className="linked-group-members"
                               >
                                 {children.map(renderRow)}
                               </div>

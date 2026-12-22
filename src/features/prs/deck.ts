@@ -41,6 +41,35 @@ export type DeckBucketID =
 
 export type DeckSeverity = "blocked" | "warn" | "wait";
 
+export type PRReasonKey =
+  | "checks-failing"
+  | "merge-conflict"
+  | "changes-requested"
+  | "blocking-findings"
+  | "unsafe-verdict"
+  | "checks-running"
+  | "review-pending"
+  | "new-push"
+  | "target-changed"
+  | "ready"
+  | "approved"
+  | "waiting"
+  | "none";
+
+export type PRReasonTone = "danger" | "warn" | "accent" | "muted";
+
+export type PRReason = {
+  key: PRReasonKey;
+  text: string;
+  tone: PRReasonTone;
+};
+
+const WAITING_REASON: PRReason = {
+  key: "waiting",
+  text: "Review checkpoint unavailable",
+  tone: "muted",
+};
+
 type DeckBucket = {
   id: DeckBucketID;
   label: string;
@@ -59,7 +88,7 @@ type BucketDef = { id: DeckBucketID; label: string };
 const BUCKETS: Record<string, BucketDef[]> = {
   mine: [
     { id: "blocked", label: "Needs a fix" },
-    { id: "first-pass", label: "Needs first pass" },
+    { id: "first-pass", label: "Unreviewed" },
     { id: "re-review", label: "Changes to review" },
     { id: "ready", label: "Ready to merge" },
     { id: "waiting", label: "Waiting" },
@@ -107,38 +136,72 @@ function hasMergeConflicts(pr: PR): boolean {
   return pr.mergeable === "conflicting" || pr.mergeStateStatus === "dirty";
 }
 
-function ownerPriority(pr: DeckPR): { bucket: DeckBucketID; reason: string } {
+function ownerPriority(pr: DeckPR): {
+  bucket: DeckBucketID;
+  reason: PRReason;
+} {
   const summary = pr.ownerSummary;
   const progress = summary?.progress;
   const checkpoint = progress?.checkpoint;
-  const due =
+  const due: PRReason | null =
     progress?.status === "superseded"
       ? checkpoint?.baseBranch !== pr.baseBranch ||
         (checkpoint?.baseSHA ?? "") !== (pr.baseSHA ?? "")
-        ? "Target changed since review"
-        : "New push since your review"
-      : progress?.status === "absent"
-        ? "Needs first pass"
-        : null;
+        ? {
+            key: "target-changed",
+            text: "Target changed since review",
+            tone: "accent",
+          }
+        : {
+            key: "new-push",
+            text: "New push since your review",
+            tone: "accent",
+          }
+      : null;
   const merge = mergeBlocker(pr);
   const blocking = summary?.currentReview?.blocking ?? 0;
-  let blocker: string | null = null;
-  if (pr.reviewState === "changes_requested") blocker = "Changes requested";
-  else if (failing(pr)) blocker = "Checks failing";
-  else if (hasMergeConflicts(pr)) blocker = "Merge conflicts";
+  let blocker: PRReason | null = null;
+  if (pr.reviewState === "changes_requested")
+    blocker = {
+      key: "changes-requested",
+      text: "Changes requested",
+      tone: "danger",
+    };
+  else if (failing(pr))
+    blocker = { key: "checks-failing", text: "Checks failing", tone: "danger" };
+  else if (hasMergeConflicts(pr))
+    blocker = {
+      key: "merge-conflict",
+      text: "Merge conflicts",
+      tone: "danger",
+    };
   else if (blocking > 0)
-    blocker = `${blocking} blocking finding${blocking === 1 ? "" : "s"}`;
+    blocker = {
+      key: "blocking-findings",
+      text: `${blocking} blocking finding${blocking === 1 ? "" : "s"}`,
+      tone: "danger",
+    };
   else if (summary?.currentReview?.safeToMerge === false)
-    blocker = "Review verdict: unsafe to merge";
+    blocker = {
+      key: "unsafe-verdict",
+      text: "Review verdict: unsafe to merge",
+      tone: "danger",
+    };
   if (blocker)
-    return { bucket: "blocked", reason: due ? `${blocker} · ${due}` : blocker };
-  if (due)
     return {
-      bucket: progress?.status === "superseded" ? "re-review" : "first-pass",
-      reason: due,
+      bucket: "blocked",
+      reason: due
+        ? { ...blocker, text: `${blocker.text} · ${due.text}` }
+        : blocker,
+    };
+  if (due) return { bucket: "re-review", reason: due };
+  if (progress?.status === "absent")
+    return {
+      bucket: "first-pass",
+      reason: { key: "none", text: "", tone: "muted" },
     };
   if (progress?.status !== "current" && !pr.isDraft)
-    return { bucket: "waiting", reason: "Review checkpoint unavailable" };
+    return { bucket: "waiting", reason: WAITING_REASON };
   if (
     !pr.isDraft &&
     !merge &&
@@ -146,26 +209,72 @@ function ownerPriority(pr: DeckPR): { bucket: DeckBucketID; reason: string } {
     !pending(pr) &&
     pr.reviewState !== "review_required"
   ) {
-    return { bucket: "ready", reason: "GitHub reports mergeable" };
+    return {
+      bucket: "ready",
+      reason: {
+        key: "ready",
+        text: "GitHub reports mergeable",
+        tone: "accent",
+      },
+    };
   }
-  if (pending(pr)) return { bucket: "waiting", reason: "Checks running" };
+  if (pending(pr))
+    return {
+      bucket: "waiting",
+      reason: { key: "checks-running", text: "Checks running", tone: "warn" },
+    };
   if (pr.reviewState === "review_required")
-    return { bucket: "waiting", reason: "Required review pending" };
+    return {
+      bucket: "waiting",
+      reason: {
+        key: "review-pending",
+        text: "Required review pending",
+        tone: "muted",
+      },
+    };
   if (merge === "disabled")
-    return { bucket: "waiting", reason: "Squash merge unavailable" };
+    return {
+      bucket: "waiting",
+      reason: {
+        key: "waiting",
+        text: "Squash merge unavailable",
+        tone: "muted",
+      },
+    };
   if (merge === "blocked")
-    return { bucket: "waiting", reason: "GitHub blocks merging" };
+    return {
+      bucket: "waiting",
+      reason: { key: "waiting", text: "GitHub blocks merging", tone: "muted" },
+    };
   if (pr.mergeStateStatus === "behind")
-    return { bucket: "waiting", reason: "Branch needs updating" };
+    return {
+      bucket: "waiting",
+      reason: {
+        key: "waiting",
+        text: "Branch needs updating",
+        tone: "muted",
+      },
+    };
   if (pr.isDraft)
     return {
       bucket: "drafts",
       reason:
         progress?.status === "current"
-          ? "Reviewed current revision"
-          : "Review checkpoint unavailable",
+          ? {
+              key: "waiting",
+              text: "Reviewed current revision",
+              tone: "muted",
+            }
+          : WAITING_REASON,
     };
-  return { bucket: "waiting", reason: "Merge eligibility pending" };
+  return {
+    bucket: "waiting",
+    reason: {
+      key: "waiting",
+      text: "Merge eligibility pending",
+      tone: "muted",
+    },
+  };
 }
 
 export function isReviewActionable(pr: DeckPR): boolean {
@@ -208,19 +317,41 @@ export function severityFor(pr: DeckPR): DeckSeverity {
   return "wait";
 }
 
+/** Structured reason for one row, first match wins, shared by text and icon. */
+export function reasonStatusFor(pr: DeckPR, tab?: string): PRReason {
+  if (tab === "mine") return ownerPriority(pr).reason;
+  if (pr.reviewState === "changes_requested")
+    return {
+      key: "changes-requested",
+      text: "changes requested",
+      tone: "danger",
+    };
+  if (failing(pr))
+    return { key: "checks-failing", text: "checks failing", tone: "danger" };
+  if (pr.isDraft && hasMergeConflicts(pr))
+    return { key: "merge-conflict", text: "merge conflicts", tone: "danger" };
+  if (pr.reviewRequested)
+    return { key: "review-pending", text: "review requested", tone: "muted" };
+  if (pending(pr))
+    return { key: "checks-running", text: "checks running", tone: "warn" };
+  if (pr.viewerReview === "approved")
+    return { key: "approved", text: "you approved", tone: "accent" };
+  if (pr.viewerReview === "changes_requested")
+    return {
+      key: "changes-requested",
+      text: "you requested changes",
+      tone: "danger",
+    };
+  if (pr.reviewState === "approved")
+    return { key: "approved", text: "approved", tone: "accent" };
+  if (pr.reviewState === "review_required")
+    return { key: "review-pending", text: "review required", tone: "muted" };
+  return { key: "none", text: "no review yet", tone: "muted" };
+}
+
 /** Exactly one reason string per row, first match wins. */
 export function reasonFor(pr: DeckPR, tab?: string): string {
-  if (tab === "mine") return ownerPriority(pr).reason;
-  if (pr.reviewState === "changes_requested") return "changes requested";
-  if (failing(pr)) return "checks failing";
-  if (pr.isDraft && hasMergeConflicts(pr)) return "merge conflicts";
-  if (pr.reviewRequested) return "review requested";
-  if (pending(pr)) return "checks running";
-  if (pr.viewerReview === "approved") return "you approved";
-  if (pr.viewerReview === "changes_requested") return "you requested changes";
-  if (pr.reviewState === "approved") return "approved";
-  if (pr.reviewState === "review_required") return "review required";
-  return "no review yet";
+  return reasonStatusFor(pr, tab).text;
 }
 
 /** Waiting buckets are de-emphasised; drafts never are. */

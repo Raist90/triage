@@ -6,8 +6,11 @@ import {
   deckOrder,
   isDim,
   reasonFor,
+  reasonStatusFor,
   severityFor,
   type DeckPR,
+  type PRReasonKey,
+  type PRReasonTone,
 } from "./deck";
 
 const viewer = "viewer";
@@ -46,7 +49,7 @@ describe("bucketFor", () => {
       ownerSummary: { progress: { status: "absent" } },
     });
     expect(bucketFor(draft, "mine", viewer)).toBe("drafts");
-    expect(reasonFor(draft, "mine")).toBe("Merge conflicts · Needs first pass");
+    expect(reasonFor(draft, "mine")).toBe("Merge conflicts");
     expect(reasonFor(draft, "all")).toBe("merge conflicts");
     expect(severityFor(draft)).toBe("blocked");
 
@@ -56,7 +59,7 @@ describe("bucketFor", () => {
       mergeStateStatus: "clean" as const,
       reviewState: "none" as const,
     };
-    expect(reasonFor(clean, "mine")).toBe("Needs first pass");
+    expect(reasonFor(clean, "mine")).toBe("");
     expect(
       reasonFor(
         { ...clean, checkStatus: "pending", ownerSummary: undefined },
@@ -204,6 +207,114 @@ describe("severityFor / reasonFor / isDim", () => {
     );
     expect(reasonFor(pr(1, { viewerReview: "approved" }))).toBe("you approved");
     expect(reasonFor(pr(1))).toBe("review required");
+  });
+
+  test("reasonStatusFor carries the icon key and tone for every state", () => {
+    const mergeable = {
+      reviewState: "none" as const,
+      checkStatus: "success" as const,
+      mergeable: "mergeable" as const,
+      mergeStateStatus: "clean" as const,
+      ownerSummary: { progress: { status: "current" as const } },
+    };
+    const superseded = {
+      baseBranch: "main",
+      ownerSummary: {
+        progress: {
+          status: "superseded" as const,
+          checkpoint: {
+            headSHA: "old",
+            baseSHA: "",
+            baseBranch: "main",
+            reviewedAt: "2026-06-15T12:00:00Z",
+          },
+        },
+      },
+    };
+    const cases: Array<{
+      pr: DeckPR;
+      tab: string;
+      key: PRReasonKey;
+      tone: PRReasonTone;
+    }> = [
+      {
+        pr: pr(1, { ...mergeable, checkStatus: "failure" }),
+        tab: "mine",
+        key: "checks-failing",
+        tone: "danger",
+      },
+      {
+        pr: pr(1, { ...mergeable, mergeable: "conflicting" }),
+        tab: "mine",
+        key: "merge-conflict",
+        tone: "danger",
+      },
+      {
+        pr: pr(1, { ...mergeable, reviewState: "changes_requested" }),
+        tab: "mine",
+        key: "changes-requested",
+        tone: "danger",
+      },
+      {
+        pr: pr(1, { ...mergeable, checkStatus: "pending" }),
+        tab: "mine",
+        key: "checks-running",
+        tone: "warn",
+      },
+      {
+        pr: pr(1, superseded),
+        tab: "mine",
+        key: "new-push",
+        tone: "accent",
+      },
+      {
+        pr: pr(1, { ...superseded, baseBranch: "release" }),
+        tab: "mine",
+        key: "target-changed",
+        tone: "accent",
+      },
+      {
+        pr: pr(1, mergeable),
+        tab: "mine",
+        key: "ready",
+        tone: "accent",
+      },
+      {
+        pr: pr(1, { reviewState: "approved" }),
+        tab: "all",
+        key: "approved",
+        tone: "accent",
+      },
+      {
+        pr: pr(1, { ...mergeable, mergeStateStatus: "blocked" }),
+        tab: "mine",
+        key: "waiting",
+        tone: "muted",
+      },
+      {
+        pr: pr(1, { ownerSummary: { progress: { status: "absent" } } }),
+        tab: "mine",
+        key: "none",
+        tone: "muted",
+      },
+    ];
+    for (const item of cases) {
+      const reason = reasonStatusFor(item.pr, item.tab);
+      expect(reason.key).toBe(item.key);
+      expect(reason.tone).toBe(item.tone);
+    }
+    const none = reasonStatusFor(
+      pr(1, { ownerSummary: { progress: { status: "absent" } } }),
+      "mine",
+    );
+    expect(none.text).toBe("");
+  });
+
+  test("the first-pass bucket header reads Unreviewed", () => {
+    const first = pr(1, { ownerSummary: { progress: { status: "absent" } } });
+    const deck = buildDeck([first], "mine", viewer);
+    expect(deck.buckets[0].id).toBe("first-pass");
+    expect(deck.buckets[0].label).toBe("Unreviewed");
   });
 
   test("only waiting buckets dim, and drafts never do", () => {

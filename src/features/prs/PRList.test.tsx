@@ -103,9 +103,7 @@ describe("PRList", () => {
     );
     const row = await screen.findByRole("gridcell");
     expect(row.closest("section")?.textContent).toContain("Your drafts");
-    expect(
-      within(row).getByText("Merge conflicts · Needs first pass"),
-    ).toBeDefined();
+    expect(within(row).getByText("Merge conflicts")).toBeDefined();
   });
 
   test("shows incomplete My PRs coverage with no loaded rows", async () => {
@@ -532,25 +530,25 @@ describe("PRList linked groups", () => {
     );
   }
 
-  test("a collapsed group renders its anchor, pill and stacked edge", async () => {
+  test("a collapsed group renders its anchor, pill and minimal wrapper", async () => {
     mockList(linkedResponse());
     renderMine();
     await screen.findByRole("grid");
     const rows = screen.getAllByRole("gridcell");
     expect(rows).toHaveLength(1);
     expect(rows[0].textContent).toContain("Anchor change");
-    expect(rows[0].textContent).toContain("3 linked");
-    expect(rows[0].closest(".linked-frame-collapsed")).not.toBeNull();
-    expect(rows[0].querySelector("button")?.getAttribute("aria-expanded")).toBe(
-      "false",
-    );
+    expect(rows[0].closest(".linked-group")).not.toBeNull();
+    expect(rows[0].closest(".linked-group-open")).toBeNull();
     const toggle = within(rows[0]).getByRole("button", {
       name: "3 linked pull requests, collapsed",
     });
+    expect(toggle.textContent).toBe("3");
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(toggle.getAttribute("aria-controls")).toBeNull();
-    const bucket = rows[0].closest("section");
-    expect(within(bucket as HTMLElement).getByText("3")).toBeDefined();
+    expect(toggle.getAttribute("title")).toBe("Expand linked pull requests");
+    const bucket = rows[0].closest("section") as HTMLElement;
+    const header = within(bucket).getByRole("columnheader");
+    expect(within(header).getByText("3")).toBeDefined();
     expect(useUIStore.getState().selectedPR).toBeNull();
   });
 
@@ -562,13 +560,10 @@ describe("PRList linked groups", () => {
 
     const rows = screen.getAllByRole("gridcell");
     expect(rows).toHaveLength(3);
-    const frame = rows[0].closest(".linked-frame-expanded");
+    const frame = rows[0].closest<HTMLElement>(".linked-group-open");
     expect(frame).not.toBeNull();
     for (const child of rows.slice(1)) {
-      expect(child.classList.contains("linked-frame-child")).toBe(true);
-      expect(frame).toBe(
-        child.closest(".linked-frame-members")?.parentElement ?? null,
-      );
+      expect(child.closest(".linked-group-members")?.parentElement).toBe(frame);
     }
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringContaining("Anchor change"),
@@ -583,15 +578,15 @@ describe("PRList linked groups", () => {
     });
     const membersId = toggle.getAttribute("aria-controls");
     expect(membersId).toBeTruthy();
-    expect(document.getElementById(membersId ?? "")).toBe(
-      rows[1].closest(".linked-frame-members"),
+    expect(rows[1].closest(".linked-group-members")).toBe(
+      document.getElementById(membersId ?? ""),
     );
     expect(rows[1].getAttribute("aria-expanded")).toBeNull();
     expect(rows[2].getAttribute("aria-expanded")).toBeNull();
     expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
   });
 
-  test("linked rows keep their own reason, dimming and severity rail", async () => {
+  test("linked rows keep their own reason, dimming and status icon", async () => {
     const blockedParent = makePR({
       repo: "acme/api",
       number: 130,
@@ -630,23 +625,32 @@ describe("PRList linked groups", () => {
     expect(rows).toHaveLength(2);
     expect(rows[1].textContent).toContain("Blocked parent");
     expect(rows[1].textContent).toContain("Changes requested");
-    expect(rows[1].className).toContain("before:bg-danger");
     expect(rows[0].textContent).toContain("Waiting child");
     expect(rows[0].textContent).toContain("Checks running");
-    expect(rows[0].className).toContain("before:bg-line");
-    expect(rows[0].className).not.toContain("before:bg-danger");
+    for (const row of rows) {
+      expect(row.className).not.toContain("before:bg-");
+      expect(row.classList.contains("row-selected")).toBe(false);
+    }
+    expect(
+      within(rows[1]).getByTitle("Changes requested").querySelector("svg"),
+    ).not.toBeNull();
+    expect(
+      within(rows[0]).getByTitle("Checks running").querySelector("svg"),
+    ).not.toBeNull();
   });
 
   test("the pill toggles expansion without changing selection", async () => {
     mockList(linkedResponse());
     renderMine();
     await screen.findByRole("grid");
-    const pill = screen.getByText("3 linked");
+    const pill = screen.getByRole("button", { name: /linked pull requests/ });
     fireEvent.click(pill);
     expect(screen.getAllByRole("gridcell")).toHaveLength(3);
     expect(useUIStore.getState().selectedPR).toBeNull();
 
-    fireEvent.click(screen.getByText("3 linked"));
+    fireEvent.click(
+      screen.getByRole("button", { name: /linked pull requests/ }),
+    );
     expect(screen.getAllByRole("gridcell")).toHaveLength(1);
     expect(useUIStore.getState().selectedPR).toBeNull();
   });
@@ -659,7 +663,9 @@ describe("PRList linked groups", () => {
     fireEvent.click(screen.getByText("Child change"));
     expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
 
-    fireEvent.click(screen.getByText("3 linked"));
+    fireEvent.click(
+      screen.getByRole("button", { name: /linked pull requests/ }),
+    );
     expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
     expect(screen.getAllByRole("gridcell")).toHaveLength(1);
   });
@@ -722,7 +728,9 @@ describe("PRList linked groups", () => {
     mockList(linkedResponse());
     renderMine();
     await screen.findByRole("grid");
-    fireEvent.click(screen.getByText("3 linked"));
+    fireEvent.click(
+      screen.getByRole("button", { name: /linked pull requests/ }),
+    );
     expect(screen.getAllByRole("gridcell")).toHaveLength(3);
 
     const newTip = makePR({
@@ -737,9 +745,11 @@ describe("PRList linked groups", () => {
     await waitFor(() =>
       expect(screen.getAllByRole("gridcell")).toHaveLength(1),
     );
-    expect(screen.getAllByRole("gridcell")[0].textContent).toContain(
-      "2 linked",
-    );
+    expect(
+      within(screen.getAllByRole("gridcell")[0]).getByRole("button", {
+        name: "2 linked pull requests, collapsed",
+      }),
+    ).toBeDefined();
   });
 
   test("a selected middle member survives a membership refresh that re-anchors the group", async () => {
@@ -802,7 +812,11 @@ describe("PRList linked groups", () => {
     );
     const row = screen.getAllByRole("gridcell")[0];
     expect(row.textContent).toContain("Child change");
-    expect(row.textContent).toContain("2 linked");
+    expect(
+      within(row).getByRole("button", {
+        name: "2 linked pull requests, collapsed",
+      }),
+    ).toBeDefined();
     expect(row.getAttribute("aria-selected")).toBe("true");
     expect(row.querySelector("button")?.getAttribute("aria-expanded")).toBe(
       "false",
@@ -905,8 +919,12 @@ describe("PRList linked groups", () => {
     renderMine();
     await screen.findByRole("grid");
     // Collapse the full group, leaving a false override under its key.
-    fireEvent.click(screen.getByText("3 linked"));
-    fireEvent.click(screen.getByText("3 linked"));
+    fireEvent.click(
+      screen.getByRole("button", { name: /linked pull requests/ }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /linked pull requests/ }),
+    );
     expect(screen.getAllByRole("gridcell")).toHaveLength(1);
 
     fireEvent.keyDown(screen.getByRole("grid"), { key: "/" });
@@ -916,7 +934,9 @@ describe("PRList linked groups", () => {
       expect(screen.getAllByRole("gridcell")).toHaveLength(1),
     );
 
-    fireEvent.click(screen.getByText("2 linked"));
+    fireEvent.click(
+      screen.getByRole("button", { name: /linked pull requests/ }),
+    );
     fireEvent.click(screen.getByText("Sibling change"));
     expect(useUIStore.getState().selectedPR).toBe("acme/api#128");
 
@@ -1084,11 +1104,18 @@ describe("PRList linked groups", () => {
     renderMine();
     await screen.findByRole("grid");
     const [draftTip] = screen.getAllByRole("gridcell");
-    expect(within(draftTip).getByText("draft")).toBeDefined();
-    expect(within(draftTip).getByText("2 linked")).toBeDefined();
+    expect(
+      within(draftTip).getByTitle("Draft pull request").querySelector("svg"),
+    ).not.toBeNull();
+    expect(
+      within(draftTip).getByRole("button", {
+        name: "2 linked pull requests, collapsed",
+      }),
+    ).toBeDefined();
     const bucket = draftTip.closest("section") as HTMLElement;
     expect(within(bucket).getByText("Your drafts")).toBeDefined();
-    expect(within(bucket).getByText("2")).toBeDefined();
+    const header = within(bucket).getByRole("columnheader");
+    expect(within(header).getByText("2")).toBeDefined();
     fireEvent.click(
       within(draftTip).getByRole("button", {
         name: /linked pull requests/,
@@ -1096,8 +1123,21 @@ describe("PRList linked groups", () => {
     );
     const rows = within(bucket).getAllByRole("gridcell");
     expect(rows).toHaveLength(2);
-    expect(within(rows[1]).getByText("draft")).toBeDefined();
+    expect(draftTip.className).toContain("flex-wrap");
+    expect(rows[0].className).toContain("flex-wrap");
+    expect(rows[1].className).toContain("flex-wrap");
+    expect(rows[1].querySelector(".row-fill")).not.toBeNull();
+    expect(
+      within(rows[1]).getByTitle("Draft pull request").querySelector("svg"),
+    ).not.toBeNull();
     expect(rows[1].textContent).toContain("Child change");
+    const frame = rows[0].closest(".linked-group-open");
+    expect(frame?.getAttribute("data-draft")).toBe("true");
+    expect(
+      within(bucket).getByRole("button", {
+        name: "2 linked pull requests, expanded",
+      }).textContent,
+    ).toBe("2");
   });
 
   test("a selected anchor merging selects its standalone linked draft", async () => {
@@ -1107,7 +1147,11 @@ describe("PRList linked groups", () => {
     await screen.findByRole("grid");
     fireEvent.click(screen.getAllByRole("gridcell")[0]);
     expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
-    expect(screen.getAllByRole("gridcell")[1].textContent).toContain("draft");
+    expect(
+      screen
+        .getAllByRole("gridcell")[1]
+        .querySelector('[title="Draft pull request"]'),
+    ).not.toBeNull();
 
     mockList(linkedResponse([draft]));
     fireEvent.click(
@@ -1151,5 +1195,162 @@ describe("PRList linked groups", () => {
     );
     expect(rows[0].getAttribute("aria-selected")).toBe("true");
     expect(rows[1].textContent).toContain("Stack base change");
+  });
+
+  test("rows render PR number, status icon, diff stat and inset fill", async () => {
+    const failing = makePR({
+      repo: "acme/api",
+      number: 140,
+      title: "Failing row",
+      additions: 18,
+      deletions: 2,
+      changedFiles: 2,
+      updatedAt: "2026-06-15T12:00:00Z",
+      ...mergeable,
+      checkStatus: "failure",
+    });
+    mockList({
+      prs: [failing],
+      viewer: { login: "viewer", name: "Viewer" },
+      ownerSummaries: {
+        "acme/api#140": { progress: { status: "current" } },
+      },
+    });
+    renderMine();
+    const row = await screen.findByRole("gridcell");
+    expect(row.className).toContain("px-2");
+    expect(row.className).not.toContain("pl-3");
+    expect(row.className).not.toContain("row-selected");
+    expect(row.querySelector(".row-fill")).not.toBeNull();
+    expect(row.querySelector(".row-selected-rail")).toBeNull();
+    expect(row.querySelector(".linked-group")).toBeNull();
+
+    const mark = within(row).getByTitle("Ready for review");
+    expect(mark.className).toContain("text-accent");
+    expect(mark.querySelector("svg")).not.toBeNull();
+
+    const meta = within(row).getByText("#140").parentElement as HTMLElement;
+    expect(meta.children[0].textContent).toBe("#140");
+    const reason = within(meta).getByTitle("Checks failing");
+    expect(reason.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+    const diff = within(meta).getByTitle("2 files changed · +18 −2");
+    expect(diff.textContent).toBe("+18−2");
+  });
+
+  test("grouped rows place the diff stat before the group pill", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    const row = await screen.findByRole("gridcell");
+    const meta = within(row).getByText("#130").parentElement as HTMLElement;
+    const toggle = within(row).getByRole("button", {
+      name: /linked pull requests/,
+    });
+    expect(meta.lastElementChild).toBe(toggle);
+    expect(meta.children[meta.children.length - 2].getAttribute("title")).toBe(
+      "2 files changed · +12 −4",
+    );
+  });
+
+  test("selected and focused rows share inset fill with accent title and no rails", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    await screen.findByRole("grid");
+    const listbox = screen.getByRole("grid");
+    fireEvent.keyDown(listbox, { key: "j" });
+    const cursorRow = screen
+      .getAllByRole("gridcell")
+      .find((row) => row.id === listbox.getAttribute("aria-activedescendant"));
+    expect(cursorRow?.querySelector(".row-fill")?.className).toContain(
+      "bg-surface/70",
+    );
+
+    fireEvent.click(screen.getAllByRole("gridcell")[0]);
+    const selected = screen.getAllByRole("gridcell")[0];
+    expect(selected.getAttribute("aria-selected")).toBe("true");
+    expect(selected.className).not.toContain("row-selected");
+    expect(selected.querySelector(".row-fill")?.className).toContain(
+      "bg-surface/70",
+    );
+    expect(selected.querySelector(".row-fill")?.className).toBe(
+      cursorRow?.querySelector(".row-fill")?.className,
+    );
+    expect(within(selected).getByText("Anchor change").className).toContain(
+      "text-accent",
+    );
+    for (const row of screen.getAllByRole("gridcell")) {
+      expect(row.className).not.toContain("before:bg-");
+      expect(row.className).not.toContain("row-selected-rail");
+    }
+  });
+
+  test("the initial state shows a blank reason and Unreviewed bucket header", async () => {
+    const first = makePR({
+      repo: "acme/api",
+      number: 150,
+      title: "Initial state row",
+      updatedAt: "2026-06-15T12:00:00Z",
+      ...mergeable,
+    });
+    mockList({
+      prs: [first],
+      viewer: { login: "viewer", name: "Viewer" },
+      ownerSummaries: {
+        "acme/api#150": { progress: { status: "absent" } },
+      },
+    });
+    renderMine();
+    const row = await screen.findByRole("gridcell");
+    expect(screen.getByText("Unreviewed")).toBeDefined();
+    expect(row.textContent).not.toContain("Needs first pass");
+    const meta = within(row).getByText("#150").parentElement as HTMLElement;
+    expect(meta.children[0].textContent).toBe("#150");
+    expect(meta.querySelector("svg")).toBeNull();
+    expect(meta.children[1].className).toContain("flex-1");
+  });
+
+  test("ready rows and drafts use the GitHub mark instead of a draft badge", async () => {
+    const draft = makePR({
+      repo: "acme/api",
+      number: 160,
+      title: "Draft row",
+      isDraft: true,
+      updatedAt: "2026-06-15T12:00:00Z",
+    });
+    const ready = makePR({
+      repo: "acme/api",
+      number: 161,
+      title: "Ready row",
+      isDraft: false,
+      updatedAt: "2026-06-15T11:00:00Z",
+      ...mergeable,
+    });
+    mockList({
+      prs: [draft, ready],
+      viewer: { login: "viewer", name: "Viewer" },
+      ownerSummaries: {
+        "acme/api#160": { progress: { status: "current" } },
+        "acme/api#161": { progress: { status: "current" } },
+      },
+    });
+    renderMine();
+    const rows = await screen.findAllByRole("gridcell");
+    const draftRow = rows.find((row) =>
+      row.textContent?.includes("Draft row"),
+    ) as HTMLElement;
+    const readyRow = rows.find((row) =>
+      row.textContent?.includes("Ready row"),
+    ) as HTMLElement;
+    expect(within(draftRow).queryByText("draft")).toBeNull();
+    const draftMark = within(draftRow).getByTitle("Draft pull request");
+    expect(draftMark.className).toContain("text-fg-faint");
+    expect(
+      draftMark.querySelector(".lucide-git-pull-request-draft"),
+    ).not.toBeNull();
+    const readyMark = within(readyRow).getByTitle("Ready for review");
+    expect(readyMark.className).toContain("text-accent");
+    expect(readyMark.querySelector(".lucide-git-pull-request")).not.toBeNull();
+    const draftMeta = within(draftRow).getByText("#160")
+      .parentElement as HTMLElement;
+    expect(draftMeta.children[0].textContent).toBe("#160");
   });
 });
