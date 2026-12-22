@@ -1,20 +1,23 @@
-import { ChevronDown, Layers } from "lucide-react";
-import { PillToggle } from "../../components/ui";
+import { GitPullRequest, GitPullRequestDraft } from "lucide-react";
 import { cx } from "../../lib/cx";
 import { formatRelative } from "../../lib/time";
-import {
-  isDim,
-  reasonFor,
-  severityFor,
-  type DeckBucketID,
-  type DeckPR,
-} from "./deck";
+import { isDim, reasonStatusFor, type DeckBucketID, type DeckPR } from "./deck";
+import { GroupToggle } from "./GroupToggle";
+import { StatusReason } from "./StatusReason";
 
-const RAIL: Record<string, string> = {
-  blocked: "before:bg-danger",
-  warn: "before:bg-fg-muted",
-  wait: "before:bg-line-strong",
-};
+function DiffStat({ pr }: { pr: DeckPR }) {
+  if (pr.additions + pr.deletions === 0) return null;
+  const files = `${pr.changedFiles} file${pr.changedFiles === 1 ? "" : "s"}`;
+  return (
+    <span
+      className="inline-flex shrink-0 items-center gap-1 font-mono text-micro whitespace-nowrap tabular-nums"
+      title={`${files} changed · +${pr.additions} −${pr.deletions}`}
+    >
+      <span className="text-accent">+{pr.additions}</span>
+      <span className="text-danger">−{pr.deletions}</span>
+    </span>
+  );
+}
 
 export function DeckRow({
   pr,
@@ -25,7 +28,6 @@ export function DeckRow({
   bucket,
   showRepo,
   group,
-  child = false,
   onClick,
 }: {
   pr: DeckPR;
@@ -45,6 +47,8 @@ export function DeckRow({
   onClick: () => void;
 }) {
   const dim = !selected && isDim(pr, tab, bucket);
+  const reason = reasonStatusFor(pr, tab);
+  const activeFill = selected || cursor;
 
   return (
     <div role="row">
@@ -54,83 +58,66 @@ export function DeckRow({
         aria-selected={selected}
         onClick={onClick}
         className={cx(
-          "group relative grid h-13 w-full cursor-default grid-cols-[minmax(0,1fr)_auto] content-center gap-x-3 gap-y-1 rounded-sm pr-2 text-left transition-colors duration-120",
-          child ? "linked-frame-child pl-6" : "pl-3",
-          "before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full",
-          selected
-            ? "row-selected"
-            : cx(
-                "hover:bg-surface/70 hover:before:w-[3px]",
-                dim
-                  ? "before:bg-line"
-                  : RAIL[bucket === "blocked" ? "blocked" : severityFor(pr)],
-                cursor && "bg-surface/70 before:w-[3px]",
-              ),
+          "group relative grid h-13 w-full cursor-default grid-cols-[minmax(0,1fr)_auto] content-center gap-x-3 gap-y-1 rounded-sm px-2 text-left transition-colors duration-120",
         )}
       >
         <span
+          aria-hidden="true"
           className={cx(
-            "min-w-0 truncate text-ui transition-colors duration-120",
-            dim ? "font-normal text-fg-body" : "font-medium text-fg",
-            !selected &&
-              "group-hover:text-[color-mix(in_oklab,var(--color-fg)_92%,var(--color-accent))]",
+            "row-fill group-hover:bg-surface/70",
+            activeFill && "bg-surface/70",
+          )}
+        />
+        <span
+          className={cx(
+            "relative z-1 min-w-0 truncate text-ui transition-colors duration-120",
+            selected
+              ? "font-medium text-accent"
+              : dim
+                ? "font-normal text-fg-body"
+                : "font-medium text-fg group-hover:text-[color-mix(in_oklab,var(--color-fg)_92%,var(--color-accent))]",
           )}
         >
-          {pr.isDraft ? (
-            <span className="mr-2 rounded-sm border border-line px-1 font-mono text-micro text-fg-faint">
-              draft
-            </span>
-          ) : null}
+          <span
+            title={pr.isDraft ? "Draft pull request" : "Ready for review"}
+            className={cx(
+              "mr-1.5 inline-flex shrink-0 items-center align-[-2px]",
+              pr.isDraft ? "text-fg-faint" : "text-accent",
+            )}
+          >
+            {pr.isDraft ? (
+              <GitPullRequestDraft className="size-3" aria-hidden />
+            ) : (
+              <GitPullRequest className="size-3" aria-hidden />
+            )}
+          </span>
           {pr.title}
         </span>
-        <span className="self-center font-mono text-micro whitespace-nowrap text-fg-faint tabular-nums">
+        <span className="relative z-1 self-center font-mono text-micro whitespace-nowrap text-fg-faint tabular-nums">
           {formatRelative(pr.updatedAt)}
         </span>
-        <span className="col-span-2 flex min-w-0 items-center gap-2 text-meta">
+        <span className="relative z-1 col-span-2 flex min-w-0 items-center gap-2 text-meta">
+          <span className="shrink-0 font-mono text-fg-faint tabular-nums">
+            #{pr.number}
+          </span>
+          {reason.text ? (
+            <StatusReason reason={reason} />
+          ) : (
+            <span className="flex-1" />
+          )}
           {showRepo ? (
-            <span className="max-w-30 truncate font-mono text-fg-faint">
+            <span className="max-w-30 shrink-0 truncate font-mono text-fg-faint">
               {pr.repo}
             </span>
           ) : null}
-          <span className="font-mono text-fg-faint tabular-nums">
-            #{pr.number}
-          </span>
-          <span
-            title={reasonFor(pr, tab)}
-            className={cx(
-              "min-w-0 truncate",
-              bucket === "re-review" ? "text-accent" : "text-fg-muted",
-            )}
-          >
-            {reasonFor(pr, tab)}
-          </span>
+          <DiffStat pr={pr} />
           {group ? (
-            <PillToggle
-              onClick={(event) => {
-                event.stopPropagation();
-                group.onToggle();
-              }}
-              aria-expanded={group.expanded}
-              aria-controls={group.expanded ? `${optionId}-members` : undefined}
-              aria-label={`${group.count} linked pull requests, ${
-                group.expanded ? "expanded" : "collapsed"
-              }`}
-              title={
-                group.expanded
-                  ? "Collapse linked pull requests"
-                  : "Expand linked pull requests"
-              }
-            >
-              <Layers className="size-3 text-accent" aria-hidden />
-              <span>{group.count} linked</span>
-              <ChevronDown
-                className={cx(
-                  "size-3 text-fg-muted transition-transform",
-                  group.expanded && "rotate-180",
-                )}
-                aria-hidden
-              />
-            </PillToggle>
+            <GroupToggle
+              optionId={optionId}
+              count={group.count}
+              expanded={group.expanded}
+              onToggle={group.onToggle}
+            />
           ) : null}
         </span>
       </div>

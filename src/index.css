@@ -370,80 +370,67 @@
   );
 }
 
-/* Linked PR group frame: the accent frame treatment from the linked-Deck
-   mock. A collapsed anchor gets a stacked-card edge; an expanded group shares
-   one border while children hang from a thin connector spine. */
-@utility linked-frame-collapsed {
-  position: relative;
-  padding-bottom: 3px;
-  &::after {
-    content: "";
-    position: absolute;
-    right: 10px;
-    bottom: 0;
-    left: 10px;
-    height: 5px;
-    border: 1px solid
-      color-mix(in oklab, var(--color-accent) 14%, var(--color-line-strong));
-    border-top: 0;
-    border-radius: 0 0 var(--radius-sm) var(--radius-sm);
-    background: color-mix(in oklab, var(--color-surface) 70%, transparent);
-    pointer-events: none;
-  }
+/* Row fill layer: one flat hover, cursor and selected surface inset 4px from
+   the row's top and bottom so adjacent fills never touch. Row content sits at
+   z-index 1 and linked-group nodes at 2. */
+@utility row-fill {
+  position: absolute;
+  top: 4px;
+  right: 0;
+  bottom: 4px;
+  left: 0;
+  z-index: 0;
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+  transition: background-color 120ms;
 }
 
-@utility linked-frame-expanded {
+/* Minimal linked PR groups: no card chrome. Member rows indent into a short
+   gutter rail with one hollow node per row. */
+@utility linked-group {
   position: relative;
-  margin: 2px 0 6px;
-  overflow: hidden;
-  border: 1px solid
-    color-mix(in oklab, var(--color-accent) 30%, var(--color-line-strong));
-  border-radius: var(--radius-md);
-  background: color-mix(in oklab, var(--color-surface) 36%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-accent) 6%, transparent);
+}
+
+@utility linked-group-open {
+  position: relative;
   & [role="gridcell"] {
-    border-radius: 0;
+    padding-left: 16px;
+    border-radius: var(--radius-sm);
   }
-}
-
-@utility linked-frame-members {
-  position: relative;
   &::before {
     content: "";
     position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 14px;
+    top: 17px;
+    bottom: 35px;
+    left: 6px;
+    z-index: 1;
     width: 1px;
-    background: color-mix(
-      in oklab,
-      var(--color-accent) 24%,
-      var(--color-line-strong)
-    );
+    background: color-mix(in oklab, var(--color-line-strong) 45%, transparent);
     pointer-events: none;
+  }
+  &[data-draft="true"]::before {
+    bottom: 37px;
+  }
+  & [role="gridcell"]::after {
+    content: "";
+    position: absolute;
+    top: 14px;
+    left: 3px;
+    z-index: 2;
+    width: 6px;
+    height: 6px;
+    border: 1.5px solid
+      color-mix(in oklab, var(--color-line-strong) 65%, var(--color-line));
+    border-radius: 999px;
+    background: var(--color-surface);
+    pointer-events: none;
+  }
+  & [role="gridcell"][aria-selected="true"]::after {
+    border-color: var(--color-accent);
+    background: var(--color-accent);
   }
 }
 
-@utility linked-frame-child {
-  border-top: 1px solid var(--color-line);
-  &::after {
-    content: "";
-    position: absolute;
-    top: 19px;
-    left: 11.5px;
-    width: 5px;
-    height: 5px;
-    border-radius: 999px;
-    background: color-mix(
-      in oklab,
-      var(--color-accent) 55%,
-      var(--color-line-strong)
-    );
-    box-shadow: 0 0 0 2px
-      color-mix(in oklab, var(--color-surface) 80%, transparent);
-    pointer-events: none;
-  }
-  &[aria-selected="true"]::after {
-    background: var(--color-accent);
-  }
+@utility linked-group-members {
+  position: relative;
 }
