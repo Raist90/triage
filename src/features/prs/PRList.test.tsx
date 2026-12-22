@@ -535,10 +535,15 @@ describe("PRList linked groups", () => {
     localStorage.setItem(key, "false");
     try {
       const blockedBase = { ...base, checkStatus: "failure" as const };
-      mockList(linkedResponse([tip, middle, blockedBase]));
-      const list = renderMine();
+      const refreshed = linkedResponse([middle, blockedBase]);
+      const client = createTestQueryClient();
+      const queryKey = ["prs", null, "mine"];
+      client.setQueryData(queryKey, linkedResponse([tip, middle, blockedBase]));
+      const list = renderWithQuery(
+        <PRList tabID="mine" tabLabel="My PRs" repo={null} />,
+        { client },
+      );
 
-      await screen.findByRole("grid");
       expect(screen.getAllByRole("gridcell")).toHaveLength(3);
       expect(screen.getAllByRole("gridcell")[0].textContent).toContain(
         base.title,
@@ -549,20 +554,26 @@ describe("PRList linked groups", () => {
 
       fireEvent.click(screen.getByText(tip.title));
       expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
-      mockList(linkedResponse([middle, blockedBase]));
+      mockList(refreshed);
       fireEvent.click(
         screen.getByRole("button", { name: "Refresh from GitHub" }),
       );
-      await waitFor(() => expect(screen.queryByText(tip.title)).toBeNull());
+      await waitFor(() =>
+        expect(screen.queryAllByText(tip.title)).toHaveLength(0),
+      );
       expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
       list.unmount();
 
       localStorage.setItem(key, "true");
       useUIStore.setState({ selectedPR: null, detailOpen: false });
-      renderMine();
-      await screen.findByRole("button", {
-        name: "2 linked pull requests, collapsed",
+      renderWithQuery(<PRList tabID="mine" tabLabel="My PRs" repo={null} />, {
+        client,
       });
+      expect(
+        screen.getByRole("button", {
+          name: "2 linked pull requests, collapsed",
+        }),
+      ).toBeDefined();
       expect(screen.getAllByRole("gridcell")).toHaveLength(1);
     } finally {
       localStorage.removeItem(key);
