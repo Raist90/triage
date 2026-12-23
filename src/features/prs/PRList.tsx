@@ -186,27 +186,6 @@ export function PRList({
     }
   }
 
-  const listProps = {
-    query,
-    listRef,
-    deck,
-    prsCount: prs.length,
-    visibleCount: visible.length,
-    filters,
-    isLoading,
-    tabID,
-    tabLabel,
-    repo,
-    selectedPR,
-    onPick: pickPR,
-    onRetry: () => void query.refetch(),
-    onClearFilters: clearAllFilters,
-    onOpenSearch: openSearch,
-    onToggleFilters: toggleFilters,
-    onCloseFilters: closeFilters,
-    onClearSelection: () => selectPR(null),
-  };
-
   return (
     <div className="flex h-full flex-col">
       <PRListToolbar
@@ -254,7 +233,24 @@ export function PRList({
         {({ collapsed, onToggleBucket }) =>
           tabID === "mine" && linkedPRs ? (
             <LinkedPRListBody
-              {...listProps}
+              query={query}
+              listRef={listRef}
+              deck={deck}
+              prsCount={prs.length}
+              visibleCount={visible.length}
+              filters={filters}
+              isLoading={isLoading}
+              tabID={tabID}
+              tabLabel={tabLabel}
+              repo={repo}
+              selectedPR={selectedPR}
+              onPick={pickPR}
+              onRetry={() => void query.refetch()}
+              onClearFilters={clearAllFilters}
+              onOpenSearch={openSearch}
+              onToggleFilters={toggleFilters}
+              onCloseFilters={closeFilters}
+              onClearSelection={() => selectPR(null)}
               collapsed={collapsed}
               onToggleBucket={onToggleBucket}
               viewer={viewer}
@@ -262,7 +258,24 @@ export function PRList({
             />
           ) : (
             <PRListBody
-              {...listProps}
+              query={query}
+              listRef={listRef}
+              deck={deck}
+              prsCount={prs.length}
+              visibleCount={visible.length}
+              filters={filters}
+              isLoading={isLoading}
+              tabID={tabID}
+              tabLabel={tabLabel}
+              repo={repo}
+              selectedPR={selectedPR}
+              onPick={pickPR}
+              onRetry={() => void query.refetch()}
+              onClearFilters={clearAllFilters}
+              onOpenSearch={openSearch}
+              onToggleFilters={toggleFilters}
+              onCloseFilters={closeFilters}
+              onClearSelection={() => selectPR(null)}
               collapsed={collapsed}
               onToggleBucket={onToggleBucket}
             />
