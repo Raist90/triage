@@ -185,7 +185,8 @@ export function SettingsDialog({ open, config, onClose }: SettingsDialogProps) {
               Linked PRs in My PRs
             </label>
             <p id="linked-prs-scope" className="mt-2 text-meta text-fg-muted">
-              Takes effect on the next tab or repo switch.
+              Shows the → #N target label in My PRs. Takes effect on the next
+              tab or repo switch.
             </p>
           </section>
 

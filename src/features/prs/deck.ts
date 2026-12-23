@@ -74,7 +74,7 @@ type DeckBucket<Item> = {
   label: string;
   /** Top-level entries in this bucket, already ordered. */
   items: Item[];
-  /** Number of matching PRs in the bucket, including group members. */
+  /** Number of matching PRs in the bucket. */
   count: number;
 };
 

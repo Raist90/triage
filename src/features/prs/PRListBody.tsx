@@ -1,12 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
-import {
-  Fragment,
-  useCallback,
-  useEffect,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { useEffect, useMemo, type ReactNode, type RefObject } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
 import { Button, MicroLabel } from "../../components/ui";
@@ -18,13 +12,8 @@ import { useUIStore, type PRFilters } from "../../stores/ui";
 import { DeckRow } from "./DeckRow";
 import { DraftRow } from "./DraftRow";
 import { prKey, type Deck, type DeckBucketID } from "./deck";
-import {
-  optionID,
-  standaloneEntry,
-  type DeckEntry,
-  type DeckRowEntry,
-} from "./deckPresentation";
-import { useLinkedDeckPresentation } from "./linked/useLinkedDeckPresentation";
+import { optionID, type DeckRowEntry } from "./deckPresentation";
+import { linkedTargets } from "./linked/prLinks";
 import { usePRListCursor } from "./usePRListCursor";
 
 /**
@@ -43,9 +32,7 @@ export function PRListBody({
   tabLabel,
   repo,
   selectedPR,
-  showLinkedGroups,
-  viewer,
-  onReanchorSelection,
+  showLinkedTargets,
   collapsed,
   onToggleBucket,
   onPick,
@@ -68,9 +55,7 @@ export function PRListBody({
   tabLabel: string;
   repo: string | null;
   selectedPR: string | null;
-  showLinkedGroups: boolean;
-  viewer: string;
-  onReanchorSelection: (pr: PR | null) => void;
+  showLinkedTargets: boolean;
   collapsed: Partial<Record<DeckBucketID, boolean>>;
   onToggleBucket: (id: DeckBucketID) => void;
   onPick: (pr: PR) => void;
@@ -84,41 +69,29 @@ export function PRListBody({
   const scrollEdges = useScrollEdges(listRef);
   const live = !isLoading && !query.isError && visibleCount > 0;
 
-  const linkedPresentation = useLinkedDeckPresentation({
-    enabled: showLinkedGroups,
-    flatDeck: deck,
-    data: query.data,
-    canReanchor: !isLoading && !query.isError,
-    visibleCount,
-    tabID,
-    viewer,
-    selectedPR,
-    collapsed,
-    onReanchorSelection,
-  });
+  const targets = useMemo(() => {
+    if (!showLinkedTargets) return undefined;
+    const visiblePRs = deck.buckets.flatMap((bucket) =>
+      bucket.items.map(({ pr }) => pr),
+    );
+    return linkedTargets(visiblePRs);
+  }, [deck, showLinkedTargets]);
 
-  const buckets =
-    linkedPresentation?.buckets ??
-    deck.buckets.map((bucket) => ({
-      ...bucket,
-      items: bucket.items.map(({ pr }) => standaloneEntry(pr, bucket.id)),
-    }));
+  const buckets = deck.buckets.map((bucket) => ({
+    ...bucket,
+    items: bucket.items.map(({ pr }): DeckRowEntry => ({
+      pr,
+      bucket: bucket.id,
+      useDraftRow: bucket.id === "drafts",
+      targets: targets?.get(prKey(pr)),
+    })),
+  }));
   const rows = live
-    ? buckets.flatMap((bucket) =>
-        collapsed[bucket.id] ? [] : bucket.items.flatMap((item) => item.rows),
-      )
+    ? buckets.flatMap((bucket) => (collapsed[bucket.id] ? [] : bucket.items))
     : [];
   const keys = rows.map((row) => prKey(row.pr));
   const isGrid = keys.length > 0;
   const byKey = new Map(rows.map((row) => [prKey(row.pr), row]));
-
-  const openRow = useCallback(
-    (row: DeckRowEntry) => {
-      row.onOpen?.();
-      onPick(row.pr);
-    },
-    [onPick],
-  );
 
   const { cursorKey, handleKeyDown } = usePRListCursor({
     keys,
@@ -127,12 +100,8 @@ export function PRListBody({
     optionID,
     onOpen: (key) => {
       const row = byKey.get(key);
-      if (row) openRow(row);
+      if (row) onPick(row.pr);
     },
-    canExpand: (key) => !!byKey.get(key)?.onExpand,
-    onExpand: (key) => byKey.get(key)?.onExpand?.(),
-    canCollapse: (key) => !!byKey.get(key)?.onCollapse,
-    onCollapse: (key) => byKey.get(key)?.onCollapse?.(),
     onSearch: onOpenSearch,
     onToggleFilters,
     onDismiss: () => {
@@ -160,8 +129,8 @@ export function PRListBody({
           selected={selectedPR === key}
           tab={tabID}
           showRepo={repo === null}
-          accessory={row.accessory}
-          onPick={() => openRow(row)}
+          targets={row.targets}
+          onPick={() => onPick(row.pr)}
         />
       );
     }
@@ -175,8 +144,8 @@ export function PRListBody({
         tab={tabID}
         bucket={row.bucket}
         showRepo={repo === null}
-        accessory={row.accessory}
-        onClick={() => openRow(row)}
+        targets={row.targets}
+        onClick={() => onPick(row.pr)}
       />
     );
   }
@@ -249,7 +218,7 @@ function PRListBucket({
   onToggle,
   renderRow,
 }: {
-  bucket: Deck<DeckEntry>["buckets"][number];
+  bucket: Deck<DeckRowEntry>["buckets"][number];
   isCollapsed: boolean;
   isGrid: boolean;
   onToggle: () => void;
@@ -284,15 +253,7 @@ function PRListBucket({
       </div>
 
       {isCollapsed ? null : (
-        <div className="flex flex-col">
-          {bucket.items.map((item) =>
-            item.render ? (
-              <Fragment key={item.key}>{item.render(renderRow)}</Fragment>
-            ) : (
-              item.rows.map(renderRow)
-            ),
-          )}
-        </div>
+        <div className="flex flex-col">{bucket.items.map(renderRow)}</div>
       )}
     </section>
   );

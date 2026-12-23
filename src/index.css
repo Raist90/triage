@@ -372,7 +372,7 @@
 
 /* Row fill layer: one flat hover, cursor and selected surface inset 4px from
    the row's top and bottom so adjacent fills never touch. Row content sits at
-   z-index 1 and linked-group nodes at 2. */
+   z-index 1. */
 @utility row-fill {
   position: absolute;
   top: 4px;
@@ -383,54 +383,4 @@
   border-radius: var(--radius-sm);
   pointer-events: none;
   transition: background-color 120ms;
-}
-
-/* Minimal linked PR groups: no card chrome. Member rows indent into a short
-   gutter rail with one hollow node per row. */
-@utility linked-group {
-  position: relative;
-}
-
-@utility linked-group-open {
-  position: relative;
-  & [role="gridcell"] {
-    padding-left: 16px;
-    border-radius: var(--radius-sm);
-  }
-  &::before {
-    content: "";
-    position: absolute;
-    top: 17px;
-    bottom: 35px;
-    left: 6px;
-    z-index: 1;
-    width: 1px;
-    background: color-mix(in oklab, var(--color-line-strong) 45%, transparent);
-    pointer-events: none;
-  }
-  &[data-draft="true"]::before {
-    bottom: 37px;
-  }
-  & [role="gridcell"]::after {
-    content: "";
-    position: absolute;
-    top: 14px;
-    left: 3px;
-    z-index: 2;
-    width: 6px;
-    height: 6px;
-    border: 1.5px solid
-      color-mix(in oklab, var(--color-line-strong) 65%, var(--color-line));
-    border-radius: 999px;
-    background: var(--color-surface);
-    pointer-events: none;
-  }
-  & [role="gridcell"][aria-selected="true"]::after {
-    border-color: var(--color-accent);
-    background: var(--color-accent);
-  }
-}
-
-@utility linked-group-members {
-  position: relative;
 }

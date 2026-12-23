@@ -81,7 +81,7 @@ export function PRList({
   const clearPRFilters = useUIStore((state) => state.clearPRFilters);
 
   const visible = useMemo(() => filterPRs(prs, filters), [prs, filters]);
-  // The key resets the body's cursor and group expansion on a scope change.
+  // The key resets the body's cursor on a scope change.
   const scopeKey = `${tabID}:${repo ?? ""}`;
   const [bucketScope, setBucketScope] = useState(scopeKey);
   const [collapsed, setCollapsed] = useState<
@@ -135,8 +135,8 @@ export function PRList({
       : null;
 
   const pickPR = useCallback(
-    (pr: PR, preserveDetail = false) => {
-      selectPR(prKey(pr), preserveDetail);
+    (pr: PR) => {
+      selectPR(prKey(pr));
       // A row click opens the document with Context collapsed. Clearing any open
       // Context from the same PR is the remount's job.
       setDetailIntent({ prKey: prKey(pr), token: Date.now() });
@@ -145,14 +145,6 @@ export function PRList({
       void syncPRHead(queryClient, pr).catch(() => {});
     },
     [queryClient, selectPR, setDetailIntent],
-  );
-
-  const reanchorSelection = useCallback(
-    (pr: PR | null) => {
-      if (pr) pickPR(pr, true);
-      else selectPR(null);
-    },
-    [pickPR, selectPR],
   );
 
   function clearAllFilters() {
@@ -260,9 +252,7 @@ export function PRList({
         onClearSelection={() => selectPR(null)}
         collapsed={collapsed}
         onToggleBucket={onToggleBucket}
-        showLinkedGroups={tabID === "mine" && linkedPRs}
-        viewer={viewer}
-        onReanchorSelection={reanchorSelection}
+        showLinkedTargets={tabID === "mine" && linkedPRs}
       />
 
       <div className="flex h-11 shrink-0 items-center justify-between border-t border-line px-3 font-mono text-micro text-fg-faint">

@@ -50,7 +50,9 @@ describe("SettingsDialog", () => {
       );
       expect(
         screen
-          .getByText("Takes effect on the next tab or repo switch.")
+          .getByText(
+            "Shows the → #N target label in My PRs. Takes effect on the next tab or repo switch.",
+          )
           .getAttribute("id"),
       ).toBe("linked-prs-scope");
       fireEvent.click(checkbox);

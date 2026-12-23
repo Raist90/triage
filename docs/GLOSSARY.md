@@ -20,11 +20,8 @@ skill.
 - **Context**: stored context entries, or the PR body when none exist, shown in
   the Context row.
 - **Linked PRs**: open PRs in My PRs connected by a same-repo parent-branch
-  pair. Connected rows fold into one linked PR group; the **anchor** is the
-  stack tip (the member with no linked child) and sits in the group's bucket
-  with a member-count pill. The group sits in the bucket of its highest-priority
-  member in Deck order; other members keep their own reason, dimming and
-  severity rail.
+  pair. Each PR stays in its own bucket. When a PR targets another visible
+  row’s branch, its meta line shows `→ #<number>`.
 
 ## Review
 
