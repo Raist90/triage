@@ -3,13 +3,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import {
-  useCallback,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentProps,
-} from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { describeError, getPRs } from "../../lib/api";
 import { useLiveRefresh } from "../../lib/liveRefresh";
 import { refreshOpenPR, syncPRHead } from "../../lib/prRefresh";
@@ -192,6 +186,27 @@ export function PRList({
     }
   }
 
+  const listProps = {
+    query,
+    listRef,
+    deck,
+    prsCount: prs.length,
+    visibleCount: visible.length,
+    filters,
+    isLoading,
+    tabID,
+    tabLabel,
+    repo,
+    selectedPR,
+    onPick: pickPR,
+    onRetry: () => void query.refetch(),
+    onClearFilters: clearAllFilters,
+    onOpenSearch: openSearch,
+    onToggleFilters: toggleFilters,
+    onCloseFilters: closeFilters,
+    onClearSelection: () => selectPR(null),
+  };
+
   return (
     <div className="flex h-full flex-col">
       <PRListToolbar
@@ -235,30 +250,25 @@ export function PRList({
         </p>
       ) : null}
 
-      <PRListDeck
-        key={scopeKey}
-        linkedPRs={linkedPRs}
-        query={query}
-        listRef={listRef}
-        deck={deck}
-        prsCount={prs.length}
-        visibleCount={visible.length}
-        filters={filters}
-        isLoading={isLoading}
-        tabID={tabID}
-        tabLabel={tabLabel}
-        repo={repo}
-        viewer={viewer}
-        selectedPR={selectedPR}
-        onPick={pickPR}
-        onReanchorSelection={reanchorSelection}
-        onRetry={() => void query.refetch()}
-        onClearFilters={clearAllFilters}
-        onOpenSearch={openSearch}
-        onToggleFilters={toggleFilters}
-        onCloseFilters={closeFilters}
-        onClearSelection={() => selectPR(null)}
-      />
+      <PRListDeck key={scopeKey}>
+        {({ collapsed, onToggleBucket }) =>
+          tabID === "mine" && linkedPRs ? (
+            <LinkedPRListBody
+              {...listProps}
+              collapsed={collapsed}
+              onToggleBucket={onToggleBucket}
+              viewer={viewer}
+              onReanchorSelection={reanchorSelection}
+            />
+          ) : (
+            <PRListBody
+              {...listProps}
+              collapsed={collapsed}
+              onToggleBucket={onToggleBucket}
+            />
+          )
+        }
+      </PRListDeck>
 
       <div className="flex h-11 shrink-0 items-center justify-between border-t border-line px-3 font-mono text-micro text-fg-faint">
         <span className="tabular-nums">
@@ -275,34 +285,19 @@ export function PRList({
 }
 
 function PRListDeck({
-  linkedPRs,
-  viewer,
-  onReanchorSelection,
-  ...props
-}: Omit<
-  ComponentProps<typeof PRListBody>,
-  "collapsed" | "onToggleBucket" | "presentation"
-> & {
-  linkedPRs: boolean;
-  viewer: string;
-  onReanchorSelection: (pr: PR | null) => void;
+  children,
+}: {
+  children: (controls: {
+    collapsed: Partial<Record<DeckBucketID, boolean>>;
+    onToggleBucket: (id: DeckBucketID) => void;
+  }) => ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState<
     Partial<Record<DeckBucketID, boolean>>
   >({});
-  const toggleBucket = useCallback((id: DeckBucketID) => {
+  const onToggleBucket = useCallback((id: DeckBucketID) => {
     setCollapsed((current) => ({ ...current, [id]: !current[id] }));
   }, []);
-  const bodyProps = { ...props, collapsed, onToggleBucket: toggleBucket };
 
-  if (props.tabID === "mine" && linkedPRs) {
-    return (
-      <LinkedPRListBody
-        {...bodyProps}
-        viewer={viewer}
-        onReanchorSelection={onReanchorSelection}
-      />
-    );
-  }
-  return <PRListBody {...bodyProps} />;
+  return children({ collapsed, onToggleBucket });
 }
