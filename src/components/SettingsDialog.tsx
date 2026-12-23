@@ -180,12 +180,12 @@ export function SettingsDialog({ open, config, onClose }: SettingsDialogProps) {
                     setError("Couldn’t save the Linked PRs setting.");
                   }
                 }}
-                aria-describedby="linked-prs-restart"
+                aria-describedby="linked-prs-scope"
               />
               Linked PRs in My PRs
             </label>
-            <p id="linked-prs-restart" className="mt-2 text-meta text-fg-muted">
-              Restart Triage to apply this setting.
+            <p id="linked-prs-scope" className="mt-2 text-meta text-fg-muted">
+              Takes effect on the next tab or repo switch.
             </p>
           </section>
 
