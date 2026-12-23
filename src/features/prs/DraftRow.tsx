@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { GitPullRequest, GitPullRequestDraft } from "lucide-react";
 import { cx } from "../../lib/cx";
+import type { PRTabID } from "../../lib/types";
 import { formatRelative } from "../../lib/time";
 import { reasonStatusFor, type DeckPR } from "./deck";
 import { StatusReason } from "./StatusReason";
@@ -33,7 +34,7 @@ export function DraftRow({
   optionId: string;
   cursor: boolean;
   selected: boolean;
-  tab: string;
+  tab: PRTabID;
   /** Show the repo name only when the list spans repositories. */
   showRepo: boolean;
   accessory?: ReactNode;

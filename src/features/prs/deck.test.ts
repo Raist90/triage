@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { PRTabID } from "../../lib/types";
 import { makePR } from "../../test/fixtures";
 import {
   bucketFor,
@@ -235,7 +236,7 @@ describe("severityFor / reasonFor / isDim", () => {
     };
     const cases: Array<{
       pr: DeckPR;
-      tab: string;
+      tab: PRTabID;
       key: PRReasonKey;
       tone: PRReasonTone;
     }> = [
@@ -384,7 +385,7 @@ describe("buildDeck", () => {
   });
 });
 
-function buildLinkedDeck(prs: DeckPR[], tab: string, viewer: string) {
+function buildLinkedDeck(prs: DeckPR[], tab: PRTabID, viewer: string) {
   return groupDeck(buildDeck(prs, tab, viewer));
 }
 

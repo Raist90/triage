@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { GitPullRequest, GitPullRequestDraft } from "lucide-react";
 import { cx } from "../../lib/cx";
+import type { PRTabID } from "../../lib/types";
 import { formatRelative } from "../../lib/time";
 import { isDim, reasonStatusFor, type DeckBucketID, type DeckPR } from "./deck";
 import { StatusReason } from "./StatusReason";
@@ -37,7 +38,7 @@ export function DeckRow({
   /** The open PR. */
   selected: boolean;
   /** Waiting buckets are de-emphasised. */
-  tab: string;
+  tab: PRTabID;
   bucket: DeckBucketID;
   /** Show the repo name only when the list spans repositories. */
   showRepo: boolean;
