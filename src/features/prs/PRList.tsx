@@ -2,13 +2,14 @@ import {
   keepPreviousData,
   useQuery,
   useQueryClient,
+  type UseQueryResult,
 } from "@tanstack/react-query";
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type RefObject } from "react";
 import { describeError, getPRs } from "../../lib/api";
 import { useLiveRefresh } from "../../lib/liveRefresh";
 import { refreshOpenPR, syncPRHead } from "../../lib/prRefresh";
-import type { PR, PRTabID } from "../../lib/types";
-import { useUIStore } from "../../stores/ui";
+import type { PR, PRListResponse, PRTabID } from "../../lib/types";
+import { useUIStore, type PRFilters } from "../../stores/ui";
 import { PRFilterChips } from "./PRFilterChips";
 import { PRListBody } from "./PRListBody";
 import { PRListToolbar } from "./PRListToolbar";
@@ -22,6 +23,7 @@ import {
   buildDeck,
   prKey,
   withOwnerSummaries,
+  type Deck,
   type DeckBucketID,
 } from "./deck";
 
@@ -229,59 +231,30 @@ export function PRList({
         </p>
       ) : null}
 
-      <PRListDeck key={scopeKey}>
-        {({ collapsed, onToggleBucket }) =>
-          tabID === "mine" && linkedPRs ? (
-            <LinkedPRListBody
-              query={query}
-              listRef={listRef}
-              deck={deck}
-              prsCount={prs.length}
-              visibleCount={visible.length}
-              filters={filters}
-              isLoading={isLoading}
-              tabID={tabID}
-              tabLabel={tabLabel}
-              repo={repo}
-              selectedPR={selectedPR}
-              onPick={pickPR}
-              onRetry={() => void query.refetch()}
-              onClearFilters={clearAllFilters}
-              onOpenSearch={openSearch}
-              onToggleFilters={toggleFilters}
-              onCloseFilters={closeFilters}
-              onClearSelection={() => selectPR(null)}
-              collapsed={collapsed}
-              onToggleBucket={onToggleBucket}
-              viewer={viewer}
-              onReanchorSelection={reanchorSelection}
-            />
-          ) : (
-            <PRListBody
-              query={query}
-              listRef={listRef}
-              deck={deck}
-              prsCount={prs.length}
-              visibleCount={visible.length}
-              filters={filters}
-              isLoading={isLoading}
-              tabID={tabID}
-              tabLabel={tabLabel}
-              repo={repo}
-              selectedPR={selectedPR}
-              onPick={pickPR}
-              onRetry={() => void query.refetch()}
-              onClearFilters={clearAllFilters}
-              onOpenSearch={openSearch}
-              onToggleFilters={toggleFilters}
-              onCloseFilters={closeFilters}
-              onClearSelection={() => selectPR(null)}
-              collapsed={collapsed}
-              onToggleBucket={onToggleBucket}
-            />
-          )
-        }
-      </PRListDeck>
+      <PRListDeck
+        key={scopeKey}
+        linkedPRs={linkedPRs}
+        query={query}
+        listRef={listRef}
+        deck={deck}
+        prsCount={prs.length}
+        visibleCount={visible.length}
+        filters={filters}
+        isLoading={isLoading}
+        tabID={tabID}
+        tabLabel={tabLabel}
+        repo={repo}
+        selectedPR={selectedPR}
+        onPick={pickPR}
+        onRetry={() => void query.refetch()}
+        onClearFilters={clearAllFilters}
+        onOpenSearch={openSearch}
+        onToggleFilters={toggleFilters}
+        onCloseFilters={closeFilters}
+        onClearSelection={() => selectPR(null)}
+        viewer={viewer}
+        onReanchorSelection={reanchorSelection}
+      />
 
       <div className="flex h-11 shrink-0 items-center justify-between border-t border-line px-3 font-mono text-micro text-fg-faint">
         <span className="tabular-nums">
@@ -298,12 +271,49 @@ export function PRList({
 }
 
 function PRListDeck({
-  children,
+  linkedPRs,
+  query,
+  listRef,
+  deck,
+  prsCount,
+  visibleCount,
+  filters,
+  isLoading,
+  tabID,
+  tabLabel,
+  repo,
+  selectedPR,
+  onPick,
+  onRetry,
+  onClearFilters,
+  onOpenSearch,
+  onToggleFilters,
+  onCloseFilters,
+  onClearSelection,
+  viewer,
+  onReanchorSelection,
 }: {
-  children: (controls: {
-    collapsed: Partial<Record<DeckBucketID, boolean>>;
-    onToggleBucket: (id: DeckBucketID) => void;
-  }) => ReactNode;
+  linkedPRs: boolean;
+  query: UseQueryResult<PRListResponse, Error>;
+  listRef: RefObject<HTMLDivElement | null>;
+  deck: Deck;
+  prsCount: number;
+  visibleCount: number;
+  filters: PRFilters;
+  isLoading: boolean;
+  tabID: PRTabID;
+  tabLabel: string;
+  repo: string | null;
+  selectedPR: string | null;
+  onPick: (pr: PR) => void;
+  onRetry: () => void;
+  onClearFilters: () => void;
+  onOpenSearch: () => void;
+  onToggleFilters: () => void;
+  onCloseFilters: () => void;
+  onClearSelection: () => void;
+  viewer: string;
+  onReanchorSelection: (pr: PR | null) => void;
 }) {
   const [collapsed, setCollapsed] = useState<
     Partial<Record<DeckBucketID, boolean>>
@@ -312,5 +322,57 @@ function PRListDeck({
     setCollapsed((current) => ({ ...current, [id]: !current[id] }));
   }, []);
 
-  return children({ collapsed, onToggleBucket });
+  if (tabID === "mine" && linkedPRs) {
+    return (
+      <LinkedPRListBody
+        query={query}
+        listRef={listRef}
+        deck={deck}
+        prsCount={prsCount}
+        visibleCount={visibleCount}
+        filters={filters}
+        isLoading={isLoading}
+        tabID={tabID}
+        tabLabel={tabLabel}
+        repo={repo}
+        selectedPR={selectedPR}
+        onPick={onPick}
+        onRetry={onRetry}
+        onClearFilters={onClearFilters}
+        onOpenSearch={onOpenSearch}
+        onToggleFilters={onToggleFilters}
+        onCloseFilters={onCloseFilters}
+        onClearSelection={onClearSelection}
+        collapsed={collapsed}
+        onToggleBucket={onToggleBucket}
+        viewer={viewer}
+        onReanchorSelection={onReanchorSelection}
+      />
+    );
+  }
+
+  return (
+    <PRListBody
+      query={query}
+      listRef={listRef}
+      deck={deck}
+      prsCount={prsCount}
+      visibleCount={visibleCount}
+      filters={filters}
+      isLoading={isLoading}
+      tabID={tabID}
+      tabLabel={tabLabel}
+      repo={repo}
+      selectedPR={selectedPR}
+      onPick={onPick}
+      onRetry={onRetry}
+      onClearFilters={onClearFilters}
+      onOpenSearch={onOpenSearch}
+      onToggleFilters={onToggleFilters}
+      onCloseFilters={onCloseFilters}
+      onClearSelection={onClearSelection}
+      collapsed={collapsed}
+      onToggleBucket={onToggleBucket}
+    />
+  );
 }
