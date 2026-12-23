@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { PRTabID } from "../../lib/types";
 import { makePR } from "../../test/fixtures";
 import {
   bucketFor,
@@ -273,7 +274,7 @@ describe("buildDeck", () => {
   });
 });
 
-function buildLinkedDeck(prs: DeckPR[], tab: string, viewer: string) {
+function buildLinkedDeck(prs: DeckPR[], tab: PRTabID, viewer: string) {
   return groupDeck(buildDeck(prs, tab, viewer));
 }
 

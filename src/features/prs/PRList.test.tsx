@@ -582,7 +582,7 @@ describe("PRList linked groups", () => {
     }
   });
 
-  test.each(["all", "review"])(
+  test.each(["all", "review"] as const)(
     "%s stays flat with Linked PRs enabled",
     async (tabID) => {
       mockList(linkedResponse());

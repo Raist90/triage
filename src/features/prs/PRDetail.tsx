@@ -5,7 +5,7 @@ import { describeError, getPR } from "../../lib/api";
 import { cx } from "../../lib/cx";
 import { useLiveRefresh } from "../../lib/liveRefresh";
 import { diffQueryKey, loadDiffForHead } from "../../lib/prRefresh";
-import type { InlineComment, ReviewFinding } from "../../lib/types";
+import type { InlineComment, PRTabID, ReviewFinding } from "../../lib/types";
 import { useUIStore } from "../../stores/ui";
 import { ContextRow } from "./detail/ContextRow";
 import { DetailSkeleton } from "./detail/DetailSkeleton";
@@ -29,7 +29,7 @@ import { useDiffComments } from "./diff/useDiffComments";
 type PRDetailProps = {
   repo: string;
   number: number;
-  tabID?: string;
+  tabID?: PRTabID;
 };
 
 export function PRDetail({ repo, number, tabID }: PRDetailProps) {

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cx } from "../../lib/cx";
+import type { PRTabID } from "../../lib/types";
 import { formatRelative } from "../../lib/time";
 import {
   isDim,
@@ -34,7 +35,7 @@ export function DeckRow({
   /** The open PR. */
   selected: boolean;
   /** Waiting buckets are de-emphasised. */
-  tab: string;
+  tab: PRTabID;
   bucket: DeckBucketID;
   /** Show the repo name only when the list spans repositories. */
   showRepo: boolean;

@@ -1458,6 +1458,11 @@
         "additionalProperties": false,
         "properties": {
           "id": {
+            "enum": [
+              "mine",
+              "review",
+              "all"
+            ],
             "type": "string"
           },
           "label": {

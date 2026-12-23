@@ -6,7 +6,7 @@ import { ErrorState } from "../../components/ErrorState";
 import { Button, MicroLabel } from "../../components/ui";
 import { describeError } from "../../lib/api";
 import { cx } from "../../lib/cx";
-import type { PR, PRListResponse } from "../../lib/types";
+import type { PR, PRListResponse, PRTabID } from "../../lib/types";
 import { scrollEdgeClass, useScrollEdges } from "../../lib/useScrollEdges";
 import { useUIStore, type PRFilters } from "../../stores/ui";
 import { DeckRow } from "./DeckRow";
@@ -55,7 +55,7 @@ export function PRListBody({
   visibleCount: number;
   filters: PRFilters;
   isLoading: boolean;
-  tabID: string;
+  tabID: PRTabID;
   tabLabel: string;
   repo: string | null;
   selectedPR: string | null;

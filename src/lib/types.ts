@@ -6,7 +6,7 @@
 // Never hand-write a response shape here. Change the Go type, then run
 // `make api`.
 
-import type { Finding, Pr } from "./generated";
+import type { Finding, Pr, TabConfig } from "./generated";
 
 export type {
   Artifact as ActionArtifact,
@@ -41,6 +41,8 @@ export type {
   Walkthrough,
   WalkthroughStep,
 } from "./generated";
+
+export type PRTabID = TabConfig["id"];
 
 /** Handshake payload written by `triage-server` and read by the shell. */
 export type Handshake = {

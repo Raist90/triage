@@ -13,7 +13,7 @@ import {
 import { describeError, getPRs } from "../../lib/api";
 import { useLiveRefresh } from "../../lib/liveRefresh";
 import { refreshOpenPR, syncPRHead } from "../../lib/prRefresh";
-import type { PR } from "../../lib/types";
+import type { PR, PRTabID } from "../../lib/types";
 import { useUIStore } from "../../stores/ui";
 import { PRFilterChips } from "./PRFilterChips";
 import { PRListBody } from "./PRListBody";
@@ -45,7 +45,7 @@ export function PRList({
   tabLabel,
   repo,
 }: {
-  tabID: string;
+  tabID: PRTabID;
   tabLabel: string;
   repo: string | null;
 }) {

@@ -539,7 +539,7 @@ export type Span = {
 };
 
 export type TabConfig = {
-  id: string;
+  id: "mine" | "review" | "all";
   label: string;
 };
 

@@ -10,6 +10,7 @@ import type {
   PRDetailResponse,
   PRDiffResponse,
   PRListResponse,
+  PRTabID,
   ReviewDelta,
   Revision,
   ReviewDraftResponse,
@@ -60,7 +61,7 @@ export function clearWorktrees(): Promise<{ cleared: number }> {
 }
 
 type PRListOptions = {
-  tab: string;
+  tab: PRTabID;
   /** `owner/name`, or null for every tracked repo. */
   repo: string | null;
   /** Bypass the server cache read for a manual refresh. */

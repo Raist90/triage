@@ -1,5 +1,10 @@
 import { create } from "zustand";
-import type { CheckState, DiffFileKind, ReviewState } from "../lib/types";
+import type {
+  CheckState,
+  DiffFileKind,
+  PRTabID,
+  ReviewState,
+} from "../lib/types";
 
 /**
  * Ephemeral UI state only. Server data belongs to TanStack Query, never here.
@@ -50,7 +55,7 @@ export const EMPTY_PR_FILTERS: PRFilters = {
 
 type UIState = {
   selectedRepo: string | null;
-  activeTabID: string | null;
+  activeTabID: PRTabID | null;
   selectedPR: string | null;
   /** Whether the detail panel is open over the list. */
   detailOpen: boolean;
@@ -79,7 +84,7 @@ type UIState = {
   /** Row actions that must open the document with Context collapsed. */
   detailIntent: DetailIntent | null;
   selectRepo: (repo: string | null) => void;
-  setActiveTab: (tabID: string) => void;
+  setActiveTab: (tabID: PRTabID) => void;
   selectPR: (pr: string | null, preserveDetail?: boolean) => void;
   setDetailIntent: (intent: DetailIntent) => void;
   clearDetailIntent: () => void;

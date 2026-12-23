@@ -1,6 +1,10 @@
-import type { PR, PRListResponse } from "../../lib/types";
+import type {
+  OwnerSummary,
+  PR,
+  PRListResponse,
+  PRTabID,
+} from "../../lib/types";
 import { mergeBlocker } from "./detail/usePRMutations";
-import type { OwnerSummary } from "../../lib/types";
 
 export type DeckPR = PR & { ownerSummary?: OwnerSummary };
 
@@ -51,7 +55,7 @@ export type Deck<Item = { kind: "pr"; pr: DeckPR }> = {
 
 type BucketDef = { id: DeckBucketID; label: string };
 
-const BUCKETS: Record<string, BucketDef[]> = {
+const BUCKETS: Record<PRTabID, BucketDef[]> = {
   mine: [
     { id: "blocked", label: "Needs a fix" },
     { id: "first-pass", label: "Needs first pass" },
@@ -174,7 +178,7 @@ export function isReviewActionable(pr: DeckPR): boolean {
 /** Bucket assignment for one PR in the active tab. */
 export function bucketFor(
   pr: DeckPR,
-  tab: string,
+  tab: PRTabID,
   viewer: string,
 ): DeckBucketID {
   if (isDraft(pr)) return "drafts";
@@ -204,7 +208,7 @@ export function severityFor(pr: DeckPR): DeckSeverity {
 }
 
 /** Exactly one reason string per row, first match wins. */
-export function reasonFor(pr: DeckPR, tab?: string): string {
+export function reasonFor(pr: DeckPR, tab?: PRTabID): string {
   if (tab === "mine") return ownerPriority(pr).reason;
   if (pr.reviewState === "changes_requested") return "changes requested";
   if (failing(pr)) return "checks failing";
@@ -221,7 +225,7 @@ export function reasonFor(pr: DeckPR, tab?: string): string {
 /** Waiting buckets are de-emphasised; drafts never are. */
 export function isDim(
   pr: PR,
-  tab: string,
+  tab: PRTabID,
   bucket: DeckBucketID | null,
 ): boolean {
   if (!bucket || isDraft(pr)) return false;
@@ -242,7 +246,7 @@ function compareDrafts(a: PR, b: PR): number {
 function compareRows(
   a: DeckPR,
   b: DeckPR,
-  tab: string,
+  tab: PRTabID,
   viewer: string,
 ): number {
   if (isDraft(a) && isDraft(b)) return compareDrafts(a, b);
@@ -272,14 +276,14 @@ function compareRows(
  */
 export function deckOrder(
   prs: DeckPR[],
-  tab: string,
+  tab: PRTabID,
   viewer: string,
 ): DeckPR[] {
   return [...prs].sort((a, b) => compareRows(a, b, tab, viewer));
 }
 
 /** Build the Deck from the PRs that match the current filters. */
-export function buildDeck(prs: DeckPR[], tab: string, viewer: string): Deck {
+export function buildDeck(prs: DeckPR[], tab: PRTabID, viewer: string): Deck {
   const ordered = deckOrder(prs, tab, viewer);
   const definitions = BUCKETS[tab] ?? BUCKETS.all;
   const itemsByBucket = new Map<DeckBucketID, DeckPR[]>();

@@ -1,4 +1,5 @@
 import { cx } from "../../lib/cx";
+import type { PRTabID } from "../../lib/types";
 import { formatRelative } from "../../lib/time";
 import { reasonFor, severityFor, type DeckPR } from "./deck";
 
@@ -15,7 +16,7 @@ export function DraftRow({
   optionId: string;
   cursor: boolean;
   selected: boolean;
-  tab: string;
+  tab: PRTabID;
   /** Show the repo name only when the list spans repositories. */
   showRepo: boolean;
   onPick: () => void;

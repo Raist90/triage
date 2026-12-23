@@ -8,7 +8,12 @@ import {
   saveReviewCheckpoint,
 } from "../../../lib/api";
 import { syncPRHead } from "../../../lib/prRefresh";
-import type { CheckpointStatus, PR, PRListResponse } from "../../../lib/types";
+import type {
+  CheckpointStatus,
+  PR,
+  PRListResponse,
+  PRTabID,
+} from "../../../lib/types";
 import { useUIStore } from "../../../stores/ui";
 import {
   deckOrder,
@@ -29,7 +34,7 @@ export function useOwnerReview({
 }: {
   repo: string;
   number: number;
-  tabID?: string;
+  tabID?: PRTabID;
   pr?: PR;
   status?: CheckpointStatus;
   fullDiffReady: boolean;
