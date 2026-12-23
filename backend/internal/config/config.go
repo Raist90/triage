@@ -24,7 +24,7 @@ type Repo struct {
 
 // TabConfig is one PR list tab in the UI.
 type TabConfig struct {
-	ID    string `json:"id"`
+	ID    string `json:"id" enum:"mine,review,all"`
 	Label string `json:"label"`
 }
 

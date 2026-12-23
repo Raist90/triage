@@ -169,7 +169,11 @@ stay side by side; reviewing is the only flow that matters.
 - Components: named exports. Type props inline in the component's parameter
   list (`function Row({ id }: { id: string })`); never add a separate `XProps`
   type for one component. A named props type is only for a shape shared by more
-  than one component. Inline existing `XProps` declarations when editing their
+  than one component. For feature components and their wrappers, declare the
+  props each component owns. Avoid deriving one component's contract from
+  another with `ComponentProps`, `Pick`, or `Omit`. Pass props as named JSX
+  attributes, repeating shared attributes across conditional branches when
+  needed. Inline existing `XProps` declarations when editing their
   file. Semantic HTML first. A file may hold a parent component with its
   private children, or a component with its private helpers; name the file
   after what it exports, not after the category the parts belong to. Put the

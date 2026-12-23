@@ -6,20 +6,11 @@ import {
   UserRound,
   type LucideIcon,
 } from "lucide-react";
-import type { Tab } from "../lib/types";
+import type { PRTabID, Tab } from "../lib/types";
 import { cx } from "../lib/cx";
 import { BrandMark } from "./BrandMark";
 
-type RailProps = {
-  tabs: Tab[];
-  activeTabID: string | undefined;
-  repoPanelOpen: boolean;
-  onSelectTab: (tabID: string) => void;
-  onToggleRepoPanel: () => void;
-  onOpenSettings: () => void;
-};
-
-const TAB_ICON: Record<string, LucideIcon> = {
+const TAB_ICON: Record<PRTabID, LucideIcon> = {
   mine: UserRound,
   review: Eye,
   all: Layers,
@@ -32,7 +23,14 @@ export function Rail({
   onSelectTab,
   onToggleRepoPanel,
   onOpenSettings,
-}: RailProps) {
+}: {
+  tabs: Tab[];
+  activeTabID: PRTabID | undefined;
+  repoPanelOpen: boolean;
+  onSelectTab: (tabID: PRTabID) => void;
+  onToggleRepoPanel: () => void;
+  onOpenSettings: () => void;
+}) {
   return (
     <nav
       aria-label="Primary"

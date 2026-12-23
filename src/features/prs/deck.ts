@@ -1,17 +1,16 @@
-import type { PR, PRListResponse } from "../../lib/types";
+import type {
+  OwnerSummary,
+  PR,
+  PRListResponse,
+  PRTabID,
+} from "../../lib/types";
 import { mergeBlocker } from "./detail/usePRMutations";
-import {
-  linkedComponents,
-  prKey,
-  type DeckGroup,
-  type DeckPR,
-} from "./prLinks";
 
-export { prKey };
-export type { DeckGroup, DeckPR };
+export type DeckPR = PR & { ownerSummary?: OwnerSummary };
 
-type DeckItem =
-  { kind: "pr"; pr: DeckPR } | { kind: "group"; group: DeckGroup };
+export function prKey(pr: Pick<PR, "repo" | "number">): string {
+  return `${pr.repo}#${pr.number}`;
+}
 
 export function withOwnerSummaries(
   prs: PR[],
@@ -70,22 +69,22 @@ const WAITING_REASON: PRReason = {
   tone: "muted",
 };
 
-type DeckBucket = {
+type DeckBucket<Item> = {
   id: DeckBucketID;
   label: string;
   /** Top-level entries in this bucket, already ordered. */
-  items: DeckItem[];
+  items: Item[];
   /** Number of matching PRs in the bucket, including group members. */
   count: number;
 };
 
-export type Deck = {
-  buckets: DeckBucket[];
+export type Deck<Item = { kind: "pr"; pr: DeckPR }> = {
+  buckets: DeckBucket<Item>[];
 };
 
 type BucketDef = { id: DeckBucketID; label: string };
 
-const BUCKETS: Record<string, BucketDef[]> = {
+const BUCKETS: Record<PRTabID, BucketDef[]> = {
   mine: [
     { id: "blocked", label: "Needs a fix" },
     { id: "first-pass", label: "Unreviewed" },
@@ -288,7 +287,7 @@ export function isReviewActionable(pr: DeckPR): boolean {
 /** Bucket assignment for one PR in the active tab. */
 export function bucketFor(
   pr: DeckPR,
-  tab: string,
+  tab: PRTabID,
   viewer: string,
 ): DeckBucketID {
   if (isDraft(pr)) return "drafts";
@@ -318,7 +317,7 @@ export function severityFor(pr: DeckPR): DeckSeverity {
 }
 
 /** Structured reason for one row, first match wins, shared by text and icon. */
-export function reasonStatusFor(pr: DeckPR, tab?: string): PRReason {
+export function reasonStatusFor(pr: DeckPR, tab?: PRTabID): PRReason {
   if (tab === "mine") return ownerPriority(pr).reason;
   if (pr.reviewState === "changes_requested")
     return {
@@ -350,14 +349,14 @@ export function reasonStatusFor(pr: DeckPR, tab?: string): PRReason {
 }
 
 /** Exactly one reason string per row, first match wins. */
-export function reasonFor(pr: DeckPR, tab?: string): string {
+export function reasonFor(pr: DeckPR, tab?: PRTabID): string {
   return reasonStatusFor(pr, tab).text;
 }
 
 /** Waiting buckets are de-emphasised; drafts never are. */
 export function isDim(
   pr: PR,
-  tab: string,
+  tab: PRTabID,
   bucket: DeckBucketID | null,
 ): boolean {
   if (!bucket || isDraft(pr)) return false;
@@ -378,7 +377,7 @@ function compareDrafts(a: PR, b: PR): number {
 function compareRows(
   a: DeckPR,
   b: DeckPR,
-  tab: string,
+  tab: PRTabID,
   viewer: string,
 ): number {
   if (isDraft(a) && isDraft(b)) return compareDrafts(a, b);
@@ -408,75 +407,36 @@ function compareRows(
  */
 export function deckOrder(
   prs: DeckPR[],
-  tab: string,
+  tab: PRTabID,
   viewer: string,
 ): DeckPR[] {
   return [...prs].sort((a, b) => compareRows(a, b, tab, viewer));
 }
 
-/** Linked groups over the full loaded set, independent of search and filters. */
-export function deckGroups(
-  prs: DeckPR[],
-  tab: string,
-  viewer: string,
-): DeckGroup[] {
-  if (tab !== "mine") return [];
-  return linkedComponents(deckOrder(prs, tab, viewer));
-}
-
-/**
- * Build the deck. `prs` must already be filtered and searched: bucket counts
- * and order describe the filtered set.
- */
-export function buildDeck(prs: DeckPR[], tab: string, viewer: string): Deck {
+/** Build the Deck from the PRs that match the current filters. */
+export function buildDeck(prs: DeckPR[], tab: PRTabID, viewer: string): Deck {
   const ordered = deckOrder(prs, tab, viewer);
   const definitions = BUCKETS[tab] ?? BUCKETS.all;
-  const itemsByBucket = new Map<DeckBucketID, DeckItem[]>();
+  const itemsByBucket = new Map<DeckBucketID, DeckPR[]>();
 
-  if (tab === "mine") {
-    const groups = linkedComponents(ordered);
-    const groupOf = new Map<string, DeckGroup>();
-    for (const group of groups) {
-      for (const member of group.members) groupOf.set(prKey(member), group);
-    }
-    const placed = new Set<string>();
-    for (const pr of ordered) {
-      const group = groupOf.get(prKey(pr));
-      if (group) {
-        if (placed.has(group.key)) continue;
-        placed.add(group.key);
-        // The first member in deck order determines the group’s priority.
-        const bucket = bucketFor(pr, tab, viewer);
-        const items = itemsByBucket.get(bucket) ?? [];
-        items.push({ kind: "group", group });
-        itemsByBucket.set(bucket, items);
-      } else {
-        const bucket = bucketFor(pr, tab, viewer);
-        const items = itemsByBucket.get(bucket) ?? [];
-        items.push({ kind: "pr", pr });
-        itemsByBucket.set(bucket, items);
-      }
-    }
-  } else {
-    for (const pr of ordered) {
-      const bucket = bucketFor(pr, tab, viewer);
-      const items = itemsByBucket.get(bucket) ?? [];
-      items.push({ kind: "pr", pr });
-      itemsByBucket.set(bucket, items);
-    }
+  for (const pr of ordered) {
+    const bucket = bucketFor(pr, tab, viewer);
+    const members = itemsByBucket.get(bucket) ?? [];
+    members.push(pr);
+    itemsByBucket.set(bucket, members);
   }
 
-  const buckets: DeckBucket[] = definitions
-    .map((def) => {
-      const items = itemsByBucket.get(def.id) ?? [];
-      const count = items.reduce(
-        (total, item) =>
-          total + (item.kind === "group" ? item.group.members.length : 1),
-        0,
-      );
-      return { ...def, items, count };
-    })
-    .filter((bucket) => bucket.items.length > 0);
-
-  return { buckets };
+  return {
+    buckets: definitions.flatMap((definition) => {
+      const members = itemsByBucket.get(definition.id);
+      if (!members) return [];
+      return [
+        {
+          ...definition,
+          count: members.length,
+          items: members.map((pr) => ({ kind: "pr" as const, pr })),
+        },
+      ];
+    }),
+  };
 }

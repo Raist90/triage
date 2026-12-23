@@ -1,8 +1,4 @@
-import type { OwnerSummary, PR } from "../../lib/types";
-
-export type DeckPR = PR & {
-  ownerSummary?: OwnerSummary;
-};
+import { prKey, type DeckPR } from "../deck";
 
 export type DeckGroup = {
   /** Sorted member keys joined, so identity follows membership. */
@@ -12,10 +8,6 @@ export type DeckGroup = {
   members: DeckPR[];
   allKeys: Set<string>;
 };
-
-export function prKey(pr: Pick<DeckPR, "repo" | "number">): string {
-  return `${pr.repo}#${pr.number}`;
-}
 
 function normalizedKey(repo: string, number: number): string {
   return `${repo.toLowerCase()}#${number}`;

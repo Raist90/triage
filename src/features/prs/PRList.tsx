@@ -7,7 +7,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { describeError, getPRs } from "../../lib/api";
 import { useLiveRefresh } from "../../lib/liveRefresh";
 import { refreshOpenPR, syncPRHead } from "../../lib/prRefresh";
-import type { PR } from "../../lib/types";
+import type { PR, PRTabID } from "../../lib/types";
 import { useUIStore } from "../../stores/ui";
 import { PRFilterChips } from "./PRFilterChips";
 import { PRListBody } from "./PRListBody";
@@ -18,7 +18,14 @@ import {
   hasFacetFilters,
   type FilterChip,
 } from "./prFilters";
-import { buildDeck, deckGroups, prKey, withOwnerSummaries } from "./deck";
+import {
+  buildDeck,
+  prKey,
+  withOwnerSummaries,
+  type DeckBucketID,
+} from "./deck";
+
+import { readLinkedPRsFlag } from "./linked/linkedPRsFlag";
 
 type RefreshFailure = {
   message: string;
@@ -31,10 +38,11 @@ export function PRList({
   tabLabel,
   repo,
 }: {
-  tabID: string;
+  tabID: PRTabID;
   tabLabel: string;
   repo: string | null;
 }) {
+  const [linkedPRs] = useState(readLinkedPRsFlag);
   const queryClient = useQueryClient();
   const queryKey = ["prs", repo, tabID] as const;
 
@@ -60,10 +68,6 @@ export function PRList({
   });
 
   const prs = useMemo(() => query.data?.prs ?? [], [query.data]);
-  const allPRs = useMemo(
-    () => new Map(prs.map((pr) => [prKey(pr), pr])),
-    [prs],
-  );
   const incompleteRepos = query.isPlaceholderData
     ? []
     : (query.data?.incompleteRepos ?? []);
@@ -77,9 +81,19 @@ export function PRList({
   const clearPRFilters = useUIStore((state) => state.clearPRFilters);
 
   const visible = useMemo(() => filterPRs(prs, filters), [prs, filters]);
-  // Keying the surface by tab/repo resets local state (cursor, collapse) on a
-  // scope change without an effect.
+  // The key resets the body's cursor and group expansion on a scope change.
   const scopeKey = `${tabID}:${repo ?? ""}`;
+  const [bucketScope, setBucketScope] = useState(scopeKey);
+  const [collapsed, setCollapsed] = useState<
+    Partial<Record<DeckBucketID, boolean>>
+  >({});
+  if (bucketScope !== scopeKey) {
+    setBucketScope(scopeKey);
+    setCollapsed({});
+  }
+  const onToggleBucket = useCallback((id: DeckBucketID) => {
+    setCollapsed((current) => ({ ...current, [id]: !current[id] }));
+  }, []);
   const visibleDeckPRs = useMemo(
     () => withOwnerSummaries(visible, query.data?.ownerSummaries),
     [visible, query.data?.ownerSummaries],
@@ -87,21 +101,6 @@ export function PRList({
   const deck = useMemo(
     () => buildDeck(visibleDeckPRs, tabID, viewer),
     [visibleDeckPRs, tabID, viewer],
-  );
-  const allGroups = useMemo(
-    () =>
-      visible.length === prs.length
-        ? deck.buckets.flatMap((bucket) =>
-            bucket.items.flatMap((item) =>
-              item.kind === "group" ? [item.group] : [],
-            ),
-          )
-        : deckGroups(
-            withOwnerSummaries(prs, query.data?.ownerSummaries),
-            tabID,
-            viewer,
-          ),
-    [visible.length, prs, deck, tabID, viewer, query.data?.ownerSummaries],
   );
   const chips = useMemo(() => filterChips(prs, filters), [prs, filters]);
 
@@ -251,18 +250,19 @@ export function PRList({
         tabID={tabID}
         tabLabel={tabLabel}
         repo={repo}
-        viewer={viewer}
         selectedPR={selectedPR}
-        allPRs={allPRs}
-        allGroups={allGroups}
         onPick={pickPR}
-        onReanchorSelection={reanchorSelection}
         onRetry={() => void query.refetch()}
         onClearFilters={clearAllFilters}
         onOpenSearch={openSearch}
         onToggleFilters={toggleFilters}
         onCloseFilters={closeFilters}
         onClearSelection={() => selectPR(null)}
+        collapsed={collapsed}
+        onToggleBucket={onToggleBucket}
+        showLinkedGroups={tabID === "mine" && linkedPRs}
+        viewer={viewer}
+        onReanchorSelection={reanchorSelection}
       />
 
       <div className="flex h-11 shrink-0 items-center justify-between border-t border-line px-3 font-mono text-micro text-fg-faint">

@@ -231,6 +231,31 @@ describe("PRList", () => {
     ).toBeDefined();
   });
 
+  test.each([
+    ["tab", "review", "Review requested", null],
+    ["repository", "all", "All open", oldest.repo],
+  ] as const)(
+    "reopens collapsed buckets when the %s changes",
+    async (_, tabID, tabLabel, repo) => {
+      getPRs.mockImplementation(async () => listResponse([oldest]));
+      const { rerender } = await renderList();
+      const drafts = screen.getByRole("button", { name: /^Drafts\b/ });
+
+      fireEvent.click(drafts);
+      expect(drafts.getAttribute("aria-expanded")).toBe("false");
+      expect(screen.queryByText(oldest.title)).toBeNull();
+
+      rerender(<PRList tabID={tabID} tabLabel={tabLabel} repo={repo} />);
+
+      expect(await screen.findByText(oldest.title)).toBeDefined();
+      expect(
+        screen
+          .getByRole("button", { name: /^Drafts\b/ })
+          .getAttribute("aria-expanded"),
+      ).toBe("true");
+    },
+  );
+
   test("keys stay inert while a placeholder load is on screen", async () => {
     const client = createTestQueryClient();
     client.setQueryData(["prs", null, "all"], listResponse());
@@ -529,6 +554,69 @@ describe("PRList linked groups", () => {
       <PRList tabID="mine" tabLabel="My PRs" repo={null} />,
     );
   }
+
+  test("the startup flag bypasses grouping and selection recovery until enabled again", async () => {
+    const key = "triage.linkedPRs";
+    localStorage.setItem(key, "false");
+    try {
+      const blockedBase = { ...base, checkStatus: "failure" as const };
+      const refreshed = linkedResponse([middle, blockedBase]);
+      const client = createTestQueryClient();
+      const queryKey = ["prs", null, "mine"];
+      client.setQueryData(queryKey, linkedResponse([tip, middle, blockedBase]));
+      const list = renderWithQuery(
+        <PRList tabID="mine" tabLabel="My PRs" repo={null} />,
+        { client },
+      );
+
+      expect(screen.getAllByRole("gridcell")).toHaveLength(3);
+      expect(screen.getAllByRole("gridcell")[0].textContent).toContain(
+        base.title,
+      );
+      expect(
+        screen.queryByRole("button", { name: /linked pull requests/ }),
+      ).toBeNull();
+
+      fireEvent.click(screen.getByText(tip.title));
+      expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+      mockList(refreshed);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Refresh from GitHub" }),
+      );
+      await waitFor(() =>
+        expect(screen.queryAllByText(tip.title)).toHaveLength(0),
+      );
+      expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+      list.unmount();
+
+      localStorage.setItem(key, "true");
+      useUIStore.setState({ selectedPR: null, detailOpen: false });
+      renderWithQuery(<PRList tabID="mine" tabLabel="My PRs" repo={null} />, {
+        client,
+      });
+      expect(
+        screen.getByRole("button", {
+          name: "2 linked pull requests, collapsed",
+        }),
+      ).toBeDefined();
+      expect(screen.getAllByRole("gridcell")).toHaveLength(1);
+    } finally {
+      localStorage.removeItem(key);
+    }
+  });
+
+  test.each(["all", "review"] as const)(
+    "%s stays flat with Linked PRs enabled",
+    async (tabID) => {
+      mockList(linkedResponse());
+      renderWithQuery(<PRList tabID={tabID} tabLabel={tabID} repo={null} />);
+      await screen.findByRole("grid");
+      expect(screen.getAllByRole("gridcell")).toHaveLength(3);
+      expect(
+        screen.queryByRole("button", { name: /linked pull requests/ }),
+      ).toBeNull();
+    },
+  );
 
   test("a collapsed group renders its anchor, pill and minimal wrapper", async () => {
     mockList(linkedResponse());
