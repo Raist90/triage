@@ -1,6 +1,12 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
-import { Fragment, useCallback, useEffect, type RefObject } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
 import { Button, MicroLabel } from "../../components/ui";
@@ -18,6 +24,7 @@ import {
   type DeckEntry,
   type DeckRowEntry,
 } from "./deckPresentation";
+import { useLinkedDeckPresentation } from "./linked/useLinkedDeckPresentation";
 import { usePRListCursor } from "./usePRListCursor";
 
 /**
@@ -36,7 +43,9 @@ export function PRListBody({
   tabLabel,
   repo,
   selectedPR,
-  presentation,
+  showLinkedGroups,
+  viewer,
+  onReanchorSelection,
   collapsed,
   onToggleBucket,
   onPick,
@@ -59,7 +68,9 @@ export function PRListBody({
   tabLabel: string;
   repo: string | null;
   selectedPR: string | null;
-  presentation?: Deck<DeckEntry>;
+  showLinkedGroups: boolean;
+  viewer: string;
+  onReanchorSelection: (pr: PR | null) => void;
   collapsed: Partial<Record<DeckBucketID, boolean>>;
   onToggleBucket: (id: DeckBucketID) => void;
   onPick: (pr: PR) => void;
@@ -73,8 +84,21 @@ export function PRListBody({
   const scrollEdges = useScrollEdges(listRef);
   const live = !isLoading && !query.isError && visibleCount > 0;
 
+  const linkedPresentation = useLinkedDeckPresentation({
+    enabled: showLinkedGroups,
+    flatDeck: deck,
+    data: query.data,
+    canReanchor: !isLoading && !query.isError,
+    visibleCount,
+    tabID,
+    viewer,
+    selectedPR,
+    collapsed,
+    onReanchorSelection,
+  });
+
   const buckets =
-    presentation?.buckets ??
+    linkedPresentation?.buckets ??
     deck.buckets.map((bucket) => ({
       ...bucket,
       items: bucket.items.map(({ pr }) => standaloneEntry(pr, bucket.id)),
@@ -85,6 +109,7 @@ export function PRListBody({
       )
     : [];
   const keys = rows.map((row) => prKey(row.pr));
+  const isGrid = keys.length > 0;
   const byKey = new Map(rows.map((row) => [prKey(row.pr), row]));
 
   const openRow = useCallback(
@@ -159,10 +184,10 @@ export function PRListBody({
   return (
     <div
       ref={listRef}
-      role={keys.length > 0 ? "grid" : "group"}
+      role={isGrid ? "grid" : "group"}
       aria-label={`${tabLabel} pull requests`}
       aria-activedescendant={
-        keys.length > 0 && cursorKey ? optionID(cursorKey) : undefined
+        isGrid && cursorKey ? optionID(cursorKey) : undefined
       }
       tabIndex={0}
       onKeyDown={handleKeyDown}
@@ -172,17 +197,7 @@ export function PRListBody({
       )}
     >
       {isLoading && !query.isError ? (
-        <div aria-hidden="true">
-          {Array.from({ length: 8 }, (_, index) => (
-            <div
-              key={index}
-              className="flex h-13 flex-col justify-center gap-2 border-b border-line px-3"
-            >
-              <div className="h-3 w-2/3 shimmer rounded-sm" />
-              <div className="h-2.5 w-1/3 shimmer rounded-sm" />
-            </div>
-          ))}
-        </div>
+        <PRListSkeleton />
       ) : query.isError ? (
         <ErrorState
           title="Can’t load pull requests"
@@ -212,58 +227,89 @@ export function PRListBody({
           }
         />
       ) : (
-        <>
-          {buckets.map((bucket) => {
-            const isCollapsed = collapsed[bucket.id] === true;
-            return (
-              <section
-                key={bucket.id}
-                role={keys.length > 0 ? "rowgroup" : undefined}
-                className="group/bucket px-2 pb-1"
-              >
-                <div role={keys.length > 0 ? "row" : undefined}>
-                  <div role={keys.length > 0 ? "columnheader" : undefined}>
-                    <button
-                      type="button"
-                      aria-expanded={!isCollapsed}
-                      onClick={() => onToggleBucket(bucket.id)}
-                      className="flex w-full items-center gap-2 border-line px-1 py-2 text-left group-not-first/bucket:border-t"
-                    >
-                      <MicroLabel className="text-fg-muted">
-                        {bucket.label}
-                      </MicroLabel>
-                      <span className="inline-flex h-3.5 items-center rounded-[3px] bg-fg/5 px-1 font-mono text-micro text-fg-faint tabular-nums">
-                        {bucket.count}
-                      </span>
-                      <ChevronDown
-                        className={cx(
-                          "ml-auto size-3.5 text-fg-faint transition-transform",
-                          isCollapsed && "-rotate-90",
-                        )}
-                        aria-hidden
-                      />
-                    </button>
-                  </div>
-                </div>
-
-                {isCollapsed ? null : (
-                  <div className="flex flex-col">
-                    {bucket.items.map((item) =>
-                      item.render ? (
-                        <Fragment key={item.key}>
-                          {item.render(renderRow)}
-                        </Fragment>
-                      ) : (
-                        item.rows.map(renderRow)
-                      ),
-                    )}
-                  </div>
-                )}
-              </section>
-            );
-          })}
-        </>
+        buckets.map((bucket) => (
+          <PRListBucket
+            key={bucket.id}
+            bucket={bucket}
+            isCollapsed={collapsed[bucket.id] === true}
+            isGrid={isGrid}
+            onToggle={() => onToggleBucket(bucket.id)}
+            renderRow={renderRow}
+          />
+        ))
       )}
+    </div>
+  );
+}
+
+function PRListBucket({
+  bucket,
+  isCollapsed,
+  isGrid,
+  onToggle,
+  renderRow,
+}: {
+  bucket: Deck<DeckEntry>["buckets"][number];
+  isCollapsed: boolean;
+  isGrid: boolean;
+  onToggle: () => void;
+  renderRow: (row: DeckRowEntry) => ReactNode;
+}) {
+  return (
+    <section
+      role={isGrid ? "rowgroup" : undefined}
+      className="group/bucket px-2 pb-1"
+    >
+      <div role={isGrid ? "row" : undefined}>
+        <div role={isGrid ? "columnheader" : undefined}>
+          <button
+            type="button"
+            aria-expanded={!isCollapsed}
+            onClick={onToggle}
+            className="flex w-full items-center gap-2 border-line px-1 py-2 text-left group-not-first/bucket:border-t"
+          >
+            <MicroLabel className="text-fg-muted">{bucket.label}</MicroLabel>
+            <span className="inline-flex h-3.5 items-center rounded-[3px] bg-fg/5 px-1 font-mono text-micro text-fg-faint tabular-nums">
+              {bucket.count}
+            </span>
+            <ChevronDown
+              className={cx(
+                "ml-auto size-3.5 text-fg-faint transition-transform",
+                isCollapsed && "-rotate-90",
+              )}
+              aria-hidden
+            />
+          </button>
+        </div>
+      </div>
+
+      {isCollapsed ? null : (
+        <div className="flex flex-col">
+          {bucket.items.map((item) =>
+            item.render ? (
+              <Fragment key={item.key}>{item.render(renderRow)}</Fragment>
+            ) : (
+              item.rows.map(renderRow)
+            ),
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function PRListSkeleton() {
+  return (
+    <div aria-hidden="true">
+      {Array.from({ length: 8 }, (_, index) => (
+        <div
+          key={index}
+          className="flex h-13 flex-col justify-center gap-2 border-b border-line px-3"
+        >
+          <div className="h-3 w-2/3 shimmer rounded-sm" />
+          <div className="h-2.5 w-1/3 shimmer rounded-sm" />
+        </div>
+      ))}
     </div>
   );
 }

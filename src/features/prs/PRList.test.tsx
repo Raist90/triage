@@ -231,6 +231,31 @@ describe("PRList", () => {
     ).toBeDefined();
   });
 
+  test.each([
+    ["tab", "review", "Review requested", null],
+    ["repository", "all", "All open", oldest.repo],
+  ] as const)(
+    "reopens collapsed buckets when the %s changes",
+    async (_, tabID, tabLabel, repo) => {
+      getPRs.mockImplementation(async () => listResponse([oldest]));
+      const { rerender } = await renderList();
+      const drafts = screen.getByRole("button", { name: /^Drafts\b/ });
+
+      fireEvent.click(drafts);
+      expect(drafts.getAttribute("aria-expanded")).toBe("false");
+      expect(screen.queryByText(oldest.title)).toBeNull();
+
+      rerender(<PRList tabID={tabID} tabLabel={tabLabel} repo={repo} />);
+
+      expect(await screen.findByText(oldest.title)).toBeDefined();
+      expect(
+        screen
+          .getByRole("button", { name: /^Drafts\b/ })
+          .getAttribute("aria-expanded"),
+      ).toBe("true");
+    },
+  );
+
   test("keys stay inert while a placeholder load is on screen", async () => {
     const client = createTestQueryClient();
     client.setQueryData(["prs", null, "all"], listResponse());
