@@ -1,18 +1,13 @@
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentProps,
-} from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cx } from "../../../lib/cx";
-import type { PR } from "../../../lib/types";
+import type { PR, PRListResponse, PRTabID } from "../../../lib/types";
 import {
   bucketFor,
   deckOrder,
   prKey,
   withOwnerSummaries,
   type Deck,
+  type DeckBucketID,
 } from "../deck";
 import {
   optionID,
@@ -21,52 +16,56 @@ import {
   type DeckRowEntry,
 } from "../deckPresentation";
 import { GroupToggle } from "../GroupToggle";
-import { PRListBody } from "../PRListBody";
 import { groupDeck } from "./groupDeck";
 import { linkedComponents, type DeckGroup } from "./prLinks";
 
-export function LinkedPRListBody({
+export function useLinkedDeckPresentation({
+  enabled,
+  flatDeck,
+  data,
+  canReanchor,
+  visibleCount,
+  tabID,
   viewer,
+  selectedPR,
+  collapsed,
   onReanchorSelection,
-  ...props
-}: ComponentProps<typeof PRListBody> & {
+}: {
+  enabled: boolean;
+  flatDeck: Deck;
+  data: PRListResponse | undefined;
+  canReanchor: boolean;
+  visibleCount: number;
+  tabID: PRTabID;
   viewer: string;
+  selectedPR: string | null;
+  collapsed: Partial<Record<DeckBucketID, boolean>>;
   onReanchorSelection: (pr: PR | null) => void;
-}) {
-  const {
-    collapsed,
-    deck: flatDeck,
-    isLoading,
-    query,
-    selectedPR,
-    tabID,
-    visibleCount,
-  } = props;
-  const deck = useMemo(() => groupDeck(flatDeck), [flatDeck]);
+}): Deck<DeckEntry> | null {
+  const deck = useMemo(
+    () => (enabled ? groupDeck(flatDeck) : null),
+    [enabled, flatDeck],
+  );
   const allPRs = useMemo(
-    () => new Map(query.data?.prs.map((pr) => [prKey(pr), pr])),
-    [query.data],
+    () => new Map(enabled ? data?.prs.map((pr) => [prKey(pr), pr]) : undefined),
+    [enabled, data],
   );
-  const allGroups = useMemo(
-    () =>
-      visibleCount === (query.data?.prs.length ?? 0)
-        ? deck.buckets.flatMap((bucket) =>
-            bucket.items.flatMap((item) =>
-              item.kind === "group" ? [item.group] : [],
-            ),
-          )
-        : linkedComponents(
-            deckOrder(
-              withOwnerSummaries(
-                query.data?.prs ?? [],
-                query.data?.ownerSummaries,
-              ),
-              tabID,
-              viewer,
-            ),
+  const allGroups = useMemo(() => {
+    if (!deck) return [];
+    return visibleCount === (data?.prs.length ?? 0)
+      ? deck.buckets.flatMap((bucket) =>
+          bucket.items.flatMap((item) =>
+            item.kind === "group" ? [item.group] : [],
           ),
-    [deck, query.data, tabID, viewer, visibleCount],
-  );
+        )
+      : linkedComponents(
+          deckOrder(
+            withOwnerSummaries(data?.prs ?? [], data?.ownerSummaries),
+            tabID,
+            viewer,
+          ),
+        );
+  }, [deck, data, tabID, viewer, visibleCount]);
 
   // Group expansion is keyed by membership, so a group that re-anchors after a
   // merge starts collapsed under its new key unless it holds the selection.
@@ -87,10 +86,10 @@ export function LinkedPRListBody({
 
   const previousGroups = useRef<DeckGroup[]>([]);
   useEffect(() => {
-    if (isLoading || query.isError) return;
+    if (!deck || !canReanchor) return;
     const previous = previousGroups.current;
     const incompleteRepos = new Set(
-      query.data?.incompleteRepos?.map(({ repo }) => repo.toLowerCase()),
+      data?.incompleteRepos?.map(({ repo }) => repo.toLowerCase()),
     );
     const isIncomplete = (group: DeckGroup) =>
       incompleteRepos.has(group.anchor.repo.toLowerCase());
@@ -159,12 +158,13 @@ export function LinkedPRListBody({
     selectedPR,
     allPRs,
     allGroups,
-    isLoading,
-    query.isError,
-    query.data?.incompleteRepos,
+    canReanchor,
+    data?.incompleteRepos,
     collapsed,
     onReanchorSelection,
   ]);
+
+  if (!deck) return null;
 
   const currentGroupKeys = new Set<string>();
   for (const bucket of deck.buckets) {
@@ -207,7 +207,7 @@ export function LinkedPRListBody({
     else expandGroup(group);
   }
 
-  const presentation: Deck<DeckEntry> = {
+  return {
     buckets: deck.buckets.map((bucket) => ({
       ...bucket,
       items: bucket.items.map((item) => {
@@ -265,6 +265,4 @@ export function LinkedPRListBody({
       }),
     })),
   };
-
-  return <PRListBody {...props} presentation={presentation} />;
 }

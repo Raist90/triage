@@ -15,9 +15,9 @@ import { prKey, type Deck, type DeckBucketID } from "./deck";
 import {
   optionID,
   standaloneEntry,
-  type DeckEntry,
   type DeckRowEntry,
 } from "./deckPresentation";
+import { useLinkedDeckPresentation } from "./linked/useLinkedDeckPresentation";
 import { usePRListCursor } from "./usePRListCursor";
 
 /**
@@ -36,7 +36,9 @@ export function PRListBody({
   tabLabel,
   repo,
   selectedPR,
-  presentation,
+  showLinkedGroups,
+  viewer,
+  onReanchorSelection,
   collapsed,
   onToggleBucket,
   onPick,
@@ -59,7 +61,9 @@ export function PRListBody({
   tabLabel: string;
   repo: string | null;
   selectedPR: string | null;
-  presentation?: Deck<DeckEntry>;
+  showLinkedGroups: boolean;
+  viewer: string;
+  onReanchorSelection: (pr: PR | null) => void;
   collapsed: Partial<Record<DeckBucketID, boolean>>;
   onToggleBucket: (id: DeckBucketID) => void;
   onPick: (pr: PR) => void;
@@ -73,8 +77,21 @@ export function PRListBody({
   const scrollEdges = useScrollEdges(listRef);
   const live = !isLoading && !query.isError && visibleCount > 0;
 
+  const linkedPresentation = useLinkedDeckPresentation({
+    enabled: showLinkedGroups,
+    flatDeck: deck,
+    data: query.data,
+    canReanchor: !isLoading && !query.isError,
+    visibleCount,
+    tabID,
+    viewer,
+    selectedPR,
+    collapsed,
+    onReanchorSelection,
+  });
+
   const buckets =
-    presentation?.buckets ??
+    linkedPresentation?.buckets ??
     deck.buckets.map((bucket) => ({
       ...bucket,
       items: bucket.items.map(({ pr }) => standaloneEntry(pr, bucket.id)),

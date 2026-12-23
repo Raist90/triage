@@ -25,7 +25,6 @@ import {
   type DeckBucketID,
 } from "./deck";
 
-import { LinkedPRListBody } from "./linked/LinkedPRListBody";
 import { readLinkedPRsFlag } from "./linked/linkedPRsFlag";
 
 type RefreshFailure = {
@@ -239,57 +238,32 @@ export function PRList({
         </p>
       ) : null}
 
-      {tabID === "mine" && linkedPRs ? (
-        <LinkedPRListBody
-          key={scopeKey}
-          query={query}
-          listRef={listRef}
-          deck={deck}
-          prsCount={prs.length}
-          visibleCount={visible.length}
-          filters={filters}
-          isLoading={isLoading}
-          tabID={tabID}
-          tabLabel={tabLabel}
-          repo={repo}
-          selectedPR={selectedPR}
-          onPick={pickPR}
-          onRetry={() => void query.refetch()}
-          onClearFilters={clearAllFilters}
-          onOpenSearch={openSearch}
-          onToggleFilters={toggleFilters}
-          onCloseFilters={closeFilters}
-          onClearSelection={() => selectPR(null)}
-          collapsed={collapsed}
-          onToggleBucket={onToggleBucket}
-          viewer={viewer}
-          onReanchorSelection={reanchorSelection}
-        />
-      ) : (
-        <PRListBody
-          key={scopeKey}
-          query={query}
-          listRef={listRef}
-          deck={deck}
-          prsCount={prs.length}
-          visibleCount={visible.length}
-          filters={filters}
-          isLoading={isLoading}
-          tabID={tabID}
-          tabLabel={tabLabel}
-          repo={repo}
-          selectedPR={selectedPR}
-          onPick={pickPR}
-          onRetry={() => void query.refetch()}
-          onClearFilters={clearAllFilters}
-          onOpenSearch={openSearch}
-          onToggleFilters={toggleFilters}
-          onCloseFilters={closeFilters}
-          onClearSelection={() => selectPR(null)}
-          collapsed={collapsed}
-          onToggleBucket={onToggleBucket}
-        />
-      )}
+      <PRListBody
+        key={scopeKey}
+        query={query}
+        listRef={listRef}
+        deck={deck}
+        prsCount={prs.length}
+        visibleCount={visible.length}
+        filters={filters}
+        isLoading={isLoading}
+        tabID={tabID}
+        tabLabel={tabLabel}
+        repo={repo}
+        selectedPR={selectedPR}
+        onPick={pickPR}
+        onRetry={() => void query.refetch()}
+        onClearFilters={clearAllFilters}
+        onOpenSearch={openSearch}
+        onToggleFilters={toggleFilters}
+        onCloseFilters={closeFilters}
+        onClearSelection={() => selectPR(null)}
+        collapsed={collapsed}
+        onToggleBucket={onToggleBucket}
+        showLinkedGroups={tabID === "mine" && linkedPRs}
+        viewer={viewer}
+        onReanchorSelection={reanchorSelection}
+      />
 
       <div className="flex h-11 shrink-0 items-center justify-between border-t border-line px-3 font-mono text-micro text-fg-faint">
         <span className="tabular-nums">
