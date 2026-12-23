@@ -189,17 +189,7 @@ export function PRListBody({
       )}
     >
       {isLoading && !query.isError ? (
-        <div aria-hidden="true">
-          {Array.from({ length: 8 }, (_, index) => (
-            <div
-              key={index}
-              className="flex h-13 flex-col justify-center gap-2 border-b border-line px-3"
-            >
-              <div className="h-3 w-2/3 shimmer rounded-sm" />
-              <div className="h-2.5 w-1/3 shimmer rounded-sm" />
-            </div>
-          ))}
-        </div>
+        <PRListSkeleton />
       ) : query.isError ? (
         <ErrorState
           title="Can’t load pull requests"
@@ -281,6 +271,22 @@ export function PRListBody({
           })}
         </>
       )}
+    </div>
+  );
+}
+
+function PRListSkeleton() {
+  return (
+    <div aria-hidden="true">
+      {Array.from({ length: 8 }, (_, index) => (
+        <div
+          key={index}
+          className="flex h-13 flex-col justify-center gap-2 border-b border-line px-3"
+        >
+          <div className="h-3 w-2/3 shimmer rounded-sm" />
+          <div className="h-2.5 w-1/3 shimmer rounded-sm" />
+        </div>
+      ))}
     </div>
   );
 }
