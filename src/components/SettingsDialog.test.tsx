@@ -209,6 +209,26 @@ describe("SettingsDialog", () => {
     expect(screen.queryByText(/Cleared/)).toBeNull();
   });
 
+  test("changing Semantic diff preserves a failed data action’s error", async () => {
+    const key = "triage.semanticDiff";
+    localStorage.removeItem(key);
+    invalidateCache.mockImplementation(async () => {
+      throw new Error("could not refresh data");
+    });
+    try {
+      renderDialog();
+      fireEvent.click(screen.getByRole("button", { name: /Refresh data/ }));
+      const error = await screen.findByText("could not refresh data");
+
+      fireEvent.click(screen.getByRole("checkbox", { name: "Semantic diff" }));
+
+      expect(localStorage.getItem(key)).toBe("true");
+      expect(screen.getByText("could not refresh data")).toBe(error);
+    } finally {
+      localStorage.removeItem(key);
+    }
+  });
+
   test("Escape closes the dialog", () => {
     let closed = false;
     renderDialog(() => {

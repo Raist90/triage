@@ -34,6 +34,7 @@ export function SettingsDialog({
     null,
   );
   const [message, setMessage] = useState<string | null>(null);
+  const [semanticDiffSaveFailed, setSemanticDiffSaveFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -208,10 +209,10 @@ export function SettingsDialog({
                   const input = event.currentTarget;
                   try {
                     writeSemanticDiff(input.checked);
-                    setError(null);
+                    setSemanticDiffSaveFailed(false);
                   } catch {
                     input.checked = semanticDiff;
-                    setError("Couldn’t save the Semantic diff setting.");
+                    setSemanticDiffSaveFailed(true);
                   }
                 }}
                 aria-describedby="semantic-diff-scope"
@@ -225,6 +226,11 @@ export function SettingsDialog({
               Uses the installed sem CLI to annotate changes to functions and
               other code entities.
             </p>
+            {semanticDiffSaveFailed ? (
+              <p role="alert" className="mt-2 text-meta text-danger">
+                Couldn’t save the Semantic diff setting.
+              </p>
+            ) : null}
           </section>
 
           <section className="mt-6">
