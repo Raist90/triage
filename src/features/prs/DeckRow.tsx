@@ -57,7 +57,7 @@ export function DeckRow({
         aria-selected={selected}
         onClick={onClick}
         className={cx(
-          "group relative grid h-13 w-full cursor-default grid-cols-[minmax(0,1fr)_auto] content-center gap-x-3 gap-y-1 rounded-sm px-2 text-left transition-colors duration-120",
+          "group relative grid min-h-13 w-full cursor-default grid-cols-[minmax(0,1fr)_auto] content-center gap-x-3 gap-y-1 rounded-sm px-2 py-1 text-left transition-colors duration-120",
         )}
       >
         <span
@@ -99,7 +99,7 @@ export function DeckRow({
           <span className="shrink-0 font-mono text-fg-faint tabular-nums">
             #{pr.number}
           </span>
-          {targets && <TargetLabel targets={targets} />}
+          {targets && <TargetLabel repo={pr.repo} targets={targets} />}
           {reason.text ? (
             <StatusReason reason={reason} />
           ) : (

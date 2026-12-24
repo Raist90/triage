@@ -19,9 +19,11 @@ skill.
   diff and review bar.
 - **Context**: stored context entries, or the PR body when none exist, shown in
   the Context row.
-- **Linked PRs**: open PRs in My PRs connected by a same-repo parent-branch
-  pair. Each PR stays in its own bucket. When a PR targets another visible
-  row’s branch, its meta line shows `→ #<number>`.
+- **Linked PRs**: open PRs in My PRs linked when one PR’s base repository and
+  branch match another PR’s head repository and branch. Each PR stays in
+  its own bucket. When a PR targets another visible row, its meta line shows
+  `→ #<number>` for a target in the same repository or `→ owner/repo#<number>`
+  for a target in another repository.
 
 ## Review
 

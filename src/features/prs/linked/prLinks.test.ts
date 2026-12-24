@@ -75,6 +75,19 @@ describe("linkedTargets", () => {
     expect(linkedTargets([child, fork, unknown])).toEqual(new Map());
   });
 
+  test("links a PR targeting a fork branch to its upstream PR", () => {
+    const upstream = { ...base, headRepo: "contributor/api" };
+    const forkChild = {
+      ...child,
+      repo: "contributor/api",
+      headRepo: "contributor/api",
+    };
+
+    expect(linkedTargets([forkChild, upstream])).toEqual(
+      new Map([[prKey(forkChild), [upstream]]]),
+    );
+  });
+
   test("returns every target on the branch in deck order", () => {
     const other = { ...base, number: 4 };
     expect(linkedTargets([other, child, base]).get(prKey(child))).toEqual([
