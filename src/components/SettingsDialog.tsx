@@ -11,17 +11,22 @@ import {
   readLinkedPRsFlag,
   writeLinkedPRsFlag,
 } from "../features/prs/linked/linkedPRsFlag";
+import { useUIStore } from "../stores/ui";
 import type { Config } from "../lib/types";
 import { BrandMark } from "./BrandMark";
 import { Button, MicroLabel } from "./ui";
 
-type SettingsDialogProps = {
+export function SettingsDialog({
+  open,
+  config,
+  onClose,
+}: {
   open: boolean;
   config: Config | undefined;
   onClose: () => void;
-};
-
-export function SettingsDialog({ open, config, onClose }: SettingsDialogProps) {
+}) {
+  const semanticDiff = useUIStore((state) => state.semanticDiff);
+  const setSemanticDiff = useUIStore((state) => state.setSemanticDiff);
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<"cache" | "artifacts" | "worktrees" | null>(
     null,
@@ -187,6 +192,34 @@ export function SettingsDialog({ open, config, onClose }: SettingsDialogProps) {
             <p id="linked-prs-scope" className="mt-2 text-meta text-fg-muted">
               Shows the → #N target label in My PRs. Takes effect on the next
               tab or repo switch.
+            </p>
+          </section>
+
+          <section className="mt-6">
+            <MicroLabel>Experimental</MicroLabel>
+            <label className="mt-2 flex items-center gap-2 text-ui text-fg">
+              <input
+                type="checkbox"
+                className="size-4 accent-accent"
+                checked={semanticDiff}
+                onChange={(event) => {
+                  try {
+                    setSemanticDiff(event.currentTarget.checked);
+                    setError(null);
+                  } catch {
+                    setError("Couldn’t save the Semantic diff setting.");
+                  }
+                }}
+                aria-describedby="semantic-diff-scope"
+              />
+              Semantic diff
+            </label>
+            <p
+              id="semantic-diff-scope"
+              className="mt-2 text-meta text-fg-muted"
+            >
+              Uses the installed sem CLI to annotate changes to functions and
+              other code entities.
             </p>
           </section>
 

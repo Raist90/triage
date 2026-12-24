@@ -118,10 +118,18 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
 
   const headSHA = pr?.headSHA ?? "";
   const queryClient = useQueryClient();
+  const semantic = useUIStore((state) => state.semanticDiff);
   const diffQuery = useQuery({
     // A diff only describes one commit. Keying by SHA makes a moved head a
     // different query, so an older diff can never stand in for the new one.
-    queryKey: diffQueryKey(repo, number, headSHA, pr?.baseSHA, pr?.baseBranch),
+    queryKey: diffQueryKey(
+      repo,
+      number,
+      headSHA,
+      pr?.baseSHA,
+      pr?.baseBranch,
+      semantic,
+    ),
     // The loader also verifies the response SHA, so a head that moved between
     // the two requests cannot be cached under this key.
     queryFn: () =>
@@ -133,6 +141,7 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
         false,
         pr?.baseSHA,
         pr?.baseBranch,
+        semantic,
       ),
     enabled: headSHA !== "" && isOpen,
   });

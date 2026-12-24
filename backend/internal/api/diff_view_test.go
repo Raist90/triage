@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -47,5 +49,44 @@ func TestPRDiffRejectsRetargetDuringFetch(t *testing.T) {
 	}
 	if got := diffRequests.Load(); got != 2 {
 		t.Fatalf("diff downloads = %d, want 2", got)
+	}
+}
+
+func TestPRDiffSemanticOptIn(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	marker := filepath.Join(dir, "called")
+	t.Setenv("SEM_MARKER", marker)
+	script := "#!/bin/sh\nprintf ran > \"$SEM_MARKER\"\nprintf '%s' '{}'\n"
+	if err := os.WriteFile(filepath.Join(dir, "sem"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var diffRequests atomic.Int32
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			diffRequests.Add(1)
+			fmt.Fprint(w, "diff --git a/test.go b/test.go\n")
+			return
+		}
+		fmt.Fprintf(w, `{"data":{"repository":{"pullRequest":{"number":1,"headRefOid":%q,"baseRefOid":%q,"baseRefName":"main"}}}}`,
+			testHeadSHA, testBaseSHA)
+	}))
+	defer provider.Close()
+
+	client := github.NewClientWithBaseURL("test", provider.URL+"/graphql", provider.URL)
+	server := NewServer(config.Default(), cache.New(t.TempDir()), client, nil, nil, nil, nil, nil, testToken, nil)
+	handler := server.Handler()
+	const route = "/pr/Acme/Web/1/diff"
+	if got := serve(handler, http.MethodGet, route, ""); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"semanticAvailable":false`) {
+		t.Fatalf("default diff: %d %s", got.Code, got.Body)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("sem should not run by default, marker stat: %v", err)
+	}
+	if got := serve(handler, http.MethodGet, route+"?semantic=true", ""); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"semanticAvailable":true`) {
+		t.Fatalf("opted-in diff: %d %s", got.Code, got.Body)
+	}
+	if got := diffRequests.Load(); got != 1 {
+		t.Fatalf("diff downloads = %d, want 1", got)
 	}
 }

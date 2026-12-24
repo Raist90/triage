@@ -72,6 +72,25 @@ describe("SettingsDialog", () => {
     }
   });
 
+  test("semantic diff is off by default and can be toggled", () => {
+    const key = "triage.semanticDiff";
+    renderDialog();
+    const checkbox = screen.getByRole("checkbox", {
+      name: "Semantic diff",
+      checked: false,
+    });
+    try {
+      fireEvent.click(checkbox);
+      expect(localStorage.getItem(key)).toBe("true");
+      expect(
+        screen.getByRole("checkbox", { name: "Semantic diff", checked: true }),
+      ).toBe(checkbox);
+    } finally {
+      fireEvent.click(checkbox);
+      localStorage.removeItem(key);
+    }
+  });
+
   test("refreshing data reports the number of cleared responses", async () => {
     const { client } = renderDialog();
     const invalidate = mock(client.invalidateQueries.bind(client));

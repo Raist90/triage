@@ -98,9 +98,16 @@ export function getPRDiff({
   repo,
   number,
   refresh = false,
-}: PROptions & { refresh?: boolean }): Promise<PRDiffResponse> {
-  const params = refresh ? "?refresh=1" : "";
-  return request<PRDiffResponse>(`${prPath(repo, number)}/diff${params}`);
+  semantic = false,
+}: PROptions & {
+  refresh?: boolean;
+  semantic?: boolean;
+}): Promise<PRDiffResponse> {
+  const params = new URLSearchParams();
+  if (refresh) params.set("refresh", "1");
+  if (semantic) params.set("semantic", "true");
+  const query = params.size ? `?${params}` : "";
+  return request<PRDiffResponse>(`${prPath(repo, number)}/diff${query}`);
 }
 
 export function saveReviewCheckpoint({

@@ -115,7 +115,8 @@ stay side by side; reviewing is the only flow that matters.
   strip also hosts the diff scope selector. The popover holds search, file-kind filters, sort,
   low-focus, one-at-a-time focus, walkthrough steps and the semantic map
   toggle; the map is off by default. In Steps mode the pager can wrap to a
-  second line in narrow panes. Semantic diff via `sem` when available;
+  second line in narrow panes. Semantic diff runs via `sem` only when enabled
+  in Settings under Experimental;
   fall back to a plain unified diff. Never fail a review flow because `sem` is
   absent. Semantic changes stay as a per-hunk chip that opens the entity rows
   on demand; never as always-on rows above the code. File bodies mount lazily

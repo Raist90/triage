@@ -32,7 +32,8 @@ curl -fsSL https://bun.sh/install | bash
 
 Optional setup:
 
-- `sem` adds semantic diff annotations. Without it the app falls back to a plain
+- Enable **Semantic diff** under **Settings → Experimental** to use `sem` for
+  annotations. It is off by default. If `sem` is unavailable, Triage shows a plain
   unified diff.
 - A harness (such as Claude Code or OpenCode) connected to `triage-server mcp`
   drives review and explanation; Triage displays the validated artifacts and
