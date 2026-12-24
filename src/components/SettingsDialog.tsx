@@ -210,7 +210,7 @@ export function SettingsDialog({
                     writeSemanticDiff(input.checked);
                     setError(null);
                   } catch {
-                    input.checked = !input.checked;
+                    input.checked = semanticDiff;
                     setError("Couldn’t save the Semantic diff setting.");
                   }
                 }}

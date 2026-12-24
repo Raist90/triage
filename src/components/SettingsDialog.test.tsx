@@ -125,7 +125,6 @@ describe("SettingsDialog", () => {
         checked: false,
       });
       fireEvent.click(checkbox);
-      fireEvent.click(checkbox);
 
       expect(
         screen.getByText("Couldn’t save the Semantic diff setting."),
