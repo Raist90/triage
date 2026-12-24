@@ -108,29 +108,46 @@ func TestPRDiffSemanticOptInFallsBackWhenUnavailable(t *testing.T) {
 	const prDiff = "diff --git a/test.go b/test.go\n--- a/test.go\n+++ b/test.go\n@@ -1 +1 @@\n-old\n+new\n"
 	cases := []struct {
 		name  string
-		setup func(t *testing.T) string
+		setup func(t *testing.T) (path, marker string)
 	}{
 		{
 			name: "missing sem",
-			setup: func(t *testing.T) string {
-				return t.TempDir()
+			setup: func(t *testing.T) (string, string) {
+				return t.TempDir(), ""
 			},
 		},
 		{
 			name: "failing sem",
-			setup: func(t *testing.T) string {
+			setup: func(t *testing.T) (string, string) {
 				dir := t.TempDir()
-				script := "#!/bin/sh\nexit 1\n"
+				marker := filepath.Join(dir, "called")
+				script := "#!/bin/sh\nprintf ran > \"$SEM_MARKER\"\nexit 1\n"
 				if err := os.WriteFile(filepath.Join(dir, "sem"), []byte(script), 0700); err != nil {
 					t.Fatal(err)
 				}
-				return dir
+				return dir, marker
+			},
+		},
+		{
+			name: "malformed sem output",
+			setup: func(t *testing.T) (string, string) {
+				dir := t.TempDir()
+				marker := filepath.Join(dir, "called")
+				script := "#!/bin/sh\nprintf ran > \"$SEM_MARKER\"\nprintf '%s' '{\"summary\":'\n"
+				if err := os.WriteFile(filepath.Join(dir, "sem"), []byte(script), 0700); err != nil {
+					t.Fatal(err)
+				}
+				return dir, marker
 			},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("PATH", tc.setup(t))
+			path, marker := tc.setup(t)
+			t.Setenv("PATH", path)
+			if marker != "" {
+				t.Setenv("SEM_MARKER", marker)
+			}
 			provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method == http.MethodGet {
 					fmt.Fprint(w, prDiff)
@@ -149,6 +166,11 @@ func TestPRDiffSemanticOptInFallsBackWhenUnavailable(t *testing.T) {
 				strings.Contains(got.Body.String(), `"semanticSummary"`) ||
 				strings.Contains(got.Body.String(), `"semantic":[`) {
 				t.Fatalf("fallback diff: %d %s", got.Code, got.Body)
+			}
+			if marker != "" {
+				if ran, err := os.ReadFile(marker); err != nil || string(ran) != "ran" {
+					t.Fatalf("sem marker = %q, err = %v", ran, err)
+				}
 			}
 		})
 	}

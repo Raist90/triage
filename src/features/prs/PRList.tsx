@@ -25,6 +25,7 @@ import {
   type DeckBucketID,
 } from "./deck";
 
+import { readSemanticDiff } from "./diff/semanticDiffFlag";
 import { readLinkedPRsFlag } from "./linked/linkedPRsFlag";
 
 type RefreshFailure = {
@@ -175,7 +176,12 @@ export function PRList({
         : undefined;
       if (open && detailOpen) {
         // The list bypassed its cache; the open detail and diff must too.
-        await refreshOpenPR(queryClient, open.repo, open.number);
+        await refreshOpenPR(
+          queryClient,
+          open.repo,
+          open.number,
+          readSemanticDiff(),
+        );
       }
     } catch (error) {
       setRefreshFailure({

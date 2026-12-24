@@ -205,10 +205,12 @@ export function SettingsDialog({
                 className="size-4 accent-accent"
                 checked={semanticDiff}
                 onChange={(event) => {
+                  const input = event.currentTarget;
                   try {
-                    writeSemanticDiff(event.currentTarget.checked);
+                    writeSemanticDiff(input.checked);
                     setError(null);
                   } catch {
+                    input.checked = semanticDiff;
                     setError("Couldn’t save the Semantic diff setting.");
                   }
                 }}

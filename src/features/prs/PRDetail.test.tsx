@@ -545,6 +545,45 @@ describe("PRDetail document", () => {
     ).toBeUndefined();
   });
 
+  test("toggling semantic diff while mounted switches the diff query", async () => {
+    const { client } = await renderDetail();
+
+    expect(getPRDiff).toHaveBeenLastCalledWith({
+      repo: "acme/web",
+      number: 42,
+      refresh: false,
+    });
+    expect(
+      client.getQueryData([
+        "pr-diff",
+        "acme/web",
+        42,
+        pr.headSHA,
+        { semantic: true },
+      ]),
+    ).toBeUndefined();
+
+    act(() => writeSemanticDiff(true));
+
+    await waitFor(() =>
+      expect(getPRDiff).toHaveBeenLastCalledWith({
+        repo: "acme/web",
+        number: 42,
+        refresh: false,
+        semantic: true,
+      }),
+    );
+    expect(
+      client.getQueryData([
+        "pr-diff",
+        "acme/web",
+        42,
+        pr.headSHA,
+        { semantic: true },
+      ]),
+    ).toBeDefined();
+  });
+
   test("Context starts collapsed, expands in place and closes first on Escape", async () => {
     useUIStore.setState({ detailFullscreen: true });
     await renderDetail();
