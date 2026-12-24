@@ -54,6 +54,7 @@ export function makeFile(file: Partial<DiffFile> = {}): DiffFile {
 export function makePR(pr: Partial<PR> = {}): PR {
   return {
     repo: "acme/web",
+    headRepo: pr.repo ?? "acme/web",
     number: 42,
     title: "Add checkout flow",
     author: "octocat",

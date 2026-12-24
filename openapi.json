@@ -913,6 +913,10 @@
             "description": "Pull request body, markdown",
             "type": "string"
           },
+          "headRepo": {
+            "description": "Repository that owns the head branch, when available",
+            "type": "string"
+          },
           "headSHA": {
             "type": "string"
           },

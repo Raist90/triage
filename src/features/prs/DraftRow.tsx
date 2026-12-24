@@ -1,10 +1,10 @@
-import type { ReactNode } from "react";
 import { GitPullRequest, GitPullRequestDraft } from "lucide-react";
 import { cx } from "../../lib/cx";
 import type { PRTabID } from "../../lib/types";
 import { formatRelative } from "../../lib/time";
 import { reasonStatusFor, type DeckPR } from "./deck";
 import { StatusReason } from "./StatusReason";
+import { TargetLabel } from "./TargetLabel";
 
 function DiffStat({ pr }: { pr: DeckPR }) {
   if (pr.additions + pr.deletions === 0) return null;
@@ -27,7 +27,7 @@ export function DraftRow({
   selected,
   tab,
   showRepo,
-  accessory,
+  targets,
   onPick,
 }: {
   pr: DeckPR;
@@ -37,7 +37,7 @@ export function DraftRow({
   tab: PRTabID;
   /** Show the repo name only when the list spans repositories. */
   showRepo: boolean;
-  accessory?: ReactNode;
+  targets?: DeckPR[];
   onPick: () => void;
 }) {
   const reason = reasonStatusFor(pr, tab);
@@ -95,13 +95,13 @@ export function DraftRow({
           <span className="shrink-0 font-mono text-fg-faint tabular-nums">
             #{pr.number}
           </span>
+          {targets && <TargetLabel repo={pr.repo} targets={targets} />}
           {reason.text ? (
             <StatusReason reason={reason} />
           ) : (
             <span className="flex-1" />
           )}
           <DiffStat pr={pr} />
-          {accessory}
         </span>
       </div>
     </div>
