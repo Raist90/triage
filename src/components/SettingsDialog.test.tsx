@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { fireEvent, screen } from "@testing-library/react";
 import * as actualApi from "../lib/api";
+import { readSemanticDiff } from "../features/prs/diff/semanticDiffFlag";
 import { makeConfig } from "../test/fixtures";
 import { renderWithQuery } from "../test/render";
 
@@ -124,6 +125,7 @@ describe("SettingsDialog", () => {
         checked: false,
       });
       fireEvent.click(checkbox);
+      fireEvent.click(checkbox);
 
       expect(
         screen.getByText("Couldn’t save the Semantic diff setting."),
@@ -142,6 +144,33 @@ describe("SettingsDialog", () => {
         value: originalSetItem,
       });
       localStorage.removeItem(key);
+    }
+  });
+
+  test("unreadable semantic diff storage defaults to off without throwing", () => {
+    const originalGetItem = localStorage.getItem;
+    Object.defineProperty(localStorage, "getItem", {
+      configurable: true,
+      writable: true,
+      value: () => {
+        throw new Error("storage blocked");
+      },
+    });
+    try {
+      renderDialog();
+      expect(
+        screen.getByRole("checkbox", {
+          name: "Semantic diff",
+          checked: false,
+        }),
+      ).toBeDefined();
+      expect(readSemanticDiff()).toBe(false);
+    } finally {
+      Object.defineProperty(localStorage, "getItem", {
+        configurable: true,
+        writable: true,
+        value: originalGetItem,
+      });
     }
   });
 
