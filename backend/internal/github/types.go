@@ -33,6 +33,7 @@ type PR struct {
 	URL         string `json:"url"`
 	Author      string `json:"author"`
 	Repo        string `json:"repo"`
+	HeadRepo    string `json:"headRepo,omitempty" doc:"Repository that owns the head branch, when available"`
 	HeadSHA     string `json:"headSHA"`
 	Branch      string `json:"branch"`
 	BaseSHA     string `json:"baseSHA,omitempty"`

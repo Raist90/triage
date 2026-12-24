@@ -605,6 +605,23 @@ describe("PRList linked targets", () => {
     ).toBe(false);
   });
 
+  test("collapsing the target bucket hides its label until expanded", async () => {
+    const blocked = { ...middle, checkStatus: "failure" as const };
+    mockList(linkedResponse([tip, blocked, base]));
+    renderMine();
+
+    const grid = await screen.findByRole("grid");
+    const bucket = within(grid).getByRole("button", { name: /Needs a fix/ });
+    const label = "Based on acme/api#129";
+    expect(within(grid).getByLabelText(label)).toBeDefined();
+
+    fireEvent.click(bucket);
+    expect(within(grid).queryByLabelText(label)).toBeNull();
+
+    fireEvent.click(bucket);
+    expect(within(grid).getByLabelText(label)).toBeDefined();
+  });
+
   test("filtering out the target removes its label", async () => {
     mockList(linkedResponse());
     renderMine();

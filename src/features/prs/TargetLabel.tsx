@@ -8,7 +8,7 @@ export function TargetLabel({ targets }: { targets: DeckPR[] }) {
     <span
       title={`Targets ${title}`}
       aria-label={`Based on ${title}`}
-      className="shrink-0 font-mono text-micro whitespace-nowrap text-fg-muted tabular-nums"
+      className="max-w-28 min-w-0 truncate font-mono text-micro text-fg-muted tabular-nums"
     >
       →{" "}
       {targets.map((pr, index) => (
