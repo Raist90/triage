@@ -21,9 +21,11 @@ export function diffQueryKey(
   headSHA: string,
   baseSHA?: string,
   baseBranch?: string,
+  semantic = false,
 ) {
   const key = ["pr-diff", repo, number, headSHA];
-  return baseSHA ? [...key, baseSHA, baseBranch] : key;
+  const revisionKey = baseSHA ? [...key, baseSHA, baseBranch] : key;
+  return semantic ? [...revisionKey, { semantic }] : revisionKey;
 }
 
 export async function loadDiffForHead(
@@ -34,8 +36,14 @@ export async function loadDiffForHead(
   refresh = false,
   baseSHA?: string,
   baseBranch?: string,
+  semantic = false,
 ): Promise<PRDiffResponse> {
-  const diff = await getPRDiff({ repo, number, refresh });
+  const diff = await getPRDiff({
+    repo,
+    number,
+    refresh,
+    ...(semantic && { semantic }),
+  });
   if (
     diff.headSHA === headSHA &&
     (!baseSHA || (diff.baseSHA === baseSHA && diff.baseBranch === baseBranch))
@@ -43,7 +51,14 @@ export async function loadDiffForHead(
     return diff;
   if (diff.headSHA !== "") {
     queryClient.setQueryData(
-      diffQueryKey(repo, number, diff.headSHA, diff.baseSHA, diff.baseBranch),
+      diffQueryKey(
+        repo,
+        number,
+        diff.headSHA,
+        diff.baseSHA,
+        diff.baseBranch,
+        semantic,
+      ),
       diff,
     );
   }
@@ -60,6 +75,7 @@ export async function refreshOpenPR(
   queryClient: QueryClient,
   repo: string,
   number: number,
+  semantic: boolean,
 ): Promise<void> {
   const detail = await queryClient.fetchQuery({
     queryKey: ["pr", repo, number],
@@ -76,6 +92,7 @@ export async function refreshOpenPR(
         sha,
         detail.pr.baseSHA,
         detail.pr.baseBranch,
+        semantic,
       ),
       queryFn: () =>
         loadDiffForHead(
@@ -86,6 +103,7 @@ export async function refreshOpenPR(
           true,
           detail.pr.baseSHA,
           detail.pr.baseBranch,
+          semantic,
         ),
       staleTime: 0,
     });

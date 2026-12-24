@@ -21,7 +21,8 @@ type prDetailInput struct {
 
 type diffInput struct {
 	PRPath
-	Refresh bool `query:"refresh" doc:"Bypass the cached head and diff"`
+	Semantic bool `query:"semantic" doc:"Opt in to experimental semantic diff annotations using sem"`
+	Refresh  bool `query:"refresh" doc:"Bypass the cached head and diff"`
 }
 
 // listPRs loads one tab through the shared provider cache. It is reused by the
@@ -122,7 +123,7 @@ func (s *Server) getPRDiff(ctx context.Context, in *diffInput) (*diffOutput, err
 	if err != nil {
 		return nil, s.providerError(err)
 	}
-	response := buildDiffResponse(ctx, body, pr.HeadSHA)
+	response := buildDiffResponse(ctx, body, pr.HeadSHA, in.Semantic)
 	response.BaseSHA = pr.BaseSHA
 	response.BaseBranch = pr.BaseBranch
 	return &diffOutput{Body: response}, nil

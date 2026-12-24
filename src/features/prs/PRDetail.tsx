@@ -6,6 +6,7 @@ import { cx } from "../../lib/cx";
 import { useLiveRefresh } from "../../lib/liveRefresh";
 import { diffQueryKey, loadDiffForHead } from "../../lib/prRefresh";
 import type { InlineComment, PRTabID, ReviewFinding } from "../../lib/types";
+import { useSemanticDiff } from "./diff/semanticDiffFlag";
 import { useUIStore } from "../../stores/ui";
 import { ContextRow } from "./detail/ContextRow";
 import { DetailSkeleton } from "./detail/DetailSkeleton";
@@ -118,10 +119,18 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
 
   const headSHA = pr?.headSHA ?? "";
   const queryClient = useQueryClient();
+  const semantic = useSemanticDiff();
   const diffQuery = useQuery({
     // A diff only describes one commit. Keying by SHA makes a moved head a
     // different query, so an older diff can never stand in for the new one.
-    queryKey: diffQueryKey(repo, number, headSHA, pr?.baseSHA, pr?.baseBranch),
+    queryKey: diffQueryKey(
+      repo,
+      number,
+      headSHA,
+      pr?.baseSHA,
+      pr?.baseBranch,
+      semantic,
+    ),
     // The loader also verifies the response SHA, so a head that moved between
     // the two requests cannot be cached under this key.
     queryFn: () =>
@@ -133,6 +142,7 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
         false,
         pr?.baseSHA,
         pr?.baseBranch,
+        semantic,
       ),
     enabled: headSHA !== "" && isOpen,
   });

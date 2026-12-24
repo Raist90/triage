@@ -1087,6 +1087,10 @@ export type GetPrDiffData = {
   };
   query?: {
     /**
+     * Opt in to experimental semantic diff annotations using sem
+     */
+    semantic?: boolean;
+    /**
      * Bypass the cached head and diff
      */
     refresh?: boolean;

@@ -66,11 +66,15 @@ func (s *Server) loadDiff(ctx context.Context, owner, repo string, number int, p
 	return body, nil
 }
 
-// buildDiffResponse parses the unified diff, annotates it with sem where
-// available and ranks the files for review.
-func buildDiffResponse(ctx context.Context, body []byte, sha string) diff.Response {
+// buildDiffResponse parses the unified diff, runs the sem CLI for semantic
+// annotations only when semantic is requested, and ranks the files for review.
+func buildDiffResponse(ctx context.Context, body []byte, sha string, semantic bool) diff.Response {
 	files := diff.Parse(body)
-	report, available := diff.Semantic(ctx, body)
+	var report diff.Report
+	var available bool
+	if semantic {
+		report, available = diff.Semantic(ctx, body)
+	}
 	for index := range files {
 		files[index].Kinds = diff.Kinds(files[index].Path)
 		files[index].Semantic = report.Changes[files[index].Path]

@@ -2499,6 +2499,16 @@
             }
           },
           {
+            "description": "Opt in to experimental semantic diff annotations using sem",
+            "explode": false,
+            "in": "query",
+            "name": "semantic",
+            "schema": {
+              "description": "Opt in to experimental semantic diff annotations using sem",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Bypass the cached head and diff",
             "explode": false,
             "in": "query",
