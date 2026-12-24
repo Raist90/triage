@@ -20,8 +20,10 @@ export function TargetLabel({
       title={`Targets ${title}`}
       aria-label={`Based on ${title}`}
       className={cx(
-        "min-w-0 truncate font-mono text-micro text-fg-muted tabular-nums",
-        hasCrossRepoTarget ? "max-w-36" : "max-w-28",
+        "min-w-0 font-mono text-micro text-fg-muted tabular-nums",
+        hasCrossRepoTarget
+          ? "wrap-anywhere whitespace-normal"
+          : "max-w-28 truncate",
       )}
     >
       → {labels.join(", ")}
