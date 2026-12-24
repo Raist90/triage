@@ -153,6 +153,15 @@ func (s *Server) registerRoutes(api huma.API) {
 	}, s.discardReviewDraft)
 
 	huma.Register(api, huma.Operation{
+		OperationID:  "set-finding-dismissed",
+		Method:       http.MethodPatch,
+		Path:         "/pr/{owner}/{repo}/{number}/review/findings/{findingID}",
+		Summary:      "Dismiss or restore one review finding for the current head",
+		MaxBodyBytes: maxPRStateBody,
+		Tags:         []string{"prs"},
+	}, s.setFindingDismissed)
+
+	huma.Register(api, huma.Operation{
 		OperationID:  "set-pr-draft",
 		Method:       http.MethodPost,
 		Path:         "/pr/{owner}/{repo}/{number}/draft",

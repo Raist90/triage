@@ -213,6 +213,10 @@ export type Finding = {
     | "conventions"
     | "tests";
   claim: string;
+  /**
+   * The user dismissed this finding for this review head
+   */
+  dismissed?: boolean;
   endLine?: number;
   evidence?: string;
   file: string;
@@ -521,6 +525,18 @@ export type SemanticSummary = {
   renamed: number;
   reordered: number;
   total: number;
+};
+
+export type SetFindingDismissedRequest = {
+  /**
+   * true to dismiss the finding, false to restore it
+   */
+  dismissed: boolean | null;
+};
+
+export type SetFindingDismissedResponse = {
+  dismissed: boolean;
+  findingID: string;
 };
 
 export type Span = {
@@ -1306,6 +1322,50 @@ export type PublishReviewDraftResponses = {
 
 export type PublishReviewDraftResponse =
   PublishReviewDraftResponses[keyof PublishReviewDraftResponses];
+
+export type SetFindingDismissedData = {
+  body: SetFindingDismissedRequest;
+  path: {
+    /**
+     * Repository owner
+     */
+    owner: string;
+    /**
+     * Repository name
+     */
+    repo: string;
+    /**
+     * Pull request number
+     */
+    number: number;
+    /**
+     * Review finding id such as F3
+     */
+    findingID: string;
+  };
+  query?: never;
+  url: "/pr/{owner}/{repo}/{number}/review/findings/{findingID}";
+};
+
+export type SetFindingDismissedErrors = {
+  /**
+   * Error
+   */
+  default: ApiError;
+};
+
+export type SetFindingDismissedError =
+  SetFindingDismissedErrors[keyof SetFindingDismissedErrors];
+
+export type SetFindingDismissedResponses = {
+  /**
+   * OK
+   */
+  200: SetFindingDismissedResponse;
+};
+
+export type SetFindingDismissedResponse2 =
+  SetFindingDismissedResponses[keyof SetFindingDismissedResponses];
 
 export type ListPrsData = {
   body?: never;

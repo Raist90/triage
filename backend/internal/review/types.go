@@ -96,6 +96,7 @@ type Finding struct {
 	Guideline      string   `json:"guideline,omitempty"`
 	GuidelineQuote string   `json:"guidelineQuote,omitempty"`
 	Anchored       bool     `json:"anchored"`
+	Dismissed      bool     `json:"dismissed,omitempty" doc:"The user dismissed this finding for this review head"`
 }
 
 // DroppedFinding records one finding the server refused to show and why. The
@@ -136,4 +137,57 @@ func NormalizeLegacy(r *Review) {
 	for index := range r.Findings {
 		r.Findings[index].Category = normalizeCategory(r.Findings[index].Category)
 	}
+}
+
+// ActiveFindings returns the findings the user has not dismissed.
+func ActiveFindings(r Review) []Finding {
+	active := make([]Finding, 0, len(r.Findings))
+	for _, finding := range r.Findings {
+		if !finding.Dismissed {
+			active = append(active, finding)
+		}
+	}
+	return active
+}
+
+// DismissedFindings returns the findings the user dismissed for this head.
+func DismissedFindings(r Review) []Finding {
+	dismissed := make([]Finding, 0, len(r.Findings))
+	for _, finding := range r.Findings {
+		if finding.Dismissed {
+			dismissed = append(dismissed, finding)
+		}
+	}
+	return dismissed
+}
+
+// dismissedLastBlocking reports the one rule that lets dismissing findings
+// change the verdict: an unsafe stored verdict, at least one dismissed blocking
+// finding, and no active blocking finding left. reviewState.ts mirrors it.
+func dismissedLastBlocking(r Review) bool {
+	if r.Verdict.SafeToMerge {
+		return false
+	}
+	dismissedBlocking := false
+	for _, finding := range r.Findings {
+		if finding.Severity != SeverityBlocking {
+			continue
+		}
+		if !finding.Dismissed {
+			return false
+		}
+		dismissedBlocking = true
+	}
+	return dismissedBlocking
+}
+
+// EffectiveVerdict returns the stored verdict unless dismissing the last
+// blocking finding clears an unsafe call. Overridden is preserved; callers
+// detect a changed verdict by comparing with r.Verdict.
+func EffectiveVerdict(r Review) Verdict {
+	verdict := r.Verdict
+	if dismissedLastBlocking(r) {
+		verdict.SafeToMerge = true
+	}
+	return verdict
 }
