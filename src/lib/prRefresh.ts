@@ -75,7 +75,7 @@ export async function refreshOpenPR(
   queryClient: QueryClient,
   repo: string,
   number: number,
-  semantic = false,
+  semantic: boolean,
 ): Promise<void> {
   const detail = await queryClient.fetchQuery({
     queryKey: ["pr", repo, number],
