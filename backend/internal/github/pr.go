@@ -76,10 +76,13 @@ type prNode struct {
 	MergeCommit struct {
 		Oid string `json:"oid"`
 	} `json:"mergeCommit"`
-	Additions    int `json:"additions"`
-	Deletions    int `json:"deletions"`
-	ChangedFiles int `json:"changedFiles"`
-	Author       struct {
+	Additions      int `json:"additions"`
+	Deletions      int `json:"deletions"`
+	ChangedFiles   int `json:"changedFiles"`
+	HeadRepository struct {
+		NameWithOwner string `json:"nameWithOwner"`
+	} `json:"headRepository"`
+	Author struct {
 		Login string `json:"login"`
 	} `json:"author"`
 	Repository struct {
@@ -196,6 +199,7 @@ func (n prNode) toPR() PR {
 		Repo:               n.Repository.NameWithOwner,
 		HeadSHA:            n.HeadRefOid,
 		Branch:             n.HeadRefName,
+		HeadRepo:           n.HeadRepository.NameWithOwner,
 		BaseBranch:         n.BaseRefName,
 		BaseSHA:            n.BaseRefOid,
 		CheckStatus:        check,

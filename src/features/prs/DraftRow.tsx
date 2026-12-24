@@ -95,7 +95,7 @@ export function DraftRow({
           <span className="shrink-0 font-mono text-fg-faint tabular-nums">
             #{pr.number}
           </span>
-          {targets && <TargetLabel targets={targets} />}
+          {targets && <TargetLabel repo={pr.repo} targets={targets} />}
           {reason.text ? (
             <StatusReason reason={reason} />
           ) : (

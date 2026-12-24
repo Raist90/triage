@@ -44,9 +44,12 @@ describe("linkedTargets", () => {
 
   test("omits filtered, closed, and cross-repo targets and identical branch names", () => {
     expect(linkedTargets([child])).toEqual(new Map());
-    expect(linkedTargets([child, { ...base, repo: "acme/web" }])).toEqual(
-      new Map(),
-    );
+    expect(
+      linkedTargets([
+        child,
+        { ...base, repo: "acme/web", headRepo: "acme/web" },
+      ]),
+    ).toEqual(new Map());
     expect(linkedTargets([child, { ...base, state: "closed" }])).toEqual(
       new Map(),
     );
@@ -55,6 +58,33 @@ describe("linkedTargets", () => {
     );
     expect(linkedTargets([{ ...child, branch: base.branch }, base])).toEqual(
       new Map(),
+    );
+  });
+
+  test("matches the head repository and branch against the base", () => {
+    const fork = { ...base, number: 4, headRepo: "contributor/api" };
+    const unknown = { ...base, number: 5, headRepo: undefined };
+    const forkChild = {
+      ...child,
+      branch: base.branch,
+      headRepo: "contributor/api",
+    };
+    expect(
+      linkedTargets([forkChild, fork, unknown, base]).get(prKey(child)),
+    ).toEqual([base]);
+    expect(linkedTargets([child, fork, unknown])).toEqual(new Map());
+  });
+
+  test("links a PR targeting a fork branch to its upstream PR", () => {
+    const upstream = { ...base, headRepo: "contributor/api" };
+    const forkChild = {
+      ...child,
+      repo: "contributor/api",
+      headRepo: "contributor/api",
+    };
+
+    expect(linkedTargets([forkChild, upstream])).toEqual(
+      new Map([[prKey(forkChild), [upstream]]]),
     );
   });
 

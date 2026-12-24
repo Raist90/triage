@@ -72,10 +72,10 @@ export function PRListBody({
   const targets = useMemo(() => {
     if (!showLinkedTargets) return undefined;
     const visiblePRs = deck.buckets.flatMap((bucket) =>
-      bucket.items.map(({ pr }) => pr),
+      collapsed[bucket.id] ? [] : bucket.items.map(({ pr }) => pr),
     );
     return linkedTargets(visiblePRs);
-  }, [deck, showLinkedTargets]);
+  }, [collapsed, deck, showLinkedTargets]);
 
   const buckets = deck.buckets.map((bucket) => ({
     ...bucket,

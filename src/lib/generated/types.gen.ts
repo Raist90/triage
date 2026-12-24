@@ -330,6 +330,10 @@ export type Pr = {
    * Pull request body, markdown
    */
   description: string;
+  /**
+   * Repository that owns the head branch, when available
+   */
+  headRepo?: string;
   headSHA: string;
   isDraft: boolean;
   /**

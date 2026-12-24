@@ -605,6 +605,41 @@ describe("PRList linked targets", () => {
     ).toBe(false);
   });
 
+  test("qualifies linked targets with the same number in different repositories", async () => {
+    const upstream = {
+      ...base,
+      repo: "acme/web",
+      headRepo: base.repo,
+      title: "Upstream target",
+      updatedAt: "2026-06-15T10:00:00Z",
+    };
+    mockList(linkedResponse([middle, base, upstream]));
+    renderMine();
+
+    const grid = await screen.findByRole("grid");
+    const label = within(grid).getByLabelText(
+      "Based on acme/api#127, acme/web#127",
+    );
+    expect(label.textContent).toBe("→ #127, acme/web#127");
+  });
+
+  test("collapsing the target bucket hides its label until expanded", async () => {
+    const blocked = { ...middle, checkStatus: "failure" as const };
+    mockList(linkedResponse([tip, blocked, base]));
+    renderMine();
+
+    const grid = await screen.findByRole("grid");
+    const bucket = within(grid).getByRole("button", { name: /Needs a fix/ });
+    const label = "Based on acme/api#129";
+    expect(within(grid).getByLabelText(label)).toBeDefined();
+
+    fireEvent.click(bucket);
+    expect(within(grid).queryByLabelText(label)).toBeNull();
+
+    fireEvent.click(bucket);
+    expect(within(grid).getByLabelText(label)).toBeDefined();
+  });
+
   test("filtering out the target removes its label", async () => {
     mockList(linkedResponse());
     renderMine();
