@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/Raist90/triage/backend/internal/cache"
 	"github.com/Raist90/triage/backend/internal/config"
+	"github.com/Raist90/triage/backend/internal/diff"
 	"github.com/Raist90/triage/backend/internal/github"
 )
 
@@ -166,6 +168,19 @@ func TestPRDiffSemanticOptInFallsBackWhenUnavailable(t *testing.T) {
 				strings.Contains(got.Body.String(), `"semanticSummary"`) ||
 				strings.Contains(got.Body.String(), `"semantic":[`) {
 				t.Fatalf("fallback diff: %d %s", got.Code, got.Body)
+			}
+			var response diff.Response
+			if err := json.Unmarshal(got.Body.Bytes(), &response); err != nil {
+				t.Fatalf("decode fallback diff: %v", err)
+			}
+			if len(response.Files) != 1 || response.Files[0].Path != "test.go" {
+				t.Fatalf("fallback files = %+v, want test.go", response.Files)
+			}
+			hunks := response.Files[0].Hunks
+			if len(hunks) != 1 || len(hunks[0].Lines) != 2 ||
+				hunks[0].Lines[0].Kind != "del" || hunks[0].Lines[0].Text != "old" ||
+				hunks[0].Lines[1].Kind != "add" || hunks[0].Lines[1].Text != "new" {
+				t.Fatalf("fallback hunks = %+v, want removal of old and addition of new", hunks)
 			}
 			if marker != "" {
 				if ran, err := os.ReadFile(marker); err != nil || string(ran) != "ran" {
