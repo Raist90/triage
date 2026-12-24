@@ -21,7 +21,8 @@ skill.
   the Context row.
 - **Linked PRs**: open PRs in My PRs connected by a same-repo parent-branch
   pair. Each PR stays in its own bucket. When a PR targets another visible
-  row’s branch, its meta line shows `→ #<number>`.
+  row’s branch, its meta line shows `→ #<number>` for a target in the same
+  repository or `→ owner/repo#<number>` for a target in another repository.
 
 ## Review
 
