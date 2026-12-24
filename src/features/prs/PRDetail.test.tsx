@@ -26,6 +26,7 @@ import {
   makePR,
 } from "../../test/fixtures";
 import { createTestQueryClient, renderWithQuery } from "../../test/render";
+import { writeSemanticDiff } from "./diff/semanticDiffFlag";
 
 const pr = makePR({
   title: "Add checkout flow",
@@ -197,6 +198,7 @@ const { PRDetail } = await import("./PRDetail");
 const initialUIState = useUIStore.getState();
 
 beforeEach(() => {
+  writeSemanticDiff(false);
   useUIStore.setState(
     {
       ...initialUIState,
@@ -497,6 +499,52 @@ describe("PRDetail document", () => {
     expect(screen.queryByRole("button", { name: "Start review" })).toBeNull();
   });
 
+  test("opts into semantic diff under its own query key when enabled", async () => {
+    writeSemanticDiff(true);
+    const { client } = await renderDetail();
+
+    expect(getPRDiff).toHaveBeenLastCalledWith({
+      repo: "acme/web",
+      number: 42,
+      refresh: false,
+      semantic: true,
+    });
+    expect(
+      client.getQueryData([
+        "pr-diff",
+        "acme/web",
+        42,
+        pr.headSHA,
+        { semantic: true },
+      ]),
+    ).toBeDefined();
+    expect(
+      client.getQueryData(["pr-diff", "acme/web", 42, pr.headSHA]),
+    ).toBeUndefined();
+  });
+
+  test("omits semantic from the diff request and key while disabled", async () => {
+    const { client } = await renderDetail();
+
+    expect(getPRDiff).toHaveBeenLastCalledWith({
+      repo: "acme/web",
+      number: 42,
+      refresh: false,
+    });
+    expect(
+      client.getQueryData(["pr-diff", "acme/web", 42, pr.headSHA]),
+    ).toBeDefined();
+    expect(
+      client.getQueryData([
+        "pr-diff",
+        "acme/web",
+        42,
+        pr.headSHA,
+        { semantic: true },
+      ]),
+    ).toBeUndefined();
+  });
+
   test("Context starts collapsed, expands in place and closes first on Escape", async () => {
     useUIStore.setState({ detailFullscreen: true });
     await renderDetail();
@@ -767,6 +815,51 @@ describe("PRDetail receipts and errors", () => {
     );
     expect(
       client.getQueryData(["pr-diff", "acme/web", 42, pr.headSHA]),
+    ).toBeUndefined();
+    expect(detailCalls).toBeGreaterThanOrEqual(2);
+  });
+
+  test("never caches a moved semantic diff under a head it does not describe", async () => {
+    writeSemanticDiff(true);
+    const movedSHA = "fedcba9876543";
+    const movedPR = { ...pr, headSHA: movedSHA };
+    const movedDiff = makeDiffResponse([makeFile({ path: "src/moved.ts" })], {
+      headSHA: movedSHA,
+    });
+    let detailCalls = 0;
+    getPR.mockImplementation(async () => {
+      detailCalls += 1;
+      return { pr: detailCalls === 1 ? pr : movedPR, context: [] };
+    });
+    getPRDiff.mockImplementation(async () => movedDiff);
+
+    const { client } = renderWithQuery(
+      <PRDetail repo="acme/web" number={42} />,
+    );
+    expect(await screen.findByText(/moved\.ts/)).toBeDefined();
+
+    await waitFor(() =>
+      expect(
+        client.getQueryData([
+          "pr-diff",
+          "acme/web",
+          42,
+          movedSHA,
+          { semantic: true },
+        ]),
+      ).toBeDefined(),
+    );
+    expect(
+      client.getQueryData(["pr-diff", "acme/web", 42, movedSHA]),
+    ).toBeUndefined();
+    expect(
+      client.getQueryData([
+        "pr-diff",
+        "acme/web",
+        42,
+        pr.headSHA,
+        { semantic: true },
+      ]),
     ).toBeUndefined();
     expect(detailCalls).toBeGreaterThanOrEqual(2);
   });

@@ -8,10 +8,13 @@ import {
   invalidateCache,
 } from "../lib/api";
 import {
+  writeSemanticDiff,
+  useSemanticDiff,
+} from "../features/prs/diff/semanticDiffFlag";
+import {
   readLinkedPRsFlag,
   writeLinkedPRsFlag,
 } from "../features/prs/linked/linkedPRsFlag";
-import { useUIStore } from "../stores/ui";
 import type { Config } from "../lib/types";
 import { BrandMark } from "./BrandMark";
 import { Button, MicroLabel } from "./ui";
@@ -25,8 +28,7 @@ export function SettingsDialog({
   config: Config | undefined;
   onClose: () => void;
 }) {
-  const semanticDiff = useUIStore((state) => state.semanticDiff);
-  const setSemanticDiff = useUIStore((state) => state.setSemanticDiff);
+  const semanticDiff = useSemanticDiff();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<"cache" | "artifacts" | "worktrees" | null>(
     null,
@@ -204,7 +206,7 @@ export function SettingsDialog({
                 checked={semanticDiff}
                 onChange={(event) => {
                   try {
-                    setSemanticDiff(event.currentTarget.checked);
+                    writeSemanticDiff(event.currentTarget.checked);
                     setError(null);
                   } catch {
                     setError("Couldn’t save the Semantic diff setting.");

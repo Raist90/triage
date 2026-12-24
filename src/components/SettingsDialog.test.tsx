@@ -72,21 +72,75 @@ describe("SettingsDialog", () => {
     }
   });
 
-  test("semantic diff is off by default and can be toggled", () => {
+  test("semantic diff is off by default, persists both states and rehydrates on launch", () => {
     const key = "triage.semanticDiff";
-    renderDialog();
-    const checkbox = screen.getByRole("checkbox", {
-      name: "Semantic diff",
-      checked: false,
-    });
     try {
+      localStorage.removeItem(key);
+      const first = renderDialog();
+      const checkbox = screen.getByRole("checkbox", {
+        name: "Semantic diff",
+        checked: false,
+      });
       fireEvent.click(checkbox);
       expect(localStorage.getItem(key)).toBe("true");
       expect(
         screen.getByRole("checkbox", { name: "Semantic diff", checked: true }),
       ).toBe(checkbox);
+      first.unmount();
+
+      renderDialog();
+      const remounted = screen.getByRole("checkbox", {
+        name: "Semantic diff",
+        checked: true,
+      });
+      fireEvent.click(remounted);
+      expect(localStorage.getItem(key)).toBe("false");
+      expect(
+        screen.getByRole("checkbox", {
+          name: "Semantic diff",
+          checked: false,
+        }),
+      ).toBe(remounted);
     } finally {
+      localStorage.removeItem(key);
+    }
+  });
+
+  test("a failed semantic diff write keeps the checkbox off and reports the error", () => {
+    const key = "triage.semanticDiff";
+    localStorage.removeItem(key);
+    const originalSetItem = localStorage.setItem;
+    Object.defineProperty(localStorage, "setItem", {
+      configurable: true,
+      writable: true,
+      value: () => {
+        throw new Error("quota exceeded");
+      },
+    });
+    try {
+      renderDialog();
+      const checkbox = screen.getByRole("checkbox", {
+        name: "Semantic diff",
+        checked: false,
+      });
       fireEvent.click(checkbox);
+
+      expect(
+        screen.getByText("Couldn’t save the Semantic diff setting."),
+      ).toBeDefined();
+      expect(
+        screen.getByRole("checkbox", {
+          name: "Semantic diff",
+          checked: false,
+        }),
+      ).toBe(checkbox);
+      expect(localStorage.getItem(key)).toBeNull();
+    } finally {
+      Object.defineProperty(localStorage, "setItem", {
+        configurable: true,
+        writable: true,
+        value: originalSetItem,
+      });
       localStorage.removeItem(key);
     }
   });

@@ -53,19 +53,7 @@ export const EMPTY_PR_FILTERS: PRFilters = {
   hideDrafts: false,
 };
 
-const semanticDiffKey = "triage.semanticDiff";
-
-function readSemanticDiff(): boolean {
-  try {
-    return localStorage.getItem(semanticDiffKey) === "true";
-  } catch {
-    return false;
-  }
-}
-
 type UIState = {
-  semanticDiff: boolean;
-  setSemanticDiff: (enabled: boolean) => void;
   selectedRepo: string | null;
   activeTabID: PRTabID | null;
   selectedPR: string | null;
@@ -128,11 +116,6 @@ function toggle<T>(values: T[], value: T): T[] {
 }
 
 export const useUIStore = create<UIState>((set) => ({
-  semanticDiff: readSemanticDiff(),
-  setSemanticDiff: (semanticDiff) => {
-    localStorage.setItem(semanticDiffKey, String(semanticDiff));
-    set({ semanticDiff });
-  },
   selectedRepo: null,
   activeTabID: null,
   selectedPR: null,

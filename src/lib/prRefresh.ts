@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { useUIStore } from "../stores/ui";
+import { readSemanticDiff } from "../features/prs/diff/semanticDiffFlag";
 import { getPR, getPRDiff } from "./api";
 import type { PR, PRDetailResponse, PRDiffResponse } from "./types";
 
@@ -84,7 +84,7 @@ export async function refreshOpenPR(
   });
   const sha = detail.pr.headSHA;
   if (sha === "") return;
-  const semantic = useUIStore.getState().semanticDiff;
+  const semantic = readSemanticDiff();
   try {
     await queryClient.fetchQuery({
       queryKey: diffQueryKey(
