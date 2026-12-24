@@ -1,5 +1,5 @@
 import { Markdown } from "../../../components/Markdown";
-import { Button } from "../../../components/ui";
+import { Button, MicroLabel } from "../../../components/ui";
 import type { ActionArtifact } from "../../../lib/types";
 import { artifactProvenance } from "./artifact";
 
@@ -22,11 +22,9 @@ export function ExplainSection({
   return (
     <section aria-label="Explain">
       <div className="mb-2 flex items-baseline gap-2">
-        <span className="text-micro font-medium tracking-[0.08em] text-fg-faint uppercase">
-          Explain
-        </span>
+        <MicroLabel>Explain</MicroLabel>
         {provenance ? (
-          <span className="ml-auto min-w-0 shrink-0 truncate font-mono text-micro text-fg-faint">
+          <span className="ml-auto min-w-0 truncate font-mono text-micro text-fg-faint">
             {provenance}
           </span>
         ) : null}
@@ -56,8 +54,7 @@ export function ExplainSection({
         </div>
       ) : (
         <p className="text-meta leading-4.5 text-fg-faint">
-          No explanation on this commit yet. Ask your harness to publish one to
-          Triage.
+          No explanation yet. Ask your harness to publish one to Triage.
         </p>
       )}
     </section>

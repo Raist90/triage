@@ -2,7 +2,7 @@ import { GitPullRequest, GitPullRequestDraft } from "lucide-react";
 import { cx } from "../../lib/cx";
 import type { PRTabID } from "../../lib/types";
 import { formatRelative } from "../../lib/time";
-import { isDim, reasonStatusFor, type DeckBucketID, type DeckPR } from "./deck";
+import { reasonStatusFor, type DeckPR } from "./deck";
 import { StatusReason } from "./StatusReason";
 import { TargetLabel } from "./TargetLabel";
 
@@ -26,7 +26,6 @@ export function DeckRow({
   cursor,
   selected,
   tab,
-  bucket,
   showRepo,
   targets,
   onClick,
@@ -39,15 +38,12 @@ export function DeckRow({
   selected: boolean;
   /** Waiting buckets are de-emphasised. */
   tab: PRTabID;
-  bucket: DeckBucketID;
   /** Show the repo name only when the list spans repositories. */
   showRepo: boolean;
   targets?: DeckPR[];
   onClick: () => void;
 }) {
-  const dim = !selected && isDim(pr, tab, bucket);
   const reason = reasonStatusFor(pr, tab);
-  const activeFill = selected || cursor;
 
   return (
     <div role="row">
@@ -56,27 +52,26 @@ export function DeckRow({
         role="gridcell"
         aria-selected={selected}
         onClick={onClick}
-        className={cx(
-          "group relative grid min-h-13 w-full cursor-default grid-cols-[minmax(0,1fr)_auto] content-center gap-x-3 gap-y-1 rounded-sm px-2 py-1 text-left transition-colors duration-120",
-        )}
+        className="group relative grid min-h-13 w-full cursor-default grid-cols-[minmax(0,1fr)_auto] content-center gap-x-3 gap-y-1 px-3 py-2 text-left"
       >
         <span
           aria-hidden="true"
           className={cx(
-            "row-fill group-hover:bg-surface/70",
-            activeFill && "bg-surface/70",
+            "row-fill",
+            selected
+              ? "bg-surface"
+              : cursor
+                ? "bg-surface/60"
+                : "group-hover:bg-surface/60",
           )}
         />
-        <span
-          className={cx(
-            "relative z-1 min-w-0 truncate text-ui transition-colors duration-120",
-            selected
-              ? "font-medium text-accent"
-              : dim
-                ? "font-normal text-fg-body"
-                : "font-medium text-fg group-hover:text-[color-mix(in_oklab,var(--color-fg)_92%,var(--color-accent))]",
-          )}
-        >
+        {selected ? (
+          <span
+            aria-hidden="true"
+            className="absolute inset-y-0 left-0 z-1 w-0.5 bg-accent"
+          />
+        ) : null}
+        <span className="relative z-1 min-w-0 truncate text-ui font-medium text-fg">
           <span
             title={pr.isDraft ? "Draft pull request" : "Ready for review"}
             className={cx(

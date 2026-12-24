@@ -33,7 +33,14 @@ afterAll(() => {
 
 function renderDialog(onClose = () => {}) {
   return renderWithQuery(
-    <SettingsDialog open config={makeConfig()} onClose={onClose} />,
+    <SettingsDialog
+      open
+      config={makeConfig()}
+      connection="connected"
+      configStatus="ready"
+      onRetryConfig={() => {}}
+      onClose={onClose}
+    />,
   );
 }
 
@@ -261,7 +268,16 @@ describe("SettingsDialog", () => {
         { owner: "acme", name: "api" },
       ],
     });
-    renderWithQuery(<SettingsDialog open config={config} onClose={() => {}} />);
+    renderWithQuery(
+      <SettingsDialog
+        open
+        config={config}
+        connection="connected"
+        configStatus="ready"
+        onRetryConfig={() => {}}
+        onClose={() => {}}
+      />,
+    );
 
     expect(screen.getByText("/Users/test/.triage/config.json")).toBeDefined();
     expect(screen.getByText("acme/web")).toBeDefined();
@@ -269,9 +285,48 @@ describe("SettingsDialog", () => {
     expect(screen.queryByText(/Action CLI/)).toBeNull();
   });
 
+  test("the footer shows connection status and the viewer login", () => {
+    renderWithQuery(
+      <SettingsDialog
+        open
+        config={makeConfig()}
+        connection="disconnected"
+        configStatus="ready"
+        onRetryConfig={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByRole("status").textContent).toContain("Disconnected");
+    expect(screen.getByText("@viewer")).toBeDefined();
+  });
+
+  test("a config error offers Retry in the dialog", () => {
+    const retry = mock(() => {});
+    renderWithQuery(
+      <SettingsDialog
+        open
+        config={makeConfig()}
+        connection="connected"
+        configStatus="error"
+        onRetryConfig={retry}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByText("Config unavailable.")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
   test("renders nothing while closed", () => {
     renderWithQuery(
-      <SettingsDialog open={false} config={makeConfig()} onClose={() => {}} />,
+      <SettingsDialog
+        open={false}
+        config={makeConfig()}
+        connection="connected"
+        configStatus="ready"
+        onRetryConfig={() => {}}
+        onClose={() => {}}
+      />,
     );
     expect(screen.queryByRole("dialog")).toBeNull();
   });

@@ -388,13 +388,7 @@ export function DiffView({
           refreshing={refreshing}
           pr={pr}
           selection={selection}
-          showComments={showDiffComments}
-          onToggleComments={toggleDiffComments}
-          stripComments={stripCodeComments}
-          onToggleStripComments={toggleStripCodeComments}
-          hideCosmetic={hideCosmetic}
           openRequest={openFilesRequest}
-          onToggleHideCosmetic={() => setShowCosmetic(hideCosmetic)}
           stepPager={
             pathMode && activeStep && stepIndex >= 0
               ? {
@@ -421,6 +415,9 @@ export function DiffView({
               pathMode={pathMode}
               steps={walkthrough?.steps ?? []}
               activeStepID={activeStep?.id}
+              showComments={showDiffComments}
+              stripComments={stripCodeComments}
+              hideCosmetic={hideCosmetic}
               onFilterChange={setFilter}
               onSelectFile={selectFile}
               onSelectStep={setActiveStepID}
@@ -443,6 +440,9 @@ export function DiffView({
                 setFocusMode(true);
               }}
               onToggleSemanticRail={toggleSemanticRail}
+              onToggleComments={toggleDiffComments}
+              onToggleStripComments={toggleStripCodeComments}
+              onToggleHideCosmetic={() => setShowCosmetic(hideCosmetic)}
               onClearFileKinds={clearFileKinds}
               onClose={close}
             />

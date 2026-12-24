@@ -25,9 +25,6 @@ export function ContextRow({
   const hasEntries = entries.length > 0;
   if (!hasEntries && description.trim() === "") return null;
 
-  const sources = uniqueSources(entries);
-  const visibleSources = sources.slice(0, 3);
-  const extraSources = sources.length - visibleSources.length;
   const preview = hasEntries ? (entries[0]?.title ?? "") : excerpt(description);
   const rightLabel = hasEntries
     ? `${entries.length} ${entries.length === 1 ? "entry" : "entries"}`
@@ -41,8 +38,8 @@ export function ContextRow({
         aria-expanded={open}
         aria-controls={bodyID}
         className={cx(
-          "flex h-[39px] w-full items-center gap-2 px-3 text-left transition-colors hover:bg-surface/55",
-          open && "bg-surface/30",
+          "flex h-9 w-full items-center gap-2 px-3 text-left transition-colors hover:bg-surface/60",
+          open && "bg-surface",
         )}
       >
         <ChevronDown
@@ -60,23 +57,6 @@ export function ContextRow({
             {preview}
           </span>
         )}
-        {hasEntries ? (
-          <span className="flex shrink-0 items-center gap-1">
-            {visibleSources.map((source) => (
-              <span
-                key={source}
-                className="inline-flex h-4.5 items-center rounded-full border border-line px-1 font-mono text-micro text-fg-muted"
-              >
-                {source}
-              </span>
-            ))}
-            {extraSources > 0 ? (
-              <span className="font-mono text-micro text-fg-faint">
-                +{extraSources}
-              </span>
-            ) : null}
-          </span>
-        ) : null}
         <span className="shrink-0 font-mono text-micro text-fg-faint">
           {rightLabel}
         </span>
@@ -84,7 +64,7 @@ export function ContextRow({
       <div
         id={bodyID}
         hidden={!open}
-        className="max-h-[40vh] overflow-y-auto px-3 pb-3 text-ui text-fg-body"
+        className="max-h-[40vh] overflow-y-auto px-4 pb-3 text-ui text-fg-body"
       >
         {hasEntries ? (
           <div className="max-w-[72ch] pt-1">
@@ -94,7 +74,7 @@ export function ContextRow({
                 className="border-b border-line py-2 last:border-b-0"
               >
                 <div className="mb-1 flex items-center gap-2">
-                  <span className="inline-flex h-4.5 shrink-0 items-center rounded-full border border-line px-1 font-mono text-micro text-fg-muted">
+                  <span className="shrink-0 font-mono text-micro text-fg-faint">
                     {entry.source}
                   </span>
                   <span className="min-w-0 truncate text-meta font-medium text-fg">
@@ -158,15 +138,4 @@ function linkLabel(raw: string): string {
   } catch {
     return raw;
   }
-}
-
-function uniqueSources(entries: ContextEntry[]): string[] {
-  const seen = new Set<string>();
-  const sources: string[] = [];
-  for (const entry of entries) {
-    if (seen.has(entry.source)) continue;
-    seen.add(entry.source);
-    sources.push(entry.source);
-  }
-  return sources;
 }

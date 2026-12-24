@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ErrorState } from "../../components/ErrorState";
 import { describeError, getPR } from "../../lib/api";
-import { cx } from "../../lib/cx";
 import { useLiveRefresh } from "../../lib/liveRefresh";
 import { diffQueryKey, loadDiffForHead } from "../../lib/prRefresh";
 import type { InlineComment, PRTabID, ReviewFinding } from "../../lib/types";
@@ -354,7 +353,6 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
         showBarToggle={isOpen}
         onClose={closeDetail}
         onToggleFullscreen={toggleFullscreen}
-        url={pr?.url}
         checkpoint={
           isOpen ? (
             <CheckpointControls key={prKey} review={ownerReview} />
@@ -377,15 +375,8 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
 
           {isOpen ? (
             <ReviewFindingsContext value={findingsValue}>
-              <div
-                className={cx(
-                  "grid min-h-0 flex-1",
-                  barOpen
-                    ? "grid-cols-[minmax(0,1fr)_300px]"
-                    : "grid-cols-1 wide:grid-cols-[minmax(0,1fr)_300px]",
-                )}
-              >
-                <div className="flex min-h-0 min-w-0 flex-col">
+              <div className="relative flex min-h-0 flex-1">
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                   <ContextRow
                     description={detail.pr.description}
                     entries={detailQuery.data?.context ?? []}

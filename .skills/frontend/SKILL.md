@@ -33,29 +33,32 @@ stay side by side; reviewing is the only flow that matters.
   deletions. No other hues in chrome. Status color marks exceptions and
   decisions, not defaults: passing checks and pending states stay neutral,
   accent is an approval or the next action, danger is a failure.
-- **Gradients are light, not fills.** One source, top-left. Use the utilities in
-  `index.css`: `ambient-wash` (shell), `app-seam` (the one fading chrome
-  hairline), `header-wash` (pane header lamp), `accent-hairline` (active tab or
-  icon underline), `lit`/`rail-active` (raised chrome), `row-selected`
-  (list selection), `elevated` (dialogs, popovers), `cta` (the one lit action),
-  `shimmer`, `live-dot`, `dot-grid`, `fade-*` (scroll edges). Never inline an
-  arbitrary gradient, never add a hue, never blur.
+- **Flat surfaces, no gradients.** There are no lighting utilities: no glow,
+  wash, seam, dot grid, shimmer or lit fill. Use solid color roles and 1px
+  `line` borders. `elevated` is one flat `raised` fill, a 1px `line-strong`
+  border and one soft shadow on dialogs and popovers. Active rail tabs,
+  selected list rows and selected repo options use a flat `surface` fill plus
+  a solid 2px `accent` left rail, never accent title text. Cursor and hover
+  rows are `surface/60`. Loading skeletons are flat `surface` bars; the
+  connected dot is static. Keep only `surface-in`, `fade-*` and `row-fill`.
 - **Spacing: 4 / 8 / 12 / 16 / 24 / 32 only.** No `py-1.5`, `py-2.5`, `gap-3.5`,
-  `px-5`. Chrome heights: one 44 top band (rail, repo panel, list toolbar,
-  detail bar), 52 list row. Widths: 48 rail,
-  208 repo panel, 340 PR list, 300 review bar (at `wide`).
+  `px-5`. Chrome heights: one 44 top band (rail, list toolbar, detail bar),
+  40 diff strip, 36 Context row, 28 controls, 24 chips, 52 list row. Widths: 48
+  rail, 340 PR list, 300 review bar (at `wide`).
 - **Radii:** `rounded-sm` controls (4px), `rounded-md` dialog (6px). Both are
   declared in px in `@theme` so ESLint maps a `rounded-[4px]` back to the token.
   One focus ring (`accent` at 45%) from
   `index.css`; do not re-style focus per component.
-- **Shell:** 48px rail holds the config-driven tabs (icon + tooltip, fallback
-  icon for unknown IDs) and Settings. Then the repo panel, PR list, and detail.
+- **Shell:** 48px rail holds the static brand mark, the config-driven tabs
+  (icon + tooltip, fallback icon for unknown IDs) and Settings at the bottom.
+  There is no sidebar column; repo scope lives in the list toolbar as a flat
+  `elevated` picker with search and roving options. Then the PR list and detail.
   Detail is a sibling pane, never a route. Below `cockpit` (1180px) the detail
   covers the list. The list stays mounted so cursor and scroll survive.
-  Pane boundaries are solid 1px `line` borders; only the top chrome seam fades.
-  Row-like hovers use `surface/60`; controls fill with `surface`.
+  Pane boundaries are solid 1px `line` borders. Row-like hovers use `surface/60`;
+  controls fill with `surface`.
 - **Fullscreen:** toggled only by the icon button in the 44px detail bar, no key
-  binding. It hides the rail, repo panel and PR list; the list is hidden, not
+  binding. It hides the rail and PR list; the list is hidden, not
   unmounted, so leaving fullscreen restores its cursor and scroll. The review
   bar keeps its normal rules and the main pane gets the full width.
 - **No card soup.** Prose, comments and metadata use one surface plus 1px
@@ -94,28 +97,32 @@ stay side by side; reviewing is the only flow that matters.
   by commit SHA. Their findings are read-only and have no navigation into the
   current diff.
 - **PR detail:** open PRs are one screen, not places or tabs. 44px detail bar
-  (`repo#number`, branch, fullscreen, owner review checkpoint actions, Manage, GitHub; a review-bar toggle below
-  `wide`) → a collapsed 40px Context row (stored entries or PR body fallback, expands in place) → the 44px
-  diff strip → one scrolling diff. A fixed 300px review bar holds the review
-  state badge, verdict, counts and finding index, then conversation and
-  explanation. Harnesses drive reviews and explanations; the bar shows
-  read-only artifacts (via MCP, optional signature, time) and empty hints, with
-  no run, cancel or model controls. The bar is 300px at `wide`
-  (1400px) and hidden below it unless toggled (`reviewBarOpen`). No PR title,
-  author, branch, review state twice, briefing or footer links. The review form
-  mounts at the top of the bar when open. Escape precedence: confirmation →
-  review form → Context → fullscreen → close. Conversation is chronological
-  ascending and does not repeat the PR body. Merged/closed PRs keep the
-  `PRSummary` receipt.
+  (icon-only back, mono `repo#number`, mono `branch → baseBranch`, owner review
+  checkpoint, labeled `Review` toggle, fullscreen, and one overflow menu that
+  holds Open on GitHub plus Manage actions) → a collapsed 36px Context row
+  (stored entries or PR body fallback, expands in place) → the 40px diff strip
+  → one scrolling diff. A fixed 300px review bar holds the review section,
+  verdict, counts and finding index, then conversation and explanation. Section
+  headers use one `MicroLabel`; GitHub review state appears only when it
+  differs from the verdict. Harnesses drive reviews and explanations; the bar
+  shows read-only artifacts (via MCP, optional signature, time) and one-line
+  empty states, with no run, cancel or model controls. At `wide` (1400px) the
+  bar starts open as a dock; below it starts closed and opens as a 300px right
+  overlay below the detail bar. `reviewBarOpen` is the single state at every
+  width and the bar stays mounted while toggled. No PR title, author, briefing
+  or footer links. The review form mounts at the top of the bar when open.
+  Escape precedence: confirmation → review form → Context → fullscreen →
+  close. Conversation is chronological ascending and does not repeat the PR
+  body. Merged/closed PRs keep the `PRSummary` receipt.
 - **Diffs:** one scroll, no file rail. Every file is a sticky 44px header (path,
   +/−), collapsible, with `j`/`k` moving between headers and opening the landed
-  file. The 44px strip owns the PR-level facts (files, +/−, commits, checks,
-  head SHA) and three controls: inline-comment toggle, cosmetic-only toggle,
-  and the `Files` popover. When a review checkpoint is comparable, the same
-  strip also hosts the diff scope selector. The popover holds search, file-kind filters, sort,
-  low-focus, one-at-a-time focus, walkthrough steps and the semantic map
-  toggle; the map is off by default. In Steps mode the pager can wrap to a
-  second line in narrow panes. Semantic diff runs via `sem` only when enabled
+  file. The 40px strip owns the PR-level facts (files, +/−, commits, checks,
+  head SHA), the diff scope selector while a review checkpoint is comparable,
+  the Steps pager in path mode, and one `Files` button. Every view control lives
+  in the `Diff options and files` popover: Comments, Code comments off,
+  Cosmetic files, search, file-kind filters, sort, low-focus, one-at-a-time
+  focus, walkthrough steps and the semantic map toggle (off by default). In
+  Steps mode the pager can wrap to a second line in narrow panes. Semantic diff runs via `sem` only when enabled
   in Settings under Experimental;
   fall back to a plain unified diff. Never fail a review flow because `sem` is
   absent. Semantic changes stay as a per-hunk chip that opens the entity rows
@@ -129,7 +136,7 @@ stay side by side; reviewing is the only flow that matters.
   `syn-*` tokens from `index.css`, never raw hues in components. Chrome stays
   hue-free.
 - **Icons:** `lucide-react`, 14–16px; dense row indicators may use 12px
-  (`size-3`). Reuse `Button`, `IconButton`, `MicroLabel`, `Kbd` from
+  (`size-3`). Reuse `Button`, `IconButton`, `Chip`, `MicroLabel`, `Kbd` from
   `src/components/ui.tsx`; do not paste new button class strings.
 - **Components:** no styling frameworks, no shadcn/Radix, no CSS-in-JS, no CSS
   files other than `src/index.css`. Build primitives by hand.

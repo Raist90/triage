@@ -6,10 +6,10 @@ import { FindingCategoryTag } from "../review/FindingCategoryTag";
 import { useReviewFindings } from "./ReviewFindingsContext";
 
 const SEVERITY_TAG: Record<ReviewSeverity, string> = {
-  blocking: "border-danger/32 text-danger",
+  blocking: "border-danger text-danger",
   warning: "border-line text-fg-muted",
   nitpick: "border-line text-fg-faint",
-  praise: "border-accent/28 text-accent",
+  praise: "border-accent text-accent",
 };
 
 /** The 2px rail is the only severity signal a scrolled thread needs. */

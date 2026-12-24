@@ -86,8 +86,11 @@ describe("ContextRow", () => {
     expect(screen.getAllByText("linear").length).toBeGreaterThan(0);
     expect(screen.getAllByText("note").length).toBeGreaterThan(0);
     expect(screen.getByText("2 entries")).toBeDefined();
+    const collapsed = screen.getByRole("button", { name: /Context/ });
+    expect(collapsed.textContent).not.toContain("linear");
+    expect(collapsed.textContent).not.toContain("note");
 
-    fireEvent.click(screen.getByRole("button", { name: /Context/ }));
+    fireEvent.click(collapsed);
     rerender(
       <ContextRow
         description=""

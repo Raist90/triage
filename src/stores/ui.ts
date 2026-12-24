@@ -14,7 +14,7 @@ import type {
  */
 export type PRFilterSection = "review" | "checks" | "authors" | "repos";
 
-/** Sidebar ordering for the diff file list. */
+/** Ordering for the diff file list. */
 export type DiffSort = "priority" | "path";
 
 /** The diff lists files or walks the deterministic review path. */
@@ -59,9 +59,7 @@ type UIState = {
   selectedPR: string | null;
   /** Whether the detail panel is open over the list. */
   detailOpen: boolean;
-  /** Whether the left sidebar is visible. */
-  sidebarOpen: boolean;
-  /** Whether the detail pane hides the rail and repo panel. */
+  /** Whether the detail pane hides the rail and list. */
   detailFullscreen: boolean;
   /** Diff file categories the user chose to exclude, session-wide. */
   hiddenFileKinds: DiffFileKind[];
@@ -77,7 +75,7 @@ type UIState = {
   showDiffComments: boolean;
   /** Whether whole-line code comments render in the diff. Display only. */
   stripCodeComments: boolean;
-  /** Whether the 300px review bar is toggled open below the wide breakpoint. */
+  /** Whether the 300px review bar is open; starts open at the wide dock. */
   reviewBarOpen: boolean;
   /** PR list facets and search, session-wide. */
   prFilters: PRFilters;
@@ -89,7 +87,6 @@ type UIState = {
   setDetailIntent: (intent: DetailIntent) => void;
   clearDetailIntent: () => void;
   closeDetail: () => void;
-  toggleSidebar: () => void;
   toggleDetailFullscreen: () => void;
   toggleFileKind: (kind: DiffFileKind) => void;
   clearFileKinds: () => void;
@@ -115,12 +112,17 @@ function toggle<T>(values: T[], value: T): T[] {
     : [...values, value];
 }
 
+function initialReviewBarOpen(): boolean {
+  if (typeof window === "undefined") return false;
+  if (typeof window.matchMedia !== "function") return false;
+  return window.matchMedia("(min-width: 1400px)").matches;
+}
+
 export const useUIStore = create<UIState>((set) => ({
   selectedRepo: null,
   activeTabID: null,
   selectedPR: null,
   detailOpen: false,
-  sidebarOpen: true,
   detailFullscreen: false,
   hiddenFileKinds: [],
   diffSort: "priority",
@@ -129,7 +131,7 @@ export const useUIStore = create<UIState>((set) => ({
   showSemanticRail: false,
   showDiffComments: true,
   stripCodeComments: false,
-  reviewBarOpen: false,
+  reviewBarOpen: initialReviewBarOpen(),
   prFilters: EMPTY_PR_FILTERS,
   detailIntent: null,
   selectRepo: (repo) =>
@@ -164,8 +166,6 @@ export const useUIStore = create<UIState>((set) => ({
   clearDetailIntent: () => set({ detailIntent: null }),
   closeDetail: () =>
     set({ detailOpen: false, detailFullscreen: false, detailIntent: null }),
-  toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
-  // The repo panel preference is left alone, so exiting fullscreen restores it.
   toggleDetailFullscreen: () =>
     set((state) => ({ detailFullscreen: !state.detailFullscreen })),
   toggleFileKind: (kind) =>

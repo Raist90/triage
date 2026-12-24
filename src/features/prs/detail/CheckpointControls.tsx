@@ -83,7 +83,7 @@ export function CheckpointControls({
         </>
       )}
       {(hasOptions && open) || error ? (
-        <div className="absolute top-full right-0 z-30 mt-1 min-w-max rounded-md border border-line-strong elevated p-1">
+        <div className="absolute top-full right-0 z-30 mt-1 min-w-max rounded-md elevated p-2">
           {hasOptions && open ? (
             <Button
               disabled={pending || (!reviewed && !canMark)}

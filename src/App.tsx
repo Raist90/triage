@@ -6,8 +6,7 @@ import { EmptyState } from "./components/EmptyState";
 import { ErrorState } from "./components/ErrorState";
 import { LoadingState } from "./components/LoadingState";
 import { Rail } from "./components/Rail";
-import { SettingsDialog } from "./components/SettingsDialog";
-import { Sidebar, type ConfigStatus } from "./components/Sidebar";
+import { SettingsDialog, type ConfigStatus } from "./components/SettingsDialog";
 import { StateView } from "./components/StateView";
 import { cx } from "./lib/cx";
 import { describeError, getConfig, getHealth } from "./lib/api";
@@ -29,9 +28,7 @@ export function App() {
   const setActiveTab = useUIStore((state) => state.setActiveTab);
   const selectedPR = useUIStore((state) => state.selectedPR);
   const detailOpen = useUIStore((state) => state.detailOpen);
-  const sidebarOpen = useUIStore((state) => state.sidebarOpen);
   const detailFullscreen = useUIStore((state) => state.detailFullscreen);
-  const toggleSidebar = useUIStore((state) => state.toggleSidebar);
   const prSelection = detailOpen && selectedPR ? parsePRKey(selectedPR) : null;
 
   const tabs = configQuery.data?.tabs ?? [];
@@ -86,63 +83,36 @@ export function App() {
         tabID={activeTab.id}
         tabLabel={activeTab.label}
         repo={selectedRepo}
+        repos={configQuery.data.repos}
+        onSelectRepo={selectRepo}
       />
     );
   }
 
   return (
     <div className="relative flex h-full flex-col overflow-hidden bg-canvas text-fg">
-      {/* One light source behind the main panes; opaque chrome covers it. */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 ambient-wash"
-      />
-
-      {/* Title bar: the window controls and nothing else. Transparent, so the
-          light behind it carries it into the chrome band below. Collapses in
-          macOS fullscreen, where the OS hides the controls and it is dead
-          space. */}
+      {/* Title bar: the window controls and nothing else. Collapses in macOS
+          fullscreen, where the OS hides the controls and it is dead space. */}
       {windowFullscreen ? null : (
         <div data-tauri-drag-region className="relative h-10 shrink-0" />
       )}
 
-      {/* The app box: one border across the top closes it off from the window
-          chrome, so the panes read as a single framed surface. */}
+      {/* The app box: one flat border across the top closes it off from the
+          window chrome. */}
       <div
         className={cx(
           "relative flex min-h-0 flex-1",
           !windowFullscreen && "border-t border-line",
         )}
       >
-        {/* One seam under the whole 44px chrome band. */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-[43px] z-10 h-px app-seam"
-        />
-
         {detailFullscreen ? null : (
           <Rail
             tabs={tabs}
             activeTabID={activeTab?.id}
-            repoPanelOpen={sidebarOpen}
             onSelectTab={setActiveTab}
-            onToggleRepoPanel={toggleSidebar}
             onOpenSettings={() => setSettingsOpen(true)}
           />
         )}
-
-        {sidebarOpen && !detailFullscreen ? (
-          <Sidebar
-            connection={connection}
-            configStatus={configStatus}
-            repos={configQuery.data?.repos ?? []}
-            selectedRepo={selectedRepo}
-            user={configQuery.data?.user.login}
-            onSelectRepo={selectRepo}
-            onRetryConfig={retryConnection}
-            onCollapse={toggleSidebar}
-          />
-        ) : null}
 
         <main className="flex min-w-0 flex-1">
           <section
@@ -184,6 +154,9 @@ export function App() {
       <SettingsDialog
         open={settingsOpen}
         config={configQuery.data}
+        connection={connection}
+        configStatus={configStatus}
+        onRetryConfig={retryConnection}
         onClose={() => setSettingsOpen(false)}
       />
     </div>
@@ -193,7 +166,6 @@ export function App() {
 function DetailPlaceholder() {
   return (
     <StateView
-      dotGrid
       icon={GitPullRequest}
       title="Pick a pull request"
       description="Read the conversation, scan the diff, or run a review."

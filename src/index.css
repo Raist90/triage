@@ -130,129 +130,15 @@
 }
 
 /* ---------------------------------------------------------------------------
-   Lighting utilities. Gradients here are light, not fills: they only mix
-   existing color roles with transparent, so chrome stays hue-free. Components
-   consume these classes; never inline an arbitrary gradient in JSX.
+   Flat surface utilities. No gradients, glows or decorative layers: hierarchy
+   comes from the color roles, solid 1px line borders and 2px accent rails.
    ------------------------------------------------------------------------- */
 
-/* One fixed light source behind the main panes: accent from the top-left,
-   neutral lift above center. Opaque chrome (rail, sidebar) covers it. */
-@utility ambient-wash {
-  background-image:
-    radial-gradient(
-      48% 42% at 12% -8%,
-      color-mix(in oklab, var(--color-accent) 7%, transparent) 0%,
-      transparent 72%
-    ),
-    radial-gradient(
-      40% 34% at 52% -12%,
-      color-mix(in oklab, var(--color-fg) 3.5%, transparent) 0%,
-      transparent 70%
-    );
-}
-
-/* The single seam under the 44px chrome band, fading into the window edges. */
-@utility app-seam {
-  background-image: linear-gradient(
-    90deg,
-    transparent 0%,
-    var(--color-line) 9%,
-    var(--color-line) 91%,
-    transparent 100%
-  );
-}
-
-/* Pane header catching light from above, into the pane background. */
-@utility header-wash {
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in oklab, var(--color-surface) 60%, transparent) 0%,
-    transparent 100%
-  );
-}
-
-/* The active underline on a tab or icon control: accent, soft at both ends. */
-@utility accent-hairline {
-  background-image: linear-gradient(
-    90deg,
-    transparent 0%,
-    var(--color-accent) 50%,
-    transparent 100%
-  );
-}
-
-/* Raised chrome: a control that catches light from above. */
-@utility lit {
-  background-image: linear-gradient(
-    180deg,
-    var(--color-raised) 0%,
-    var(--color-surface) 100%
-  );
-  box-shadow: inset 0 1px 0 0
-    color-mix(in oklab, var(--color-fg) 6%, transparent);
-}
-
-/* Active rail tab: lit capsule plus an accent rail that fades downward. */
-@utility rail-active {
-  background-image: linear-gradient(
-    180deg,
-    var(--color-raised) 0%,
-    var(--color-surface) 100%
-  );
-  box-shadow: inset 0 1px 0 0
-    color-mix(in oklab, var(--color-fg) 6%, transparent);
-  &::before {
-    content: "";
-    position: absolute;
-    top: 8px;
-    bottom: 8px;
-    left: -6px;
-    width: 2px;
-    border-radius: 999px;
-    background-image: linear-gradient(
-      180deg,
-      var(--color-accent) 0%,
-      color-mix(in oklab, var(--color-accent) 25%, transparent) 100%
-    );
-    box-shadow: 0 0 10px 0
-      color-mix(in oklab, var(--color-accent) 40%, transparent);
-    pointer-events: none;
-  }
-}
-
-/* Selected list row: light entering from the left, fading before the icons. */
-@utility row-selected {
-  background-image: linear-gradient(
-    90deg,
-    var(--color-surface) 0%,
-    color-mix(in oklab, var(--color-surface) 55%, transparent) 42%,
-    transparent 82%
-  );
-  &::before {
-    content: "";
-    position: absolute;
-    inset-block: 0;
-    left: 0;
-    width: 2px;
-    background-image: linear-gradient(
-      180deg,
-      var(--color-accent) 0%,
-      color-mix(in oklab, var(--color-accent) 30%, transparent) 100%
-    );
-    box-shadow: 0 0 10px 0
-      color-mix(in oklab, var(--color-accent) 35%, transparent);
-    pointer-events: none;
-  }
-}
-
-/* Floating surfaces: one fill, one ring, one shadow, one inset highlight. */
+/* Floating surfaces: one flat raised fill, one 1px border, one soft shadow. */
 @utility elevated {
   background-color: var(--color-raised);
-  border: 1px solid
-    color-mix(in oklab, var(--color-line-strong) 65%, transparent);
-  box-shadow:
-    0 18px 44px -18px rgb(0 0 0 / 0.75),
-    inset 0 1px 0 0 color-mix(in oklab, var(--color-fg) 5%, transparent);
+  border: 1px solid var(--color-line-strong);
+  box-shadow: 0 18px 44px -18px rgb(0 0 0 / 0.8);
 }
 
 @keyframes surface-in {
@@ -270,84 +156,6 @@
   animation: surface-in 120ms ease-out both;
   @media (prefers-reduced-motion: reduce) {
     animation: none;
-  }
-}
-
-/* Empty-state field: a dotted plane masked to a soft oval. */
-@utility dot-grid {
-  background-image: radial-gradient(
-    color-mix(in oklab, var(--color-fg) 8%, transparent) 1px,
-    transparent 1px
-  );
-  background-position: center;
-  background-size: 24px 24px;
-  mask-image: radial-gradient(58% 52% at 50% 46%, #000 0%, transparent 78%);
-}
-
-/* Loading skeletons: one slow shimmer sweep instead of a flat pulse. */
-@keyframes shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: 0% 0;
-  }
-}
-
-@utility shimmer {
-  background-image: linear-gradient(
-    100deg,
-    var(--color-surface) 0%,
-    var(--color-line) 25%,
-    var(--color-surface) 50%,
-    var(--color-line) 75%,
-    var(--color-surface) 100%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 1.6s linear infinite;
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-  }
-}
-
-/* Live dot: a slow breathing halo, connected only. */
-@keyframes live-dot {
-  0% {
-    box-shadow: 0 0 0 0
-      color-mix(in oklab, var(--color-accent) 38%, transparent);
-  }
-  70%,
-  100% {
-    box-shadow: 0 0 0 4px
-      color-mix(in oklab, var(--color-accent) 0%, transparent);
-  }
-}
-
-@utility live-dot {
-  animation: live-dot 2.4s ease-out infinite;
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-  }
-}
-
-/* The one lit control: inset top highlight plus a soft accent spill. */
-@utility cta {
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in oklab, var(--color-accent) 88%, white),
-    var(--color-accent)
-  );
-  box-shadow:
-    inset 0 1px 0 0 rgb(255 255 255 / 0.22),
-    0 6px 16px -10px color-mix(in oklab, var(--color-accent) 65%, transparent);
-  transition:
-    box-shadow 150ms ease,
-    filter 150ms ease;
-  &:hover {
-    filter: brightness(1.04);
-    box-shadow:
-      inset 0 1px 0 0 rgb(255 255 255 / 0.26),
-      0 8px 22px -8px color-mix(in oklab, var(--color-accent) 75%, transparent);
   }
 }
 
@@ -370,17 +178,12 @@
   );
 }
 
-/* Row fill layer: one flat hover, cursor and selected surface inset 4px from
-   the row's top and bottom so adjacent fills never touch. Row content sits at
-   z-index 1. */
+/* Row fill layer: one flat hover, cursor and selected surface. Row content
+   sits at z-index 1. */
 @utility row-fill {
   position: absolute;
-  top: 4px;
-  right: 0;
-  bottom: 4px;
-  left: 0;
+  inset: 0;
   z-index: 0;
-  border-radius: var(--radius-sm);
   pointer-events: none;
   transition: background-color 120ms;
 }

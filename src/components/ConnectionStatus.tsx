@@ -7,7 +7,7 @@ const LABELS: Record<ConnectionState, string> = {
 };
 
 const DOTS: Record<ConnectionState, string> = {
-  connected: "bg-accent live-dot",
+  connected: "bg-accent",
   connecting: "bg-fg-faint",
   disconnected: "bg-danger",
 };

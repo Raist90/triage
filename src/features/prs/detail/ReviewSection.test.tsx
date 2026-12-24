@@ -81,10 +81,20 @@ function renderSection({
 }
 
 describe("ReviewSection", () => {
-  test("shows GitHub review state and via MCP provenance with signature", () => {
+  test("hides the GitHub review state when the verdict already says it and shows provenance", () => {
     renderSection();
-    expect(screen.getByText("Changes requested")).toBeDefined();
+    expect(screen.queryByText("Changes requested")).toBeNull();
     expect(screen.getByText(/via MCP · Banana/)).toBeDefined();
+  });
+
+  test("shows the GitHub review state on the header line when it differs from the verdict", () => {
+    renderSection({
+      review: {
+        ...review,
+        verdict: { safeToMerge: true, summary: "Safe." },
+      },
+    });
+    expect(screen.getByText("Changes requested")).toBeDefined();
   });
 
   test("shows via MCP without a signature", () => {

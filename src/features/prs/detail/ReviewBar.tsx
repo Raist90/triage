@@ -48,7 +48,7 @@ export function ReviewBar({
   /** Submitted and pending review comments, newest source of truth. */
   inlineComments: InlineComment[];
   onFocusComment: (comment: InlineComment) => void;
-  /** Below the wide breakpoint: hidden unless the detail bar toggled it. */
+  /** Open state from the detail bar's Review toggle; mounted either way. */
   open: boolean;
 }) {
   const comments = pr.comments ?? [];
@@ -57,8 +57,8 @@ export function ReviewBar({
     <aside
       aria-label="Review bar"
       className={cx(
-        "min-h-0 flex-col border-line bg-canvas/95 wide:border-l",
-        open ? "flex" : "hidden wide:flex",
+        "absolute inset-y-0 right-0 z-20 min-h-0 w-75 flex-col border-l border-line bg-canvas wide:static wide:z-auto",
+        open ? "flex" : "hidden",
       )}
     >
       <ReviewPanel />

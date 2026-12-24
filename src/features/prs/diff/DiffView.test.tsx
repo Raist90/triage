@@ -134,7 +134,7 @@ function renderDiff(
 
 function openFiles() {
   fireEvent.click(screen.getByRole("button", { name: /^Files/ }));
-  return screen.getByRole("dialog", { name: "Diff files" });
+  return screen.getByRole("dialog", { name: "Diff options and files" });
 }
 
 describe("DiffView", () => {
@@ -146,6 +146,28 @@ describe("DiffView", () => {
     expect(screen.getByText("3 commits")).toBeDefined();
     expect(screen.getByText("Checks passing")).toBeDefined();
     expect(screen.getByText("abc1234")).toBeDefined();
+  });
+
+  test("the strip has one Files trigger and moves the view toggles into its popover", () => {
+    renderDiff();
+    expect(screen.getByRole("button", { name: /^Files/ })).toBeDefined();
+    expect(
+      screen.queryByRole("button", { name: "Hide inline comments" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Strip code comments" }),
+    ).toBeNull();
+
+    const dialog = openFiles();
+    expect(
+      within(dialog).getByRole("button", { name: "Comments" }),
+    ).toBeDefined();
+    expect(
+      within(dialog).getByRole("button", { name: "Code comments off" }),
+    ).toBeDefined();
+    expect(
+      within(dialog).getByRole("button", { name: /Cosmetic files/ }),
+    ).toBeDefined();
   });
 
   test("opens the first file and keeps the rest collapsed", () => {
@@ -181,7 +203,9 @@ describe("DiffView", () => {
 
     fireEvent.keyDown(window, { key: "/" });
 
-    const dialog = screen.getByRole("dialog", { name: "Diff files" });
+    const dialog = screen.getByRole("dialog", {
+      name: "Diff options and files",
+    });
     await waitFor(() =>
       expect(document.activeElement).toBe(
         within(dialog).getByLabelText("Filter files"),
@@ -475,10 +499,9 @@ describe("DiffView", () => {
     });
     renderDiff({ comments });
     expect(screen.getByText("Existing thread")).toBeDefined();
+    const dialog = openFiles();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Hide inline comments" }),
-    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Comments" }));
 
     expect(screen.queryByText("Existing thread")).toBeNull();
     expect(screen.getByText("alpha added")).toBeDefined();
@@ -510,9 +533,10 @@ describe("DiffView", () => {
     renderDiff({ files: [file] });
 
     expect(screen.getByText("// hidden note")).toBeDefined();
+    const dialog = openFiles();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Strip code comments" }),
+      within(dialog).getByRole("button", { name: "Code comments off" }),
     );
 
     expect(screen.queryByText("// hidden note")).toBeNull();
@@ -521,7 +545,9 @@ describe("DiffView", () => {
     expect(row).not.toBeNull();
     expect(row!.textContent).toContain("1");
 
-    fireEvent.click(screen.getByRole("button", { name: "Show code comments" }));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Code comments off" }),
+    );
 
     expect(screen.getByText("// hidden note")).toBeDefined();
   });
@@ -675,10 +701,9 @@ describe("DiffView", () => {
     const dialog = openFiles();
 
     expect(within(dialog).queryByText("a.ts")).toBeNull();
-    expect(within(dialog).getByText("1 cosmetic")).toBeDefined();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Hide cosmetic-only files" }),
+      within(dialog).getByRole("button", { name: /Cosmetic files/ }),
     );
     expect(within(dialog).getByText("a.ts")).toBeDefined();
   });
@@ -870,7 +895,9 @@ describe("DiffView", () => {
     fireEvent.keyDown(chip, { key: "Escape" });
     window.removeEventListener("keydown", onWindowKeyDown);
 
-    expect(screen.queryByRole("dialog", { name: "Diff files" })).toBeNull();
+    expect(
+      screen.queryByRole("dialog", { name: "Diff options and files" }),
+    ).toBeNull();
     expect(onWindowKeyDown).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: /^Files/ }),
@@ -903,7 +930,7 @@ describe("DiffView", () => {
     expect(screen.getByText("alpha added")).toBeDefined();
     expect(screen.queryByText("beta added")).toBeNull();
 
-    dialog = screen.getByRole("dialog", { name: "Diff files" });
+    dialog = screen.getByRole("dialog", { name: "Diff options and files" });
     fireEvent.click(within(dialog).getByRole("button", { name: /Change b/ }));
 
     expect(screen.getByText("beta added")).toBeDefined();
@@ -944,7 +971,9 @@ describe("DiffView", () => {
 
     fireEvent.keyDown(input, { key: "Enter" });
 
-    expect(screen.queryByRole("dialog", { name: "Diff files" })).toBeNull();
+    expect(
+      screen.queryByRole("dialog", { name: "Diff options and files" }),
+    ).toBeNull();
     expect(screen.getByText("beta added")).toBeDefined();
     expect(screen.queryByText("alpha added")).toBeNull();
   });
@@ -971,7 +1000,9 @@ describe("DiffView", () => {
 
     fireEvent.keyDown(input, { key: "Enter" });
 
-    expect(screen.getByRole("dialog", { name: "Diff files" })).toBeDefined();
+    expect(
+      screen.getByRole("dialog", { name: "Diff options and files" }),
+    ).toBeDefined();
     expect(screen.getByText("alpha added")).toBeDefined();
   });
 
@@ -1022,14 +1053,18 @@ describe("DiffView", () => {
     window.addEventListener("keydown", onWindowKeyDown);
     fireEvent.keyDown(input, { key: "Escape" });
 
-    expect(screen.getByRole("dialog", { name: "Diff files" })).toBeDefined();
+    expect(
+      screen.getByRole("dialog", { name: "Diff options and files" }),
+    ).toBeDefined();
     expect((input as HTMLInputElement).value).toBe("");
     expect(onWindowKeyDown).not.toHaveBeenCalled();
 
     fireEvent.keyDown(input, { key: "Escape" });
     window.removeEventListener("keydown", onWindowKeyDown);
 
-    expect(screen.queryByRole("dialog", { name: "Diff files" })).toBeNull();
+    expect(
+      screen.queryByRole("dialog", { name: "Diff options and files" }),
+    ).toBeNull();
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: /^Files/ }),
     );

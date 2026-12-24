@@ -55,7 +55,7 @@ export function InlineCommentRow({
           {comment.author}
         </span>
         {comment.pending ? (
-          <span className="inline-flex h-4.5 shrink-0 items-center rounded-sm border border-accent/28 px-1 font-mono text-micro text-accent">
+          <span className="inline-flex h-4.5 shrink-0 items-center rounded-sm border border-accent px-1 font-mono text-micro text-accent">
             Pending
           </span>
         ) : null}

@@ -41,7 +41,6 @@ export function DraftRow({
   onPick: () => void;
 }) {
   const reason = reasonStatusFor(pr, tab);
-  const activeFill = selected || cursor;
 
   return (
     <div role="row">
@@ -50,48 +49,45 @@ export function DraftRow({
         role="gridcell"
         aria-selected={selected}
         onClick={onPick}
-        className={cx(
-          "group relative flex w-full cursor-default flex-wrap items-center gap-x-2 gap-y-1 rounded-sm p-2 text-left transition-colors duration-120",
-          selected ? "text-fg" : "text-fg-muted hover:text-fg",
-        )}
+        className="group relative grid min-h-13 w-full cursor-default grid-cols-[minmax(0,1fr)_auto] content-center gap-x-3 gap-y-1 px-3 py-2 text-left"
       >
         <span
           aria-hidden="true"
           className={cx(
-            "row-fill group-hover:bg-surface/70",
-            activeFill && "bg-surface/70",
+            "row-fill",
+            selected
+              ? "bg-surface"
+              : cursor
+                ? "bg-surface/60"
+                : "group-hover:bg-surface/60",
           )}
         />
-        <span
-          title={pr.isDraft ? "Draft pull request" : "Ready for review"}
-          className={cx(
-            "relative z-1 inline-flex shrink-0 items-center",
-            pr.isDraft ? "text-fg-faint" : "text-accent",
-          )}
-        >
-          {pr.isDraft ? (
-            <GitPullRequestDraft className="size-3" aria-hidden />
-          ) : (
-            <GitPullRequest className="size-3" aria-hidden />
-          )}
-        </span>
-        <span
-          className={cx(
-            "relative z-1 min-w-0 flex-1 truncate text-ui transition-colors duration-120",
-            selected ? "text-accent" : "group-hover:text-fg",
-          )}
-        >
+        {selected ? (
+          <span
+            aria-hidden="true"
+            className="absolute inset-y-0 left-0 z-1 w-0.5 bg-accent"
+          />
+        ) : null}
+        <span className="relative z-1 min-w-0 truncate text-ui font-medium text-fg">
+          <span
+            title={pr.isDraft ? "Draft pull request" : "Ready for review"}
+            className={cx(
+              "mr-1.5 inline-flex shrink-0 items-center align-[-2px]",
+              pr.isDraft ? "text-fg-faint" : "text-accent",
+            )}
+          >
+            {pr.isDraft ? (
+              <GitPullRequestDraft className="size-3" aria-hidden />
+            ) : (
+              <GitPullRequest className="size-3" aria-hidden />
+            )}
+          </span>
           {pr.title}
         </span>
-        {showRepo ? (
-          <span className="relative z-1 max-w-30 shrink-0 truncate font-mono text-micro text-fg-faint">
-            {pr.repo}
-          </span>
-        ) : null}
-        <span className="relative z-1 shrink-0 font-mono text-micro whitespace-nowrap text-fg-faint tabular-nums">
+        <span className="relative z-1 self-center font-mono text-micro whitespace-nowrap text-fg-faint tabular-nums">
           {formatRelative(pr.updatedAt)}
         </span>
-        <span className="relative z-1 flex min-w-0 basis-full items-center gap-2 text-meta">
+        <span className="relative z-1 col-span-2 flex min-w-0 items-center gap-2 text-meta">
           <span className="shrink-0 font-mono text-fg-faint tabular-nums">
             #{pr.number}
           </span>
@@ -101,6 +97,11 @@ export function DraftRow({
           ) : (
             <span className="flex-1" />
           )}
+          {showRepo ? (
+            <span className="max-w-30 shrink-0 truncate font-mono text-fg-faint">
+              {pr.repo}
+            </span>
+          ) : null}
           <DiffStat pr={pr} />
         </span>
       </div>

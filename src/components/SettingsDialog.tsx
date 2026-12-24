@@ -16,18 +16,28 @@ import {
   writeLinkedPRsFlag,
 } from "../features/prs/linked/linkedPRsFlag";
 import type { Config } from "../lib/types";
-import { BrandMark } from "./BrandMark";
-import { Button, MicroLabel } from "./ui";
+import { ConnectionStatus, type ConnectionState } from "./ConnectionStatus";
+import { Button, IconButton, MicroLabel } from "./ui";
+
+export type ConfigStatus = "loading" | "error" | "ready";
+
+type SettingsDialogProps = {
+  open: boolean;
+  config: Config | undefined;
+  connection: ConnectionState;
+  configStatus: ConfigStatus;
+  onRetryConfig: () => void;
+  onClose: () => void;
+};
 
 export function SettingsDialog({
   open,
   config,
+  connection,
+  configStatus,
+  onRetryConfig,
   onClose,
-}: {
-  open: boolean;
-  config: Config | undefined;
-  onClose: () => void;
-}) {
+}: SettingsDialogProps) {
   const semanticDiff = useSemanticDiff();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<"cache" | "artifacts" | "worktrees" | null>(
@@ -105,6 +115,7 @@ export function SettingsDialog({
   }
 
   const repos = config?.repos ?? [];
+  const user = config?.user.login;
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/80 p-6"
@@ -118,36 +129,50 @@ export function SettingsDialog({
         aria-labelledby="settings-title"
         className="flex max-h-full w-full max-w-md surface-in flex-col overflow-hidden rounded-md elevated"
       >
-        <div className="flex h-11 shrink-0 items-center justify-between border-b border-line pr-1 pl-4">
-          <div className="flex items-center gap-2">
-            <BrandMark className="size-4 text-fg" />
-            <h2 id="settings-title" className="text-ui font-medium text-fg">
-              Settings
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex size-7 items-center justify-center rounded-sm text-fg-faint transition-colors hover:bg-surface hover:text-fg"
-            aria-label="Close settings"
-          >
+        <div className="flex h-11 shrink-0 items-center justify-between border-b border-line pr-2 pl-4">
+          <h2 id="settings-title" className="text-ui font-medium text-fg">
+            Settings
+          </h2>
+          <IconButton label="Close settings" onClick={onClose}>
             <X className="size-4" aria-hidden />
-          </button>
+          </IconButton>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           <section>
             <MicroLabel>Configuration</MicroLabel>
-            <p className="mt-2 text-meta text-fg-muted">
-              Repositories and Linear teams come from this file. Edit it and
-              restart Triage to apply changes.
-            </p>
-            <p className="mt-2 rounded-sm border border-line bg-surface px-3 py-2 font-mono text-meta break-all text-fg-body select-all">
-              {config?.configPath ?? "…"}
-            </p>
-            {config?.configError ? (
-              <p className="mt-2 text-meta text-danger">{config.configError}</p>
-            ) : null}
+            {configStatus === "loading" ? (
+              <div className="mt-2 flex flex-col gap-2" aria-hidden="true">
+                <div className="h-3 w-2/3 rounded-sm bg-surface" />
+                <div className="h-8 w-full rounded-sm bg-surface" />
+              </div>
+            ) : configStatus === "error" ? (
+              <div className="mt-2">
+                <p className="text-meta text-fg-muted">Config unavailable.</p>
+                <Button
+                  variant="outline"
+                  onClick={onRetryConfig}
+                  className="mt-2"
+                >
+                  Retry
+                </Button>
+              </div>
+            ) : (
+              <>
+                <p className="mt-2 text-meta text-fg-muted">
+                  Repositories and Linear teams come from this file. Edit it and
+                  restart Triage to apply changes.
+                </p>
+                <p className="mt-2 rounded-sm border border-line bg-surface px-3 py-2 font-mono text-meta break-all text-fg-body select-all">
+                  {config?.configPath ?? "…"}
+                </p>
+                {config?.configError ? (
+                  <p className="mt-2 text-meta text-danger">
+                    {config.configError}
+                  </p>
+                ) : null}
+              </>
+            )}
           </section>
 
           <section className="mt-6">
@@ -157,11 +182,11 @@ export function SettingsDialog({
                 No repositories configured.
               </p>
             ) : (
-              <div className="mt-2 rounded-sm border border-line">
+              <div className="mt-2 border-y border-line">
                 {repos.map((repo) => (
                   <div
                     key={`${repo.owner}/${repo.name}`}
-                    className="border-b border-line px-3 py-2 last:border-b-0"
+                    className="border-b border-line py-2 last:border-b-0"
                   >
                     <span className="truncate font-mono text-meta text-fg-body">
                       {repo.owner}/{repo.name}
@@ -285,6 +310,13 @@ export function SettingsDialog({
           ) : null}
           {error ? <p className="mt-3 text-meta text-danger">{error}</p> : null}
         </div>
+
+        <footer className="flex h-9 shrink-0 items-center justify-between border-t border-line px-4">
+          <ConnectionStatus state={connection} />
+          <span className="truncate font-mono text-micro text-fg-faint">
+            {user ? `@${user}` : ""}
+          </span>
+        </footer>
       </div>
     </div>
   );

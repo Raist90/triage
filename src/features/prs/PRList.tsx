@@ -7,7 +7,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { describeError, getPRs } from "../../lib/api";
 import { useLiveRefresh } from "../../lib/liveRefresh";
 import { refreshOpenPR, syncPRHead } from "../../lib/prRefresh";
-import type { PR, PRTabID } from "../../lib/types";
+import type { PR, PRTabID, Repo } from "../../lib/types";
 import { useUIStore } from "../../stores/ui";
 import { PRFilterChips } from "./PRFilterChips";
 import { PRListBody } from "./PRListBody";
@@ -18,12 +18,7 @@ import {
   hasFacetFilters,
   type FilterChip,
 } from "./prFilters";
-import {
-  buildDeck,
-  prKey,
-  withOwnerSummaries,
-  type DeckBucketID,
-} from "./deck";
+import { buildDeck, prKey, withOwnerSummaries } from "./deck";
 
 import { readSemanticDiff } from "./diff/semanticDiffFlag";
 import { readLinkedPRsFlag } from "./linked/linkedPRsFlag";
@@ -38,10 +33,14 @@ export function PRList({
   tabID,
   tabLabel,
   repo,
+  repos = [],
+  onSelectRepo = () => {},
 }: {
   tabID: PRTabID;
   tabLabel: string;
   repo: string | null;
+  repos?: Repo[];
+  onSelectRepo?: (repo: string | null) => void;
 }) {
   const [linkedPRs] = useState(readLinkedPRsFlag);
   const queryClient = useQueryClient();
@@ -84,17 +83,6 @@ export function PRList({
   const visible = useMemo(() => filterPRs(prs, filters), [prs, filters]);
   // The key resets the body's cursor on a scope change.
   const scopeKey = `${tabID}:${repo ?? ""}`;
-  const [bucketScope, setBucketScope] = useState(scopeKey);
-  const [collapsed, setCollapsed] = useState<
-    Partial<Record<DeckBucketID, boolean>>
-  >({});
-  if (bucketScope !== scopeKey) {
-    setBucketScope(scopeKey);
-    setCollapsed({});
-  }
-  const onToggleBucket = useCallback((id: DeckBucketID) => {
-    setCollapsed((current) => ({ ...current, [id]: !current[id] }));
-  }, []);
   const visibleDeckPRs = useMemo(
     () => withOwnerSummaries(visible, query.data?.ownerSummaries),
     [visible, query.data?.ownerSummaries],
@@ -203,6 +191,7 @@ export function PRList({
         shown={visible.length}
         total={prs.length}
         repo={repo}
+        repos={repos}
         prs={prs}
         filters={filters}
         searchOpen={searchOpen}
@@ -215,6 +204,7 @@ export function PRList({
         onToggleFilters={toggleFilters}
         onCloseFilters={closeFilters}
         onRefresh={() => void refresh()}
+        onSelectRepo={onSelectRepo}
         onToggleFacet={toggleFilterFacet}
         onSetFacet={setFilterFacet}
         onToggleDrafts={toggleHideDrafts}
@@ -256,21 +246,8 @@ export function PRList({
         onToggleFilters={toggleFilters}
         onCloseFilters={closeFilters}
         onClearSelection={() => selectPR(null)}
-        collapsed={collapsed}
-        onToggleBucket={onToggleBucket}
         showLinkedTargets={tabID === "mine" && linkedPRs}
       />
-
-      <div className="flex h-11 shrink-0 items-center justify-between border-t border-line px-3 font-mono text-micro text-fg-faint">
-        <span className="tabular-nums">
-          {isLoading
-            ? "Loading…"
-            : isFiltered
-              ? `${visible.length} of ${prs.length} ${incompleteRepos.length ? "loaded" : "open"}`
-              : `${visible.length} ${incompleteRepos.length ? "loaded" : "open"}`}
-        </span>
-        <span>j k move · enter open · f filter</span>
-      </div>
     </div>
   );
 }

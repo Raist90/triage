@@ -584,6 +584,52 @@ describe("PRDetail document", () => {
     ).toBeDefined();
   });
 
+  test("the detail bar has back, identity, branch pair, Review, fullscreen and overflow", async () => {
+    useUIStore.setState({ reviewBarOpen: true });
+    await renderDetail();
+
+    expect(screen.getByRole("button", { name: "Back to list" })).toBeDefined();
+    expect(screen.getByText(/feat\/checkout → main/)).toBeDefined();
+    expect(
+      screen.getByRole("button", {
+        name: "Enter fullscreen, hide side panels",
+      }),
+    ).toBeDefined();
+    const toggle = screen.getByRole("button", { name: "Review" });
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(
+      screen.getByRole("menuitem", { name: "Open on GitHub" }),
+    ).toBeDefined();
+    expect(
+      screen.getByRole("menuitem", { name: /Request changes/ }),
+    ).toBeDefined();
+  });
+
+  test("the Review toggle closes and reopens the bar without losing the draft", async () => {
+    useUIStore.setState({ reviewBarOpen: true });
+    await renderDetail();
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Request changes/ }));
+    const textarea = screen.getByLabelText("Review comment");
+    fireEvent.change(textarea, { target: { value: "Keep this draft" } });
+
+    const toggle = screen.getByRole("button", { name: "Review" });
+    const bar = screen.getByLabelText("Review bar");
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(bar.className).toContain("flex");
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(bar.className).toContain("hidden");
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(
+      (screen.getByLabelText("Review comment") as HTMLTextAreaElement).value,
+    ).toBe("Keep this draft");
+  });
+
   test("Context starts collapsed, expands in place and closes first on Escape", async () => {
     useUIStore.setState({ detailFullscreen: true });
     await renderDetail();
@@ -771,7 +817,7 @@ describe("PRDetail document", () => {
 
   test("review submission mounts at the top of the bar and Escape closes it first", async () => {
     await renderDetail();
-    fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /Request changes/ }));
 
     expect(screen.getByLabelText("Review comment")).toBeDefined();
@@ -927,7 +973,7 @@ describe("PRDetail Manage", () => {
     useUIStore.setState({ detailFullscreen: true });
     await renderDetail();
 
-    fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Squash merge" }));
     const confirm = screen.getByLabelText("Confirm squash merge");
     mergePR.mockImplementation(async () => {
@@ -967,10 +1013,10 @@ describe("PRDetail Manage", () => {
     }));
     const { client } = await renderDetail();
 
-    fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /Request changes/ }));
     expect(screen.getByLabelText("Review comment")).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(
       screen.getByRole("menuitem", { name: "Close pull request" }),
     );

@@ -1,6 +1,5 @@
 import { useId } from "react";
-import { StatusIcon } from "../../../components/StatusBadge";
-import { Button } from "../../../components/ui";
+import { Button, MicroLabel } from "../../../components/ui";
 import { cx } from "../../../lib/cx";
 import type {
   ActionArtifact,
@@ -8,6 +7,7 @@ import type {
   PR,
   ReviewFinding,
   ReviewSeverity,
+  ReviewState,
 } from "../../../lib/types";
 import { FindingCategoryTag } from "../review/FindingCategoryTag";
 import { PublishDraft } from "../review/PublishDraft";
@@ -60,25 +60,27 @@ export function ReviewSection({
   const otherFindings =
     current?.findings.filter((finding) => finding.category !== "security") ??
     [];
+  const githubState = current
+    ? githubStateLabel(pr.reviewState, current.verdict.safeToMerge)
+    : reviewStateLabel(pr.reviewState);
 
   return (
     <section aria-label="Review">
       <div className="mb-2 flex items-baseline gap-2">
-        <span className="text-micro font-medium tracking-[0.08em] text-fg-faint uppercase">
-          Review
+        <MicroLabel>Review</MicroLabel>
+        <span className="ml-auto flex min-w-0 shrink items-baseline gap-2">
+          {githubState ? (
+            <span className="shrink-0 font-mono text-micro text-fg-faint">
+              {githubState}
+            </span>
+          ) : null}
+          {provenance ? (
+            <span className="min-w-0 truncate font-mono text-micro text-fg-faint">
+              {provenance}
+            </span>
+          ) : null}
         </span>
-        {provenance ? (
-          <span className="ml-auto min-w-0 shrink-0 truncate font-mono text-micro text-fg-faint">
-            {provenance}
-          </span>
-        ) : null}
       </div>
-
-      {pr.reviewState !== "none" ? (
-        <div className="mb-2">
-          <StatusIcon kind="review" state={pr.reviewState} withLabel />
-        </div>
-      ) : null}
 
       {stale && artifact ? (
         <p className="text-meta text-fg-faint">
@@ -96,15 +98,12 @@ export function ReviewSection({
                   aria-labelledby={securityHeadingId}
                   className="flex flex-col"
                 >
-                  <div
-                    id={securityHeadingId}
-                    className="mb-2 text-micro font-medium tracking-[0.08em] text-fg-faint uppercase"
-                  >
+                  <MicroLabel id={securityHeadingId} className="mb-2">
                     Security ·{" "}
                     <span className="font-mono tabular-nums">
                       {securityFindings.length}
                     </span>
-                  </div>
+                  </MicroLabel>
                   {securityFindings.map((finding) => (
                     <FindingIndexRow
                       key={finding.id}
@@ -174,16 +173,12 @@ export function ReviewSection({
         </div>
       ) : (
         <p className="text-meta leading-4.5 text-fg-faint">
-          No review for{" "}
-          <span className="font-mono">{pr.headSHA.slice(0, 7)}</span> yet. Ask
-          your harness to run a Triage review on this PR.
+          No review yet. Ask your harness to run a Triage review on this PR.
         </p>
       )}
       {history.length > 0 ? (
         <div className="mt-3 border-t border-line pt-3">
-          <h3 className="mb-2 text-micro font-medium tracking-[0.08em] text-fg-faint uppercase">
-            Previous reviews
-          </h3>
+          <MicroLabel className="mb-2 block">Previous reviews</MicroLabel>
           {history.map((entry) => (
             <PreviousReview key={entry.sha} artifact={entry} />
           ))}
@@ -191,6 +186,28 @@ export function ReviewSection({
       ) : null}
     </section>
   );
+}
+
+const REVIEW_STATE_LABEL: Record<ReviewState, string | null> = {
+  approved: "Approved",
+  changes_requested: "Changes requested",
+  review_required: "Review required",
+  none: null,
+};
+
+function reviewStateLabel(state: ReviewState): string | null {
+  return REVIEW_STATE_LABEL[state];
+}
+
+/** Show GitHub's state only when it says something the verdict does not. */
+function githubStateLabel(
+  state: ReviewState,
+  safeToMerge: boolean,
+): string | null {
+  if (state === "approved" && !safeToMerge) return "Approved";
+  if (state === "changes_requested" && safeToMerge) return "Changes requested";
+  if (state === "review_required") return "Review required";
+  return null;
 }
 
 function FindingIndexRow({
@@ -206,7 +223,7 @@ function FindingIndexRow({
       onClick={() => onFocusFinding(finding)}
       title={`${finding.file}:${finding.line} · ${finding.title}`}
       className={cx(
-        "relative flex flex-col gap-1 border-b border-line/55 py-2 pr-0 pl-3 text-left last:border-b-0",
+        "relative flex flex-col gap-1 border-b border-line py-2 pr-0 pl-3 text-left transition-colors last:border-b-0 hover:bg-surface",
         "before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full",
         SEVERITY_RAIL[finding.severity] ?? "before:bg-line-strong",
       )}
