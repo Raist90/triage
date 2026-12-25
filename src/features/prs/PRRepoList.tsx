@@ -4,17 +4,19 @@ import { MicroLabel } from "../../components/ui";
 import type { PR, Repo } from "../../lib/types";
 import { useUIStore } from "../../stores/ui";
 
-export function MineRepoList({
+export function PRRepoList({
+  allLabel,
   repos,
   prs,
   loading,
 }: {
+  allLabel: string;
   repos: Repo[];
   prs: PR[];
   loading: boolean;
 }) {
-  const previous = useUIStore((state) => state.lastMineScope);
-  const open = useUIStore((state) => state.openMineScope);
+  const previous = useUIStore((state) => state.lastDeckScope);
+  const open = useUIStore((state) => state.openPRScope);
   const focusRef = useRef<HTMLButtonElement>(null);
   const counts = new Map<string, number>();
   for (const pr of prs) {
@@ -22,7 +24,7 @@ export function MineRepoList({
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   const entries = [
-    { label: "All my PRs", count: prs.length, scope: { kind: "all" } as const },
+    { label: allLabel, count: prs.length, scope: { kind: "all" } as const },
     ...repos.map(({ owner, name }) => {
       const repo = `${owner}/${name}`;
       return {
@@ -34,7 +36,7 @@ export function MineRepoList({
   ];
   const previousRepo = previous?.kind === "repo" ? previous.repo : null;
   const focusLabel =
-    entries.find(({ label }) => label === previousRepo)?.label ?? "All my PRs";
+    entries.find(({ label }) => label === previousRepo)?.label ?? allLabel;
 
   useEffect(() => {
     focusRef.current?.focus();

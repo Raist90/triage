@@ -10,9 +10,10 @@ skill.
 - **Repo path**: an entry in `repoPaths` mapping a tracked repo to its local
   clone.
 - **Viewer**: the authenticated GitHub user, used to decide which PRs are mine.
-- **All my PRs**: the My PRs scope with the deck grouped by tracked repo. The
-  Repositories screen also lets you open the deck for one tracked repo.
-- **Deck**: the PR list for the active tab. The **Ready** section holds
+- **Repositories**: the first screen in each PR tab. Choose one tracked repo
+  or open **All my PRs**, **All review requests** or **All open PRs** to see
+  the active tab’s deck grouped by tracked repo.
+- **Deck**: the PR list for the active tab. In a single repo, **Ready** holds
   non-draft PRs and **Drafts** holds draft PRs. Within each section, the deck
   keeps its tab-specific bucket order, severity and recency. My PRs orders
   open PRs by the owner’s next action, including a first pass and changes

@@ -10,7 +10,6 @@ import type {
 /**
  * Ephemeral UI state only. Server data belongs to TanStack Query, never here.
  *
- * `selectedRepo` is `owner/name`, or null for "All repos".
  * `selectedPR` is `owner/name#number`, or null when nothing is open.
  */
 export type PRFilterSection = "review" | "checks" | "authors" | "repos";
@@ -40,7 +39,7 @@ export type PRFilters = {
   review: ReviewState[];
   checks: CheckState[];
   authors: string[];
-  /** `owner/name`; only meaningful while the repo scope is "All repos". */
+  /** `owner/name`; only meaningful while the repo scope includes all repositories. */
   repos: string[];
   hideDrafts: boolean;
 };
@@ -54,14 +53,13 @@ export const EMPTY_PR_FILTERS: PRFilters = {
   hideDrafts: false,
 };
 
-type MineDeckScope = { kind: "all" } | { kind: "repo"; repo: string };
-export type MineScope = { kind: "repos" } | MineDeckScope;
+type DeckScope = { kind: "all" } | { kind: "repo"; repo: string };
+export type PRScope = { kind: "repos" } | DeckScope;
 
 type UIState = {
-  mineScope: MineScope;
-  lastMineScope: MineDeckScope | null;
-  openMineScope: (scope: MineScope) => void;
-  selectedRepo: string | null;
+  prScope: PRScope;
+  lastDeckScope: DeckScope | null;
+  openPRScope: (scope: PRScope) => void;
   activeTabID: PRTabID | null;
   selectedPR: string | null;
   /** Whether the detail panel is open over the list. */
@@ -87,7 +85,6 @@ type UIState = {
   prFilters: PRFilters;
   /** Row actions that must open Overview. */
   detailIntent: DetailIntent | null;
-  selectRepo: (repo: string | null) => void;
   setActiveTab: (tabID: PRTabID) => void;
   selectPR: (pr: string | null, preserveDetail?: boolean) => void;
   setDetailIntent: (intent: DetailIntent) => void;
@@ -125,20 +122,20 @@ function initialReviewBarOpen(): boolean {
 }
 
 export const useUIStore = create<UIState>((set) => ({
-  mineScope: { kind: "repos" },
-  lastMineScope: null,
-  openMineScope: (scope) =>
+  prScope: { kind: "repos" },
+  lastDeckScope: null,
+  openPRScope: (scope) =>
     set((state) => {
-      const previous = state.mineScope;
+      const previous = state.prScope;
       const clearSelection =
         scope.kind === "repo" &&
         state.selectedPR !== null &&
         parsePRKey(state.selectedPR)?.repo.toLowerCase() !==
           scope.repo.toLowerCase();
       return {
-        mineScope: scope,
-        lastMineScope:
-          previous.kind === "repos" ? state.lastMineScope : previous,
+        prScope: scope,
+        lastDeckScope:
+          previous.kind === "repos" ? state.lastDeckScope : previous,
         prFilters: EMPTY_PR_FILTERS,
         detailIntent: null,
         ...(clearSelection && {
@@ -148,7 +145,6 @@ export const useUIStore = create<UIState>((set) => ({
         }),
       };
     }),
-  selectedRepo: null,
   activeTabID: null,
   selectedPR: null,
   detailOpen: false,
@@ -163,27 +159,16 @@ export const useUIStore = create<UIState>((set) => ({
   reviewBarOpen: initialReviewBarOpen(),
   prFilters: EMPTY_PR_FILTERS,
   detailIntent: null,
-  selectRepo: (repo) =>
-    set((state) => ({
-      selectedRepo: repo,
-      selectedPR: null,
-      detailOpen: false,
-      detailFullscreen: false,
-      detailIntent: null,
-      // The repo facet is a narrower view of "All repos"; an explicit scope
-      // supersedes it, so it must not linger invisibly.
-      prFilters: { ...state.prFilters, repos: [] },
-    })),
   setActiveTab: (tabID) =>
     set((state) => ({
-      ...(tabID === "mine" && {
-        mineScope: { kind: "repos" },
-        lastMineScope:
-          state.mineScope.kind === "repos"
-            ? state.lastMineScope
-            : state.mineScope,
-        prFilters: EMPTY_PR_FILTERS,
-      }),
+      prScope: { kind: "repos" },
+      lastDeckScope:
+        state.activeTabID !== tabID
+          ? null
+          : state.prScope.kind === "repos"
+            ? state.lastDeckScope
+            : state.prScope,
+      prFilters: EMPTY_PR_FILTERS,
       activeTabID: tabID,
       selectedPR: null,
       detailOpen: false,

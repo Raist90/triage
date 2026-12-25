@@ -22,8 +22,6 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const windowFullscreen = useWindowFullscreen();
 
-  const selectedRepo = useUIStore((state) => state.selectedRepo);
-  const selectRepo = useUIStore((state) => state.selectRepo);
   const activeTabID = useUIStore((state) => state.activeTabID);
   const setActiveTab = useUIStore((state) => state.setActiveTab);
   const selectedPR = useUIStore((state) => state.selectedPR);
@@ -89,12 +87,10 @@ export function App() {
   } else {
     content = (
       <PRList
-        key={`${activeTab.id === "mine" ? "" : (selectedRepo ?? "")}:${activeTab.id}`}
+        key={activeTab.id}
         tabID={activeTab.id}
         tabLabel={activeTab.label}
-        repo={activeTab.id === "mine" ? null : selectedRepo}
         repos={configQuery.data.repos}
-        onSelectRepo={selectRepo}
       />
     );
   }

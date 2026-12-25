@@ -7,7 +7,6 @@ import {
   mock,
   test,
 } from "bun:test";
-import { useState } from "react";
 import {
   act,
   fireEvent,
@@ -47,8 +46,8 @@ beforeEach(() => {
   // The snapshot is taken at module load; an earlier test file in the same
   // process may have left a selection behind.
   useUIStore.setState({
-    mineScope: { kind: "repos" },
-    lastMineScope: null,
+    prScope: { kind: "repos" },
+    lastDeckScope: null,
     selectedPR: null,
     detailOpen: false,
   });
@@ -85,9 +84,7 @@ function listResponse(prs = [middle, newest, oldest]): PRListResponse {
 }
 
 async function renderList() {
-  const result = renderWithQuery(
-    <PRList tabID="all" tabLabel="All open" repo={null} />,
-  );
+  const result = renderWithQuery(<PRList tabID="all" tabLabel="All open" />);
   await screen.findByRole("grid");
   return result;
 }
@@ -97,8 +94,8 @@ describe("PRList", () => {
     const draft = { ...oldest, mergeable: "conflicting" as const };
     getPRs.mockImplementation(async () => listResponse([draft]));
 
-    useUIStore.getState().openMineScope({ kind: "repo", repo: draft.repo });
-    renderWithQuery(<PRList tabID="mine" tabLabel="My PRs" repo={null} />);
+    useUIStore.getState().openPRScope({ kind: "repo", repo: draft.repo });
+    renderWithQuery(<PRList tabID="mine" tabLabel="My PRs" />);
     const row = await screen.findByRole("gridcell");
     expect(row.closest("section")?.textContent).toContain("Drafts");
     expect(within(row).queryByText("Merge conflicts")).toBeNull();
@@ -109,127 +106,160 @@ describe("PRList", () => {
       ...listResponse([]),
       incompleteRepos: [{ repo: "acme/api", status: "failed" }],
     }));
-    renderWithQuery(<PRList tabID="mine" tabLabel="My PRs" repo={null} />);
+    renderWithQuery(<PRList tabID="mine" tabLabel="My PRs" />);
     const coverage = await screen.findByText("Partial results · 1 incomplete");
     fireEvent.click(coverage);
     expect(screen.getByText("acme/api")).toBeDefined();
     expect(screen.getAllByText("0 loaded")).toHaveLength(1);
   });
 
-  test("navigates repository scopes using one response and restores Back focus", async () => {
-    const other = makePR({
-      ...middle,
-      repo: "acme/web",
-      title: "Same number, another repo",
-    });
-    getPRs.mockImplementation(async () =>
-      listResponse([
-        { ...middle, repo: "acme/api" },
-        { ...oldest, repo: "acme/api" },
-        other,
-      ]),
-    );
-    renderWithQuery(
-      <PRList
-        tabID="mine"
-        tabLabel="My PRs"
-        repo={null}
-        repos={[
-          { owner: "ACME", name: "api" },
-          { owner: "acme", name: "web" },
-          { owner: "acme", name: "empty" },
-        ]}
-      />,
-    );
-    const root = screen.getByRole("navigation", { name: "Repositories" });
-    await within(root).findByRole("button", { name: "ACME/api 2" });
-    expect(
-      within(root)
-        .getAllByRole("button")
-        .map((button) => button.textContent),
-    ).toEqual(["All my PRs3", "ACME/api2", "acme/web1", "acme/empty0"]);
-    expect(
-      screen.queryByRole("button", { name: "Refresh from GitHub" }),
-    ).toBeNull();
-    fireEvent.click(within(root).getByRole("button", { name: "All my PRs 3" }));
-    const grid = screen.getByRole("grid");
-    expect(within(grid).getAllByRole("gridcell")).toHaveLength(3);
-    const group = within(grid).getByRole("button", { name: "acme/api 2" });
-    expect(group.closest("section")?.textContent).toContain(
-      "Oldest draftDraft",
-    );
-    fireEvent.click(group);
-    expect(group.getAttribute("aria-expanded")).toBe("false");
-    expect(within(grid).getAllByRole("gridcell")).toHaveLength(1);
-    fireEvent.keyDown(grid, { key: "/" });
-    fireEvent.change(screen.getByLabelText("Search pull requests"), {
-      target: { value: oldest.title },
-    });
-    expect(
-      within(grid)
-        .getByRole("button", { name: "acme/api 1" })
-        .getAttribute("aria-expanded"),
-    ).toBe("true");
-    fireEvent.keyDown(screen.getByLabelText("Search pull requests"), {
-      key: "Escape",
-    });
-    fireEvent.keyDown(screen.getByLabelText("Search pull requests"), {
-      key: "Escape",
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Back to repositories" }),
-    );
-    const allButton = screen.getByRole("button", { name: "All my PRs 3" });
-    expect(document.activeElement).toBe(allButton);
-    expect(allButton.className).not.toContain("bg-accent/10");
-    fireEvent.click(screen.getByRole("button", { name: "ACME/api 2" }));
-    expect(screen.getAllByRole("gridcell")).toHaveLength(2);
-    expect(screen.getByText("Drafts")).toBeDefined();
-    expect(screen.queryByText("Draft")).toBeNull();
-    expect(getPRs.mock.calls).toHaveLength(1);
-    expect(getPRs).toHaveBeenCalledWith({
-      tab: "mine",
-      repo: null,
-      refresh: false,
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Back to repositories" }),
-    );
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "ACME/api 2" }),
-    );
-  });
+  test.each([
+    ["mine", "My PRs", "All my PRs"],
+    ["review", "Review requested", "All review requests"],
+    ["all", "All open", "All open PRs"],
+  ] as const)(
+    "%s navigates repository scopes using one response and restores Back focus",
+    async (tabID, tabLabel, allLabel) => {
+      const other = makePR({
+        ...middle,
+        repo: "acme/web",
+        title: "Same number, another repo",
+      });
+      getPRs.mockImplementation(async () =>
+        listResponse([
+          { ...middle, repo: "acme/api" },
+          { ...oldest, repo: "acme/api" },
+          other,
+        ]),
+      );
+      renderWithQuery(
+        <PRList
+          tabID={tabID}
+          tabLabel={tabLabel}
+          repos={[
+            { owner: "ACME", name: "api" },
+            { owner: "acme", name: "web" },
+            { owner: "acme", name: "empty" },
+          ]}
+        />,
+      );
+      const root = screen.getByRole("navigation", { name: "Repositories" });
+      await within(root).findByRole("button", { name: "ACME/api 2" });
+      expect(
+        within(root)
+          .getAllByRole("button")
+          .map((button) => button.textContent),
+      ).toEqual([`${allLabel}3`, "ACME/api2", "acme/web1", "acme/empty0"]);
+      expect(
+        screen.queryByRole("button", { name: "Refresh from GitHub" }),
+      ).toBeNull();
+      fireEvent.click(
+        within(root).getByRole("button", { name: `${allLabel} 3` }),
+      );
+      const grid = screen.getByRole("grid");
+      expect(within(grid).getAllByRole("gridcell")).toHaveLength(3);
+      const group = within(grid).getByRole("button", { name: "acme/api 2" });
+      expect(group.closest("section")?.textContent).toContain(
+        "Oldest draftDraft",
+      );
+      fireEvent.click(group);
+      expect(group.getAttribute("aria-expanded")).toBe("false");
+      expect(within(grid).getAllByRole("gridcell")).toHaveLength(1);
+      fireEvent.keyDown(grid, { key: "/" });
+      fireEvent.change(screen.getByLabelText("Search pull requests"), {
+        target: { value: oldest.title },
+      });
+      expect(
+        within(grid)
+          .getByRole("button", { name: "acme/api 1" })
+          .getAttribute("aria-expanded"),
+      ).toBe("true");
+      fireEvent.keyDown(screen.getByLabelText("Search pull requests"), {
+        key: "Escape",
+      });
+      fireEvent.keyDown(screen.getByLabelText("Search pull requests"), {
+        key: "Escape",
+      });
+      fireEvent.click(
+        screen.getByRole("button", { name: "Back to repositories" }),
+      );
+      const allButton = screen.getByRole("button", { name: `${allLabel} 3` });
+      expect(document.activeElement).toBe(allButton);
+      expect(allButton.className).not.toContain("bg-accent/10");
+      fireEvent.click(screen.getByRole("button", { name: "ACME/api 2" }));
+      expect(screen.getAllByRole("gridcell")).toHaveLength(2);
+      expect(screen.getByText("Drafts")).toBeDefined();
+      expect(screen.queryByText("Draft")).toBeNull();
+      expect(getPRs.mock.calls).toHaveLength(1);
+      expect(getPRs).toHaveBeenCalledWith({
+        tab: tabID,
+        repo: null,
+        refresh: false,
+      });
+      fireEvent.click(
+        screen.getByRole("button", { name: "Back to repositories" }),
+      );
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "ACME/api 2" }),
+      );
+    },
+  );
 
-  test("My PRs scope changes reset filters and retain only in-scope detail", () => {
+  test("PR scope changes reset filters and retain only in-scope detail", () => {
     const state = useUIStore.getState();
     state.selectPR("acme/api#12");
     state.setFilterQuery("fix");
     state.toggleHideDrafts();
     state.setDetailIntent({ prKey: "acme/api#12", token: 1 });
-    state.openMineScope({ kind: "all" });
+    state.openPRScope({ kind: "all" });
     expect(useUIStore.getState()).toMatchObject({
       selectedPR: "acme/api#12",
       detailOpen: true,
       detailIntent: null,
       prFilters: { query: "", hideDrafts: false },
     });
-    state.openMineScope({ kind: "repos" });
-    state.openMineScope({ kind: "repo", repo: "ACME/api" });
+    state.openPRScope({ kind: "repos" });
+    state.openPRScope({ kind: "repo", repo: "ACME/api" });
     expect(useUIStore.getState().detailOpen).toBe(true);
-    state.openMineScope({ kind: "repos" });
+    state.openPRScope({ kind: "repos" });
     expect(useUIStore.getState().detailOpen).toBe(true);
-    state.openMineScope({ kind: "repo", repo: "acme/web" });
+    state.openPRScope({ kind: "repo", repo: "acme/web" });
     expect(useUIStore.getState()).toMatchObject({
       selectedPR: null,
       detailOpen: false,
     });
     state.setActiveTab("mine");
-    state.openMineScope({ kind: "all" });
+    state.openPRScope({ kind: "all" });
     state.setActiveTab("mine");
     expect(useUIStore.getState()).toMatchObject({
-      mineScope: { kind: "repos" },
-      lastMineScope: { kind: "all" },
+      prScope: { kind: "repos" },
+      lastDeckScope: { kind: "all" },
     });
+  });
+
+  test.each(["review", "all"] as const)(
+    "%s opens at repositories when switching tabs",
+    (tab) => {
+      const state = useUIStore.getState();
+      state.setActiveTab("mine");
+      state.openPRScope({ kind: "repo", repo: middle.repo });
+      state.setFilterQuery("fix");
+      state.selectPR("acme/web#1");
+      state.setActiveTab(tab);
+      expect(useUIStore.getState()).toMatchObject({
+        prScope: { kind: "repos" },
+        lastDeckScope: null,
+        prFilters: { query: "" },
+        selectedPR: null,
+        detailOpen: false,
+      });
+    },
+  );
+});
+
+describe("All open deck", () => {
+  beforeEach(() => {
+    useUIStore.getState().openPRScope({ kind: "all" });
   });
 
   test("shows pull requests newest first", async () => {
@@ -250,6 +280,7 @@ describe("PRList", () => {
   });
 
   test("all open keeps needs-you priority within Ready", async () => {
+    useUIStore.getState().openPRScope({ kind: "repo", repo: middle.repo });
     const needsYou = makePR({
       number: 7,
       title: "Needs a look",
@@ -258,7 +289,7 @@ describe("PRList", () => {
     });
     getPRs.mockImplementation(async () => listResponse([needsYou, middle]));
 
-    renderWithQuery(<PRList tabID="all" tabLabel="All open" repo={null} />);
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />);
     await screen.findByRole("grid");
 
     const rows = screen.getAllByRole("gridcell");
@@ -364,7 +395,7 @@ describe("PRList", () => {
     });
 
     const empty = await screen.findByRole("group", {
-      name: "All open pull requests",
+      name: "All open PRs pull requests",
     });
     fireEvent.keyDown(empty, { key: "f" });
 
@@ -374,6 +405,7 @@ describe("PRList", () => {
   });
 
   test("bucket headers are quiet labels and cannot collapse their rows", async () => {
+    useUIStore.getState().openPRScope({ kind: "repo", repo: oldest.repo });
     getPRs.mockImplementation(async () => listResponse([oldest]));
     await renderList();
 
@@ -386,8 +418,8 @@ describe("PRList", () => {
     getPRs.mockImplementation(async () => listResponse());
     await renderList();
 
-    expect(screen.getByText("All open")).toBeDefined();
-    expect(screen.getAllByText("3")).toHaveLength(1);
+    const toolbar = screen.getByText("All open PRs").parentElement!;
+    expect(within(toolbar).getAllByText("3")).toHaveLength(1);
     expect(screen.queryByText("j k move · enter open · f filter")).toBeNull();
   });
 
@@ -397,14 +429,14 @@ describe("PRList", () => {
     getPRs.mockImplementation(() => new Promise<PRListResponse>(() => {}));
 
     const { rerender } = renderWithQuery(
-      <PRList tabID="all" tabLabel="All open" repo={null} />,
+      <PRList tabID="all" tabLabel="All open" />,
       { client },
     );
     expect(await screen.findAllByRole("gridcell")).toHaveLength(3);
 
     // A new tab keeps the old rows in `data` while the skeleton renders.
-    act(() => useUIStore.getState().openMineScope({ kind: "all" }));
-    rerender(<PRList tabID="mine" tabLabel="My PRs" repo={null} />);
+    act(() => useUIStore.getState().openPRScope({ kind: "all" }));
+    rerender(<PRList tabID="mine" tabLabel="My PRs" />);
     await screen.findAllByText("Loading…");
 
     const surface = screen.getByRole("group", {
@@ -427,13 +459,13 @@ describe("PRList", () => {
     client.setQueryData(["prs", null, "all"], listResponse());
     getPRs.mockImplementation(() => Promise.reject(new Error("boom")));
 
-    renderWithQuery(<PRList tabID="all" tabLabel="All open" repo={null} />, {
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, {
       client,
     });
     await screen.findByText(/Can’t load pull requests/);
 
     const surface = screen.getByRole("group", {
-      name: "All open pull requests",
+      name: "All open PRs pull requests",
     });
     expect(screen.queryAllByRole("gridcell")).toHaveLength(0);
     expect(surface.getAttribute("aria-activedescendant")).toBeNull();
@@ -554,7 +586,7 @@ describe("PRList", () => {
     const client = createTestQueryClient();
     client.setQueryData(["prs", null, "all"], listResponse());
     useUIStore.setState({ selectedPR: "acme/web#2", detailOpen: true });
-    renderWithQuery(<PRList tabID="all" tabLabel="All open" repo={null} />, {
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, {
       client,
     });
     const listbox = screen.getByRole("grid");
@@ -588,7 +620,7 @@ describe("PRList", () => {
       // fake clock.
       const client = createTestQueryClient();
       client.setQueryData(["prs", null, "all"], listResponse());
-      renderWithQuery(<PRList tabID="all" tabLabel="All open" repo={null} />, {
+      renderWithQuery(<PRList tabID="all" tabLabel="All open" />, {
         client,
       });
       expect(screen.getByRole("grid")).toBeDefined();
@@ -614,53 +646,11 @@ describe("PRList", () => {
   test("shows repo scope in the toolbar and omits repo labels from rows", async () => {
     getPRs.mockImplementation(async () => listResponse());
     await renderList();
-    expect(screen.getByRole("button", { name: "All repos" })).toBeDefined();
+    expect(screen.queryByTitle("Filter by repository")).toBeNull();
+    expect(screen.getByRole("button", { name: "acme/web 3" })).toBeDefined();
     for (const row of screen.getAllByRole("gridcell")) {
       expect(row.textContent).not.toContain("acme/");
     }
-  });
-
-  test("repo trigger opens the picker, selects a repo and refocuses the trigger", async () => {
-    getPRs.mockImplementation(async () => listResponse());
-    function ScopeHarness() {
-      const [repo, setRepo] = useState<string | null>(null);
-      return (
-        <PRList
-          key={repo ?? "all"}
-          tabID="all"
-          tabLabel="All open"
-          repo={repo}
-          repos={[
-            { owner: "acme", name: "web" },
-            { owner: "acme", name: "api" },
-          ]}
-          onSelectRepo={setRepo}
-        />
-      );
-    }
-    renderWithQuery(<ScopeHarness />);
-    await screen.findByRole("grid");
-    const trigger = screen.getByRole("button", { name: /All repos/ });
-    fireEvent.click(trigger);
-
-    const picker = screen.getByRole("dialog", {
-      name: "Choose repository",
-    });
-    expect(within(picker).getByLabelText("Find a repository")).toBeDefined();
-    fireEvent.change(within(picker).getByLabelText("Find a repository"), {
-      target: { value: "api" },
-    });
-    fireEvent.click(within(picker).getByRole("option", { name: "acme/api" }));
-
-    await waitFor(() =>
-      expect(getPRs).toHaveBeenLastCalledWith({
-        tab: "all",
-        repo: "acme/api",
-        refresh: false,
-      }),
-    );
-    const nextTrigger = await screen.findByRole("button", { name: /api/ });
-    await waitFor(() => expect(document.activeElement).toBe(nextTrigger));
   });
 
   test("filter chips use the shared chip and Clear clears filters", async () => {
@@ -679,7 +669,7 @@ describe("PRList", () => {
 
   test("an empty response renders the empty state", async () => {
     getPRs.mockImplementation(async () => listResponse([]));
-    renderWithQuery(<PRList tabID="all" tabLabel="All open" repo={null} />);
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />);
 
     expect(
       await screen.findByText(/No pull requests in All open/),
@@ -740,12 +730,10 @@ describe("PRList linked targets", () => {
   function renderMine(aggregate = false) {
     useUIStore
       .getState()
-      .openMineScope(
+      .openPRScope(
         aggregate ? { kind: "all" } : { kind: "repo", repo: base.repo },
       );
-    return renderWithQuery(
-      <PRList tabID="mine" tabLabel="My PRs" repo={null} />,
-    );
+    return renderWithQuery(<PRList tabID="mine" tabLabel="My PRs" />);
   }
 
   test("fork children show their visible targets in Ready and Drafts", async () => {
@@ -868,7 +856,8 @@ describe("PRList linked targets", () => {
     "%s shows flat rows without targets",
     async (tabID) => {
       mockList(linkedResponse());
-      renderWithQuery(<PRList tabID={tabID} tabLabel={tabID} repo={null} />);
+      useUIStore.getState().openPRScope({ kind: "all" });
+      renderWithQuery(<PRList tabID={tabID} tabLabel={tabID} />);
       const grid = await screen.findByRole("grid");
       expect(within(grid).getAllByRole("gridcell")).toHaveLength(3);
       expect(within(grid).queryByLabelText(/Based on/)).toBeNull();

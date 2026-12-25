@@ -1,42 +1,27 @@
-import {
-  ArrowLeft,
-  ChevronDown,
-  ListFilter,
-  RefreshCw,
-  Search,
-  X,
-} from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ListFilter, RefreshCw, Search, X } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { IconButton } from "../../components/ui";
-import { RepoFilter } from "../../components/RepoFilter";
 import { cx } from "../../lib/cx";
-import type { PR, PRListResponse, Repo } from "../../lib/types";
-import type { MineScope, PRFilterSection, PRFilters } from "../../stores/ui";
+import type { PR, PRListResponse } from "../../lib/types";
+import type { PRScope, PRFilterSection, PRFilters } from "../../stores/ui";
 import { PRFilterPopover } from "./PRFilterPopover";
 import { hasFacetFilters } from "./prFilters";
-
-// The list remounts on a scope change; the new toolbar picks this up once so
-// keyboard focus lands back on the repo trigger.
-let refocusRepoTrigger = false;
 
 /** The 46px list band: identity, repo scope, search, facets and refresh. */
 export function PRListToolbar({
   tabLabel,
-  mineMode,
+  mode,
   onBack,
   incompleteRepos = [],
   isLoading,
   isFiltered,
   shown,
   total,
-  repo,
-  repos,
   prs,
   filters,
   searchOpen,
   filtersOpen,
   refreshing,
-  onSelectRepo,
   onOpenSearch,
   onCloseSearch,
   onFocusList,
@@ -50,21 +35,18 @@ export function PRListToolbar({
   onClearFilters,
 }: {
   tabLabel: string;
-  mineMode?: MineScope["kind"];
+  mode: PRScope["kind"];
   onBack: () => void;
   incompleteRepos?: PRListResponse["incompleteRepos"];
   isLoading: boolean;
   isFiltered: boolean;
   shown: number;
   total: number;
-  repo: string | null;
-  repos: Repo[];
   prs: PR[];
   filters: PRFilters;
   searchOpen: boolean;
   filtersOpen: boolean;
   refreshing: boolean;
-  onSelectRepo: (repo: string | null) => void;
   onOpenSearch: () => void;
   onCloseSearch: () => void;
   onFocusList: () => void;
@@ -79,22 +61,9 @@ export function PRListToolbar({
 }) {
   const searchRef = useRef<HTMLInputElement | null>(null);
   const filterRef = useRef<HTMLDivElement | null>(null);
-  const repoWrapRef = useRef<HTMLDivElement | null>(null);
-  const repoTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const [repoOpen, setRepoOpen] = useState(false);
-
   useEffect(() => {
     if (searchOpen) searchRef.current?.focus();
   }, [searchOpen]);
-
-  useEffect(() => {
-    if (!refocusRepoTrigger) return;
-    refocusRepoTrigger = false;
-    const frame = window.requestAnimationFrame(() => {
-      repoTriggerRef.current?.focus();
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
 
   // A click anywhere outside the filter button and its panel dismisses it.
   useEffect(() => {
@@ -112,54 +81,6 @@ export function PRListToolbar({
     return () => window.removeEventListener("mousedown", handlePointerDown);
   }, [filtersOpen, onCloseFilters]);
 
-  useEffect(() => {
-    if (!repoOpen) return;
-    function handlePointerDown(event: PointerEvent) {
-      if (
-        repoWrapRef.current &&
-        event.target instanceof Node &&
-        !repoWrapRef.current.contains(event.target)
-      ) {
-        setRepoOpen(false);
-      }
-    }
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      // The focused RepoFilter owns Escape while its list or search has focus.
-      if (
-        repoWrapRef.current &&
-        event.target instanceof Node &&
-        repoWrapRef.current.contains(event.target)
-      ) {
-        return;
-      }
-      event.preventDefault();
-      event.stopPropagation();
-      setRepoOpen(false);
-      repoTriggerRef.current?.focus();
-    }
-    document.addEventListener("pointerdown", handlePointerDown);
-    window.addEventListener("keydown", handleKeyDown, true);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      window.removeEventListener("keydown", handleKeyDown, true);
-    };
-  }, [repoOpen]);
-
-  function selectRepo(next: string | null) {
-    setRepoOpen(false);
-    if (next === repo) {
-      repoTriggerRef.current?.focus();
-      return;
-    }
-    refocusRepoTrigger = true;
-    onSelectRepo(next);
-    window.setTimeout(() => {
-      refocusRepoTrigger = false;
-    }, 100);
-  }
-
-  const repoLabel = repo ? (repo.split("/")[1] ?? repo) : "All repos";
   const countLabel = isLoading
     ? "Loading…"
     : isFiltered
@@ -218,7 +139,7 @@ export function PRListToolbar({
         </label>
       ) : (
         <div className="flex min-w-0 flex-1 items-center gap-1.25">
-          {mineMode && mineMode !== "repos" && (
+          {mode !== "repos" && (
             <IconButton
               label="Back to repositories"
               className="-ml-1.5 w-6.5 shrink-0 rounded-md! text-fg-muted! hover:bg-raised! hover:text-fg!"
@@ -233,47 +154,9 @@ export function PRListToolbar({
           <span className="shrink-0 font-mono text-micro text-fg-faint tabular-nums">
             {countLabel}
           </span>
-          {!mineMode && (
-            <div ref={repoWrapRef} className="relative min-w-0">
-              <button
-                ref={repoTriggerRef}
-                type="button"
-                aria-expanded={repoOpen}
-                aria-haspopup="dialog"
-                title="Filter by repository"
-                onClick={() => setRepoOpen((open) => !open)}
-                className={cx(
-                  "inline-flex h-7 max-w-full items-center gap-1 rounded-sm px-2 font-mono text-meta transition-colors",
-                  repoOpen
-                    ? "bg-line text-fg-body"
-                    : "text-fg-body hover:bg-surface hover:text-fg",
-                )}
-              >
-                <span className="truncate">{repoLabel}</span>
-                <ChevronDown className="size-3 shrink-0" aria-hidden />
-              </button>
-              {repoOpen ? (
-                <div
-                  role="dialog"
-                  aria-label="Choose repository"
-                  className="absolute top-full left-0 z-30 mt-1 w-65 max-w-[calc(100vw-160px)] surface-in elevated p-2"
-                >
-                  <RepoFilter
-                    repos={repos}
-                    selectedRepo={repo}
-                    onSelect={selectRepo}
-                    onClose={() => {
-                      setRepoOpen(false);
-                      repoTriggerRef.current?.focus();
-                    }}
-                  />
-                </div>
-              ) : null}
-            </div>
-          )}
         </div>
       )}
-      {mineMode !== "repos" && (
+      {mode !== "repos" && (
         <div
           className={cx(
             "flex shrink-0 items-center",
@@ -301,7 +184,7 @@ export function PRListToolbar({
                 anchorRef={filterRef}
                 prs={prs}
                 filters={filters}
-                showRepos={!mineMode && repo === null}
+                showRepos={mode === "all"}
                 shown={shown}
                 total={total}
                 onToggleFacet={onToggleFacet}

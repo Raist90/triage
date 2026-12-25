@@ -54,9 +54,10 @@ stay side by side; reviewing is the only flow that matters.
   `index.css`; do not re-style focus per component.
 - **Shell:** 48px rail holds the static brand mark, the config-driven tabs
   (icon + tooltip, fallback icon for unknown IDs) and Settings at the bottom.
-  My PRs opens on Repositories and derives each scope from one aggregate query.
-  All my PRs groups the deck by repository. A single repository uses Ready and Drafts.
-  Review requested and All open use the toolbar repository picker.
+  Every PR tab opens on Repositories and derives counts and scopes from one
+  aggregate query per tab. Group the combined deck by repository and show
+  the repository filter there. A single repository uses Ready and Drafts.
+  Back restores focus to the previous entry. Changing tabs resets the scope and filters.
   The rail is 48px and the queue clamps 23vw to 264–344px. Below 801px
   show either the queue or detail. Through 540px hide the rail in detail and
   use a 36px rail in the queue. Keep the queue mounted through fullscreen.
@@ -69,7 +70,7 @@ stay side by side; reviewing is the only flow that matters.
 - **PR rows:** single-line rows show the PR number, title, optional linked
   target and timestamp. Ready and Drafts use the same label and count. The
   deck keeps its priority order within each section. The toolbar shows the
-  tab, count, repo and three icon controls, and gives search the entire band
+  active scope, count, Back and three icon controls, and gives search the entire band
   while it is open.
 - **States:** one `StateView` renders every empty, error and placeholder pane:
   icon, 16px title, 13px description, optional mono footnote, action and key

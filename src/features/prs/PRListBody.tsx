@@ -28,7 +28,6 @@ import { usePRListCursor } from "./usePRListCursor";
 export function PRListBody({
   query,
   grouped,
-  focusOnMount,
   listRef,
   deck,
   prsCount,
@@ -48,7 +47,6 @@ export function PRListBody({
   onClearSelection,
 }: {
   grouped: boolean;
-  focusOnMount: boolean;
   query: UseQueryResult<PRListResponse, Error>;
   /** Focus and scroll container; also the grid while rows exist. */
   listRef: RefObject<HTMLDivElement | null>;
@@ -140,8 +138,8 @@ export function PRListBody({
   }, [detailOpen, listRef]);
 
   useEffect(() => {
-    if (focusOnMount) listRef.current?.focus();
-  }, [focusOnMount, listRef]);
+    listRef.current?.focus();
+  }, [listRef]);
 
   function renderRow(pr: DeckPR) {
     const key = prKey(pr);
