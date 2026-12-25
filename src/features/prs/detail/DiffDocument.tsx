@@ -65,8 +65,8 @@ export function DiffDocument({
     active && toolbar
       ? createPortal(
           <>
-            <DiffFacts pr={effective} diff />
             {scope}
+            <DiffFacts pr={effective} diff />
           </>,
           toolbar,
         )

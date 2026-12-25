@@ -7,14 +7,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { cx } from "../../../lib/cx";
 import type {
   DiffFile,
   PR,
   Walkthrough,
   WalkthroughStep,
 } from "../../../lib/types";
-import { scrollEdgeClass, useScrollEdges } from "../../../lib/useScrollEdges";
 import { useUIStore } from "../../../stores/ui";
 import { DiffCommentsContext } from "./DiffCommentsContext";
 import { findHunkIndex } from "./diffFile";
@@ -275,8 +273,6 @@ export function DiffView({
     if (paneRef.current) paneRef.current.scrollTop = 0;
   }, [active, pathMode, stepID, pathFiles, expandFiles, paneRef]);
 
-  const scrollEdges = useScrollEdges(paneRef, active);
-
   const railLayoutKey = useMemo(
     () =>
       paneEntries
@@ -487,10 +483,7 @@ export function DiffView({
             onWheel={releaseScrollLock}
             onTouchStart={releaseScrollLock}
             onPointerDown={releaseScrollLock}
-            className={cx(
-              "min-w-0 flex-1 overflow-y-auto",
-              scrollEdgeClass(scrollEdges),
-            )}
+            className="min-w-0 flex-1 overflow-y-auto [overflow-anchor:none]"
           >
             {paneEntries.length === 0 ? (
               pathMode ? (

@@ -88,7 +88,6 @@ export function DiffStrip({
 
   return (
     <>
-      <DiffFacts pr={pr} diff />
       {refreshing}
       {scope ? <div className="shrink-0">{scope}</div> : null}
       {stepPager && stepPager.count > 1 ? (
@@ -127,7 +126,8 @@ export function DiffStrip({
           </IconButton>
         </div>
       ) : null}
-      <div ref={wrapRef} className="relative ml-auto shrink-0">
+      <DiffFacts pr={pr} diff />
+      <div ref={wrapRef} className="relative shrink-0">
         <Button
           ref={triggerRef}
           variant="ghost"

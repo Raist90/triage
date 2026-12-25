@@ -99,8 +99,9 @@ stay side by side; reviewing is the only flow that matters.
   current diff.
 - **PR detail.** The header spans both columns. Overview opens first with
   the title, Description and Explain. The shared toolbar holds accessible
-  Overview and Diff tabs and responsive change totals, commits, checks and
-  SHA. Keep both panels mounted. Suspend hidden Diff listeners, measurements
+  Overview and Diff tabs and one right-aligned summary cluster for responsive
+  change totals, commits, checks and SHA. In Diff the Files button follows that
+  cluster. Keep both panels mounted. Suspend hidden Diff listeners, measurements
   and jumps. Restore scroll unless a fresh token targets a thread on the full
   diff. Close overlays on jumps. Escape clears confirmation, review form,
   fullscreen and detail in order. Closed and merged PRs use PRSummary.
@@ -108,7 +109,9 @@ stay side by side; reviewing is the only flow that matters.
   and otherwise opens as a right overlay up to 340px. Keep reviewBarOpen
   across tabs. Scroll the whole aside. Review and Conversation fold separately.
   The focused review form goes first and hides the draft action.
-- **Diffs.** Keep one scroll with 36px sticky file headers. Diff adds the
+- **Diffs.** Keep one scroll with 36px sticky file headers and no fade mask on
+  the pane. Jumps scroll the pane directly: file headers land at its top and hunk
+  targets land below the sticky header. Diff adds the
   scope selector for comparable checkpoints (read-only checkpoint access),
   the Steps pager in path mode, and one `Files` button. Every view control lives
   in the `Diff options and files` popover: Comments, Code comments off,

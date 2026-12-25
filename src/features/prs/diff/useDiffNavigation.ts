@@ -10,6 +10,8 @@ import type { DiffFileEntry, DiffTarget } from "./diffSelection";
 import {
   activeSectionKey,
   clampedAtBottom,
+  DIFF_FILE_HEADER_HEIGHT,
+  jumpScrollTop,
   type SectionRect,
 } from "./diffScroll";
 
@@ -84,8 +86,8 @@ export function useDiffNavigation({
   // Reused scratch buffer: the scroll handler runs once per frame over every
   // expanded section, so it must not allocate a fresh array each time.
   const sectionRects = useRef<SectionRect[]>([]);
-  // Set while a click-driven jump owns the selection. Scroll inference must not
-  // overwrite it; it only clears when the user scrolls for real.
+  // Set while a click-driven jump owns the selection. Scroll inference skips
+  // the jump's own scroll event, then resumes. User input clears it early.
   const programmaticScroll = useRef(false);
 
   // Keep the latest values reachable from the stable window key handler.
@@ -203,47 +205,75 @@ export function useDiffNavigation({
   const completedJump = useRef<Jump | null>(null);
   // Run the jump after the expanded-state commit, never before it: collapsing
   // the previously open file changes the height of every section above, so a
-  // synchronous scrollIntoView would land on the wrong file.
+  // scroll taken before that commit would land on the wrong file.
   useEffect(() => {
     if (!active || !jump || completedJump.current === jump) return;
     completedJump.current = jump;
     const pane = paneRef.current;
+    if (!pane) {
+      programmaticScroll.current = false;
+      return;
+    }
+    const scrollTo = (target: HTMLElement, stickyOffset = 0) => {
+      const paneRect = pane.getBoundingClientRect();
+      const targetRect = target.getBoundingClientRect();
+      const before = pane.scrollTop;
+      pane.scrollTop = jumpScrollTop(
+        { scrollTop: before, top: paneRect.top },
+        { top: targetRect.top },
+        stickyOffset,
+      );
+      // No movement means no scroll event will clear the lock.
+      if (pane.scrollTop === before) programmaticScroll.current = false;
+    };
+    const scrollThread = (thread: HTMLElement) => {
+      const before = pane.scrollTop;
+      thread.scrollIntoView({ block: "center" });
+      // No movement means no scroll event will clear the lock.
+      if (pane.scrollTop === before) programmaticScroll.current = false;
+    };
     // A comment clicked in the conversation targets the rendered thread
     // itself, so the row the user clicked is centred.
-    if (pane && jump.commentID !== undefined) {
+    if (jump.commentID !== undefined) {
       const thread = Array.from(
         pane.querySelectorAll<HTMLElement>("[data-comment-id]"),
       ).find(
         (candidate) => candidate.dataset.commentId === String(jump.commentID),
       );
       if (thread) {
-        thread.scrollIntoView({ block: "center" });
+        scrollThread(thread);
         return;
       }
     }
     // A finding jump targets the rendered thread itself, so the comment the
     // user clicked is centred instead of the head of its hunk.
-    if (jump.findingID && pane) {
+    if (jump.findingID) {
       const thread = Array.from(
         pane.querySelectorAll<HTMLElement>("[data-finding-id]"),
       ).find((candidate) => candidate.dataset.findingId === jump.findingID);
       if (thread) {
-        thread.scrollIntoView({ block: "center" });
+        scrollThread(thread);
         return;
       }
     }
     const section = sectionRefs.current.get(jump.key);
     let element: HTMLElement | undefined = section;
-    let id: string | null = null;
-    if (jump.hunkIndex !== undefined && pane) {
-      id = `${jump.key}:${jump.hunkIndex}`;
+    let stickyOffset = 0;
+    if (jump.hunkIndex !== undefined) {
+      const id = `${jump.key}:${jump.hunkIndex}`;
       const hunk = Array.from(
         pane.querySelectorAll<HTMLElement>("[data-diff-hunk]"),
       ).find((candidate) => candidate.dataset.diffHunk === id);
-      element = hunk ?? section;
+      if (hunk) {
+        element = hunk;
+        stickyOffset = DIFF_FILE_HEADER_HEIGHT;
+      }
     }
-    if (!element) return;
-    element.scrollIntoView({ block: "start" });
+    if (!element) {
+      programmaticScroll.current = false;
+      return;
+    }
+    scrollTo(element, stickyOffset);
   }, [active, jump]);
 
   useEffect(() => {
@@ -397,10 +427,12 @@ export function useDiffNavigation({
       scrollFrame.current = null;
       const pane = paneRef.current;
       if (!pane) return;
-      // A click-driven jump owns the selection until the user scrolls again.
-      // Inferring from viewport position here is what used to highlight the
-      // wrong file right after a sidebar click.
-      if (programmaticScroll.current) return;
+      // A click-driven jump owns the selection for its own scroll event. Once
+      // that event is consumed, inference resumes without waiting for input.
+      if (programmaticScroll.current) {
+        programmaticScroll.current = false;
+        return;
+      }
       const visibleEntries = visibleRef.current;
       if (visibleEntries.length === 0) return;
       const threshold = pane.getBoundingClientRect().top + 1;

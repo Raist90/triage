@@ -102,6 +102,47 @@ function mockPaneGeometry(
   }
 }
 
+function getDiffPane(): HTMLElement {
+  const section = document.querySelector("section[data-diff-file]");
+  if (!section?.parentElement?.parentElement) {
+    throw new Error("diff pane not mounted");
+  }
+  return section.parentElement.parentElement as HTMLElement;
+}
+
+/** A scrollable pane whose targets move with its own scroll offset. */
+function mockScrollPane(
+  pane: HTMLElement,
+  rects: { element: Element; top: () => number }[],
+  initial = 0,
+) {
+  let scrollTop = initial;
+  const set = (value: number) => {
+    scrollTop = value;
+  };
+  Object.defineProperty(pane, "scrollTop", {
+    configurable: true,
+    get: () => scrollTop,
+    set,
+  });
+  Object.defineProperty(pane, "getBoundingClientRect", {
+    configurable: true,
+    value: () => ({ top: 0 }),
+  });
+  for (const { element, top } of rects) {
+    Object.defineProperty(element, "getBoundingClientRect", {
+      configurable: true,
+      value: () => ({ top: top(), bottom: top() + 100 }),
+    });
+  }
+  return {
+    get scrollTop() {
+      return scrollTop;
+    },
+    move: set,
+  };
+}
+
 function renderDiff(
   overrides: {
     files?: DiffFile[];
@@ -1183,26 +1224,92 @@ test("hidden diff suspends shortcuts and only consumes fresh jump tokens when vi
       focusTarget={{ path: "src/b.ts", token }}
     />
   );
-  const original = Element.prototype.scrollIntoView;
-  const scroll = mock(() => {});
-  Element.prototype.scrollIntoView = scroll;
-  try {
-    const { rerender } = render(view(false, 1));
-    expect(fireEvent.keyDown(window, { key: "j" })).toBe(true);
-    expect(fireEvent.keyDown(window, { key: "/" })).toBe(true);
-    expect(scroll).not.toHaveBeenCalled();
-    rerender(view(true, 1));
-    expect(scroll).toHaveBeenCalledTimes(1);
-    openFiles();
-    rerender(view(false, 1));
-    rerender(view(true, 1));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(scroll).toHaveBeenCalledTimes(1);
-    rerender(view(true, 2));
-    expect(scroll).toHaveBeenCalledTimes(2);
-  } finally {
-    Element.prototype.scrollIntoView = original;
-  }
+  const { rerender } = render(view(false, 1));
+  const pane = getDiffPane();
+  const target = document.querySelector('section[data-diff-file="src/b.ts:1"]');
+  if (!target) throw new Error("target section missing");
+  let targetTop = 300;
+  const geometry = mockScrollPane(pane, [
+    { element: target, top: () => targetTop - pane.scrollTop },
+  ]);
+  expect(fireEvent.keyDown(window, { key: "j" })).toBe(true);
+  expect(fireEvent.keyDown(window, { key: "/" })).toBe(true);
+  expect(geometry.scrollTop).toBe(0);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  rerender(view(true, 1));
+  expect(geometry.scrollTop).toBe(300);
+  // Record the jump offset as the pane's saved scroll position.
+  fireEvent.scroll(pane);
+  openFiles();
+  targetTop = 400;
+  rerender(view(false, 1));
+  rerender(view(true, 1));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(geometry.scrollTop).toBe(300);
+  rerender(view(true, 2));
+  expect(geometry.scrollTop).toBe(400);
+});
+
+test("selecting a file lands its header at the pane top and manual scroll resumes selection", async () => {
+  renderDiff();
+  const pane = getDiffPane();
+  const a = document.querySelector('section[data-diff-file="src/a.ts:0"]');
+  const b = document.querySelector('section[data-diff-file="src/b.ts:1"]');
+  if (!a || !b) throw new Error("sections missing");
+  const geometry = mockScrollPane(pane, [
+    { element: a, top: () => 0 - pane.scrollTop },
+    { element: b, top: () => 200 - pane.scrollTop },
+  ]);
+  const dialog = openFiles();
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "One at a time" }),
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: /b\.ts/ }));
+
+  expect(geometry.scrollTop).toBe(200);
+
+  // The jump's own scroll event is ignored, then a manual scroll infers again.
+  fireEvent.scroll(pane);
+  await act(
+    () =>
+      new Promise((resolve) => {
+        requestAnimationFrame(() => resolve(undefined));
+      }),
+  );
+  geometry.move(0);
+  fireEvent.scroll(pane);
+  const filesDialog = openFiles();
+  await waitFor(() =>
+    expect(
+      within(filesDialog)
+        .getByRole("button", { name: /a\.ts/ })
+        .getAttribute("aria-current"),
+    ).toBe("location"),
+  );
+});
+
+test("a hunk jump lands below the sticky file header", () => {
+  const view = (token: number) => (
+    <DiffView
+      pr={makePR({ headSHA })}
+      files={[fileA(), fileB()]}
+      semanticAvailable={false}
+      comments={makeCommentsController()}
+      headSHA={headSHA}
+      canComment={false}
+      viewerLogin="viewer"
+      focusTarget={{ path: "src/b.ts", line: 2, token }}
+    />
+  );
+  const { rerender } = render(view(1));
+  const pane = getDiffPane();
+  const hunk = pane.querySelector('[data-diff-hunk="src/b.ts:1:0"]');
+  if (!hunk) throw new Error("hunk missing");
+  const geometry = mockScrollPane(pane, [{ element: hunk, top: () => 500 }]);
+
+  rerender(view(2));
+
+  expect(geometry.scrollTop).toBe(500 - 36);
 });
 
 test("a jump reveals only its filtered target and keeps the original filter preference", () => {
