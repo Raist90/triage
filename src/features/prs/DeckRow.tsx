@@ -8,6 +8,7 @@ export function DeckRow({
   optionId,
   cursor,
   selected,
+  keyboard,
   targets,
   showDraftLabel = false,
   onClick,
@@ -16,6 +17,8 @@ export function DeckRow({
   optionId: string;
   cursor: boolean;
   selected: boolean;
+  /** The last input was the keyboard, so the cursor owns the neutral fill. */
+  keyboard: boolean;
   showDraftLabel?: boolean;
   targets?: DeckPR[];
   onClick: () => void;
@@ -35,9 +38,11 @@ export function DeckRow({
             "row-fill inset-px rounded-md",
             selected
               ? "bg-accent/10"
-              : cursor
-                ? "bg-line"
-                : "group-hover:bg-raised",
+              : keyboard
+                ? cursor
+                  ? "bg-line"
+                  : ""
+                : "group-hover:bg-line",
           )}
         />
         <span className="relative z-1 min-w-[4ch] shrink-0 text-right font-mono text-micro text-fg-faint tabular-nums group-aria-selected:text-accent">

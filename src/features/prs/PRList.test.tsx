@@ -924,6 +924,39 @@ describe("PRList linked targets", () => {
     expect(row.querySelector("svg")).toBeNull();
   });
 
+  test("pointer and keyboard input each own one neutral row", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    const grid = await screen.findByRole("grid");
+    const rows = within(grid).getAllByRole("gridcell");
+    const fills = () =>
+      rows.map((row) => row.querySelector(".row-fill")?.className ?? "");
+
+    expect(
+      fills().filter(
+        (name) => name.includes("bg-line") && !name.includes("group-hover"),
+      ),
+    ).toHaveLength(1);
+
+    fireEvent.pointerMove(rows[2]);
+    expect(
+      fills().filter(
+        (name) => name.includes("bg-line") && !name.includes("group-hover"),
+      ),
+    ).toHaveLength(0);
+    expect(fills().every((name) => name.includes("group-hover:bg-line"))).toBe(
+      true,
+    );
+
+    fireEvent.keyDown(grid, { key: "j" });
+    expect(
+      fills().filter(
+        (name) => name.includes("bg-line") && !name.includes("group-hover"),
+      ),
+    ).toHaveLength(1);
+    expect(fills().every((name) => !name.includes("group-hover"))).toBe(true);
+  });
+
   test("selected and focused rows use distinct rounded fills", async () => {
     mockList(linkedResponse());
     renderMine();

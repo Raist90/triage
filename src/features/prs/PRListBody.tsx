@@ -114,6 +114,7 @@ export function PRListBody({
   const isGrid = live;
   const byKey = new Map(rows.map((pr) => [prKey(pr), pr]));
 
+  const [keyboard, setKeyboard] = useState(true);
   const { cursorKey, handleKeyDown, moveTo } = usePRListCursor({
     keys,
     selectedKey: selectedPR,
@@ -151,6 +152,7 @@ export function PRListBody({
         optionId={optionID(key)}
         cursor={cursorKey === key}
         selected={selectedPR === key}
+        keyboard={keyboard}
         targets={targets?.get(key)}
         showDraftLabel={grouped}
         onClick={() => {
@@ -170,7 +172,12 @@ export function PRListBody({
         isGrid && cursorKey ? optionID(cursorKey) : undefined
       }
       tabIndex={0}
-      onKeyDown={handleKeyDown}
+      onKeyDown={(event) => {
+        setKeyboard(true);
+        handleKeyDown(event);
+      }}
+      onPointerMove={() => setKeyboard(false)}
+      onPointerDown={() => setKeyboard(false)}
       className={cx(
         "min-h-0 flex-1 overflow-y-auto outline-none",
         scrollEdgeClass(scrollEdges),
