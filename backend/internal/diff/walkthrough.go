@@ -34,15 +34,9 @@ type WalkthroughFile struct {
 	Hunks   []int  `json:"hunks"`
 }
 
-const (
-	// walkthroughMaxSourceSteps keeps a large pull request from becoming a
-	// forty-item sidebar. Moves, tests and mechanical changes stay separate.
-	walkthroughMaxSourceSteps = 9
-	// moveSimilarity is the share of runes two entity bodies must share before
-	// a deletion and an addition in different files count as a move. Name and
-	// entity type already have to match.
-	moveSimilarity = 0.5
-)
+// walkthroughMaxSourceSteps caps source steps. Tests and mechanical changes
+// get their own steps.
+const walkthroughMaxSourceSteps = 9
 
 // walkthroughUnit is one assignable piece of the diff. hunk is -1 for a file
 // with no renderable hunks so binary files still appear in the path.
@@ -56,35 +50,10 @@ type walkthroughGroup struct {
 	units []walkthroughUnit
 }
 
-type changeRef struct {
-	file   int
-	change int
-}
-
-// BuildWalkthrough partitions files into a review path. It never returns nil
-// for a non-empty diff, and it does not depend on sem: without semantic
-// changes every file becomes its own step, ordered by the focus score.
+// BuildWalkthrough groups files into steps ordered by focus and file kind.
 func BuildWalkthrough(files []File) *Walkthrough {
 	if len(files) == 0 {
 		return nil
-	}
-
-	assigned := make(map[walkthroughUnit]bool)
-	steps := make([]WalkthroughStep, 0, len(files))
-
-	for _, group := range buildMoveGroups(files) {
-		units := make([]walkthroughUnit, 0, len(group.units))
-		for _, unit := range group.units {
-			if assigned[unit] {
-				continue
-			}
-			assigned[unit] = true
-			units = append(units, unit)
-		}
-		if len(units) == 0 {
-			continue
-		}
-		steps = append(steps, newWalkthroughStep(len(steps), files, units, group.title))
 	}
 
 	source := make([]walkthroughGroup, 0, len(files))
@@ -92,10 +61,7 @@ func BuildWalkthrough(files []File) *Walkthrough {
 	var mechanical []walkthroughUnit
 
 	for index := range files {
-		units := remainingUnits(files, index, assigned)
-		if len(units) == 0 {
-			continue
-		}
+		units := fileUnits(index, files[index])
 		switch walkthroughCategory(files[index]) {
 		case "test":
 			tests = append(tests, units...)
@@ -103,7 +69,7 @@ func BuildWalkthrough(files []File) *Walkthrough {
 			mechanical = append(mechanical, units...)
 		default:
 			source = append(source, walkthroughGroup{
-				title: walkthroughFileTitle(files[index]),
+				title: "Update " + path.Base(files[index].Path),
 				units: units,
 			})
 		}
@@ -129,6 +95,7 @@ func BuildWalkthrough(files []File) *Walkthrough {
 		})
 	}
 
+	steps := make([]WalkthroughStep, 0, len(source)+2)
 	for _, group := range source {
 		steps = append(steps, newWalkthroughStep(len(steps), files, group.units, group.title))
 	}
@@ -149,23 +116,13 @@ func score(file File) int {
 	return file.Review.Score
 }
 
-// remainingUnits lists the hunks of one file that no move or rename group has
-// claimed. A file without hunks is one unit so it can still be listed.
-func remainingUnits(files []File, index int, assigned map[walkthroughUnit]bool) []walkthroughUnit {
-	file := files[index]
+func fileUnits(index int, file File) []walkthroughUnit {
 	if len(file.Hunks) == 0 {
-		unit := walkthroughUnit{file: index, hunk: -1}
-		if assigned[unit] {
-			return nil
-		}
-		return []walkthroughUnit{unit}
+		return []walkthroughUnit{{file: index, hunk: -1}}
 	}
-	units := make([]walkthroughUnit, 0, len(file.Hunks))
+	units := make([]walkthroughUnit, len(file.Hunks))
 	for hunk := range file.Hunks {
-		unit := walkthroughUnit{file: index, hunk: hunk}
-		if !assigned[unit] {
-			units = append(units, unit)
-		}
+		units[hunk] = walkthroughUnit{file: index, hunk: hunk}
 	}
 	return units
 }
@@ -173,7 +130,6 @@ func remainingUnits(files []File, index int, assigned map[walkthroughUnit]bool) 
 func walkthroughCategory(file File) string {
 	if file.Binary ||
 		len(file.Hunks) == 0 ||
-		walkthroughCosmeticOnly(file) ||
 		contains(file.Kinds, KindGenerated) ||
 		contains(file.Kinds, KindDocs) {
 		return "mechanical"
@@ -184,20 +140,8 @@ func walkthroughCategory(file File) string {
 	return "source"
 }
 
-func walkthroughCosmeticOnly(file File) bool {
-	if len(file.Semantic) == 0 {
-		return false
-	}
-	for _, change := range file.Semantic {
-		if !change.Cosmetic {
-			return false
-		}
-	}
-	return true
-}
-
 // newWalkthroughStep folds units into one step. Files keep first-appearance
-// order; hunks are sorted so a move group reads in patch order.
+// order, and hunks stay in patch order.
 func newWalkthroughStep(index int, files []File, units []walkthroughUnit, title string) WalkthroughStep {
 	step := WalkthroughStep{
 		ID:    fmt.Sprintf("step-%d", index+1),
@@ -244,207 +188,6 @@ func hunkStats(hunk Hunk) (added, deleted int) {
 		}
 	}
 	return added, deleted
-}
-
-// buildMoveGroups finds the cross-file stories worth keeping together: a
-// renamed entity, a move sem reports with OldFilePath, and a delete/add pair
-// with the same name and near-identical content.
-func buildMoveGroups(files []File) []walkthroughGroup {
-	groups := make([]walkthroughGroup, 0)
-	indexByKey := make(map[string]int)
-	used := make(map[changeRef]bool)
-
-	add := func(key, title string, units []walkthroughUnit) {
-		if key == "" || len(units) == 0 {
-			return
-		}
-		if index, ok := indexByKey[key]; ok {
-			groups[index].units = append(groups[index].units, units...)
-			return
-		}
-		indexByKey[key] = len(groups)
-		groups = append(groups, walkthroughGroup{title: title, units: units})
-	}
-
-	for fileIndex := range files {
-		file := files[fileIndex]
-		for changeIndex, change := range file.Semantic {
-			switch {
-			case change.OldFilePath != "" && change.OldFilePath != file.Path:
-				oldName := change.OldEntityName
-				if oldName == "" {
-					oldName = change.EntityName
-				}
-				key := "move|" + change.OldFilePath + "|" + file.Path + "|" + oldName
-				units := changeUnits(fileIndex, file, change, true, false)
-				for oldIndex := range files {
-					if oldIndex == fileIndex || files[oldIndex].Path != change.OldFilePath {
-						continue
-					}
-					for oldChangeIndex, moved := range files[oldIndex].Semantic {
-						if moved.ChangeType != "deleted" || moved.EntityName != oldName {
-							continue
-						}
-						units = append(units, changeUnits(oldIndex, files[oldIndex], moved, false, true)...)
-						used[changeRef{file: oldIndex, change: oldChangeIndex}] = true
-					}
-				}
-				used[changeRef{file: fileIndex, change: changeIndex}] = true
-				add(key, moveTitle(oldName, file.Path), units)
-			case change.ChangeType == "renamed" && change.OldEntityName != "":
-				key := "rename|" + file.Path + "|" + change.OldEntityName + "|" + change.EntityName
-				used[changeRef{file: fileIndex, change: changeIndex}] = true
-				add(key, renameTitle(change.OldEntityName, change.EntityName),
-					changeUnits(fileIndex, file, change, true, true))
-			case change.ChangeType == "moved":
-				name := change.EntityName
-				key := "moved|" + file.Path + "|" + name
-				used[changeRef{file: fileIndex, change: changeIndex}] = true
-				add(key, "Move "+displayName(name, file.Path),
-					changeUnits(fileIndex, file, change, true, true))
-			}
-		}
-	}
-
-	// sem reports a cross-file move as a deletion and an addition when it
-	// cannot prove the identity; pair them by name, type and body shape.
-	var deleted, added []changeRef
-	for fileIndex := range files {
-		for changeIndex, change := range files[fileIndex].Semantic {
-			ref := changeRef{file: fileIndex, change: changeIndex}
-			if used[ref] {
-				continue
-			}
-			switch change.ChangeType {
-			case "deleted":
-				deleted = append(deleted, ref)
-			case "added":
-				added = append(added, ref)
-			}
-		}
-	}
-	for _, addedRef := range added {
-		addedChange := files[addedRef.file].Semantic[addedRef.change]
-		best := -1
-		bestScore := moveSimilarity
-		for index, deletedRef := range deleted {
-			if used[deletedRef] {
-				continue
-			}
-			deletedChange := files[deletedRef.file].Semantic[deletedRef.change]
-			if deletedChange.EntityType != addedChange.EntityType ||
-				deletedChange.EntityName != addedChange.EntityName ||
-				files[deletedRef.file].Path == files[addedRef.file].Path {
-				continue
-			}
-			similarity := contentSimilarity(deletedChange.before, addedChange.after)
-			if similarity <= bestScore {
-				continue
-			}
-			best = index
-			bestScore = similarity
-		}
-		if best < 0 {
-			continue
-		}
-		deletedRef := deleted[best]
-		deletedChange := files[deletedRef.file].Semantic[deletedRef.change]
-		key := "paired|" + files[deletedRef.file].Path + "|" + files[addedRef.file].Path + "|" + deletedChange.EntityName
-		units := changeUnits(deletedRef.file, files[deletedRef.file], deletedChange, false, true)
-		units = append(units, changeUnits(addedRef.file, files[addedRef.file], addedChange, true, false)...)
-		used[addedRef] = true
-		used[deletedRef] = true
-		add(key, moveTitle(deletedChange.EntityName, files[addedRef.file].Path), units)
-	}
-
-	return groups
-}
-
-// changeUnits resolves a semantic change to hunk indices. newSide and oldSide
-// pick which line ranges apply; a change in a different file must not match the
-// new file's hunks against its old range.
-func changeUnits(fileIndex int, file File, change SemanticChange, newSide, oldSide bool) []walkthroughUnit {
-	units := make([]walkthroughUnit, 0, 2)
-	for hunkIndex, hunk := range file.Hunks {
-		if newSide && hunkTouchesNew(hunk, change) {
-			units = append(units, walkthroughUnit{file: fileIndex, hunk: hunkIndex})
-			continue
-		}
-		if oldSide && hunkTouchesOld(hunk, change) {
-			units = append(units, walkthroughUnit{file: fileIndex, hunk: hunkIndex})
-		}
-	}
-	return units
-}
-
-func hunkTouchesNew(hunk Hunk, change SemanticChange) bool {
-	if hunk.NewCount <= 0 || change.StartLine <= 0 || change.EndLine < change.StartLine {
-		return false
-	}
-	return rangesOverlap(hunk.NewStart, hunk.NewStart+hunk.NewCount-1, change.StartLine, change.EndLine)
-}
-
-func hunkTouchesOld(hunk Hunk, change SemanticChange) bool {
-	if hunk.OldCount <= 0 || change.OldStartLine <= 0 || change.OldEndLine < change.OldStartLine {
-		return false
-	}
-	return rangesOverlap(hunk.OldStart, hunk.OldStart+hunk.OldCount-1, change.OldStartLine, change.OldEndLine)
-}
-
-func rangesOverlap(start, end, otherStart, otherEnd int) bool {
-	return start <= otherEnd && otherStart <= end
-}
-
-func walkthroughFileTitle(file File) string {
-	best := SemanticChange{}
-	bestWeight := 0.0
-	for _, change := range file.Semantic {
-		if change.Cosmetic {
-			continue
-		}
-		weight := changeWeights[change.ChangeType]
-		if weight > bestWeight {
-			best = change
-			bestWeight = weight
-		}
-	}
-	if bestWeight == 0 {
-		return "Update " + baseName(file.Path)
-	}
-	verb := "Change"
-	switch best.ChangeType {
-	case "added":
-		verb = "Add"
-	case "deleted":
-		verb = "Delete"
-	case "renamed":
-		verb = "Rename"
-	case "moved":
-		verb = "Move"
-	case "reordered":
-		verb = "Reorder"
-	}
-	return verb + " " + displayName(best.EntityName, file.Path)
-}
-
-func displayName(name, filePath string) string {
-	name = strings.TrimSpace(name)
-	if name == "" || name == "module-level" {
-		return baseName(filePath)
-	}
-	return name
-}
-
-func baseName(filePath string) string {
-	return path.Base(filePath)
-}
-
-func moveTitle(name, newPath string) string {
-	return "Move " + displayName(name, newPath) + " to " + baseName(newPath)
-}
-
-func renameTitle(oldName, newName string) string {
-	return "Rename " + displayName(oldName, "") + " to " + displayName(newName, "")
 }
 
 // normalizeStepTitle folds a generated title onto one line. Length is the

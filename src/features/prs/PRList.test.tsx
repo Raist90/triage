@@ -22,7 +22,6 @@ import type { PRListResponse } from "../../lib/types";
 import { useUIStore } from "../../stores/ui";
 import { makeDiffResponse, makePR } from "../../test/fixtures";
 import { createTestQueryClient, renderWithQuery } from "../../test/render";
-import { writeSemanticDiff } from "./diff/semanticDiffFlag";
 
 const getPRs = mock(async (): Promise<PRListResponse> => ({
   prs: [],
@@ -44,7 +43,6 @@ const { PRList } = await import("./PRList");
 const initialUIState = useUIStore.getState();
 
 beforeEach(() => {
-  writeSemanticDiff(false);
   useUIStore.setState(initialUIState, true);
   // The snapshot is taken at module load; an earlier test file in the same
   // process may have left a selection behind.
@@ -380,47 +378,6 @@ describe("PRList", () => {
     expect(
       client.getQueryData(["pr-diff", "acme/web", 2, "def9999"]),
     ).toBeDefined();
-  });
-
-  test("refresh keeps the semantic diff opt-in for the open pull request", async () => {
-    writeSemanticDiff(true);
-    getPRs.mockImplementation(async () => listResponse());
-    useUIStore.setState({ selectedPR: "acme/web#2", detailOpen: true });
-    const { client } = await renderList();
-
-    const moved = { ...newest, headSHA: "def9999" };
-    getPR.mockImplementation(async () => ({ pr: moved }));
-    getPRDiff.mockImplementation(async () =>
-      makeDiffResponse([], { headSHA: moved.headSHA }),
-    );
-    getPRs.mockImplementation(async () =>
-      listResponse([moved, middle, oldest]),
-    );
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Refresh from GitHub" }),
-    );
-
-    await waitFor(() =>
-      expect(getPRDiff).toHaveBeenLastCalledWith({
-        repo: "acme/web",
-        number: 2,
-        refresh: true,
-        semantic: true,
-      }),
-    );
-    expect(
-      client.getQueryData([
-        "pr-diff",
-        "acme/web",
-        2,
-        "def9999",
-        { semantic: true },
-      ]),
-    ).toBeDefined();
-    expect(
-      client.getQueryData(["pr-diff", "acme/web", 2, "def9999"]),
-    ).toBeUndefined();
   });
 
   test("opening a pull request re-reads a detail from an older head", async () => {

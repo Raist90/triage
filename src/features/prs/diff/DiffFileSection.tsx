@@ -1,12 +1,7 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { memo, useCallback, useLayoutEffect, useRef } from "react";
 import type { DiffFile } from "../../../lib/types";
-import {
-  estimateDiffBodyHeight,
-  isCosmeticFile,
-  reviewSignals,
-  splitPath,
-} from "./diffFile";
+import { estimateDiffBodyHeight, splitPath } from "./diffFile";
 import { useDiffCommentsContext } from "./DiffCommentsContext";
 import { FilePatch } from "./DiffPatch";
 
@@ -79,7 +74,6 @@ export const DiffFileSection = memo(function DiffFileSection({
     if (delta !== 0) onBodySettled(fileKey, delta);
   }, [active, open, mount, fileKey, onBodySettled]);
   const { dir, name } = splitPath(file.path);
-  const signals = reviewSignals(file);
   const fileCommentCount = comments.comments.filter(
     (comment) =>
       comment.path === file.path &&
@@ -89,8 +83,6 @@ export const DiffFileSection = memo(function DiffFileSection({
   const meta = [
     STATUS_LABEL[file.status],
     file.oldPath ? `from ${file.oldPath}` : "",
-    isCosmeticFile(file) ? "cosmetic" : "",
-    ...signals,
     fileCommentCount > 0
       ? `${fileCommentCount} ${fileCommentCount === 1 ? "comment" : "comments"}`
       : "",

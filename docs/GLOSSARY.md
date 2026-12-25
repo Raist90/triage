@@ -28,10 +28,6 @@ skill.
 
 ## Review
 
-- **Semantic diff**: experimental annotations from the installed `sem` CLI
-  that identify changed code entities in a full PR diff. Enable it in Settings
-  under Experimental.
-
 - **Review checkpoint**: the exact PR revision the Viewer marked reviewed in
   Triage. It is local to the Viewer and PR. **Since last review** compares the
   checkpoint with the current head when the comparison is complete. PR detail reads existing checkpoints and offers no checkpoint writes.

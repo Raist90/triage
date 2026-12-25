@@ -87,7 +87,6 @@ export function makeDiffResponse(
   return {
     headSHA: "abc1234def5678",
     files,
-    semanticAvailable: false,
     ...overrides,
   };
 }

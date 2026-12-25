@@ -24,7 +24,6 @@ import {
   type DiffTarget,
 } from "./diffSelection";
 import { DiffStrip } from "./DiffStrip";
-import { SemanticRail } from "./SemanticRail";
 import type { DiffCommentsController } from "./useDiffComments";
 import { useDiffNavigation } from "./useDiffNavigation";
 import { pathEntries } from "./walkthrough";
@@ -48,7 +47,6 @@ export function DiffView({
   toolbar,
   pr,
   files,
-  semanticAvailable,
   walkthrough,
   comments,
   headSHA,
@@ -63,7 +61,6 @@ export function DiffView({
   toolbar?: HTMLDivElement | null;
   pr: PR;
   files: DiffFile[];
-  semanticAvailable: boolean;
   walkthrough?: Walkthrough;
   comments: DiffCommentsController;
   headSHA: string;
@@ -86,7 +83,6 @@ export function DiffView({
   // mounted set to this, so re-expanding after a full read mounts what is on
   // screen instead of every body the user ever scrolled past.
   const nearSections = useRef<ReadonlySet<string>>(new Set<string>());
-  const [hideCosmetic, setHideCosmetic] = useState(true);
   const [filter, setFilter] = useState("");
   const [focusMode, setFocusMode] = useState(true);
   const [openFilesRequest, setOpenFilesRequest] = useState(0);
@@ -99,8 +95,7 @@ export function DiffView({
   const clearFileKinds = useUIStore((state) => state.clearFileKinds);
   const diffSort = useUIStore((state) => state.diffSort);
   const hideLowPriority = useUIStore((state) => state.hideLowPriority);
-  const showSemanticRail = useUIStore((state) => state.showSemanticRail);
-  const toggleSemanticRail = useUIStore((state) => state.toggleSemanticRail);
+  const toggleLowPriority = useUIStore((state) => state.toggleLowPriority);
   const showDiffComments = useUIStore((state) => state.showDiffComments);
   const toggleDiffComments = useUIStore((state) => state.toggleDiffComments);
   const stripCodeComments = useUIStore((state) => state.stripCodeComments);
@@ -113,13 +108,11 @@ export function DiffView({
   // A jump can reveal one excluded file until the user next changes filters.
   const [exception, setException] = useState<{
     hiddenKinds: typeof hiddenKinds;
-    hideCosmetic: boolean;
     hideLowPriority: boolean;
   } | null>(null);
   if (
     exception &&
     (exception.hiddenKinds !== hiddenKinds ||
-      exception.hideCosmetic !== hideCosmetic ||
       exception.hideLowPriority !== hideLowPriority)
   )
     setException(null);
@@ -136,14 +129,13 @@ export function DiffView({
     () =>
       selectDiffFiles(files, {
         hiddenKinds,
-        hideCosmetic,
         hideLowPriority,
         sort: diffSort,
         reveal,
       }),
-    [files, hiddenKinds, hideCosmetic, hideLowPriority, diffSort, reveal],
+    [files, hiddenKinds, hideLowPriority, diffSort, reveal],
   );
-  const { kindFiltered, visible } = selection;
+  const { visible } = selection;
 
   // Search narrows the popover list and the keyboard walk, never the pane:
   // typing must not close the patch being reviewed.
@@ -195,7 +187,6 @@ export function DiffView({
     filterInputRef,
     sectionRefs,
     selectFile,
-    selectHunk,
     toggleFile,
     expandFiles,
     handleScroll,
@@ -243,7 +234,7 @@ export function DiffView({
     focusToken !== appliedFocusToken
   ) {
     setAppliedFocusToken(focusToken);
-    setException({ hiddenKinds, hideCosmetic, hideLowPriority });
+    setException({ hiddenKinds, hideLowPriority });
     if (
       filter &&
       focusTargetFile &&
@@ -272,29 +263,6 @@ export function DiffView({
     expandFiles(pathFiles.map((entry) => entry.key));
     if (paneRef.current) paneRef.current.scrollTop = 0;
   }, [active, pathMode, stepID, pathFiles, expandFiles, paneRef]);
-
-  const railLayoutKey = useMemo(
-    () =>
-      paneEntries
-        .map(
-          ({ key, file }) =>
-            `${key}:${expanded.has(key) ? "open" : "closed"}:${file.semantic?.length ?? 0}`,
-        )
-        .join("\u0000"),
-    [paneEntries, expanded],
-  );
-  const hasSemantic = useMemo(
-    () =>
-      semanticAvailable &&
-      files.some((file) => (file.semantic?.length ?? 0) > 0),
-    [semanticAvailable, files],
-  );
-  const visibleSemantic = useMemo(
-    () =>
-      hasSemantic &&
-      paneEntries.some(({ file }) => (file.semantic?.length ?? 0) > 0),
-    [hasSemantic, paneEntries],
-  );
 
   const commentsValue = useMemo(
     () => ({
@@ -376,7 +344,7 @@ export function DiffView({
   }, []);
 
   // A placeholder is a floor, not the exact height: comment threads, finding
-  // patches and open semantic rows add rows. When such a body mounts above the
+  // patches add rows. When such a body mounts above the
   // viewport, shift the scroll by the difference so the visible rows stay put.
   const onBodySettled = useCallback(
     (key: string, delta: number) => {
@@ -426,15 +394,12 @@ export function DiffView({
           filterInputRef={filterInputRef}
           activeKey={activeKey}
           focusMode={focusMode}
-          hasSemantic={hasSemantic}
-          showSemanticRail={showSemanticRail}
           hasPath={hasPath}
           pathMode={pathMode}
           steps={walkthrough?.steps ?? []}
           activeStepID={activeStep?.id}
           showComments={showDiffComments}
           stripComments={stripCodeComments}
-          hideCosmetic={hideCosmetic}
           onFilterChange={setFilter}
           onSelectFile={selectFile}
           onSelectStep={setActiveStepID}
@@ -456,10 +421,8 @@ export function DiffView({
             setDiffMode("path");
             setFocusMode(true);
           }}
-          onToggleSemanticRail={toggleSemanticRail}
           onToggleComments={toggleDiffComments}
           onToggleStripComments={toggleStripCodeComments}
-          onToggleHideCosmetic={() => setHideCosmetic(!hideCosmetic)}
           onClearFileKinds={clearFileKinds}
           onClose={close}
         />
@@ -490,26 +453,18 @@ export function DiffView({
                 <p className="border-b border-line p-3 text-meta text-fg-faint">
                   This step has no renderable hunks.
                 </p>
-              ) : kindFiltered.length === 0 ? (
+              ) : (
                 <p className="border-b border-line p-3 text-meta text-fg-faint">
                   All files are hidden by filters.{" "}
                   <button
                     type="button"
-                    onClick={clearFileKinds}
+                    onClick={() => {
+                      clearFileKinds();
+                      if (hideLowPriority) toggleLowPriority();
+                    }}
                     className="text-fg-muted underline decoration-line-strong underline-offset-2 transition-colors hover:text-fg"
                   >
                     Clear filters
-                  </button>
-                </p>
-              ) : (
-                <p className="border-b border-line p-3 text-meta text-fg-faint">
-                  All files are cosmetic-only.{" "}
-                  <button
-                    type="button"
-                    onClick={() => setHideCosmetic(false)}
-                    className="text-fg-muted underline decoration-line-strong underline-offset-2 transition-colors hover:text-fg"
-                  >
-                    Show them
                   </button>
                 </p>
               )
@@ -549,17 +504,6 @@ export function DiffView({
               })}
             </div>
           </div>
-
-          {active && visibleSemantic && showSemanticRail ? (
-            <SemanticRail
-              paneRef={paneRef}
-              files={paneEntries}
-              expanded={expanded}
-              singleFile={!pathMode && focusMode}
-              layoutKey={railLayoutKey}
-              onJump={selectHunk}
-            />
-          ) : null}
         </div>
       </div>
     </DiffCommentsContext>

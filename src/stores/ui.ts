@@ -70,8 +70,6 @@ type UIState = {
   diffMode: DiffMode;
   /** Whether low-focus files are hidden from the diff file list. */
   hideLowPriority: boolean;
-  /** Whether the diff shows the semantic change map on its right edge. */
-  showSemanticRail: boolean;
   /** Whether inline comment threads render in the diff. */
   showDiffComments: boolean;
   /** Whether whole-line code comments render in the diff. Display only. */
@@ -94,7 +92,6 @@ type UIState = {
   setDiffSort: (sort: DiffSort) => void;
   setDiffMode: (mode: DiffMode) => void;
   toggleLowPriority: () => void;
-  toggleSemanticRail: () => void;
   toggleDiffComments: () => void;
   setShowDiffComments: (show: boolean) => void;
   toggleStripCodeComments: () => void;
@@ -131,7 +128,6 @@ export const useUIStore = create<UIState>((set) => ({
   diffSort: "priority",
   diffMode: "files",
   hideLowPriority: false,
-  showSemanticRail: false,
   showDiffComments: true,
   stripCodeComments: false,
   reviewBarOpen: initialReviewBarOpen(),
@@ -193,8 +189,6 @@ export const useUIStore = create<UIState>((set) => ({
   setDiffMode: (mode) => set({ diffMode: mode }),
   toggleLowPriority: () =>
     set((state) => ({ hideLowPriority: !state.hideLowPriority })),
-  toggleSemanticRail: () =>
-    set((state) => ({ showSemanticRail: !state.showSemanticRail })),
   toggleDiffComments: () =>
     set((state) => ({ showDiffComments: !state.showDiffComments })),
   setShowDiffComments: (show) => set({ showDiffComments: show }),

@@ -132,7 +132,7 @@ export function useDiffNavigation({
     setActiveKey(firstVisibleKey);
   }, [firstVisibleKey]);
 
-  // A filter or the cosmetic toggle can hide the active file; fall back to the
+  // A filter can hide the active file; fall back to the
   // first file that is still visible.
   useEffect(() => {
     const entries = visibleRef.current;
@@ -377,24 +377,6 @@ export function useDiffNavigation({
     [requestJump],
   );
 
-  // A semantic tick owns its own hunk target: expand the file, then land on the
-  // hunk header instead of the top of the file.
-  const selectHunk = useCallback(
-    (key: string, hunkIndex: number) => {
-      setActiveKey(key);
-      setExpanded((current) => {
-        const next = singleFileRef.current
-          ? new Set<string>()
-          : new Set(current);
-        next.add(key);
-        return next;
-      });
-      setFlash({ key, label: `${key}:${hunkIndex}` });
-      requestJump(key, hunkIndex);
-    },
-    [requestJump],
-  );
-
   const toggleFile = useCallback((key: string) => {
     setActiveKey(key);
     setExpanded((current) => {
@@ -494,7 +476,6 @@ export function useDiffNavigation({
     filterInputRef,
     sectionRefs,
     selectFile,
-    selectHunk,
     toggleFile,
     expandFiles,
     handleScroll,

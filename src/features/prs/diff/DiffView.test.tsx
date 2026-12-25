@@ -149,7 +149,6 @@ function renderDiff(
     canComment?: boolean;
     focusTarget?: { path: string; line?: number; token: number };
     comments?: DiffCommentsController;
-    semantic?: boolean;
     walkthrough?: Walkthrough;
     mode?: "files" | "path";
   } = {},
@@ -162,7 +161,6 @@ function renderDiff(
     <DiffView
       pr={makePR({ headSHA })}
       files={files}
-      semanticAvailable={overrides.semantic ?? false}
       walkthrough={overrides.walkthrough}
       comments={overrides.comments ?? makeCommentsController()}
       headSHA={headSHA}
@@ -205,9 +203,6 @@ describe("DiffView", () => {
     ).toBeDefined();
     expect(
       within(dialog).getByRole("button", { name: "Code comments off" }),
-    ).toBeDefined();
-    expect(
-      within(dialog).getByRole("button", { name: /Cosmetic files/ }),
     ).toBeDefined();
   });
 
@@ -344,7 +339,6 @@ describe("DiffView", () => {
           <DiffView
             pr={makePR({ headSHA })}
             files={[fileA(), fileB()]}
-            semanticAvailable={false}
             comments={makeCommentsController()}
             headSHA={headSHA}
             canComment={false}
@@ -410,7 +404,6 @@ describe("DiffView", () => {
           <DiffView
             pr={makePR({ headSHA })}
             files={[fileB()]}
-            semanticAvailable={false}
             comments={comments}
             headSHA={headSHA}
             canComment={false}
@@ -635,7 +628,6 @@ describe("DiffView", () => {
         <DiffView
           pr={makePR({ headSHA })}
           files={[file]}
-          semanticAvailable={false}
           comments={makeCommentsController()}
           headSHA={headSHA}
           canComment={false}
@@ -660,26 +652,6 @@ describe("DiffView", () => {
     renderDiff({ files: [raw] });
 
     expect(screen.getByText("+// raw comment")).toBeDefined();
-  });
-
-  test("semantic changes appear in a hunk chip on demand", () => {
-    const file = fileA();
-    file.semantic = [
-      {
-        changeType: "added",
-        entityType: "function",
-        entityName: "checkout",
-        startLine: 2,
-        endLine: 2,
-      },
-    ];
-    renderDiff({ files: [file], semantic: true });
-
-    expect(screen.queryByText("checkout")).toBeNull();
-    fireEvent.click(
-      screen.getByRole("button", { name: "1 added in this hunk" }),
-    );
-    expect(screen.getByText("checkout")).toBeDefined();
   });
 
   test("falls back to a raw patch when the server did not structure a file", () => {
@@ -728,32 +700,11 @@ describe("DiffView", () => {
     expect(within(dialog).getByText("2 of 2 files")).toBeDefined();
   });
 
-  test("cosmetic-only files are hidden by default and can be shown", () => {
-    const a = fileA();
-    a.semantic = [
-      {
-        changeType: "modified",
-        entityType: "rule",
-        entityName: ".a",
-        cosmetic: true,
-      },
-    ];
-    renderDiff({ files: [a, fileB()] });
-    const dialog = openFiles();
-
-    expect(within(dialog).queryByText("a.ts")).toBeNull();
-
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: /Cosmetic files/ }),
-    );
-    expect(within(dialog).getByText("a.ts")).toBeDefined();
-  });
-
   test("low-focus files can be hidden from the popover", () => {
     const a = fileA();
-    a.review = { band: "low", score: 10, changes: {}, signals: {} };
+    a.review = { band: "low", score: 10 };
     const b = fileB();
-    b.review = { band: "high", score: 90, changes: {}, signals: {} };
+    b.review = { band: "high", score: 90 };
     renderDiff({ files: [a, b] });
     const dialog = openFiles();
 
@@ -765,7 +716,7 @@ describe("DiffView", () => {
 
   test("the sort choice is a radio group in the popover", () => {
     const a = fileA();
-    a.review = { band: "low", score: 10, changes: {}, signals: {} };
+    a.review = { band: "low", score: 10 };
     renderDiff({ files: [a, fileB()] });
     const dialog = openFiles();
     const group = within(dialog).getByRole("radiogroup", {
@@ -786,7 +737,7 @@ describe("DiffView", () => {
 
   test("arrow keys move focus with the sort selection", () => {
     const a = fileA();
-    a.review = { band: "low", score: 10, changes: {}, signals: {} };
+    a.review = { band: "low", score: 10 };
     renderDiff({ files: [a, fileB()] });
     const dialog = openFiles();
     const group = within(dialog).getByRole("radiogroup", {
@@ -817,26 +768,6 @@ describe("DiffView", () => {
     const empty = makeFile({ path: "src/empty.txt", hunks: [], patch: "" });
     renderDiff({ files: [empty] });
     expect(screen.getByText("No textual changes.")).toBeDefined();
-  });
-
-  test("unanchored semantic changes stay collapsed until asked for", () => {
-    const file = fileA();
-    file.semantic = [
-      {
-        changeType: "modified",
-        entityType: "function",
-        entityName: "orphan",
-        startLine: 50,
-        endLine: 50,
-      },
-    ];
-    renderDiff({ files: [file], semantic: true });
-
-    expect(screen.queryByText("orphan")).toBeNull();
-    fireEvent.click(
-      screen.getByRole("button", { name: /unanchored semantic change/ }),
-    );
-    expect(screen.getByText("orphan")).toBeDefined();
   });
 
   test("the author can delete their inline comment after confirming", async () => {
@@ -1217,7 +1148,6 @@ test("hidden diff suspends shortcuts and only consumes fresh jump tokens when vi
       active={active}
       pr={makePR()}
       files={files}
-      semanticAvailable={false}
       comments={makeCommentsController()}
       headSHA={headSHA}
       canComment
@@ -1293,7 +1223,6 @@ test("a hunk jump lands below the sticky file header", () => {
     <DiffView
       pr={makePR({ headSHA })}
       files={[fileA(), fileB()]}
-      semanticAvailable={false}
       comments={makeCommentsController()}
       headSHA={headSHA}
       canComment={false}
@@ -1323,7 +1252,6 @@ test("a jump reveals only its filtered target and keeps the original filter pref
     <DiffView
       pr={makePR()}
       files={files}
-      semanticAvailable={false}
       comments={makeCommentsController()}
       headSHA={headSHA}
       canComment
