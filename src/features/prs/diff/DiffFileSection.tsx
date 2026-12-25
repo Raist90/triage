@@ -105,13 +105,13 @@ export const DiffFileSection = memo(function DiffFileSection({
     <section
       data-diff-file={fileKey}
       ref={sectionRef}
-      className="min-w-0 rounded-[11px] border border-line/75 bg-canvas"
+      className="min-w-0 overflow-clip rounded-[11px] border border-line/75 bg-canvas"
     >
       <button
         type="button"
         onClick={toggle}
         aria-expanded={open}
-        className="sticky top-0 z-10 flex h-9 w-full items-center gap-2 rounded-[10px] bg-raised px-3 text-left transition-colors hover:bg-line aria-expanded:rounded-b-none"
+        className="sticky top-0 z-10 flex h-9 w-full items-center gap-2 bg-raised px-3 text-left transition-colors hover:bg-line aria-expanded:border-b aria-expanded:border-line"
       >
         {open ? (
           <ChevronDown className="size-3 shrink-0 text-fg-faint" aria-hidden />
@@ -138,7 +138,7 @@ export const DiffFileSection = memo(function DiffFileSection({
       </button>
 
       {open ? (
-        <div ref={bodyRef} className="overflow-clip rounded-b-[10px]">
+        <div ref={bodyRef} className="overflow-clip">
           {mount ? (
             <FilePatch
               file={file}
