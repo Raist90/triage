@@ -228,7 +228,7 @@ export function PRListBody({
                           aria-hidden
                         />
                         <span className="truncate">{repo}</span>
-                        <span className="font-mono text-micro text-fg-muted tabular-nums">
+                        <span className="ml-auto font-mono text-micro text-fg-muted tabular-nums">
                           {items.length}
                         </span>
                       </button>
@@ -286,8 +286,8 @@ function PRListSkeleton() {
     <div aria-hidden="true">
       {Array.from({ length: 8 }, (_, index) => (
         <div key={index} className="flex h-10 items-center gap-2 px-4">
-          <div className="h-2.5 w-4 rounded-sm bg-surface" />
-          <div className="h-3 w-2/3 rounded-sm bg-surface" />
+          <div className="h-2.5 w-4 rounded-sm bg-line" />
+          <div className="h-3 w-2/3 rounded-sm bg-line" />
         </div>
       ))}
     </div>

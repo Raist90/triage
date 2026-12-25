@@ -3,34 +3,33 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { makeFindings } from "../../../test/fixtures";
 import { FindingIndex } from "./FindingIndex";
 
-test("empty, one and three findings use the same index and preserve intentional collapse", () => {
+test("short reviews jump directly from cards and longer reviews group by file", () => {
+  const focus = mock(() => {});
+  const findings = makeFindings(4);
   const view = (n: number) => (
-    <FindingIndex findings={makeFindings(n)} onFocusFinding={() => {}} />
+    <FindingIndex
+      key={n}
+      findings={findings.slice(0, n)}
+      onFocusFinding={focus}
+    />
   );
   const { container, rerender } = render(view(0));
   expect(container.textContent).toBe("");
-  rerender(
-    <FindingIndex
-      key="new"
-      findings={makeFindings(1)}
-      onFocusFinding={() => {}}
-    />,
-  );
+  for (const n of [1, 3]) {
+    rerender(view(n));
+    expect(screen.queryByText("Collapse files")).toBeNull();
+    const rows = screen.getAllByRole("button", { name: /Range validation/ });
+    expect(rows).toHaveLength(n);
+    fireEvent.click(rows[0]);
+    expect(focus).toHaveBeenCalledWith(findings[0]);
+    expect(rows[0].getAttribute("aria-current")).toBe("true");
+  }
+  rerender(view(4));
   const first = screen.getByTitle("src/report.ts");
   expect(first.getAttribute("aria-expanded")).toBe("true");
   fireEvent.click(first);
-  rerender(
-    <FindingIndex
-      key="new"
-      findings={makeFindings(3)}
-      onFocusFinding={() => {}}
-    />,
-  );
+  rerender(view(4));
   expect(first.getAttribute("aria-expanded")).toBe("false");
-  fireEvent.click(first);
-  expect(
-    screen.getAllByRole("button", { name: /Range validation/ }),
-  ).toHaveLength(3);
 });
 
 test("groups twelve original notes exclusively with unique suffixes and focus return", () => {

@@ -367,7 +367,7 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
             <ReviewFindingsContext value={findingsValue}>
               <div className="relative flex min-h-0 flex-1">
                 <div className="@container flex min-h-0 min-w-0 flex-1 flex-col [--detail-inset:clamp(12px,1.5vw,24px)]">
-                  <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 bg-canvas px-(--detail-inset) py-2">
+                  <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 bg-canvas px-(--detail-inset) py-2 @max-[330px]:gap-x-1.5">
                     <DetailSurfaceTabs id={id} diff={diff} onChange={setDiff} />
                     {!diff && <DiffFacts pr={detail.pr} />}
                     <div className="contents" ref={setToolbar} />

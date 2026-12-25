@@ -18,7 +18,8 @@ skill.
   open PRs by the owner’s next action, including a first pass and changes
   since review.
 - **PR detail**: an open PR has a header, Overview and Diff tabs, and a
-  Review bar with a file-grouped finding index and Conversation.
+  Review bar with finding cards for up to three findings, a file-grouped index
+  for larger reviews, and Conversation.
 - **Overview**: the initial tab with the PR title, Description and Explain.
 - **Context**: stored entries shown in Description in source order. Description
   falls back to the PR body when no entries exist.

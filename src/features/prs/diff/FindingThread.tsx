@@ -6,10 +6,10 @@ import { FindingCategoryTag } from "../review/FindingCategoryTag";
 import { useReviewFindings } from "./ReviewFindingsContext";
 
 const SEVERITY_TAG: Record<ReviewSeverity, string> = {
-  blocking: "text-fg-muted",
+  blocking: "text-danger",
   warning: "text-syn-number",
   nitpick: "text-syn-type",
-  praise: "text-fg-muted",
+  praise: "text-accent",
 };
 
 /**
@@ -24,7 +24,11 @@ export function FindingThread({ finding }: { finding: ReviewFinding }) {
       data-finding-id={finding.id}
       className={cx(
         "px-4 py-3.5 font-sans wrap-anywhere",
-        finding.severity === "warning" ? "bg-warning-thread" : "bg-surface",
+        finding.severity === "blocking"
+          ? "bg-blocking-thread"
+          : finding.severity === "warning"
+            ? "bg-warning-thread"
+            : "bg-surface",
       )}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -36,7 +40,7 @@ export function FindingThread({ finding }: { finding: ReviewFinding }) {
         </span>
         <span
           className={cx(
-            "inline-flex h-4.5 shrink-0 items-center rounded-sm border border-line px-1 font-mono text-micro",
+            "shrink-0 text-micro capitalize",
             SEVERITY_TAG[finding.severity] ?? "text-fg-muted",
           )}
         >
@@ -55,12 +59,12 @@ export function FindingThread({ finding }: { finding: ReviewFinding }) {
         ) : null}
       </div>
 
-      <h3 className="mt-1 text-ui font-medium text-fg">{finding.title}</h3>
-      <p className="mt-1 max-w-[72ch] text-meta leading-4.5 text-fg-muted">
+      <h3 className="mt-1.5 text-ui font-medium text-fg">{finding.title}</h3>
+      <p className="mt-1 max-w-[72ch] text-ui leading-5 text-fg-muted">
         {finding.claim}
       </p>
       {finding.suggestion ? (
-        <p className="mt-1 max-w-[72ch] text-meta leading-4.5 text-fg-body">
+        <p className="mt-1 max-w-[72ch] text-ui leading-5 text-fg-body">
           {finding.suggestion}
         </p>
       ) : null}

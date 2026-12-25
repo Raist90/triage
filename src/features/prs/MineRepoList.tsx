@@ -1,5 +1,5 @@
 import { ChevronRight, FolderGit, GitBranch } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { MicroLabel } from "../../components/ui";
 import { cx } from "../../lib/cx";
 import type { PR, Repo } from "../../lib/types";
@@ -46,39 +46,44 @@ export function MineRepoList({
       aria-label="Repositories"
       className="min-h-0 flex-1 overflow-y-auto p-2"
     >
-      <h2 className="px-2.5 pb-2">
-        <MicroLabel className="font-semibold! text-fg-muted!">
-          Repositories
-        </MicroLabel>
-      </h2>
-      {entries.map(({ label, count, scope }) => {
+      {entries.map(({ label, count, scope }, index) => {
         const all = scope.kind === "all";
         const Icon = all ? GitBranch : FolderGit;
         return (
-          <button
-            key={label}
-            type="button"
-            ref={label === focusLabel ? focusRef : undefined}
-            onClick={() => open(scope)}
-            className={cx(
-              "flex h-10 w-full items-center gap-2.5 rounded-[7px] px-2.5 text-left text-ui font-medium",
-              all ? "bg-accent/10 text-accent" : "text-fg-body hover:bg-raised",
+          <Fragment key={label}>
+            {index === 1 && (
+              <h2 className="px-2 pt-4 pb-2">
+                <MicroLabel className="block font-semibold! text-fg-muted!">
+                  Repositories
+                </MicroLabel>
+              </h2>
             )}
-          >
-            <Icon className="size-4 shrink-0" aria-hidden />
-            <span className="min-w-0 flex-1 truncate">{label}</span>
-            {loading ? (
-              <span className="h-2 w-4 rounded-sm bg-surface" aria-hidden />
-            ) : (
-              <span className="font-mono text-micro text-fg-muted tabular-nums">
-                {count}
-              </span>
-            )}
-            <ChevronRight
-              className="size-3 shrink-0 text-fg-muted"
-              aria-hidden
-            />
-          </button>
+            <button
+              type="button"
+              ref={label === focusLabel ? focusRef : undefined}
+              onClick={() => open(scope)}
+              className={cx(
+                "flex h-10 w-full items-center gap-2.5 rounded-[7px] px-2.5 text-left text-ui font-medium",
+                all
+                  ? "bg-accent/10 text-accent"
+                  : "text-fg-body hover:bg-raised hover:text-fg",
+              )}
+            >
+              <Icon className="size-3.5 shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{label}</span>
+              {loading ? (
+                <span className="h-2 w-4 rounded-sm bg-line" aria-hidden />
+              ) : (
+                <span className="font-mono text-micro text-fg-muted tabular-nums">
+                  {count}
+                </span>
+              )}
+              <ChevronRight
+                className="size-3 shrink-0 text-fg-faint"
+                aria-hidden
+              />
+            </button>
+          </Fragment>
         );
       })}
     </nav>

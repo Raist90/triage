@@ -19,7 +19,7 @@ import { hasFacetFilters } from "./prFilters";
 // keyboard focus lands back on the repo trigger.
 let refocusRepoTrigger = false;
 
-/** The 44px list band: identity, repo scope, search, facets and refresh. */
+/** The 46px list band: identity, repo scope, search, facets and refresh. */
 export function PRListToolbar({
   tabLabel,
   mineMode,
@@ -221,7 +221,7 @@ export function PRListToolbar({
           {mineMode && mineMode !== "repos" && (
             <IconButton
               label="Back to repositories"
-              className="w-6.5 shrink-0"
+              className="-ml-1.5 w-6.5 shrink-0 rounded-md! text-fg-muted! hover:bg-raised! hover:text-fg!"
               onClick={onBack}
             >
               <ArrowLeft className="size-4" aria-hidden />
@@ -276,7 +276,7 @@ export function PRListToolbar({
       {mineMode !== "repos" && (
         <div
           className={cx(
-            "flex shrink-0 items-center gap-1",
+            "flex shrink-0 items-center",
             searchOpen && "absolute right-1",
           )}
         >

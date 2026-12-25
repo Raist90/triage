@@ -35,7 +35,12 @@ export function Disclosure({
             aria-hidden
             className={cx("size-3 shrink-0", !open && "-rotate-90")}
           />
-          <span className="ml-auto flex min-w-0 items-center gap-2 truncate font-mono text-micro font-normal text-fg-faint">
+          <span
+            className={cx(
+              "ml-auto flex min-w-0 items-center gap-2 truncate text-micro font-normal text-fg-faint",
+              reading && "font-mono",
+            )}
+          >
             {meta}
           </span>
         </button>

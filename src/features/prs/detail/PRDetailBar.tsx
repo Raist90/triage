@@ -40,12 +40,12 @@ export function PRDetailBar({
   return (
     <div
       data-tauri-drag-region
-      className="detail-header flex h-11.5 shrink-0 items-center gap-2 bg-canvas pr-3.5 pl-2.5 max-[541px]:px-1"
+      className="detail-header flex h-11.5 shrink-0 items-center gap-2 bg-canvas pr-3.5 pl-2.5 max-[541px]:gap-1 max-[541px]:px-1.5"
     >
       <IconButton label="Back to list" onClick={onClose}>
         <ArrowLeft className="size-4" aria-hidden />
       </IconButton>
-      <span className="max-w-56 min-w-0 shrink truncate font-mono text-meta text-fg-faint">
+      <span className="max-w-56 min-w-0 shrink truncate font-mono text-meta text-fg-muted">
         {repo}
         <span className="px-1 text-line-strong">#</span>
         <span className="text-fg-muted">{number}</span>
@@ -55,7 +55,7 @@ export function PRDetailBar({
           <span aria-hidden="true" className="shrink-0 text-line-strong">
             ·
           </span>
-          <span className="min-w-0 truncate font-mono text-meta text-fg-faint">
+          <span className="min-w-0 truncate font-mono text-meta text-fg-muted">
             {branch}
             {baseBranch ? ` → ${baseBranch}` : null}
           </span>

@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { MAX_FINDING_CARDS } from "./findingLayout";
 import { Button } from "../../../components/ui";
 import {
   describeError,
@@ -19,6 +20,7 @@ export function PublishDraft({
   findings,
   comments,
   pending,
+  onPublished,
 }: {
   repo: string;
   number: number;
@@ -27,6 +29,7 @@ export function PublishDraft({
   comments: InlineComment[];
   /** True when GitHub holds an unsubmitted review from the viewer. */
   pending: boolean;
+  onPublished: (count: number) => void;
 }) {
   const queryClient = useQueryClient();
   const publishable = findings.filter(
@@ -60,6 +63,12 @@ export function PublishDraft({
     onSuccess: invalidate,
   });
 
+  function publishDraft(replace: boolean) {
+    publish.mutate(replace, {
+      onSuccess: ({ comments }) => onPublished(comments),
+    });
+  }
+
   const discard = useMutation({
     mutationFn: () => discardReviewDraft({ repo, number }),
     onSuccess: invalidate,
@@ -89,7 +98,7 @@ export function PublishDraft({
               <Button
                 variant="outline"
                 disabled={busy}
-                onClick={() => publish.mutate(true)}
+                onClick={() => publishDraft(true)}
               >
                 {publish.isPending ? "Publishing…" : `Replace draft (${count})`}
               </Button>
@@ -109,11 +118,11 @@ export function PublishDraft({
             variant="primary"
             className="h-8! w-full justify-center rounded-md! font-semibold!"
             disabled={busy}
-            onClick={() => publish.mutate(false)}
+            onClick={() => publishDraft(false)}
           >
             {publish.isPending
               ? "Publishing…"
-              : `Add ${count > 1 && count === findings.length ? "all " : ""}${count} finding${count === 1 ? "" : "s"} to draft`}
+              : `Add ${count > MAX_FINDING_CARDS && count === findings.length ? "all " : ""}${count} finding${count === 1 ? "" : "s"} to draft`}
           </Button>
           <p className="text-center text-micro text-fg-muted">
             Only you can see the draft until you submit it.{" "}

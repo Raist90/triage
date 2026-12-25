@@ -25,7 +25,7 @@ export function PRSummary({ pr }: { pr: PR }) {
       <div className="mx-auto flex w-full max-w-190 flex-col gap-5.5 px-(--detail-inset) pt-6 pb-10">
         <header>
           <h1 className="flex min-w-0 flex-wrap items-baseline gap-2 text-pr-title font-semibold tracking-[-0.03em] text-balance text-fg">
-            <span className="min-w-0">{pr.title}</span>
+            <span className="min-w-0 wrap-anywhere">{pr.title}</span>
             <PRStateTag status={status} />
           </h1>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-meta text-fg-faint">
@@ -67,7 +67,11 @@ export function PRSummary({ pr }: { pr: PR }) {
           </p>
 
           <div>
-            <Button variant="primary" onClick={() => void openExternal(pr.url)}>
+            <Button
+              className="rounded-md!"
+              variant="primary"
+              onClick={() => void openExternal(pr.url)}
+            >
               <ExternalLink className="size-4" aria-hidden />
               Open on GitHub
             </Button>
@@ -84,7 +88,7 @@ function Receipt({ pr, merged }: { pr: PR; merged: boolean }) {
   const { copied, copy } = useCopy(sha);
 
   return (
-    <dl className="grid grid-cols-[minmax(94px,25%)_minmax(0,1fr)] gap-x-1 rounded-[11px] border border-line/75 bg-surface p-4 text-meta text-fg-body *:flex *:min-h-9 *:items-center [&>dt]:text-fg-muted">
+    <dl className="grid grid-cols-[minmax(94px,25%)_minmax(0,1fr)] gap-x-4 rounded-[11px] border border-line/75 bg-surface px-4 py-1.5 text-meta text-fg-body *:flex *:min-h-9 *:items-center [&>dt]:text-fg-muted">
       {merged && sha ? (
         <>
           <dt>Merge commit</dt>
@@ -95,7 +99,7 @@ function Receipt({ pr, merged }: { pr: PR; merged: boolean }) {
               onClick={() => void copy()}
               title={copied ? "Copied" : "Copy merge commit"}
               aria-label={copied ? "Copied" : "Copy merge commit"}
-              className="-my-1 flex size-5 items-center justify-center rounded-sm text-fg-faint transition-colors hover:bg-surface hover:text-fg"
+              className="-my-1 flex size-5 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-surface hover:text-fg"
             >
               {copied ? (
                 <Check className="size-3.5 text-accent" aria-hidden />

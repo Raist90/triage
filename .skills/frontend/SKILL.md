@@ -14,7 +14,7 @@ Dark, quiet cockpit. Dense, aligned, low-chrome. The PR list and the PR detail
 stay side by side; reviewing is the only flow that matters.
 
 - **Type: Geist Sans + Geist Mono** (`src/index.css`, bundled woff2, OFL). Use the
-  shared scale: `text-micro` 10, `text-meta` 12, `text-ui` 13,
+  shared scale: `text-micro` 11, `text-meta` 12, `text-ui` 13,
   `text-prose` 14, `text-lead` 16, `text-title` 20, plus `text-code` 12/20 for
   code. Use 400 and 500 outside the cockpit.
   `text-sm`/`text-xs`/`text-2xs` are gone.
@@ -74,9 +74,9 @@ stay side by side; reviewing is the only flow that matters.
 - **States:** one `StateView` renders every empty, error and placeholder pane:
   icon, 16px title, 13px description, optional mono footnote, action and key
   hints. Panes never hand-roll their own empty markup.
-- **Review.** Follow the server verdict and summary with one file-grouped
-  index for every nonempty current review. Prioritize security, severity and
-  source order. Keep one file open at most and preserve deliberate collapse
+- **Review.** Follow the server verdict and summary with direct cards for up to
+  three findings and a file-grouped index for larger reviews. Prioritize security,
+  severity and source order. Keep one file open at most and preserve deliberate collapse
   until the artifact changes. Use 6px dots and quiet inline tints. Blocking
   uses danger, warning syn-number, nitpick syn-type and praise accent. Include
   severity and category in row labels and inline text. A published finding
@@ -84,7 +84,7 @@ stay side by side; reviewing is the only flow that matters.
   still a draft — and the finding thread is suppressed. Comment threads and
   findings share one frame (`DiffThread`): pinned to the patch scrollport
   (`100cqw`, sticky left) so a long code line never forces a sideways scroll to
-  read them. Bodies use 12px text with a pending comment indicator.
+  read them. Finding bodies use 13px text. Pending comments keep their indicator.
   Conversation review entries jump to their thread. Issue comments
   have no diff anchor. A review comment anchors by `path`/`side`/`line`, never
   by the commit it was written at: after a rebase or push the head SHA moves but
@@ -111,7 +111,8 @@ stay side by side; reviewing is the only flow that matters.
   The content-sized Review bar docks at 1100px (23vw clamped to 286–350px)
   and otherwise opens as a right overlay up to 340px. Keep reviewBarOpen
   across tabs. Scroll the whole aside. Review and Conversation fold separately.
-  The focused review form goes first and hides the draft action.
+  After a successful publish on a reviewable PR, open the focused draft
+  form first with the server comment count and hide the draft action.
 - **Diffs.** Keep one scroll with 36px sticky file headers and no fade mask on
   the pane. Jumps scroll the pane directly: file headers land at its top and hunk
   targets land below the sticky header. Diff adds the
