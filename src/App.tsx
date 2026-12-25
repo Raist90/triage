@@ -174,6 +174,7 @@ export function App() {
 function DetailPlaceholder() {
   return (
     <StateView
+      dotGrid
       icon={GitPullRequest}
       title="Pick a pull request"
       description="Read the conversation, scan the diff, or run a review."

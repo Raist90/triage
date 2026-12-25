@@ -34,13 +34,15 @@ stay side by side; reviewing is the only flow that matters.
   decisions, not defaults: passing checks use a 6px accent dot in detail and pending states stay neutral,
   accent is an approval or the next action, danger is a failure.
 - **Flat surfaces, no gradients.** There are no lighting utilities: no glow,
-  wash, seam, dot grid, shimmer or lit fill. Use solid color roles and 1px
+  wash, seam, shimmer or lit fill. The one exception is `dot-grid`, a masked
+  dotted plane behind the empty detail placeholder. Use solid color roles and 1px
   `line` borders. `elevated` is one flat `raised` fill, a 1px `line-strong`
   border and one soft shadow on dialogs and popovers. Active rail tabs,
   selected list rows and selected repo options use a rounded `bg-accent/10`
   fill with normal foreground text. Cursor and hover
   rows are `surface/60`. Loading skeletons are flat `surface` bars; the
-  connected dot is static. Keep only `surface-in`, `fade-*` and `row-fill`.
+  connected dot is static. Keep only `surface-in`, `fade-*`, `row-fill` and
+  `dot-grid`.
 - **Cockpit scale.** Use 11px mono metadata, 12px rows, 13px UI and review
   summary, 14px/22px reading text and a 22px/28px PR title. Use 500 for
   controls and 600 for the title, emphasis and primary action. Top bands are
