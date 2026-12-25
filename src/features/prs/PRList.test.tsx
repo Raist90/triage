@@ -179,9 +179,9 @@ describe("PRList", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Back to repositories" }),
     );
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "All my PRs 3" }),
-    );
+    const allButton = screen.getByRole("button", { name: "All my PRs 3" });
+    expect(document.activeElement).toBe(allButton);
+    expect(allButton.className).not.toContain("bg-accent/10");
     fireEvent.click(screen.getByRole("button", { name: "ACME/api 2" }));
     expect(screen.getAllByRole("gridcell")).toHaveLength(2);
     expect(screen.getByText("Drafts")).toBeDefined();
@@ -192,6 +192,12 @@ describe("PRList", () => {
       repo: null,
       refresh: false,
     });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Back to repositories" }),
+    );
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "ACME/api 2" }),
+    );
   });
 
   test("My PRs scope changes reset filters and retain only in-scope detail", () => {

@@ -1,7 +1,6 @@
-import { ChevronRight, FolderGit, GitBranch } from "lucide-react";
+import { ChevronRight, FolderGit } from "lucide-react";
 import { Fragment, useEffect, useRef } from "react";
 import { MicroLabel } from "../../components/ui";
-import { cx } from "../../lib/cx";
 import type { PR, Repo } from "../../lib/types";
 import { useUIStore } from "../../stores/ui";
 
@@ -48,7 +47,6 @@ export function MineRepoList({
     >
       {entries.map(({ label, count, scope }, index) => {
         const all = scope.kind === "all";
-        const Icon = all ? GitBranch : FolderGit;
         return (
           <Fragment key={label}>
             {index === 1 && (
@@ -62,14 +60,25 @@ export function MineRepoList({
               type="button"
               ref={label === focusLabel ? focusRef : undefined}
               onClick={() => open(scope)}
-              className={cx(
-                "flex h-10 w-full items-center gap-2.5 rounded-[7px] px-2.5 text-left text-ui font-medium",
-                all
-                  ? "bg-accent/10 text-accent"
-                  : "text-fg-body hover:bg-raised hover:text-fg",
-              )}
+              className="flex h-10 w-full items-center gap-2.5 rounded-[7px] px-2.5 text-left text-ui font-medium text-fg-body hover:bg-raised hover:text-fg"
             >
-              <Icon className="size-3.5 shrink-0" aria-hidden />
+              {all ? (
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.5}
+                  className="size-3.5 shrink-0"
+                  aria-hidden
+                >
+                  <circle cx="4" cy="3" r="2" />
+                  <circle cx="4" cy="13" r="2" />
+                  <circle cx="12" cy="13" r="2" />
+                  <path d="M4 5v6m8 0V6q0-3-3-3H8" />
+                </svg>
+              ) : (
+                <FolderGit className="size-3.5 shrink-0" aria-hidden />
+              )}
               <span className="min-w-0 flex-1 truncate">{label}</span>
               {loading ? (
                 <span className="h-2 w-4 rounded-sm bg-line" aria-hidden />
