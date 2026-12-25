@@ -9,12 +9,14 @@ export function DeckRow({
   cursor,
   selected,
   targets,
+  showDraftLabel = false,
   onClick,
 }: {
   pr: DeckPR;
   optionId: string;
   cursor: boolean;
   selected: boolean;
+  showDraftLabel?: boolean;
   targets?: DeckPR[];
   onClick: () => void;
 }) {
@@ -47,6 +49,9 @@ export function DeckRow({
         >
           {pr.title}
         </span>
+        {showDraftLabel && pr.isDraft && (
+          <span className="relative z-1 text-micro text-fg-muted">Draft</span>
+        )}
         <span className="relative z-1 flex shrink-0 items-center gap-2">
           {targets && <TargetLabel repo={pr.repo} targets={targets} />}
           <span className="shrink-0 font-mono text-micro text-fg-faint tabular-nums">

@@ -4,6 +4,8 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { ErrorState } from "../../components/ErrorState";
+import { MineRepoList } from "./MineRepoList";
 import { describeError, getPRs } from "../../lib/api";
 import { useLiveRefresh } from "../../lib/liveRefresh";
 import { refreshOpenPR, syncPRHead } from "../../lib/prRefresh";
@@ -42,8 +44,15 @@ export function PRList({
   onSelectRepo?: (repo: string | null) => void;
 }) {
   const [linkedPRs] = useState(readLinkedPRsFlag);
+  const mineScope = useUIStore((state) => state.mineScope);
+  const scope = tabID === "mine" ? mineScope : null;
+  const openMineScope = useUIStore((state) => state.openMineScope);
+  const root = scope?.kind === "repos";
+  const scopedRepo = scope?.kind === "repo" ? scope.repo : null;
+  const label = scopedRepo ?? (scope?.kind === "all" ? "All my PRs" : tabLabel);
+  const requestRepo = scope ? null : repo;
   const queryClient = useQueryClient();
-  const queryKey = ["prs", repo, tabID] as const;
+  const queryKey = ["prs", requestRepo, tabID] as const;
 
   // A live re-read is meant to see GitHub's current answer, not the server's
   // cached one, so the next fetch bypasses the TTLs by reading this flag.
@@ -53,7 +62,7 @@ export function PRList({
     queryFn: () => {
       const refresh = liveRefetch.current;
       liveRefetch.current = false;
-      return getPRs({ tab: tabID, repo, refresh });
+      return getPRs({ tab: tabID, repo: requestRepo, refresh });
     },
     placeholderData: keepPreviousData,
   });
@@ -66,10 +75,20 @@ export function PRList({
     liveRefetch.current = true;
   });
 
-  const prs = useMemo(() => query.data?.prs ?? [], [query.data]);
+  const prs = useMemo(() => {
+    const loaded = query.data?.prs ?? [];
+    return scopedRepo
+      ? loaded.filter(
+          (pr) => pr.repo.toLowerCase() === scopedRepo.toLowerCase(),
+        )
+      : loaded;
+  }, [query.data, scopedRepo]);
   const incompleteRepos = query.isPlaceholderData
     ? []
-    : (query.data?.incompleteRepos ?? []);
+    : (query.data?.incompleteRepos ?? []).filter(
+        ({ repo }) =>
+          !scopedRepo || repo.toLowerCase() === scopedRepo.toLowerCase(),
+      );
   const viewer = query.data?.viewer.login ?? "";
 
   const filters = useUIStore((state) => state.prFilters);
@@ -81,7 +100,7 @@ export function PRList({
 
   const visible = useMemo(() => filterPRs(prs, filters), [prs, filters]);
   // The key resets the body's cursor on a scope change.
-  const scopeKey = `${tabID}:${repo ?? ""}`;
+  const scopeKey = `${tabID}:${scope?.kind ?? ""}:${scopedRepo ?? requestRepo ?? ""}`;
   const visibleDeckPRs = useMemo(
     () => withOwnerSummaries(visible, query.data?.ownerSummaries),
     [visible, query.data?.ownerSummaries],
@@ -101,6 +120,13 @@ export function PRList({
   );
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [previousScope, setPreviousScope] = useState(scope);
+  if (previousScope !== scope) {
+    setPreviousScope(scope);
+    setFiltersOpen(false);
+    setSearchOpen(false);
+    setRefreshFailure(null);
+  }
   const listRef = useRef<HTMLDivElement | null>(null);
 
   const selectedPR = useUIStore((state) => state.selectedPR);
@@ -155,7 +181,11 @@ export function PRList({
     setRefreshing(true);
     setRefreshFailure(null);
     try {
-      const data = await getPRs({ tab: tabID, repo, refresh: true });
+      const data = await getPRs({
+        tab: tabID,
+        repo: requestRepo,
+        refresh: true,
+      });
       queryClient.setQueryData(queryKey, data);
       const open = selectedPR
         ? data.prs.find((item) => `${item.repo}#${item.number}` === selectedPR)
@@ -165,6 +195,7 @@ export function PRList({
         await refreshOpenPR(queryClient, open.repo, open.number);
       }
     } catch (error) {
+      if (scope && useUIStore.getState().mineScope !== scope) return;
       setRefreshFailure({
         message: describeError(error),
         listDataAt: query.dataUpdatedAt,
@@ -177,10 +208,12 @@ export function PRList({
   return (
     <div className="flex h-full flex-col">
       <PRListToolbar
-        tabLabel={tabLabel}
+        tabLabel={label}
+        mineMode={scope?.kind}
+        onBack={() => openMineScope({ kind: "repos" })}
         incompleteRepos={incompleteRepos}
         isLoading={isLoading}
-        isFiltered={isFiltered}
+        isFiltered={!root && isFiltered}
         shown={visible.length}
         total={prs.length}
         repo={repo}
@@ -204,42 +237,59 @@ export function PRList({
         onClearFilters={clearAllFilters}
       />
 
-      <PRFilterChips
-        chips={chips}
-        onRemove={removeChip}
-        onClear={clearPRFilters}
-      />
+      {root ? (
+        query.isError ? (
+          <ErrorState
+            title="Can’t load pull requests"
+            message={describeError(query.error)}
+            retrying={query.isFetching}
+            onRetry={() => void query.refetch()}
+          />
+        ) : (
+          <MineRepoList repos={repos} prs={prs} loading={isLoading} />
+        )
+      ) : (
+        <>
+          <PRFilterChips
+            chips={chips}
+            onRemove={removeChip}
+            onClear={clearPRFilters}
+          />
 
-      {refreshError ? (
-        <p
-          role="alert"
-          className="border-b border-line px-3 py-2 text-meta text-fg-muted"
-        >
-          {refreshError}
-        </p>
-      ) : null}
+          {refreshError ? (
+            <p
+              role="alert"
+              className="border-b border-line px-3 py-2 text-meta text-fg-muted"
+            >
+              {refreshError}
+            </p>
+          ) : null}
 
-      <PRListBody
-        key={scopeKey}
-        query={query}
-        listRef={listRef}
-        deck={deck}
-        prsCount={prs.length}
-        visibleCount={visible.length}
-        filters={filters}
-        isLoading={isLoading}
-        tabLabel={tabLabel}
-        repo={repo}
-        selectedPR={selectedPR}
-        onPick={pickPR}
-        onRetry={() => void query.refetch()}
-        onClearFilters={clearAllFilters}
-        onOpenSearch={openSearch}
-        onToggleFilters={toggleFilters}
-        onCloseFilters={closeFilters}
-        onClearSelection={() => selectPR(null)}
-        showLinkedTargets={tabID === "mine" && linkedPRs}
-      />
+          <PRListBody
+            key={scopeKey}
+            grouped={scope?.kind === "all"}
+            focusOnMount={scope !== null}
+            query={query}
+            listRef={listRef}
+            deck={deck}
+            prsCount={prs.length}
+            visibleCount={visible.length}
+            filters={filters}
+            isLoading={isLoading}
+            tabLabel={label}
+            repo={scope ? label : repo}
+            selectedPR={selectedPR}
+            onPick={pickPR}
+            onRetry={() => void query.refetch()}
+            onClearFilters={clearAllFilters}
+            onOpenSearch={openSearch}
+            onToggleFilters={toggleFilters}
+            onCloseFilters={closeFilters}
+            onClearSelection={() => selectPR(null)}
+            showLinkedTargets={tabID === "mine" && linkedPRs}
+          />
+        </>
+      )}
     </div>
   );
 }

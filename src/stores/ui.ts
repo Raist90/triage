@@ -1,3 +1,4 @@
+import { parsePRKey } from "../lib/pr";
 import { create } from "zustand";
 import type {
   CheckState,
@@ -53,7 +54,13 @@ export const EMPTY_PR_FILTERS: PRFilters = {
   hideDrafts: false,
 };
 
+type MineDeckScope = { kind: "all" } | { kind: "repo"; repo: string };
+export type MineScope = { kind: "repos" } | MineDeckScope;
+
 type UIState = {
+  mineScope: MineScope;
+  lastMineScope: MineDeckScope | null;
+  openMineScope: (scope: MineScope) => void;
   selectedRepo: string | null;
   activeTabID: PRTabID | null;
   selectedPR: string | null;
@@ -118,6 +125,29 @@ function initialReviewBarOpen(): boolean {
 }
 
 export const useUIStore = create<UIState>((set) => ({
+  mineScope: { kind: "repos" },
+  lastMineScope: null,
+  openMineScope: (scope) =>
+    set((state) => {
+      const previous = state.mineScope;
+      const clearSelection =
+        scope.kind === "repo" &&
+        state.selectedPR !== null &&
+        parsePRKey(state.selectedPR)?.repo.toLowerCase() !==
+          scope.repo.toLowerCase();
+      return {
+        mineScope: scope,
+        lastMineScope:
+          previous.kind === "repos" ? state.lastMineScope : previous,
+        prFilters: EMPTY_PR_FILTERS,
+        detailIntent: null,
+        ...(clearSelection && {
+          selectedPR: null,
+          detailOpen: false,
+          detailFullscreen: false,
+        }),
+      };
+    }),
   selectedRepo: null,
   activeTabID: null,
   selectedPR: null,
@@ -145,13 +175,21 @@ export const useUIStore = create<UIState>((set) => ({
       prFilters: { ...state.prFilters, repos: [] },
     })),
   setActiveTab: (tabID) =>
-    set({
+    set((state) => ({
+      ...(tabID === "mine" && {
+        mineScope: { kind: "repos" },
+        lastMineScope:
+          state.mineScope.kind === "repos"
+            ? state.lastMineScope
+            : state.mineScope,
+        prFilters: EMPTY_PR_FILTERS,
+      }),
       activeTabID: tabID,
       selectedPR: null,
       detailOpen: false,
       detailFullscreen: false,
       detailIntent: null,
-    }),
+    })),
   selectPR: (pr, preserveDetail) =>
     set((state) => ({
       selectedPR: pr,

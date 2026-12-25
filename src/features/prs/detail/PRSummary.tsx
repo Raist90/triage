@@ -21,10 +21,10 @@ export function PRSummary({ pr }: { pr: PR }) {
   const merged = status === "merged";
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <header className="px-3 py-4">
-        <div className="w-full max-w-[68ch]">
-          <h1 className="flex min-w-0 items-baseline gap-2 text-title font-medium tracking-[-0.01em] text-fg">
+    <div className="min-h-0 flex-1 overflow-y-auto [--detail-inset:clamp(12px,1.5vw,24px)]">
+      <div className="mx-auto flex w-full max-w-190 flex-col gap-5.5 px-(--detail-inset) pt-6 pb-10">
+        <header>
+          <h1 className="flex min-w-0 flex-wrap items-baseline gap-2 text-pr-title font-semibold tracking-[-0.03em] text-balance text-fg">
             <span className="min-w-0">{pr.title}</span>
             <PRStateTag status={status} />
           </h1>
@@ -39,39 +39,39 @@ export function PRSummary({ pr }: { pr: PR }) {
               files={pr.changedFiles}
             />
           </div>
-        </div>
-      </header>
+        </header>
 
-      <div className="flex w-full max-w-[68ch] flex-col gap-4 px-3 py-4">
-        <p className="text-ui text-fg">
-          {merged ? (
-            <>
-              Merged into <span className="font-mono">{pr.baseBranch}</span>
-              {pr.mergedBy ? (
-                <>
-                  {" "}
-                  by <span className="text-fg-muted">{pr.mergedBy}</span>
-                </>
-              ) : null}
-            </>
-          ) : (
-            <span className="text-fg-muted">Closed without merging</span>
-          )}
-        </p>
+        <div className="flex flex-col gap-3">
+          <p className="text-ui text-fg">
+            {merged ? (
+              <>
+                Merged into <span className="font-mono">{pr.baseBranch}</span>
+                {pr.mergedBy ? (
+                  <>
+                    {" "}
+                    by <span className="text-fg-muted">{pr.mergedBy}</span>
+                  </>
+                ) : null}
+              </>
+            ) : (
+              <span className="text-fg-muted">Closed without merging</span>
+            )}
+          </p>
 
-        <Receipt pr={pr} merged={merged} />
+          <Receipt pr={pr} merged={merged} />
 
-        <p className="text-meta text-fg-faint">
-          {merged
-            ? "The diff, conversation and review are no longer updated."
-            : "The branch was kept. It can be reopened on GitHub."}
-        </p>
+          <p className="text-meta text-fg-faint">
+            {merged
+              ? "The diff, conversation and review are no longer updated."
+              : "The branch was kept. It can be reopened on GitHub."}
+          </p>
 
-        <div>
-          <Button variant="primary" onClick={() => void openExternal(pr.url)}>
-            <ExternalLink className="size-4" aria-hidden />
-            Open on GitHub
-          </Button>
+          <div>
+            <Button variant="primary" onClick={() => void openExternal(pr.url)}>
+              <ExternalLink className="size-4" aria-hidden />
+              Open on GitHub
+            </Button>
+          </div>
         </div>
       </div>
     </div>
@@ -84,11 +84,11 @@ function Receipt({ pr, merged }: { pr: PR; merged: boolean }) {
   const { copied, copy } = useCopy(sha);
 
   return (
-    <dl className="grid grid-cols-[104px_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-sm border border-line p-3 text-meta">
+    <dl className="grid grid-cols-[minmax(94px,25%)_minmax(0,1fr)] gap-x-1 rounded-[11px] border border-line/75 bg-surface p-4 text-meta text-fg-body *:flex *:min-h-9 *:items-center [&>dt]:text-fg-muted">
       {merged && sha ? (
         <>
-          <dt className="text-fg-faint">Merge commit</dt>
-          <dd className="flex items-center gap-1 text-fg-muted">
+          <dt>Merge commit</dt>
+          <dd className="gap-1">
             <span className="font-mono tabular-nums">{sha.slice(0, 7)}</span>
             <button
               type="button"
@@ -109,14 +109,14 @@ function Receipt({ pr, merged }: { pr: PR; merged: boolean }) {
 
       {merged && pr.mergedAt ? (
         <>
-          <dt className="text-fg-faint">Merged</dt>
-          <dd className="text-fg-muted">{formatAgo(pr.mergedAt)}</dd>
+          <dt>Merged</dt>
+          <dd className="font-mono tabular-nums">{formatAgo(pr.mergedAt)}</dd>
         </>
       ) : null}
 
       {pr.checkStatus !== "none" ? (
         <>
-          <dt className="text-fg-faint">Checks</dt>
+          <dt>Checks</dt>
           <dd>
             <StatusIcon kind="check" state={pr.checkStatus} withLabel />
           </dd>
@@ -125,7 +125,7 @@ function Receipt({ pr, merged }: { pr: PR; merged: boolean }) {
 
       {pr.reviewState !== "none" ? (
         <>
-          <dt className="text-fg-faint">Review</dt>
+          <dt>Review</dt>
           <dd>
             <StatusIcon kind="review" state={pr.reviewState} withLabel />
           </dd>
@@ -134,15 +134,13 @@ function Receipt({ pr, merged }: { pr: PR; merged: boolean }) {
 
       {pr.createdAt ? (
         <>
-          <dt className="text-fg-faint">Opened</dt>
-          <dd className="text-fg-muted">{formatAgo(pr.createdAt)}</dd>
+          <dt>Opened</dt>
+          <dd className="font-mono tabular-nums">{formatAgo(pr.createdAt)}</dd>
         </>
       ) : null}
 
-      <dt className="text-fg-faint">Head</dt>
-      <dd className="font-mono text-fg-muted tabular-nums">
-        {pr.headSHA.slice(0, 7)}
-      </dd>
+      <dt>Head</dt>
+      <dd className="font-mono tabular-nums">{pr.headSHA.slice(0, 7)}</dd>
     </dl>
   );
 }

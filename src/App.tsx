@@ -89,10 +89,10 @@ export function App() {
   } else {
     content = (
       <PRList
-        key={`${selectedRepo ?? ""}:${activeTab.id}`}
+        key={`${activeTab.id === "mine" ? "" : (selectedRepo ?? "")}:${activeTab.id}`}
         tabID={activeTab.id}
         tabLabel={activeTab.label}
-        repo={selectedRepo}
+        repo={activeTab.id === "mine" ? null : selectedRepo}
         repos={configQuery.data.repos}
         onSelectRepo={selectRepo}
       />

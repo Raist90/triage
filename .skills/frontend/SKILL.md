@@ -54,8 +54,9 @@ stay side by side; reviewing is the only flow that matters.
   `index.css`; do not re-style focus per component.
 - **Shell:** 48px rail holds the static brand mark, the config-driven tabs
   (icon + tooltip, fallback icon for unknown IDs) and Settings at the bottom.
-  There is no sidebar column; repo scope lives in the list toolbar as a flat
-  `elevated` picker with search and roving options. Then the PR list and detail.
+  My PRs opens on Repositories and derives each scope from one aggregate query.
+  All my PRs groups the deck by repository. A single repository uses Ready and Drafts.
+  Review requested and All open use the toolbar repository picker.
   The rail is 48px and the queue clamps 23vw to 264–344px. Below 801px
   show either the queue or detail. Through 540px hide the rail in detail and
   use a 36px rail in the queue. Keep the queue mounted through fullscreen.
@@ -106,7 +107,7 @@ stay side by side; reviewing is the only flow that matters.
   cluster. Keep both panels mounted. Suspend hidden Diff listeners, measurements
   and jumps. Restore scroll unless a fresh token targets a thread on the full
   diff. Close overlays on jumps. Escape clears confirmation, review form,
-  fullscreen and detail in order. Closed and merged PRs use PRSummary.
+  fullscreen and detail in order. Closed and merged PRs use PRSummary with the Overview width and inset, a state pill and a surface receipt card.
   The content-sized Review bar docks at 1100px (23vw clamped to 286–350px)
   and otherwise opens as a right overlay up to 340px. Keep reviewBarOpen
   across tabs. Scroll the whole aside. Review and Conversation fold separately.
