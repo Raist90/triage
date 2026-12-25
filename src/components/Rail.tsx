@@ -60,7 +60,7 @@ export function Rail({
               className={cx(
                 "relative flex size-8 items-center justify-center rounded-sm transition-colors",
                 active
-                  ? "bg-surface text-fg before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent"
+                  ? "bg-accent/10 text-fg"
                   : "text-fg-faint hover:bg-surface hover:text-fg",
               )}
             >

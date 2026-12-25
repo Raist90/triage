@@ -235,7 +235,6 @@ export function PRList({
         visibleCount={visible.length}
         filters={filters}
         isLoading={isLoading}
-        tabID={tabID}
         tabLabel={tabLabel}
         repo={repo}
         selectedPR={selectedPR}

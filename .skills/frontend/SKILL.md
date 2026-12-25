@@ -37,13 +37,13 @@ stay side by side; reviewing is the only flow that matters.
   wash, seam, dot grid, shimmer or lit fill. Use solid color roles and 1px
   `line` borders. `elevated` is one flat `raised` fill, a 1px `line-strong`
   border and one soft shadow on dialogs and popovers. Active rail tabs,
-  selected list rows and selected repo options use a flat `surface` fill plus
-  a solid 2px `accent` left rail, never accent title text. Cursor and hover
+  selected list rows and selected repo options use a rounded `bg-accent/10`
+  fill with normal foreground text. Cursor and hover
   rows are `surface/60`. Loading skeletons are flat `surface` bars; the
   connected dot is static. Keep only `surface-in`, `fade-*` and `row-fill`.
 - **Spacing: 4 / 8 / 12 / 16 / 24 / 32 only.** No `py-1.5`, `py-2.5`, `gap-3.5`,
   `px-5`. Chrome heights: one 44 top band (rail, list toolbar, detail bar),
-  40 diff strip, 36 Context row, 28 controls, 24 chips, 52 list row. Widths: 48
+  40 diff strip, 36 Context row, 28 controls, 24 chips, 40 list row. Widths: 48
   rail, 340 PR list, 300 review bar (at `wide`).
 - **Radii:** `rounded-sm` controls (4px), `rounded-md` dialog (6px). Both are
   declared in px in `@theme` so ESLint maps a `rounded-[4px]` back to the token.
@@ -63,10 +63,11 @@ stay side by side; reviewing is the only flow that matters.
   bar keeps its normal rules and the main pane gets the full width.
 - **No card soup.** Prose, comments and metadata use one surface plus 1px
   `border-line` rules. Only the diff and dialogs get a box.
-- **PR rows:** one strong title line and one quiet identity line. Repo appears
-  only when the list spans repositories, author only when the list is not your
-  own PRs, and draft is a quiet 10px marker. Status icons mark exceptions, not
-  a green column of passing checks.
+- **PR rows:** single-line rows show the PR number, title, optional linked
+  target and timestamp. Ready and Drafts use the same label and count. The
+  deck keeps its priority order within each section. The toolbar shows the
+  tab, count, repo and three icon controls, and gives search the entire band
+  while it is open.
 - **States:** one `StateView` renders every empty, error and placeholder pane:
   icon, 16px title, 13px description, optional mono footnote, action and key
   hints. Panes never hand-roll their own empty markup.

@@ -162,14 +162,14 @@ export function RepoFilter({
               className={cx(
                 "relative flex h-7 w-full items-center gap-2 overflow-hidden rounded-sm px-2 text-left text-ui transition-colors outline-none",
                 isSelected
-                  ? "bg-surface text-fg before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-accent"
+                  ? "bg-accent/10 text-fg"
                   : "text-fg-muted hover:bg-surface/60 hover:text-fg",
               )}
             >
               <Icon
                 className={cx(
                   "relative size-3.5 shrink-0",
-                  isSelected ? "text-accent" : "text-fg-faint",
+                  isSelected ? "text-fg" : "text-fg-faint",
                 )}
                 aria-hidden
               />

@@ -162,114 +162,119 @@ export function PRListToolbar({
   const toolbar = (
     <div
       data-tauri-drag-region
-      className="flex h-11 shrink-0 items-center justify-between gap-2 pr-1 pl-3"
+      className="relative flex h-11 shrink-0 items-center justify-between gap-2 pr-1 pl-3"
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        <span className="truncate text-ui font-medium text-fg">{tabLabel}</span>
-        <span className="shrink-0 font-mono text-micro text-fg-faint tabular-nums">
-          {countLabel}
-        </span>
-        <div ref={repoWrapRef} className="relative shrink-0">
-          <button
-            ref={repoTriggerRef}
-            type="button"
-            aria-expanded={repoOpen}
-            aria-haspopup="dialog"
-            title="Filter by repository"
-            onClick={() => setRepoOpen((open) => !open)}
-            className={cx(
-              "inline-flex h-6 min-w-0 items-center gap-1 rounded-sm px-1 font-mono text-meta transition-colors",
-              repoOpen
-                ? "bg-surface text-fg-body"
-                : "text-fg-faint hover:bg-surface hover:text-fg-body",
-            )}
-          >
-            <span className="truncate">{repoLabel}</span>
-            <ChevronDown className="size-3 shrink-0" aria-hidden />
-          </button>
-          {repoOpen ? (
-            <div
-              role="dialog"
-              aria-label="Choose repository"
-              className="absolute top-full left-0 z-30 mt-1 w-65 surface-in rounded-md elevated p-2"
+      {searchOpen ? (
+        <label className="relative block min-w-0 flex-1">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-fg-faint"
+            aria-hidden
+          />
+          <input
+            ref={searchRef}
+            type="text"
+            value={filters.query}
+            onChange={(event) => onSetQuery(event.target.value)}
+            onBlur={() => {
+              if (filters.query.trim() === "") onCloseSearch();
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              event.preventDefault();
+              event.stopPropagation();
+              if (filters.query) {
+                onSetQuery("");
+              } else {
+                onCloseSearch();
+                onFocusList();
+              }
+            }}
+            placeholder="Search pull requests"
+            aria-label="Search pull requests"
+            className="h-7 w-full rounded-sm border border-line bg-surface px-7 text-meta text-fg placeholder:text-fg-faint focus:border-line-strong focus:outline-none"
+          />
+          {filters.query ? (
+            <button
+              type="button"
+              onClick={() => {
+                onSetQuery("");
+                searchRef.current?.focus();
+              }}
+              aria-label="Clear search"
+              className="absolute top-1/2 right-1 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm text-fg-faint transition-colors hover:text-fg"
             >
-              <RepoFilter
-                repos={repos}
-                selectedRepo={repo}
-                onSelect={selectRepo}
-                onClose={() => {
-                  setRepoOpen(false);
-                  repoTriggerRef.current?.focus();
-                }}
-              />
-            </div>
+              <X className="size-3.5" aria-hidden />
+            </button>
           ) : null}
-        </div>
-        {searchOpen ? (
-          <label className="relative block min-w-0 flex-1">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-1.5 size-3.5 -translate-y-1/2 text-fg-faint"
-              aria-hidden
-            />
-            <input
-              ref={searchRef}
-              type="text"
-              value={filters.query}
-              onChange={(event) => onSetQuery(event.target.value)}
-              onBlur={() => {
-                if (filters.query.trim() === "") onCloseSearch();
-              }}
-              onKeyDown={(event) => {
-                if (event.key !== "Escape") return;
-                event.preventDefault();
-                event.stopPropagation();
-                if (filters.query) {
-                  onSetQuery("");
-                } else {
-                  onCloseSearch();
-                  onFocusList();
-                }
-              }}
-              placeholder="Search pull requests"
-              aria-label="Search pull requests"
-              className="h-7 w-full rounded-sm border border-line bg-surface px-7 text-meta text-fg placeholder:text-fg-faint focus:border-line-strong focus:outline-none"
-            />
-            {filters.query ? (
-              <button
-                type="button"
-                onClick={() => onSetQuery("")}
-                aria-label="Clear search"
-                className="absolute top-1/2 right-1 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm text-fg-faint transition-colors hover:text-fg"
+        </label>
+      ) : (
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="truncate text-ui font-medium text-fg">
+            {tabLabel}
+          </span>
+          <span className="shrink-0 font-mono text-micro text-fg-faint tabular-nums">
+            {countLabel}
+          </span>
+          <div ref={repoWrapRef} className="relative min-w-0">
+            <button
+              ref={repoTriggerRef}
+              type="button"
+              aria-expanded={repoOpen}
+              aria-haspopup="dialog"
+              title="Filter by repository"
+              onClick={() => setRepoOpen((open) => !open)}
+              className={cx(
+                "inline-flex h-7 max-w-full items-center gap-1 rounded-sm px-2 font-mono text-meta transition-colors",
+                repoOpen
+                  ? "bg-surface text-fg-body"
+                  : "text-fg-body hover:bg-surface hover:text-fg",
+              )}
+            >
+              <span className="truncate">{repoLabel}</span>
+              <ChevronDown className="size-3.5 shrink-0" aria-hidden />
+            </button>
+            {repoOpen ? (
+              <div
+                role="dialog"
+                aria-label="Choose repository"
+                className="absolute top-full left-0 z-30 mt-1 w-65 surface-in rounded-md elevated p-2"
               >
-                <X className="size-3.5" aria-hidden />
-              </button>
+                <RepoFilter
+                  repos={repos}
+                  selectedRepo={repo}
+                  onSelect={selectRepo}
+                  onClose={() => {
+                    setRepoOpen(false);
+                    repoTriggerRef.current?.focus();
+                  }}
+                />
+              </div>
             ) : null}
-          </label>
-        ) : (
-          <button
-            type="button"
-            onClick={onOpenSearch}
-            title="Search pull requests (/)"
-            className="min-w-0 flex-1 truncate text-left text-meta text-fg-faint transition-colors hover:text-fg"
-          >
-            {filters.query ? (
-              <span className="text-fg-body">“{filters.query}”</span>
-            ) : (
-              "Search"
-            )}
-          </button>
+          </div>
+        </div>
+      )}
+      <div
+        className={cx(
+          "flex shrink-0 items-center gap-1",
+          searchOpen && "absolute right-1",
         )}
-      </div>
-
-      <div className="flex shrink-0 items-center gap-1">
-        <div ref={filterRef} className="relative">
-          <IconButton
-            label="Filter pull requests (f)"
-            active={filtersOpen || hasFacetFilters(filters)}
-            onClick={onToggleFilters}
-          >
-            <ListFilter className="size-4" aria-hidden />
+      >
+        {!searchOpen && (
+          <IconButton label="Search pull requests (/)" onClick={onOpenSearch}>
+            <Search className="size-4" aria-hidden />
           </IconButton>
+        )}
+        <div ref={filterRef} className="relative h-7">
+          {!searchOpen && (
+            <IconButton
+              label="Filter pull requests (f)"
+              aria-pressed={filtersOpen || hasFacetFilters(filters)}
+              className="aria-pressed:bg-surface aria-pressed:text-fg"
+              onClick={onToggleFilters}
+            >
+              <ListFilter className="size-4" aria-hidden />
+            </IconButton>
+          )}
           {filtersOpen ? (
             <PRFilterPopover
               anchorRef={filterRef}
@@ -287,16 +292,18 @@ export function PRListToolbar({
           ) : null}
         </div>
 
-        <IconButton
-          label="Refresh from GitHub"
-          onClick={onRefresh}
-          disabled={refreshing}
-        >
-          <RefreshCw
-            className={`size-4 ${refreshing ? "animate-spin" : ""}`}
-            aria-hidden
-          />
-        </IconButton>
+        {!searchOpen && (
+          <IconButton
+            label="Refresh from GitHub"
+            onClick={onRefresh}
+            disabled={refreshing}
+          >
+            <RefreshCw
+              className={`size-4 ${refreshing ? "animate-spin" : ""}`}
+              aria-hidden
+            />
+          </IconButton>
+        )}
       </div>
     </div>
   );

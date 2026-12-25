@@ -10,18 +10,17 @@ skill.
 - **Repo path**: an entry in `repoPaths` mapping a tracked repo to its local
   clone.
 - **Viewer**: the authenticated GitHub user, used to decide which PRs are mine.
-- **Deck**: the PR list for the active tab, grouped into tab-specific
-  **buckets** (blocked, ready, waiting, review, needs, yours, drafts) and
-  ordered by bucket, severity and recency. My PRs uses the owner’s next action
-  to group open PRs, including a first pass and changes since review. Ordinary
-  drafts have their own bucket.
+- **Deck**: the PR list for the active tab. The **Ready** section holds
+  non-draft PRs and **Drafts** holds draft PRs. Within each section, the deck
+  keeps its tab-specific bucket order, severity and recency. My PRs orders
+  open PRs by the owner’s next action, including a first pass and changes
+  since review.
 - **PR detail**: the one-screen view with detail bar, Context row, diff strip,
   diff and review bar.
 - **Context**: stored context entries, or the PR body when none exist, shown in
   the Context row.
 - **Linked PRs**: open PRs in My PRs linked when one PR’s base repository and
-  branch match another PR’s head repository and branch. Each PR stays in
-  its own bucket. When a PR targets another visible row, its meta line shows
+  branch match another PR’s head repository and branch. When a PR targets another visible row, its list row shows
   `→ #<number>` for a target in the same repository or `→ owner/repo#<number>`
   for a target in another repository.
 
