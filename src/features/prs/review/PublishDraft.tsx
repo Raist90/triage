@@ -78,7 +78,7 @@ export function PublishDraft({
   const failure = publish.error ?? discard.error;
 
   return (
-    <div className="flex flex-col gap-2 px-3.5 pb-3">
+    <div className="flex flex-col gap-[7px] px-3.5 pt-2 pb-3">
       {pending ? (
         <>
           <p className="text-micro leading-4 text-fg-faint">
@@ -115,7 +115,7 @@ export function PublishDraft({
               ? "Publishing…"
               : `Add ${count > 1 && count === findings.length ? "all " : ""}${count} finding${count === 1 ? "" : "s"} to draft`}
           </Button>
-          <p className="text-center text-[11px] text-fg-muted">
+          <p className="text-center text-micro text-fg-muted">
             Only you can see the draft until you submit it.{" "}
           </p>
         </>

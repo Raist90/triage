@@ -210,7 +210,7 @@ export function PRListToolbar({
           <span className="truncate text-ui font-medium text-fg">
             {tabLabel}
           </span>
-          <span className="shrink-0 font-mono text-[11px] text-fg-faint tabular-nums">
+          <span className="shrink-0 font-mono text-micro text-fg-faint tabular-nums">
             {countLabel}
           </span>
           <div ref={repoWrapRef} className="relative min-w-0">
@@ -235,7 +235,7 @@ export function PRListToolbar({
               <div
                 role="dialog"
                 aria-label="Choose repository"
-                className="absolute top-full left-0 z-30 mt-1 w-65 max-w-[calc(100vw-160px)] surface-in rounded-md elevated p-2"
+                className="absolute top-full left-0 z-30 mt-1 w-65 max-w-[calc(100vw-160px)] surface-in elevated p-2"
               >
                 <RepoFilter
                   repos={repos}

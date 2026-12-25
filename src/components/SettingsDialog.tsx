@@ -119,7 +119,7 @@ export function SettingsDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-title"
-        className="flex max-h-full w-full max-w-md surface-in flex-col overflow-hidden rounded-md elevated"
+        className="flex max-h-full w-full max-w-md surface-in flex-col overflow-hidden elevated"
       >
         <div className="flex h-11 shrink-0 items-center justify-between border-b border-line pr-2 pl-4">
           <h2 id="settings-title" className="text-ui font-medium text-fg">

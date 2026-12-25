@@ -26,7 +26,7 @@ export function Disclosure({
           className={cx(
             "flex w-full items-center gap-1.5 rounded-md hover:text-fg",
             reading
-              ? "mb-2 h-7 text-prose font-semibold text-fg"
+              ? "mb-3 h-7 text-prose font-semibold text-fg"
               : "h-10 px-3.5 text-ui font-medium text-fg-muted",
           )}
         >
@@ -35,7 +35,7 @@ export function Disclosure({
             aria-hidden
             className={cx("size-3 shrink-0", !open && "-rotate-90")}
           />
-          <span className="ml-auto flex min-w-0 items-center gap-2 truncate font-mono text-[11px] font-normal text-fg-faint">
+          <span className="ml-auto flex min-w-0 items-center gap-2 truncate font-mono text-micro font-normal text-fg-faint">
             {meta}
           </span>
         </button>
@@ -43,7 +43,7 @@ export function Disclosure({
       <div
         id={id}
         hidden={!open}
-        className={reading ? undefined : "px-3.5 pb-3 wrap-anywhere"}
+        className={reading ? undefined : "px-1.5 pt-0.5 pb-3 wrap-anywhere"}
       >
         {children}
       </div>

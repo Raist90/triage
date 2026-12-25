@@ -25,7 +25,7 @@ export function DeckRow({
         role="gridcell"
         aria-selected={selected}
         onClick={onClick}
-        className="group relative isolate mx-2 flex h-9.5 cursor-default items-center gap-2 rounded-md px-2"
+        className="group relative isolate mx-2 flex h-9.5 cursor-default items-center gap-[7px] rounded-md px-2"
       >
         <span
           aria-hidden="true"
@@ -35,21 +35,21 @@ export function DeckRow({
               ? "bg-accent/10"
               : cursor
                 ? "bg-line"
-                : "group-hover:bg-line",
+                : "group-hover:bg-raised",
           )}
         />
-        <span className="relative z-1 min-w-[4ch] shrink-0 text-right font-mono text-[11px] text-fg-faint tabular-nums group-aria-selected:text-accent">
+        <span className="relative z-1 min-w-[4ch] shrink-0 text-right font-mono text-micro text-fg-faint tabular-nums group-aria-selected:text-accent">
           #{pr.number}
         </span>
         <span
           title={pr.title}
-          className="relative z-1 min-w-0 flex-1 truncate text-meta font-medium text-fg"
+          className="relative z-1 min-w-0 flex-1 truncate text-ui font-medium text-fg-body group-aria-selected:text-fg"
         >
           {pr.title}
         </span>
         <span className="relative z-1 flex shrink-0 items-center gap-2">
           {targets && <TargetLabel repo={pr.repo} targets={targets} />}
-          <span className="shrink-0 font-mono text-[11px] text-fg-faint tabular-nums">
+          <span className="shrink-0 font-mono text-micro text-fg-faint tabular-nums">
             {formatRelative(pr.updatedAt)}
           </span>
         </span>

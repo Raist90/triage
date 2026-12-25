@@ -40,10 +40,7 @@ export function PRDetailBar({
   return (
     <div
       data-tauri-drag-region
-      className={cx(
-        "flex h-11.5 shrink-0 items-center gap-2 px-2 max-[541px]:px-1",
-        fullscreen && "bg-canvas",
-      )}
+      className="detail-header flex h-11.5 shrink-0 items-center gap-2 bg-workspace pr-3.5 pl-2.5 max-[541px]:px-1"
     >
       <IconButton label="Back to list" onClick={onClose}>
         <ArrowLeft className="size-4" aria-hidden />

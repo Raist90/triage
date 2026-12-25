@@ -33,16 +33,16 @@ export function FindingIndex({
     setActive(null);
   if (!groups.length) return null;
   return (
-    <div className="mt-3 text-meta">
-      <div className="mb-1 flex items-center gap-2 font-medium text-fg-body">
+    <div className="mt-2 text-meta">
+      <div className="flex h-7 items-center gap-2 px-2 text-fg-muted">
         Findings{" "}
-        <span className="font-mono text-[11px] text-fg-muted">
+        <span className="font-mono text-micro text-fg-muted">
           {findings.length}
         </span>
         {open !== null && (
           <button
             type="button"
-            className="ml-auto rounded-md px-1.5 py-1 text-fg-muted hover:bg-line"
+            className="ml-auto rounded-md px-1.5 py-0.75 text-fg-muted hover:bg-line"
             onClick={() => {
               setOpen(null);
               first.current?.focus();
@@ -65,12 +65,12 @@ export function FindingIndex({
                 aria-controls={controls}
                 title={file}
                 onClick={() => setOpen(expanded ? null : file)}
-                className="flex w-full items-center gap-1.5 rounded-md py-2 text-left hover:bg-line"
+                className="flex w-full items-center gap-[7px] rounded-md p-2 text-left text-fg hover:bg-line"
               >
                 <ChevronRight
                   aria-hidden
                   className={cx(
-                    "size-3 shrink-0 text-fg-muted",
+                    "ml-0.75 size-2 shrink-0 text-fg-muted",
                     expanded && "rotate-90",
                   )}
                 />
@@ -78,10 +78,10 @@ export function FindingIndex({
                   <span className="sr-only">{file}</span>
                   <span aria-hidden>{label}</span>
                 </span>
-                <span className="font-mono text-[11px] text-fg-muted">
+                <span className="font-mono text-micro text-fg-muted">
                   {rows.length}
                 </span>
-                <span className="ml-auto flex shrink-0 flex-col items-end text-[11px]">
+                <span className="ml-auto flex shrink-0 flex-col items-end text-micro">
                   {security && <span className="font-semibold">Security</span>}
                   {blocking > 0 && (
                     <span className="text-danger">{blocking} blocking</span>
@@ -114,7 +114,7 @@ export function FindingIndex({
                         setActive(f.id);
                         onFocusFinding(f);
                       }}
-                      className="flex w-full items-start gap-[9px] rounded-md py-1.5 pr-1 pl-3.5 text-left leading-[17px] text-fg-body hover:bg-line aria-current:bg-line"
+                      className="flex w-full items-start gap-[9px] rounded-md py-1.5 pr-2 pl-3.5 text-left leading-[17px] text-fg-body hover:bg-line hover:text-fg aria-current:bg-line aria-current:text-fg"
                     >
                       <span
                         aria-hidden
@@ -129,7 +129,7 @@ export function FindingIndex({
                         )}
                         {f.title}
                       </span>
-                      <span className="font-mono text-[11px] text-fg-muted">
+                      <span className="font-mono text-micro text-fg-muted">
                         L{f.line}
                       </span>
                     </button>

@@ -6,18 +6,12 @@ import { FindingCategoryTag } from "../review/FindingCategoryTag";
 import { useReviewFindings } from "./ReviewFindingsContext";
 
 const SEVERITY_TAG: Record<ReviewSeverity, string> = {
-  blocking: "border-danger text-danger",
-  warning: "border-transparent text-syn-number",
-  nitpick: "border-transparent text-syn-type",
-  praise: "border-accent text-accent",
+  blocking: "text-fg-muted",
+  warning: "text-syn-number",
+  nitpick: "text-syn-type",
+  praise: "text-fg-muted",
 };
 
-const tint: Record<ReviewSeverity, string> = {
-  blocking: "bg-danger/5",
-  warning: "bg-syn-number/5",
-  nitpick: "bg-syn-type/5",
-  praise: "bg-accent/5",
-};
 /**
  * One review finding rendered under the line it cites.
  */
@@ -29,12 +23,12 @@ export function FindingThread({ finding }: { finding: ReviewFinding }) {
     <div
       data-finding-id={finding.id}
       className={cx(
-        "px-3 py-2 font-sans wrap-anywhere",
-        tint[finding.severity],
+        "px-4 py-3.5 font-sans wrap-anywhere",
+        finding.severity === "warning" ? "bg-warning-thread" : "bg-surface",
       )}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full border border-transparent text-syn-type">
+        <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full border border-line text-fg-faint">
           <Sparkles className="size-3" aria-hidden />
         </span>
         <span className="text-meta font-medium text-fg-body">
@@ -42,9 +36,8 @@ export function FindingThread({ finding }: { finding: ReviewFinding }) {
         </span>
         <span
           className={cx(
-            "inline-flex h-4.5 shrink-0 items-center rounded-sm border px-1 font-mono text-micro",
-            SEVERITY_TAG[finding.severity] ??
-              "border-transparent text-syn-type",
+            "inline-flex h-4.5 shrink-0 items-center rounded-sm border border-line px-1 font-mono text-micro",
+            SEVERITY_TAG[finding.severity] ?? "text-fg-muted",
           )}
         >
           {finding.severity}

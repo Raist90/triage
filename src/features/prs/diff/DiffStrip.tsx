@@ -110,7 +110,7 @@ export function DiffStrip({
             title={stepPager.title}
             onClick={() => setOpen(true)}
           >
-            <span className="font-mono text-[11px] text-fg-faint tabular-nums">
+            <span className="font-mono text-micro text-fg-faint tabular-nums">
               {stepPager.index + 1}/{stepPager.count}
             </span>
             <span className="hidden max-w-36 truncate @min-[640px]:inline">
@@ -137,7 +137,7 @@ export function DiffStrip({
           className={cx("bg-raised @max-[330px]:px-1", open && "text-fg")}
         >
           Files
-          <span className="font-mono text-[11px] text-fg-faint tabular-nums">
+          <span className="font-mono text-micro text-fg-faint tabular-nums">
             {selection.visible.length}
           </span>
         </Button>

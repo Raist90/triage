@@ -18,7 +18,7 @@ export function Markdown({ children, dense = false }: MarkdownProps) {
   return (
     <div
       className={cx(
-        "wrap-break-word text-fg-body",
+        "markdown-body wrap-break-word text-fg-body",
         dense ? "text-meta leading-4.5" : "text-prose",
       )}
     >

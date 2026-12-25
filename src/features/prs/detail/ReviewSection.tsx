@@ -63,12 +63,12 @@ export function ReviewSection({
       meta={
         <>
           {githubState ? (
-            <span className="shrink-0 font-mono text-[11px] text-fg-faint">
+            <span className="shrink-0 font-mono text-micro text-fg-faint">
               {githubState}
             </span>
           ) : null}
           {provenance ? (
-            <span className="min-w-0 truncate font-mono text-[11px] text-fg-faint">
+            <span className="min-w-0 truncate font-mono text-micro text-fg-faint">
               {provenance}
             </span>
           ) : null}
@@ -76,12 +76,14 @@ export function ReviewSection({
       }
     >
       {stale && artifact ? (
-        <p className="text-meta text-fg-faint">
+        <p className="px-2 text-meta text-fg-faint">
           This review is from an older commit.
         </p>
       ) : current ? (
         <>
-          <ReviewVerdict review={current} />
+          <div className="px-2">
+            <ReviewVerdict review={current} />
+          </div>
 
           {current.findings.length > 0 ? (
             <FindingIndex
@@ -90,7 +92,7 @@ export function ReviewSection({
               onFocusFinding={onFocusFinding}
             />
           ) : (
-            <p className="text-meta text-fg-faint">
+            <p className="px-2 text-meta text-fg-faint">
               {current.unverified
                 ? "No finding could be verified against the changed code."
                 : "No issues found in the changed code."}
@@ -98,13 +100,13 @@ export function ReviewSection({
           )}
 
           {current.omitted ? (
-            <p className="mt-2 text-[11px] text-fg-faint">
+            <p className="mt-2 px-2 text-micro text-fg-faint">
               {current.omitted} duplicate finding
               {current.omitted === 1 ? "" : "s"} skipped.
             </p>
           ) : null}
           {current.unverified ? (
-            <p className="mt-1 text-[11px] text-fg-faint">
+            <p className="mt-1 px-2 text-micro text-fg-faint">
               {current.unverified} unverified finding
               {current.unverified === 1 ? "" : "s"} hidden
               {current.unverifiedBlocking
@@ -115,9 +117,11 @@ export function ReviewSection({
           ) : null}
         </>
       ) : loading ? (
-        <p className="text-meta leading-4.5 text-fg-faint">Loading review…</p>
+        <p className="px-2 text-meta leading-4.5 text-fg-faint">
+          Loading review…
+        </p>
       ) : error ? (
-        <div role="alert" className="flex flex-col gap-1">
+        <div role="alert" className="flex flex-col gap-1 px-2">
           <p className="text-meta leading-4.5 text-fg-faint">
             Can’t load this review. {error}
           </p>
@@ -126,12 +130,12 @@ export function ReviewSection({
           </Button>
         </div>
       ) : (
-        <p className="text-meta leading-4.5 text-fg-faint">
+        <p className="px-2 text-meta leading-4.5 text-fg-faint">
           No review yet. Ask your harness to run a Triage review on this PR.
         </p>
       )}
       {history.length > 0 ? (
-        <div className="mt-3 pt-3">
+        <div className="mt-3 px-2 pt-3">
           <MicroLabel className="mb-2 block">Previous reviews</MicroLabel>
           {history.map((entry) => (
             <PreviousReview key={entry.sha} artifact={entry} />
