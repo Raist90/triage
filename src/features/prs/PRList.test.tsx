@@ -907,7 +907,9 @@ describe("PRList linked targets", () => {
     renderMine();
     const row = await screen.findByRole("gridcell");
     expect(row.classList.contains("h-9.5")).toBe(true);
-    expect(row.querySelector(".row-fill.rounded-md")).not.toBeNull();
+    expect(row.querySelector(".row-fill.rounded-md")?.classList).toContain(
+      "inset-px",
+    );
     expect(within(row).getByText("#140").nextElementSibling?.textContent).toBe(
       "Failing row",
     );
@@ -934,6 +936,10 @@ describe("PRList linked targets", () => {
       .closest<HTMLElement>('[role="gridcell"]')!;
     fireEvent.click(selected);
     expect(selected.getAttribute("aria-selected")).toBe("true");
+    expect(listbox.getAttribute("aria-activedescendant")).toBe(selected.id);
+    expect(cursorRow?.querySelector(".row-fill")?.className).not.toContain(
+      "bg-line",
+    );
     expect(selected.className).not.toContain("row-selected");
     expect(selected.querySelector(".row-fill")?.className).toContain(
       "bg-accent/10",

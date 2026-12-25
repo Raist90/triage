@@ -32,7 +32,7 @@ export function DeckRow({
         <span
           aria-hidden="true"
           className={cx(
-            "row-fill rounded-md",
+            "row-fill inset-px rounded-md",
             selected
               ? "bg-accent/10"
               : cursor

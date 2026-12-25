@@ -114,7 +114,7 @@ export function PRListBody({
   const isGrid = live;
   const byKey = new Map(rows.map((pr) => [prKey(pr), pr]));
 
-  const { cursorKey, handleKeyDown } = usePRListCursor({
+  const { cursorKey, handleKeyDown, moveTo } = usePRListCursor({
     keys,
     selectedKey: selectedPR,
     scrollRef: listRef,
@@ -153,7 +153,10 @@ export function PRListBody({
         selected={selectedPR === key}
         targets={targets?.get(key)}
         showDraftLabel={grouped}
-        onClick={() => onPick(pr)}
+        onClick={() => {
+          moveTo(key);
+          onPick(pr);
+        }}
       />
     );
   }

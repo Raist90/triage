@@ -196,7 +196,6 @@
    sits at z-index 1. */
 @utility row-fill {
   position: absolute;
-  inset: 0;
   z-index: 0;
   pointer-events: none;
   transition: background-color 120ms;
