@@ -1,5 +1,6 @@
 import type {
   Config,
+  ReviewFinding,
   DiffFile,
   DiffHunk,
   DiffLine,
@@ -133,4 +134,19 @@ export function makeCommentsController(
     remove: async () => null,
     ...overrides,
   };
+}
+
+export function makeFindings(count = 12): ReviewFinding[] {
+  return Array.from({ length: count }, (_, i) => ({
+    id: "finding-" + i,
+    anchored: true,
+    category: "correctness",
+    claim: "Check the range.",
+    file: ["src/report.ts", "lib/shared/query.ts", "tests/shared/query.ts"][
+      Math.floor(i / 4)
+    ],
+    line: 24,
+    severity: [0, 1, 4].includes(i) ? "warning" : "nitpick",
+    title: "Range validation " + i,
+  }));
 }

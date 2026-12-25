@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { GitPullRequest } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { ConnectionState } from "./components/ConnectionStatus";
 import { EmptyState } from "./components/EmptyState";
 import { ErrorState } from "./components/ErrorState";
@@ -14,7 +14,7 @@ import { parsePRKey } from "./lib/pr";
 import { useWindowFullscreen } from "./lib/useWindowFullscreen";
 import { PRDetail } from "./features/prs/PRDetail";
 import { PRList } from "./features/prs/PRList";
-import { useUIStore } from "./stores/ui";
+import { reviewDock, useUIStore } from "./stores/ui";
 
 export function App() {
   const configQuery = useQuery({ queryKey: ["config"], queryFn: getConfig });
@@ -31,6 +31,16 @@ export function App() {
   const detailFullscreen = useUIStore((state) => state.detailFullscreen);
   const prSelection = detailOpen && selectedPR ? parsePRKey(selectedPR) : null;
 
+  useEffect(() => {
+    const media = window.matchMedia(reviewDock);
+    function update() {
+      const state = useUIStore.getState();
+      if (!state.detailFullscreen && !document.getElementById("review-panel"))
+        state.setReviewBarOpen(media.matches);
+    }
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   const tabs = configQuery.data?.tabs ?? [];
   const activeTab = tabs.find((tab) => tab.id === activeTabID) ?? tabs[0];
 
@@ -106,19 +116,21 @@ export function App() {
         )}
       >
         {detailFullscreen ? null : (
-          <Rail
-            tabs={tabs}
-            activeTabID={activeTab?.id}
-            onSelectTab={setActiveTab}
-            onOpenSettings={() => setSettingsOpen(true)}
-          />
+          <div className={prSelection ? "flex max-[541px]:hidden" : "flex"}>
+            <Rail
+              tabs={tabs}
+              activeTabID={activeTab?.id}
+              onSelectTab={setActiveTab}
+              onOpenSettings={() => setSettingsOpen(true)}
+            />
+          </div>
         )}
 
         <main className="flex min-w-0 flex-1">
           <section
             aria-hidden={detailFullscreen || undefined}
             className={cx(
-              "min-w-0 flex-col cockpit:w-85 cockpit:shrink-0 cockpit:border-r cockpit:border-line",
+              "min-w-0 flex-col bg-surface cockpit:w-[clamp(264px,23vw,344px)] cockpit:shrink-0 cockpit:border-r cockpit:border-line/75",
               detailFullscreen
                 ? // Hidden, not unmounted: the list keeps its cursor and scroll
                   // for when fullscreen exits.
@@ -139,11 +151,7 @@ export function App() {
             )}
           >
             {prSelection ? (
-              <PRDetail
-                repo={prSelection.repo}
-                number={prSelection.number}
-                tabID={activeTab?.id}
-              />
+              <PRDetail repo={prSelection.repo} number={prSelection.number} />
             ) : (
               <DetailPlaceholder />
             )}

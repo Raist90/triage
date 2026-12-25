@@ -12,34 +12,6 @@ import { hasFacetFilters } from "./prFilters";
 // keyboard focus lands back on the repo trigger.
 let refocusRepoTrigger = false;
 
-type PRListToolbarProps = {
-  tabLabel: string;
-  incompleteRepos?: PRListResponse["incompleteRepos"];
-  isLoading: boolean;
-  isFiltered: boolean;
-  shown: number;
-  total: number;
-  repo: string | null;
-  repos: Repo[];
-  prs: PR[];
-  filters: PRFilters;
-  searchOpen: boolean;
-  filtersOpen: boolean;
-  refreshing: boolean;
-  onSelectRepo: (repo: string | null) => void;
-  onOpenSearch: () => void;
-  onCloseSearch: () => void;
-  onFocusList: () => void;
-  onSetQuery: (query: string) => void;
-  onToggleFilters: () => void;
-  onCloseFilters: () => void;
-  onRefresh: () => void;
-  onToggleFacet: (section: PRFilterSection, value: string) => void;
-  onSetFacet: (section: PRFilterSection, values: string[]) => void;
-  onToggleDrafts: () => void;
-  onClearFilters: () => void;
-};
-
 /** The 44px list band: identity, repo scope, search, facets and refresh. */
 export function PRListToolbar({
   tabLabel,
@@ -67,7 +39,33 @@ export function PRListToolbar({
   onSetFacet,
   onToggleDrafts,
   onClearFilters,
-}: PRListToolbarProps) {
+}: {
+  tabLabel: string;
+  incompleteRepos?: PRListResponse["incompleteRepos"];
+  isLoading: boolean;
+  isFiltered: boolean;
+  shown: number;
+  total: number;
+  repo: string | null;
+  repos: Repo[];
+  prs: PR[];
+  filters: PRFilters;
+  searchOpen: boolean;
+  filtersOpen: boolean;
+  refreshing: boolean;
+  onSelectRepo: (repo: string | null) => void;
+  onOpenSearch: () => void;
+  onCloseSearch: () => void;
+  onFocusList: () => void;
+  onSetQuery: (query: string) => void;
+  onToggleFilters: () => void;
+  onCloseFilters: () => void;
+  onRefresh: () => void;
+  onToggleFacet: (section: PRFilterSection, value: string) => void;
+  onSetFacet: (section: PRFilterSection, values: string[]) => void;
+  onToggleDrafts: () => void;
+  onClearFilters: () => void;
+}) {
   const searchRef = useRef<HTMLInputElement | null>(null);
   const filterRef = useRef<HTMLDivElement | null>(null);
   const repoWrapRef = useRef<HTMLDivElement | null>(null);
@@ -162,7 +160,7 @@ export function PRListToolbar({
   const toolbar = (
     <div
       data-tauri-drag-region
-      className="relative flex h-11 shrink-0 items-center justify-between gap-2 pr-1 pl-3"
+      className="relative flex h-11.5 shrink-0 items-center justify-between gap-2 pr-1 pl-3"
     >
       {searchOpen ? (
         <label className="relative block min-w-0 flex-1">
@@ -212,7 +210,7 @@ export function PRListToolbar({
           <span className="truncate text-ui font-medium text-fg">
             {tabLabel}
           </span>
-          <span className="shrink-0 font-mono text-micro text-fg-faint tabular-nums">
+          <span className="shrink-0 font-mono text-[11px] text-fg-faint tabular-nums">
             {countLabel}
           </span>
           <div ref={repoWrapRef} className="relative min-w-0">
@@ -226,18 +224,18 @@ export function PRListToolbar({
               className={cx(
                 "inline-flex h-7 max-w-full items-center gap-1 rounded-sm px-2 font-mono text-meta transition-colors",
                 repoOpen
-                  ? "bg-surface text-fg-body"
+                  ? "bg-line text-fg-body"
                   : "text-fg-body hover:bg-surface hover:text-fg",
               )}
             >
               <span className="truncate">{repoLabel}</span>
-              <ChevronDown className="size-3.5 shrink-0" aria-hidden />
+              <ChevronDown className="size-3 shrink-0" aria-hidden />
             </button>
             {repoOpen ? (
               <div
                 role="dialog"
                 aria-label="Choose repository"
-                className="absolute top-full left-0 z-30 mt-1 w-65 surface-in rounded-md elevated p-2"
+                className="absolute top-full left-0 z-30 mt-1 w-65 max-w-[calc(100vw-160px)] surface-in rounded-md elevated p-2"
               >
                 <RepoFilter
                   repos={repos}
@@ -269,7 +267,7 @@ export function PRListToolbar({
             <IconButton
               label="Filter pull requests (f)"
               aria-pressed={filtersOpen || hasFacetFilters(filters)}
-              className="aria-pressed:bg-surface aria-pressed:text-fg"
+              className="aria-pressed:bg-line aria-pressed:text-fg"
               onClick={onToggleFilters}
             >
               <ListFilter className="size-4" aria-hidden />

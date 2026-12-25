@@ -1,15 +1,16 @@
 import { ShieldAlert } from "lucide-react";
+import type { ReviewCategory } from "../../../lib/types";
 import { cx } from "../../../lib/cx";
 
 /**
- * Quiet category tag shared by the review index and finding threads. Security
+ * Quiet category tag shared by the review history and finding threads. Security
  * uses stronger neutral text and a shield icon; no extra hue.
  */
 export function FindingCategoryTag({
   category,
   variant,
 }: {
-  category: string;
+  category: ReviewCategory;
   variant: "index" | "thread";
 }) {
   const security = category === "security";

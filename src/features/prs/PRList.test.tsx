@@ -829,7 +829,7 @@ describe("PRList linked targets", () => {
     });
     renderMine();
     const row = await screen.findByRole("gridcell");
-    expect(row.classList.contains("h-10")).toBe(true);
+    expect(row.classList.contains("h-9.5")).toBe(true);
     expect(row.querySelector(".row-fill.rounded-md")).not.toBeNull();
     expect(within(row).getByText("#140").nextElementSibling?.textContent).toBe(
       "Failing row",
@@ -849,7 +849,7 @@ describe("PRList linked targets", () => {
       .getAllByRole("gridcell")
       .find((row) => row.id === listbox.getAttribute("aria-activedescendant"));
     expect(cursorRow?.querySelector(".row-fill")?.className).toContain(
-      "bg-surface/60",
+      "bg-line",
     );
 
     const selected = screen

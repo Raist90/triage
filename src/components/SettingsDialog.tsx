@@ -21,15 +21,6 @@ import { Button, IconButton, MicroLabel } from "./ui";
 
 export type ConfigStatus = "loading" | "error" | "ready";
 
-type SettingsDialogProps = {
-  open: boolean;
-  config: Config | undefined;
-  connection: ConnectionState;
-  configStatus: ConfigStatus;
-  onRetryConfig: () => void;
-  onClose: () => void;
-};
-
 export function SettingsDialog({
   open,
   config,
@@ -37,7 +28,14 @@ export function SettingsDialog({
   configStatus,
   onRetryConfig,
   onClose,
-}: SettingsDialogProps) {
+}: {
+  open: boolean;
+  config: Config | undefined;
+  connection: ConnectionState;
+  configStatus: ConfigStatus;
+  onRetryConfig: () => void;
+  onClose: () => void;
+}) {
   const semanticDiff = useSemanticDiff();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<"cache" | "artifacts" | "worktrees" | null>(
@@ -271,7 +269,7 @@ export function SettingsDialog({
                 disabled={busy !== null}
               >
                 <RefreshCw
-                  className={`size-3.5 ${busy === "cache" ? "animate-spin" : ""}`}
+                  className={`size-4 ${busy === "cache" ? "animate-spin" : ""}`}
                   aria-hidden
                 />
                 {busy === "cache" ? "Refreshing…" : "Refresh data"}
@@ -291,7 +289,7 @@ export function SettingsDialog({
                 onClick={() => void clearStoredArtifacts()}
                 disabled={busy !== null}
               >
-                <Trash2 className="size-3.5" aria-hidden />
+                <Trash2 className="size-4" aria-hidden />
                 {busy === "artifacts" ? "Clearing…" : "Clear artifacts"}
               </Button>
               <Button
@@ -299,7 +297,7 @@ export function SettingsDialog({
                 onClick={() => void clearDisposableWorktrees()}
                 disabled={busy !== null}
               >
-                <Trash2 className="size-3.5" aria-hidden />
+                <Trash2 className="size-4" aria-hidden />
                 {busy === "worktrees" ? "Clearing…" : "Clear worktrees"}
               </Button>
             </div>

@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import {
   useCallback,
   useEffect,
@@ -16,7 +17,7 @@ import type {
 import { scrollEdgeClass, useScrollEdges } from "../../../lib/useScrollEdges";
 import { useUIStore } from "../../../stores/ui";
 import { DiffCommentsContext } from "./DiffCommentsContext";
-import { findHunkIndex, isCosmeticFile } from "./diffFile";
+import { findHunkIndex } from "./diffFile";
 import { DiffFileSection } from "./DiffFileSection";
 import { DiffFilesPopover } from "./DiffFilesPopover";
 import {
@@ -40,7 +41,28 @@ export type { DiffTarget } from "./diffSelection";
  */
 const canLazyMount = typeof IntersectionObserver !== "undefined";
 
-type DiffViewProps = {
+/**
+ * One scroll: the strip, then every file as a 36px sticky header. The old file
+ * rail is gone; its search, filters and walkthrough live in the Files popover.
+ */
+export function DiffView({
+  active = true,
+  toolbar,
+  pr,
+  files,
+  semanticAvailable,
+  walkthrough,
+  comments,
+  headSHA,
+  canComment,
+  viewerLogin,
+  focusTarget,
+  scope,
+  notice,
+  refreshing,
+}: {
+  active?: boolean;
+  toolbar?: HTMLDivElement | null;
   pr: PR;
   files: DiffFile[];
   semanticAvailable: boolean;
@@ -54,26 +76,7 @@ type DiffViewProps = {
   scope?: ReactNode;
   notice?: ReactNode;
   refreshing?: ReactNode;
-};
-
-/**
- * One scroll: the strip, then every file as a 44px sticky header. The old file
- * rail is gone; its search, filters and walkthrough live in the Files popover.
- */
-export function DiffView({
-  pr,
-  files,
-  semanticAvailable,
-  walkthrough,
-  comments,
-  headSHA,
-  canComment,
-  viewerLogin,
-  focusTarget,
-  scope,
-  notice,
-  refreshing,
-}: DiffViewProps) {
+}) {
   const [draft, setDraft] = useState<string | null>(null);
   // Bodies mounted once and kept: unmounting would lose an open comment
   // composer and force a re-measure of every section below it.
@@ -85,9 +88,7 @@ export function DiffView({
   // mounted set to this, so re-expanding after a full read mounts what is on
   // screen instead of every body the user ever scrolled past.
   const nearSections = useRef<ReadonlySet<string>>(new Set<string>());
-  // Null means "no explicit choice": cosmetic files stay hidden unless the
-  // focused finding lives in one, in which case its file must be reachable.
-  const [showCosmetic, setShowCosmetic] = useState<boolean | null>(null);
+  const [hideCosmetic, setHideCosmetic] = useState(true);
   const [filter, setFilter] = useState("");
   const [focusMode, setFocusMode] = useState(true);
   const [openFilesRequest, setOpenFilesRequest] = useState(0);
@@ -111,21 +112,26 @@ export function DiffView({
   const diffMode = useUIStore((state) => state.diffMode);
   const setDiffMode = useUIStore((state) => state.setDiffMode);
 
-  // A finding clicked in the review bar must land on its thread even when the
-  // default cosmetic filter hid the file. That default is not an explicit
-  // choice, so a focused cosmetic file reveals its kind; the EyeOff control
-  // still writes an explicit choice that wins.
+  // A jump can reveal one excluded file until the user next changes filters.
+  const [exception, setException] = useState<{
+    hiddenKinds: typeof hiddenKinds;
+    hideCosmetic: boolean;
+    hideLowPriority: boolean;
+  } | null>(null);
+  if (
+    exception &&
+    (exception.hiddenKinds !== hiddenKinds ||
+      exception.hideCosmetic !== hideCosmetic ||
+      exception.hideLowPriority !== hideLowPriority)
+  )
+    setException(null);
   const focusTargetFile = focusTarget
     ? files.find(
         (file) =>
           file.path === focusTarget.path || file.oldPath === focusTarget.path,
       )
     : undefined;
-  const focusNeedsCosmetic =
-    focusTargetFile !== undefined && isCosmeticFile(focusTargetFile);
-  const hideCosmetic =
-    showCosmetic === null ? !focusNeedsCosmetic : !showCosmetic;
-
+  const reveal = exception ? focusTargetFile : undefined;
   // Filters and the priority sort are pure but O(files); a selection render
   // must not recompute them.
   const selection = useMemo(
@@ -135,8 +141,9 @@ export function DiffView({
         hideCosmetic,
         hideLowPriority,
         sort: diffSort,
+        reveal,
       }),
-    [files, hiddenKinds, hideCosmetic, hideLowPriority, diffSort],
+    [files, hiddenKinds, hideCosmetic, hideLowPriority, diffSort, reveal],
   );
   const { kindFiltered, visible } = selection;
 
@@ -196,6 +203,7 @@ export function DiffView({
     handleScroll,
     releaseScrollLock,
   } = useDiffNavigation({
+    active,
     visible: navEntries,
     visibleSignature: navSignature,
     firstVisibleKey: navFirstKey,
@@ -231,11 +239,20 @@ export function DiffView({
     });
 
   if (
+    active &&
     focusToken !== undefined &&
     focusPath !== undefined &&
     focusToken !== appliedFocusToken
   ) {
     setAppliedFocusToken(focusToken);
+    setException({ hiddenKinds, hideCosmetic, hideLowPriority });
+    if (
+      filter &&
+      focusTargetFile &&
+      !matched.some((e) => e.file === focusTargetFile)
+    )
+      setFilter("");
+
     if (pathMode && activeStep !== undefined && !stepOwnsFocus(activeStep)) {
       const owner = walkthrough?.steps.find(stepOwnsFocus);
       if (owner) setActiveStepID(owner.id);
@@ -245,14 +262,20 @@ export function DiffView({
   // A step is a commit, so opening it always shows its files together. Focus
   // mode is a file-list policy and does not apply here; the user can still
   // collapse individual files afterwards.
+  const lastStep = useRef<PathFileEntry[] | null>(null);
   const stepID = activeStep?.id;
   useEffect(() => {
-    if (!pathMode) return;
+    if (!pathMode) {
+      lastStep.current = null;
+      return;
+    }
+    if (!active || lastStep.current === pathFiles) return;
+    lastStep.current = pathFiles;
     expandFiles(pathFiles.map((entry) => entry.key));
     if (paneRef.current) paneRef.current.scrollTop = 0;
-  }, [pathMode, stepID, pathFiles, expandFiles, paneRef]);
+  }, [active, pathMode, stepID, pathFiles, expandFiles, paneRef]);
 
-  const scrollEdges = useScrollEdges(paneRef);
+  const scrollEdges = useScrollEdges(paneRef, active);
 
   const railLayoutKey = useMemo(
     () =>
@@ -292,7 +315,7 @@ export function DiffView({
   // at once then costs a few mounts, not the whole PR.
   useEffect(() => {
     const pane = paneRef.current;
-    if (!pane || !canLazyMount) return;
+    if (!active || !pane || !canLazyMount) return;
     const observer = new IntersectionObserver(
       (entries) => {
         const near = new Set(nearSections.current);
@@ -329,7 +352,7 @@ export function DiffView({
       observer.disconnect();
       bodyObserver.current = null;
     };
-  }, [paneRef, sectionRefs]);
+  }, [active, paneRef, sectionRefs]);
 
   // Stable registration so a memoized section owns its own ref callback.
   // Must be referentially stable: a fresh closure here would invalidate every
@@ -380,80 +403,87 @@ export function DiffView({
       ? draft.slice(0, draftSeparator)
       : null;
 
+  const strip = (
+    <DiffStrip
+      scope={scope}
+      refreshing={refreshing}
+      pr={pr}
+      selection={selection}
+      openRequest={openFilesRequest}
+      stepPager={
+        pathMode && activeStep && stepIndex >= 0
+          ? {
+              index: stepIndex,
+              count: walkthrough?.steps.length ?? 0,
+              title: activeStep.title,
+              onPrevious: () => selectStepAt(stepIndex - 1),
+              onNext: () => selectStepAt(stepIndex + 1),
+            }
+          : undefined
+      }
+      renderFilesPopover={(close) => (
+        <DiffFilesPopover
+          files={files}
+          matched={matched}
+          selection={selection}
+          filter={filter}
+          filterInputRef={filterInputRef}
+          activeKey={activeKey}
+          focusMode={focusMode}
+          hasSemantic={hasSemantic}
+          showSemanticRail={showSemanticRail}
+          hasPath={hasPath}
+          pathMode={pathMode}
+          steps={walkthrough?.steps ?? []}
+          activeStepID={activeStep?.id}
+          showComments={showDiffComments}
+          stripComments={stripCodeComments}
+          hideCosmetic={hideCosmetic}
+          onFilterChange={setFilter}
+          onSelectFile={selectFile}
+          onSelectStep={setActiveStepID}
+          onToggleFocusMode={() => {
+            resetMounts();
+            setFocusMode((current) => !current);
+          }}
+          onTogglePathMode={() => {
+            resetMounts();
+            // The search string is shared, but a file query must not
+            // silently filter walkthrough steps (or vice versa).
+            setFilter("");
+            if (pathMode) {
+              setDiffMode("files");
+              return;
+            }
+            // Steps are reviewed one commit at a time, so selecting them
+            // also turns on the single-file mode and locks it.
+            setDiffMode("path");
+            setFocusMode(true);
+          }}
+          onToggleSemanticRail={toggleSemanticRail}
+          onToggleComments={toggleDiffComments}
+          onToggleStripComments={toggleStripCodeComments}
+          onToggleHideCosmetic={() => setHideCosmetic(!hideCosmetic)}
+          onClearFileKinds={clearFileKinds}
+          onClose={close}
+        />
+      )}
+    />
+  );
   return (
     <DiffCommentsContext value={commentsValue}>
       <div className="flex h-full min-h-0 flex-col">
-        <DiffStrip
-          scope={scope}
-          refreshing={refreshing}
-          pr={pr}
-          selection={selection}
-          openRequest={openFilesRequest}
-          stepPager={
-            pathMode && activeStep && stepIndex >= 0
-              ? {
-                  index: stepIndex,
-                  count: walkthrough?.steps.length ?? 0,
-                  title: activeStep.title,
-                  onPrevious: () => selectStepAt(stepIndex - 1),
-                  onNext: () => selectStepAt(stepIndex + 1),
-                }
-              : undefined
-          }
-          renderFilesPopover={(close) => (
-            <DiffFilesPopover
-              files={files}
-              matched={matched}
-              selection={selection}
-              filter={filter}
-              filterInputRef={filterInputRef}
-              activeKey={activeKey}
-              focusMode={focusMode}
-              hasSemantic={hasSemantic}
-              showSemanticRail={showSemanticRail}
-              hasPath={hasPath}
-              pathMode={pathMode}
-              steps={walkthrough?.steps ?? []}
-              activeStepID={activeStep?.id}
-              showComments={showDiffComments}
-              stripComments={stripCodeComments}
-              hideCosmetic={hideCosmetic}
-              onFilterChange={setFilter}
-              onSelectFile={selectFile}
-              onSelectStep={setActiveStepID}
-              onToggleFocusMode={() => {
-                resetMounts();
-                setFocusMode((current) => !current);
-              }}
-              onTogglePathMode={() => {
-                resetMounts();
-                // The search string is shared, but a file query must not
-                // silently filter walkthrough steps (or vice versa).
-                setFilter("");
-                if (pathMode) {
-                  setDiffMode("files");
-                  return;
-                }
-                // Steps are reviewed one commit at a time, so selecting them
-                // also turns on the single-file mode and locks it.
-                setDiffMode("path");
-                setFocusMode(true);
-              }}
-              onToggleSemanticRail={toggleSemanticRail}
-              onToggleComments={toggleDiffComments}
-              onToggleStripComments={toggleStripCodeComments}
-              onToggleHideCosmetic={() => setShowCosmetic(hideCosmetic)}
-              onClearFileKinds={clearFileKinds}
-              onClose={close}
-            />
-          )}
-        />
+        {active &&
+          (toolbar
+            ? createPortal(strip, toolbar)
+            : toolbar === undefined
+              ? strip
+              : null)}
         {notice}
-
         <div className="flex min-h-0 flex-1">
           <div
             ref={paneRef}
-            onScroll={handleScroll}
+            onScroll={active ? handleScroll : undefined}
             onWheel={releaseScrollLock}
             onTouchStart={releaseScrollLock}
             onPointerDown={releaseScrollLock}
@@ -483,7 +513,7 @@ export function DiffView({
                   All files are cosmetic-only.{" "}
                   <button
                     type="button"
-                    onClick={() => setShowCosmetic(true)}
+                    onClick={() => setHideCosmetic(false)}
                     className="text-fg-muted underline decoration-line-strong underline-offset-2 transition-colors hover:text-fg"
                   >
                     Show them
@@ -492,39 +522,42 @@ export function DiffView({
               )
             ) : null}
 
-            {paneEntries.map((entry) => {
-              const hunks = pathMode
-                ? (entry as PathFileEntry).hunks
-                : undefined;
-              return (
-                <DiffFileSection
-                  key={entry.key}
-                  file={entry.file}
-                  fileKey={entry.key}
-                  hunks={hunks}
-                  open={expanded.has(entry.key)}
-                  onToggle={toggleFile}
-                  onSectionRef={onSectionRef}
-                  draft={draftPath === entry.file.path ? draft : null}
-                  onDraftChange={setDraft}
-                  mount={
-                    !canLazyMount ||
-                    mounted.has(entry.key) ||
-                    entry.key === activeKey ||
-                    draftPath === entry.file.path
-                  }
-                  onBodySettled={onBodySettled}
-                  flash={
-                    flash !== null && flash.key === entry.key
-                      ? flash.label
-                      : null
-                  }
-                />
-              );
-            })}
+            <div className="flex flex-col gap-3 px-(--detail-inset) pt-3.5 pb-5">
+              {paneEntries.map((entry) => {
+                const hunks = pathMode
+                  ? (entry as PathFileEntry).hunks
+                  : undefined;
+                return (
+                  <DiffFileSection
+                    active={active}
+                    key={entry.key}
+                    file={entry.file}
+                    fileKey={entry.key}
+                    hunks={hunks}
+                    open={expanded.has(entry.key)}
+                    onToggle={toggleFile}
+                    onSectionRef={onSectionRef}
+                    draft={draftPath === entry.file.path ? draft : null}
+                    onDraftChange={setDraft}
+                    mount={
+                      !canLazyMount ||
+                      mounted.has(entry.key) ||
+                      entry.key === activeKey ||
+                      draftPath === entry.file.path
+                    }
+                    onBodySettled={onBodySettled}
+                    flash={
+                      flash !== null && flash.key === entry.key
+                        ? flash.label
+                        : null
+                    }
+                  />
+                );
+              })}
+            </div>
           </div>
 
-          {visibleSemantic && showSemanticRail ? (
+          {active && visibleSemantic && showSemanticRail ? (
             <SemanticRail
               paneRef={paneRef}
               files={paneEntries}

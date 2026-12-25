@@ -7,10 +7,7 @@ export function ReviewPanel() {
   if (!review.open) {
     // An approval can fail with the panel shut; the error still has to show.
     return review.error ? (
-      <div
-        role="alert"
-        className="shrink-0 border-b border-line px-4 py-2 text-meta text-danger"
-      >
+      <div role="alert" className="shrink-0 px-3.5 py-2 text-meta text-danger">
         {review.error}
       </div>
     ) : null;
@@ -22,7 +19,7 @@ export function ReviewPanel() {
     <section
       id="review-panel"
       aria-label="Write a review"
-      className="shrink-0 border-b border-line px-4 py-3"
+      className="shrink-0 px-3.5 py-3"
     >
       <label htmlFor="review-comment" className="sr-only">
         Review comment
@@ -37,7 +34,7 @@ export function ReviewPanel() {
         className="w-full resize-y rounded-sm border border-line bg-surface p-2 text-prose text-fg placeholder:text-fg-faint"
       />
 
-      <div className="mt-2 flex items-center gap-2">
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button
           variant="primary"
           onClick={() => review.submit("REQUEST_CHANGES")}

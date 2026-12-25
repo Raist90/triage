@@ -17,7 +17,27 @@ const STATUS_LABEL: Record<DiffFile["status"], string> = {
   renamed: "Renamed",
 };
 
-type DiffFileSectionProps = {
+/**
+ * Memoized so a selection, jump or draft change with every file expanded only
+ * re-renders the sections whose own props changed. Every prop here must stay
+ * referentially stable; the parent passes shared handlers, never closures.
+ * The review surface comes from context and is fixed for the diff's lifetime.
+ */
+export const DiffFileSection = memo(function DiffFileSection({
+  file,
+  fileKey,
+  hunks,
+  open,
+  onToggle,
+  onSectionRef,
+  draft,
+  onDraftChange,
+  flash,
+  mount,
+  active = true,
+  onBodySettled,
+}: {
+  active?: boolean;
   file: DiffFile;
   fileKey: string;
   /** Hunk indices a path step owns; undefined renders the whole file. */
@@ -36,27 +56,7 @@ type DiffFileSectionProps = {
   mount: boolean;
   /** Reports how a lazily mounted body differs from its placeholder height. */
   onBodySettled: (fileKey: string, delta: number) => void;
-};
-
-/**
- * Memoized so a selection, jump or draft change with every file expanded only
- * re-renders the sections whose own props changed. Every prop here must stay
- * referentially stable; the parent passes shared handlers, never closures.
- * The review surface comes from context and is fixed for the diff's lifetime.
- */
-export const DiffFileSection = memo(function DiffFileSection({
-  file,
-  fileKey,
-  hunks,
-  open,
-  onToggle,
-  onSectionRef,
-  draft,
-  onDraftChange,
-  flash,
-  mount,
-  onBodySettled,
-}: DiffFileSectionProps) {
+}) {
   const { comments } = useDiffCommentsContext();
   const bodyRef = useRef<HTMLDivElement | null>(null);
   // Height the placeholder occupied before the body mounted. Zero once the
@@ -72,11 +72,12 @@ export const DiffFileSection = memo(function DiffFileSection({
   // different height than its placeholder: the parent owns the pane's scroll.
   useLayoutEffect(() => {
     const previous = placeholderHeight.current;
-    if (!open || !mount || previous === 0 || !bodyRef.current) return;
+    if (!active || !open || !mount || previous === 0 || !bodyRef.current)
+      return;
     placeholderHeight.current = 0;
     const delta = bodyRef.current.offsetHeight - previous;
     if (delta !== 0) onBodySettled(fileKey, delta);
-  }, [open, mount, fileKey, onBodySettled]);
+  }, [active, open, mount, fileKey, onBodySettled]);
   const { dir, name } = splitPath(file.path);
   const signals = reviewSignals(file);
   const fileCommentCount = comments.comments.filter(
@@ -104,18 +105,18 @@ export const DiffFileSection = memo(function DiffFileSection({
     <section
       data-diff-file={fileKey}
       ref={sectionRef}
-      className={open ? "border-b border-line last:border-b-0" : undefined}
+      className="min-w-0 rounded-[11px] border border-line/75 bg-canvas"
     >
       <button
         type="button"
         onClick={toggle}
         aria-expanded={open}
-        className="sticky top-0 z-10 flex h-11 w-full items-center gap-2 border-b border-line bg-surface px-3 text-left transition-colors hover:bg-raised"
+        className="sticky top-0 z-10 flex h-9 w-full items-center gap-2 rounded-[10px] bg-raised px-3 text-left transition-colors hover:bg-line aria-expanded:rounded-b-none"
       >
         {open ? (
-          <ChevronDown className="size-4 shrink-0 text-fg-faint" aria-hidden />
+          <ChevronDown className="size-3 shrink-0 text-fg-faint" aria-hidden />
         ) : (
-          <ChevronRight className="size-4 shrink-0 text-fg-faint" aria-hidden />
+          <ChevronRight className="size-3 shrink-0 text-fg-faint" aria-hidden />
         )}
         <span className="flex min-w-0 flex-1 items-baseline truncate font-mono text-meta">
           <span className="truncate text-fg-faint">{dir}</span>
@@ -137,7 +138,7 @@ export const DiffFileSection = memo(function DiffFileSection({
       </button>
 
       {open ? (
-        <div ref={bodyRef}>
+        <div ref={bodyRef} className="overflow-clip rounded-b-[10px]">
           {mount ? (
             <FilePatch
               file={file}

@@ -126,8 +126,7 @@ export function PRList({
   const pickPR = useCallback(
     (pr: PR) => {
       selectPR(prKey(pr));
-      // A row click opens the document with Context collapsed. Clearing any open
-      // Context from the same PR is the remount's job.
+      // A row click opens Overview even when the same PR is selected.
       setDetailIntent({ prKey: prKey(pr), token: Date.now() });
       // The list row carries the fresh head; a cached detail from an older
       // commit is re-read instead of being shown as current.

@@ -14,37 +14,6 @@ import {
 } from "./diffFile";
 import type { DiffFileEntry, DiffSelection } from "./diffSelection";
 
-type DiffFilesPopoverProps = {
-  files: DiffFile[];
-  /** Files after the kind, cosmetic and priority filters plus the search. */
-  matched: DiffFileEntry[];
-  selection: DiffSelection;
-  filter: string;
-  filterInputRef: RefObject<HTMLInputElement | null>;
-  activeKey: string | null;
-  focusMode: boolean;
-  hasSemantic: boolean;
-  showSemanticRail: boolean;
-  hasPath: boolean;
-  pathMode: boolean;
-  steps: WalkthroughStep[];
-  activeStepID?: string;
-  showComments: boolean;
-  stripComments: boolean;
-  hideCosmetic: boolean;
-  onFilterChange: (value: string) => void;
-  onSelectFile: (key: string) => void;
-  onSelectStep: (id: string) => void;
-  onToggleFocusMode: () => void;
-  onTogglePathMode: () => void;
-  onToggleSemanticRail: () => void;
-  onToggleComments: () => void;
-  onToggleStripComments: () => void;
-  onToggleHideCosmetic: () => void;
-  onClearFileKinds: () => void;
-  onClose: () => void;
-};
-
 /**
  * The diff's only secondary surface: every view control, search, file-kind and
  * focus filters, the review order, walkthrough steps and the file list.
@@ -77,7 +46,36 @@ export function DiffFilesPopover({
   onToggleHideCosmetic,
   onClearFileKinds,
   onClose,
-}: DiffFilesPopoverProps) {
+}: {
+  files: DiffFile[];
+  /** Files after the kind, cosmetic and priority filters plus the search. */
+  matched: DiffFileEntry[];
+  selection: DiffSelection;
+  filter: string;
+  filterInputRef: RefObject<HTMLInputElement | null>;
+  activeKey: string | null;
+  focusMode: boolean;
+  hasSemantic: boolean;
+  showSemanticRail: boolean;
+  hasPath: boolean;
+  pathMode: boolean;
+  steps: WalkthroughStep[];
+  activeStepID?: string;
+  showComments: boolean;
+  stripComments: boolean;
+  hideCosmetic: boolean;
+  onFilterChange: (value: string) => void;
+  onSelectFile: (key: string) => void;
+  onSelectStep: (id: string) => void;
+  onToggleFocusMode: () => void;
+  onTogglePathMode: () => void;
+  onToggleSemanticRail: () => void;
+  onToggleComments: () => void;
+  onToggleStripComments: () => void;
+  onToggleHideCosmetic: () => void;
+  onClearFileKinds: () => void;
+  onClose: () => void;
+}) {
   const hiddenKinds = useUIStore((state) => state.hiddenFileKinds);
   const toggleFileKind = useUIStore((state) => state.toggleFileKind);
   const sort = useUIStore((state) => state.diffSort);
@@ -114,7 +112,7 @@ export function DiffFilesPopover({
       aria-label="Diff options and files"
       style={{ maxHeight: placement.maxHeight }}
       className={cx(
-        "absolute right-0 z-30 flex w-80 surface-in flex-col rounded-md elevated",
+        "absolute right-0 z-30 flex w-80 max-w-[calc(100cqw-24px)] surface-in flex-col rounded-md elevated",
         placement.side === "up" ? "bottom-full mb-1" : "top-full mt-1",
       )}
     >
@@ -153,7 +151,7 @@ export function DiffFilesPopover({
           className="h-7 min-w-0 flex-1 rounded-sm border border-line bg-surface px-2 text-meta text-fg placeholder:text-fg-faint focus:border-line-strong focus:outline-none"
         />
         <IconButton label="Close files" onClick={onClose}>
-          <X className="size-3.5" aria-hidden />
+          <X className="size-4" aria-hidden />
         </IconButton>
       </div>
 
@@ -415,7 +413,7 @@ export function DiffFilesPopover({
         )}
       </div>
 
-      <div className="shrink-0 border-t border-line p-2 font-mono text-micro text-fg-faint tabular-nums">
+      <div className="h-9 shrink-0 border-t border-line p-2 font-mono text-micro text-fg-faint tabular-nums">
         {footer}
       </div>
     </div>

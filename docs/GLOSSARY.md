@@ -15,10 +15,12 @@ skill.
   keeps its tab-specific bucket order, severity and recency. My PRs orders
   open PRs by the owner’s next action, including a first pass and changes
   since review.
-- **PR detail**: the one-screen view with detail bar, Context row, diff strip,
-  diff and review bar.
-- **Context**: stored context entries, or the PR body when none exist, shown in
-  the Context row.
+- **PR detail**: an open PR has a header, Overview and Diff tabs, and a
+  Review bar with a file-grouped finding index and Conversation.
+- **Overview**: the initial tab with the PR title, Description and Explain.
+- **Context**: stored entries shown in Description in source order. Description
+  falls back to the PR body when no entries exist.
+- **Diff**: the tab for changed files, inline findings and comment threads.
 - **Linked PRs**: open PRs in My PRs linked when one PR’s base repository and
   branch match another PR’s head repository and branch. When a PR targets another visible row, its list row shows
   `→ #<number>` for a target in the same repository or `→ owner/repo#<number>`
@@ -32,11 +34,11 @@ skill.
 
 - **Review checkpoint**: the exact PR revision the Viewer marked reviewed in
   Triage. It is local to the Viewer and PR. **Since last review** compares the
-  checkpoint with the current head when the comparison is complete. **Mark unreviewed** removes the checkpoint for the current revision.
+  checkpoint with the current head when the comparison is complete. PR detail reads existing checkpoints and offers no checkpoint writes.
 
 - **Review**: the harness-driven check of the PR head in a disposable
   worktree, producing findings and a verdict.
-- **Explain**: the harness-written explanation shown in the review bar.
+- **Explain**: the harness-written explanation shown in Overview.
 - **Artifact**: a stored Explain or Review output for a specific SHA. An
   artifact whose SHA is not the PR head is **stale** and served for reference
   only. **Previous reviews** shows stored verdict summaries and findings from

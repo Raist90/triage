@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useLayoutEffect,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { findHunkIndex } from "./diffFile";
 import type { DiffFileEntry, DiffTarget } from "./diffSelection";
 import {
@@ -27,6 +33,7 @@ type Flash = {
 };
 
 type UseDiffNavigationOptions = {
+  active?: boolean;
   visible: DiffFileEntry[];
   visibleSignature: string;
   firstVisibleKey: string | null;
@@ -54,6 +61,7 @@ type UseDiffNavigationOptions = {
  * hook exists to avoid.
  */
 export function useDiffNavigation({
+  active = true,
   visible,
   visibleSignature,
   firstVisibleKey,
@@ -134,16 +142,25 @@ export function useDiffNavigation({
     );
   }, [visibleSignature]);
 
-  // A finding clicked in the Review tab opens its file and hunk here. The token
-  // changes on every click, so two findings in the same file both jump. A file
-  // hidden by a user filter is left alone rather than silently un-filtered.
+  // Keep the last visible offset. New jumps run after layout and take priority.
+  const offset = useRef(0);
+  useLayoutEffect(() => {
+    if (active && paneRef.current) paneRef.current.scrollTop = offset.current;
+  }, [active]);
+  const appliedToken = useRef<number | null>(null);
   const focusPath = focusTarget?.path;
   const focusLine = focusTarget?.line;
   const focusFindingID = focusTarget?.findingID;
   const focusCommentID = focusTarget?.commentID;
   const focusToken = focusTarget?.token;
   useEffect(() => {
-    if (focusToken === undefined || focusPath === undefined) return;
+    if (
+      !active ||
+      appliedToken.current === focusToken ||
+      focusToken === undefined ||
+      focusPath === undefined
+    )
+      return;
     const entries = visibleRef.current;
     if (entries.length === 0) return;
     const entry = entries.find(
@@ -151,6 +168,7 @@ export function useDiffNavigation({
     );
     if (!entry) return;
 
+    appliedToken.current = focusToken;
     const key = entry.key;
     const hunkIndex = findHunkIndex(entry.file, focusLine);
     programmaticScroll.current = true;
@@ -173,6 +191,7 @@ export function useDiffNavigation({
       token: (current?.token ?? 0) + 1,
     }));
   }, [
+    active,
     focusToken,
     focusPath,
     focusLine,
@@ -181,11 +200,13 @@ export function useDiffNavigation({
     visibleSignature,
   ]);
 
+  const completedJump = useRef<Jump | null>(null);
   // Run the jump after the expanded-state commit, never before it: collapsing
   // the previously open file changes the height of every section above, so a
   // synchronous scrollIntoView would land on the wrong file.
   useEffect(() => {
-    if (!jump) return;
+    if (!active || !jump || completedJump.current === jump) return;
+    completedJump.current = jump;
     const pane = paneRef.current;
     // A comment clicked in the conversation targets the rendered thread
     // itself, so the row the user clicked is centred.
@@ -223,7 +244,7 @@ export function useDiffNavigation({
     }
     if (!element) return;
     element.scrollIntoView({ block: "start" });
-  }, [jump]);
+  }, [active, jump]);
 
   useEffect(() => {
     if (!flash) return;
@@ -235,13 +256,15 @@ export function useDiffNavigation({
     return () => {
       if (scrollFrame.current !== null) {
         cancelAnimationFrame(scrollFrame.current);
+        scrollFrame.current = null;
       }
     };
-  }, []);
+  }, [active]);
 
   // Keyboard navigation lives on the window because focus can sit on the tab
   // strip or the file sidebar when the diff opens.
   useEffect(() => {
+    if (!active) return;
     function handleKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -296,7 +319,7 @@ export function useDiffNavigation({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [openFilter]);
+  }, [active, openFilter]);
 
   // Stable so a memoized file section never re-renders because the parent
   // render handed it a fresh closure. They read mutable state through refs.
@@ -368,6 +391,7 @@ export function useDiffNavigation({
   }, []);
 
   const handleScroll = useCallback(() => {
+    offset.current = paneRef.current?.scrollTop ?? 0;
     if (scrollFrame.current !== null) return;
     scrollFrame.current = requestAnimationFrame(() => {
       scrollFrame.current = null;

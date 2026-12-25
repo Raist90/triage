@@ -33,7 +33,6 @@ export type {
   Response as PRDiffResponse,
   Review as ReviewDocument,
   ReviewDelta,
-  Revision,
   SemanticChange,
   Span as DiffSpan,
   TabConfig as Tab,
@@ -67,7 +66,7 @@ export type ReviewSeverity = Finding["severity"];
 /** Review actions accepted by the server. */
 export type ReviewEvent = "APPROVE" | "REQUEST_CHANGES" | "COMMENT";
 
-/** Page order for severity groups and verdict counts. */
+/** Finding index priority within a security tier. */
 export const REVIEW_SEVERITY_ORDER: ReviewSeverity[] = [
   "blocking",
   "warning",
@@ -76,13 +75,3 @@ export const REVIEW_SEVERITY_ORDER: ReviewSeverity[] = [
 ];
 
 export type ReviewCategory = Finding["category"];
-
-/** Display and schema order for category tags, counts and security grouping. */
-export const REVIEW_CATEGORY_ORDER: ReviewCategory[] = [
-  "security",
-  "correctness",
-  "design",
-  "architecture",
-  "conventions",
-  "tests",
-];

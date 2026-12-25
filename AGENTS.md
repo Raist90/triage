@@ -139,9 +139,9 @@ In:
 - GitHub auth via `.env`, identity via `viewer`
 - Sidebar repo selection; tabs My PRs / Review requested / All open
 - PR list with title, author, repo, branch, checks/status, review state
-- PR detail: one screen — detail bar, collapsed Context row, diff strip, one
-  scrolling diff, and a fixed 300px review bar (review state and finding index,
-  conversation, explanation). No places or briefing.
+- PR detail with a shared toolbar, Overview (Description and Explain), Diff
+  and a responsive Review bar (verdict, file-grouped findings, Conversation
+  and draft action). Merged and closed PRs show a receipt.
 - Inline review findings: each finding renders as a thread on the diff line it
   cites; the bar keeps the index. Findings publish only as one
   pending review on GitHub that the user submits.

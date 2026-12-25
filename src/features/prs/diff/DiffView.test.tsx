@@ -140,7 +140,7 @@ function openFiles() {
 describe("DiffView", () => {
   test("the strip owns the PR facts", () => {
     renderDiff();
-    expect(screen.getByText("2 files")).toBeDefined();
+    expect(screen.queryByText("2 files")).toBeNull();
     expect(screen.getByText("+12")).toBeDefined();
     expect(screen.getByText("−4")).toBeDefined();
     expect(screen.getByText("3 commits")).toBeDefined();
@@ -1148,7 +1148,7 @@ describe("DiffView", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Close files" }));
 
-    const pane = screen.getByText("a added").closest("section")!
+    const pane = screen.getByText("a added").closest("section")!.parentElement!
       .parentElement as HTMLElement;
     mockPaneGeometry(pane, [400, 300, 200, 60, 40], {
       scrollTop: 500,
@@ -1167,4 +1167,63 @@ describe("DiffView", () => {
       ).toBe("location"),
     );
   });
+});
+
+test("hidden diff suspends shortcuts and only consumes fresh jump tokens when visible", () => {
+  const files = [fileA(), fileB()];
+  const view = (active: boolean, token: number) => (
+    <DiffView
+      active={active}
+      pr={makePR()}
+      files={files}
+      semanticAvailable={false}
+      comments={makeCommentsController()}
+      headSHA={headSHA}
+      canComment
+      focusTarget={{ path: "src/b.ts", token }}
+    />
+  );
+  const original = Element.prototype.scrollIntoView;
+  const scroll = mock(() => {});
+  Element.prototype.scrollIntoView = scroll;
+  try {
+    const { rerender } = render(view(false, 1));
+    expect(fireEvent.keyDown(window, { key: "j" })).toBe(true);
+    expect(fireEvent.keyDown(window, { key: "/" })).toBe(true);
+    expect(scroll).not.toHaveBeenCalled();
+    rerender(view(true, 1));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    openFiles();
+    rerender(view(false, 1));
+    rerender(view(true, 1));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(scroll).toHaveBeenCalledTimes(1);
+    rerender(view(true, 2));
+    expect(scroll).toHaveBeenCalledTimes(2);
+  } finally {
+    Element.prototype.scrollIntoView = original;
+  }
+});
+
+test("a jump reveals only its filtered target and keeps the original filter preference", () => {
+  useUIStore.setState({ hiddenFileKinds: ["test"] });
+  const files: DiffFile[] = [
+    fileA(),
+    { ...fileB(), path: "src/b.test.ts", kinds: ["test"] },
+    { ...fileB(), path: "src/c.test.ts", kinds: ["test"] },
+  ];
+  render(
+    <DiffView
+      pr={makePR()}
+      files={files}
+      semanticAvailable={false}
+      comments={makeCommentsController()}
+      headSHA={headSHA}
+      canComment
+      focusTarget={{ path: "src/b.test.ts", token: 1 }}
+    />,
+  );
+  expect(screen.getByText("beta added")).toBeDefined();
+  expect(screen.queryByText("c.test.ts")).toBeNull();
+  expect(useUIStore.getState().hiddenFileKinds).toEqual(["test"]);
 });

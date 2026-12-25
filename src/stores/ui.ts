@@ -21,12 +21,12 @@ export type DiffSort = "priority" | "path";
 type DiffMode = "files" | "path";
 
 /**
- * A row click that must open the document with Context collapsed. The token
+ * A row click that must open Overview. The token
  * re-applies on the same PR.
  */
 type DetailIntent = {
   prKey: string;
-  /** Re-triggers the same collapse for two actions on one PR. */
+  /** Re-triggers the same intent for two actions on one PR. */
   token: number;
 };
 
@@ -61,6 +61,7 @@ type UIState = {
   detailOpen: boolean;
   /** Whether the detail pane hides the rail and list. */
   detailFullscreen: boolean;
+  barBeforeFullscreen: boolean;
   /** Diff file categories the user chose to exclude, session-wide. */
   hiddenFileKinds: DiffFileKind[];
   /** Priority keeps the highest-focus file first; path restores patch order. */
@@ -75,11 +76,11 @@ type UIState = {
   showDiffComments: boolean;
   /** Whether whole-line code comments render in the diff. Display only. */
   stripCodeComments: boolean;
-  /** Whether the 300px review bar is open; starts open at the wide dock. */
+  /** Whether the review bar is open; starts open at the wide dock. */
   reviewBarOpen: boolean;
   /** PR list facets and search, session-wide. */
   prFilters: PRFilters;
-  /** Row actions that must open the document with Context collapsed. */
+  /** Row actions that must open Overview. */
   detailIntent: DetailIntent | null;
   selectRepo: (repo: string | null) => void;
   setActiveTab: (tabID: PRTabID) => void;
@@ -112,10 +113,11 @@ function toggle<T>(values: T[], value: T): T[] {
     : [...values, value];
 }
 
+export const reviewDock = "(min-width: 1100px)";
 function initialReviewBarOpen(): boolean {
   if (typeof window === "undefined") return false;
   if (typeof window.matchMedia !== "function") return false;
-  return window.matchMedia("(min-width: 1400px)").matches;
+  return window.matchMedia(reviewDock).matches;
 }
 
 export const useUIStore = create<UIState>((set) => ({
@@ -124,6 +126,7 @@ export const useUIStore = create<UIState>((set) => ({
   selectedPR: null,
   detailOpen: false,
   detailFullscreen: false,
+  barBeforeFullscreen: false,
   hiddenFileKinds: [],
   diffSort: "priority",
   diffMode: "files",
@@ -165,9 +168,20 @@ export const useUIStore = create<UIState>((set) => ({
   setDetailIntent: (intent) => set({ detailIntent: intent }),
   clearDetailIntent: () => set({ detailIntent: null }),
   closeDetail: () =>
-    set({ detailOpen: false, detailFullscreen: false, detailIntent: null }),
+    set((state) => ({
+      detailOpen: false,
+      detailFullscreen: false,
+      detailIntent: null,
+      reviewBarOpen: state.detailFullscreen
+        ? state.barBeforeFullscreen
+        : state.reviewBarOpen,
+    })),
   toggleDetailFullscreen: () =>
-    set((state) => ({ detailFullscreen: !state.detailFullscreen })),
+    set((state) => ({
+      detailFullscreen: !state.detailFullscreen,
+      reviewBarOpen: state.detailFullscreen ? state.barBeforeFullscreen : false,
+      barBeforeFullscreen: state.reviewBarOpen,
+    })),
   toggleFileKind: (kind) =>
     set((state) => ({
       hiddenFileKinds: state.hiddenFileKinds.includes(kind)

@@ -71,7 +71,7 @@ export const HunkRows = memo(function HunkRows({
     <>
       <div
         data-diff-hunk={hunkKey}
-        className={`${ROW_GRID} scroll-mt-11 bg-surface ${
+        className={`${ROW_GRID} scroll-mt-9 bg-surface ${
           flash ? "outline -outline-offset-1 outline-accent/50" : ""
         }`}
       >

@@ -7,19 +7,17 @@ import { useReviewFindings } from "./ReviewFindingsContext";
 
 const SEVERITY_TAG: Record<ReviewSeverity, string> = {
   blocking: "border-danger text-danger",
-  warning: "border-line text-fg-muted",
-  nitpick: "border-line text-fg-faint",
+  warning: "border-transparent text-syn-number",
+  nitpick: "border-transparent text-syn-type",
   praise: "border-accent text-accent",
 };
 
-/** The 2px rail is the only severity signal a scrolled thread needs. */
-const SEVERITY_RAIL: Record<ReviewSeverity, string> = {
-  blocking: "border-l-danger",
-  warning: "border-l-fg-muted",
-  nitpick: "border-l-line-strong",
-  praise: "border-l-accent",
+const tint: Record<ReviewSeverity, string> = {
+  blocking: "bg-danger/5",
+  warning: "bg-syn-number/5",
+  nitpick: "bg-syn-type/5",
+  praise: "bg-accent/5",
 };
-
 /**
  * One review finding rendered under the line it cites.
  */
@@ -31,12 +29,12 @@ export function FindingThread({ finding }: { finding: ReviewFinding }) {
     <div
       data-finding-id={finding.id}
       className={cx(
-        "border-l-2 px-3 py-2",
-        SEVERITY_RAIL[finding.severity] ?? "border-l-line-strong",
+        "px-3 py-2 font-sans wrap-anywhere",
+        tint[finding.severity],
       )}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full border border-line text-fg-faint">
+        <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full border border-transparent text-syn-type">
           <Sparkles className="size-3" aria-hidden />
         </span>
         <span className="text-meta font-medium text-fg-body">
@@ -45,7 +43,8 @@ export function FindingThread({ finding }: { finding: ReviewFinding }) {
         <span
           className={cx(
             "inline-flex h-4.5 shrink-0 items-center rounded-sm border px-1 font-mono text-micro",
-            SEVERITY_TAG[finding.severity] ?? "border-line text-fg-faint",
+            SEVERITY_TAG[finding.severity] ??
+              "border-transparent text-syn-type",
           )}
         >
           {finding.severity}

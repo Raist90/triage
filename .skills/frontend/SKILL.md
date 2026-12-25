@@ -14,9 +14,9 @@ Dark, quiet cockpit. Dense, aligned, low-chrome. The PR list and the PR detail
 stay side by side; reviewing is the only flow that matters.
 
 - **Type: Geist Sans + Geist Mono** (`src/index.css`, bundled woff2, OFL). Use the
-  six-size scale only: `text-micro` 10, `text-meta` 12, `text-ui` 13,
+  shared scale: `text-micro` 10, `text-meta` 12, `text-ui` 13,
   `text-prose` 14, `text-lead` 16, `text-title` 20, plus `text-code` 12/20 for
-  code. Weights are 400 and 500 only.
+  code. Use 400 and 500 outside the cockpit.
   `text-sm`/`text-xs`/`text-2xs` are gone.
   `text-micro` is for labels and state tags only: 0.08em tracking for labels,
   0.06em for tags. Actions and values use `text-meta`, except dense metadata
@@ -28,10 +28,10 @@ stay side by side; reviewing is the only flow that matters.
 - **Color roles, not shades.** Use `canvas`, `surface`, `raised`, `line`,
   `line-strong`, `fg`, `fg-body`, `fg-muted`, `fg-faint` from `@theme`. Never
   hardcode `zinc-*` in components, never use opacity variants on text.
-- **Accent: one green** (`accent`) for active rail, selection rails, dots,
+- **Accent: one green** (`accent`) for active rail, selected PR numbers and tabs, dots,
   primary action, focus. **Danger red** is semantic only: failing checks and
   deletions. No other hues in chrome. Status color marks exceptions and
-  decisions, not defaults: passing checks and pending states stay neutral,
+  decisions, not defaults: passing checks use a 6px accent dot in detail and pending states stay neutral,
   accent is an approval or the next action, danger is a failure.
 - **Flat surfaces, no gradients.** There are no lighting utilities: no glow,
   wash, seam, dot grid, shimmer or lit fill. Use solid color roles and 1px
@@ -41,10 +41,11 @@ stay side by side; reviewing is the only flow that matters.
   fill with normal foreground text. Cursor and hover
   rows are `surface/60`. Loading skeletons are flat `surface` bars; the
   connected dot is static. Keep only `surface-in`, `fade-*` and `row-fill`.
-- **Spacing: 4 / 8 / 12 / 16 / 24 / 32 only.** No `py-1.5`, `py-2.5`, `gap-3.5`,
-  `px-5`. Chrome heights: one 44 top band (rail, list toolbar, detail bar),
-  40 diff strip, 36 Context row, 28 controls, 24 chips, 40 list row. Widths: 48
-  rail, 340 PR list, 300 review bar (at `wide`).
+- **Cockpit scale.** Use 11px mono metadata, 12px rows, 13px UI and review
+  summary, 14px/22px reading text and a 22px/28px PR title. Use 500 for
+  controls and 600 for the title, emphasis and primary action. Top bands are
+  46px, section headings 40px, queue rows 38px, controls 28px and chips 24px.
+  Use 16px actions, 14px field glyphs and 12px disclosure chevrons.
 - **Radii:** `rounded-sm` controls (4px), `rounded-md` dialog (6px). Both are
   declared in px in `@theme` so ESLint maps a `rounded-[4px]` back to the token.
   One focus ring (`accent` at 45%) from
@@ -53,16 +54,15 @@ stay side by side; reviewing is the only flow that matters.
   (icon + tooltip, fallback icon for unknown IDs) and Settings at the bottom.
   There is no sidebar column; repo scope lives in the list toolbar as a flat
   `elevated` picker with search and roving options. Then the PR list and detail.
-  Detail is a sibling pane, never a route. Below `cockpit` (1180px) the detail
-  covers the list. The list stays mounted so cursor and scroll survive.
-  Pane boundaries are solid 1px `line` borders. Row-like hovers use `surface/60`;
-  controls fill with `surface`.
-- **Fullscreen:** toggled only by the icon button in the 44px detail bar, no key
-  binding. It hides the rail and PR list; the list is hidden, not
-  unmounted, so leaving fullscreen restores its cursor and scroll. The review
-  bar keeps its normal rules and the main pane gets the full width.
-- **No card soup.** Prose, comments and metadata use one surface plus 1px
-  `border-line` rules. Only the diff and dialogs get a box.
+  The rail is 48px and the queue clamps 23vw to 264–344px. Below 801px
+  show either the queue or detail. Through 540px hide the rail in detail and
+  use a 36px rail in the queue. Keep the queue mounted through fullscreen.
+  Fullscreen hides both side panels and restores their visibility on exit.
+- **Edges.** Use canvas behind the header and toolbar. Navigation and reading
+  panels use surface, the Review bar and file headers use raised. Use 1px
+  line/75 between queue and detail and around description articles, Explain,
+  diff files (11px radii) and the Review bar (12px). Use spacing within the
+  bar. Selection uses accent/10, pressed utilities and cursor use neutral fills.
 - **PR rows:** single-line rows show the PR number, title, optional linked
   target and timestamp. Ready and Drafts use the same label and count. The
   deck keeps its priority order within each section. The toolbar shows the
@@ -71,17 +71,18 @@ stay side by side; reviewing is the only flow that matters.
 - **States:** one `StateView` renders every empty, error and placeholder pane:
   icon, 16px title, 13px description, optional mono footnote, action and key
   hints. Panes never hand-roll their own empty markup.
-- **Review:** the verdict is the headline (`text-lead`, accent or danger),
-  followed by a proportional severity strip. The bar lists one index row per
-  finding (`path:line`, 2px severity rail, title); clicking it jumps to the
-  diff. Every finding renders as a thread under its diff line with the same
-  2px rail. Once published, that line shows the GitHub comment instead — the
-  author's avatar, the comment body, and a `Pending` tag while the review is
+- **Review.** Follow the server verdict and summary with one file-grouped
+  index for every nonempty current review. Prioritize security, severity and
+  source order. Keep one file open at most and preserve deliberate collapse
+  until the artifact changes. Use 6px dots and quiet inline tints. Blocking
+  uses danger, warning syn-number, nitpick syn-type and praise accent. Include
+  severity and category in row labels and inline text. A published finding
+  jumps to the GitHub comment, with a Pending tag while the review is
   still a draft — and the finding thread is suppressed. Comment threads and
   findings share one frame (`DiffThread`): pinned to the patch scrollport
   (`100cqw`, sticky left) so a long code line never forces a sideways scroll to
-  read them, with bodies at the same 12px measure and a 2px rail (accent while
-  pending). Conversation review entries jump to their thread; issue comments
+  read them. Bodies use 12px text with a pending comment indicator.
+  Conversation review entries jump to their thread. Issue comments
   have no diff anchor. A review comment anchors by `path`/`side`/`line`, never
   by the commit it was written at: after a rebase or push the head SHA moves but
   GitHub still resolves the line, and only a null line (`outdated`) takes a
@@ -90,35 +91,25 @@ stay side by side; reviewing is the only flow that matters.
   the comment was written on (`anchorText`, from its `diff_hunk`) with the line
   at head and marks it `Outdated` (the old line is not rendered); without an
   anchor text, a comment written on a different commit than the head is marked
-  the same way. One control under
-  the index publishes the
+  the same way. One control after both disclosures publishes all eligible
   findings as a single draft review on GitHub (praise excluded, nothing public
   until the review is submitted); an existing draft is only replaced when the
   user asks, never silently. Previous reviews are expandable in the review bar
   by commit SHA. Their findings are read-only and have no navigation into the
   current diff.
-- **PR detail:** open PRs are one screen, not places or tabs. 44px detail bar
-  (icon-only back, mono `repo#number`, mono `branch → baseBranch`, owner review
-  checkpoint, labeled `Review` toggle, fullscreen, and one overflow menu that
-  holds Open on GitHub plus Manage actions) → a collapsed 36px Context row
-  (stored entries or PR body fallback, expands in place) → the 40px diff strip
-  → one scrolling diff. A fixed 300px review bar holds the review section,
-  verdict, counts and finding index, then conversation and explanation. Section
-  headers use one `MicroLabel`; GitHub review state appears only when it
-  differs from the verdict. Harnesses drive reviews and explanations; the bar
-  shows read-only artifacts (via MCP, optional signature, time) and one-line
-  empty states, with no run, cancel or model controls. At `wide` (1400px) the
-  bar starts open as a dock; below it starts closed and opens as a 300px right
-  overlay below the detail bar. `reviewBarOpen` is the single state at every
-  width and the bar stays mounted while toggled. No PR title, author, briefing
-  or footer links. The review form mounts at the top of the bar when open.
-  Escape precedence: confirmation → review form → Context → fullscreen →
-  close. Conversation is chronological ascending and does not repeat the PR
-  body. Merged/closed PRs keep the `PRSummary` receipt.
-- **Diffs:** one scroll, no file rail. Every file is a sticky 44px header (path,
-  +/−), collapsible, with `j`/`k` moving between headers and opening the landed
-  file. The 40px strip owns the PR-level facts (files, +/−, commits, checks,
-  head SHA), the diff scope selector while a review checkpoint is comparable,
+- **PR detail.** The header spans both columns. Overview opens first with
+  the title, Description and Explain. The shared toolbar holds accessible
+  Overview and Diff tabs and responsive change totals, commits, checks and
+  SHA. Keep both panels mounted. Suspend hidden Diff listeners, measurements
+  and jumps. Restore scroll unless a fresh token targets a thread on the full
+  diff. Close overlays on jumps. Escape clears confirmation, review form,
+  fullscreen and detail in order. Closed and merged PRs use PRSummary.
+  The content-sized Review bar docks at 1100px (23vw clamped to 286–350px)
+  and otherwise opens as a right overlay up to 340px. Keep reviewBarOpen
+  across tabs. Scroll the whole aside. Review and Conversation fold separately.
+  The focused review form goes first and hides the draft action.
+- **Diffs.** Keep one scroll with 36px sticky file headers. Diff adds the
+  scope selector for comparable checkpoints (read-only checkpoint access),
   the Steps pager in path mode, and one `Files` button. Every view control lives
   in the `Diff options and files` popover: Comments, Code comments off,
   Cosmetic files, search, file-kind filters, sort, low-focus, one-at-a-time
@@ -134,8 +125,7 @@ stay side by side; reviewing is the only flow that matters.
   focus/steps mode change resets that memory, so re-expanding mounts only what
   is on screen. Code is
   syntax-highlighted by the Go sidecar (Chroma): colored, but only desaturated
-  `syn-*` tokens from `index.css`, never raw hues in components. Chrome stays
-  hue-free.
+  `syn-*` tokens from `index.css`, never raw hues in components. Only review severity shares syntax hues.
 - **Icons:** `lucide-react`, 14–16px; dense row indicators may use 12px
   (`size-3`). Reuse `Button`, `IconButton`, `Chip`, `MicroLabel`, `Kbd` from
   `src/components/ui.tsx`; do not paste new button class strings.
@@ -161,7 +151,7 @@ stay side by side; reviewing is the only flow that matters.
   (`PRDetailContext`: the PR and its mutation and review controllers). One or
   two scalars stay props: the detail bar takes `repo` and `number` directly.
   The review bar is a direct child, so it takes the loaded `pr`, the review
-  and explain artifacts with their stale flags, the focus handlers, the inline
+  artifact and its stale flag, the focus handlers, the inline
   comments and `open`. Mount the loaded
   kind only where the data exists, so the value is non-optional and consumers
   never re-check it. Memoize the value and

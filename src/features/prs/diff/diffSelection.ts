@@ -27,6 +27,7 @@ export type DiffFileEntry = {
 };
 
 export type DiffSelectionOptions = {
+  reveal?: DiffFile;
   hiddenKinds: DiffFileKind[];
   hideCosmetic: boolean;
   hideLowPriority: boolean;
@@ -80,14 +81,11 @@ export function selectDiffFiles(
     },
     {} as Record<DiffFileKind, number>,
   );
-  const hiddenByKind = hiddenKinds.length
-    ? files.filter((file) =>
-        fileKinds(file).some((kind) => hiddenKinds.includes(kind)),
-      ).length
-    : 0;
-  const kindFiltered = files.filter(
-    (file) => !fileKinds(file).some((kind) => hiddenKinds.includes(kind)),
-  );
+  const matchesKind = (file: DiffFile) =>
+    file === options.reveal ||
+    !fileKinds(file).some((kind) => hiddenKinds.includes(kind));
+  const kindFiltered = files.filter(matchesKind);
+  const hiddenByKind = files.length - kindFiltered.length;
   const cosmeticFiles = kindFiltered.filter(isCosmeticFile).length;
   const hasReview = files.some((file) => file.review !== undefined);
   const highCount = files.filter((file) => focusBand(file) === "high").length;
@@ -95,14 +93,18 @@ export function selectDiffFiles(
     .map((file, index) => ({ file, index, key: fileKey(file, index) }))
     .filter(
       ({ file }) =>
-        !fileKinds(file).some((kind) => hiddenKinds.includes(kind)) &&
-        !(hideCosmetic && isCosmeticFile(file)),
+        file === options.reveal ||
+        (matchesKind(file) && !(hideCosmetic && isCosmeticFile(file))),
     );
   const lowCount = baseVisible.filter(
     ({ file }) => file.review?.band === "low",
   ).length;
   const visible = baseVisible
-    .filter(({ file }) => !(hideLowPriority && file.review?.band === "low"))
+    .filter(
+      ({ file }) =>
+        file === options.reveal ||
+        !(hideLowPriority && file.review?.band === "low"),
+    )
     .sort((a, b) =>
       sort === "priority"
         ? compareByFocus(a.file, b.file) || a.index - b.index

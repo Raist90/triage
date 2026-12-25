@@ -39,7 +39,7 @@ type IconButtonProps = ComponentProps<"button"> & {
   active?: boolean;
 };
 
-/** 28px square icon control. Active state is a 2px accent underline. */
+/** 28px square icon control. Pressed utilities use a neutral fill. */
 export function IconButton({
   label,
   active = false,
@@ -55,8 +55,7 @@ export function IconButton({
       aria-pressed={active || undefined}
       className={cx(
         "relative inline-flex size-7 shrink-0 items-center justify-center rounded-sm text-fg-faint transition-colors hover:bg-surface hover:text-fg disabled:cursor-not-allowed disabled:opacity-50",
-        active &&
-          "bg-surface text-fg after:absolute after:inset-x-1.5 after:bottom-0.5 after:h-0.5 after:rounded-full after:bg-accent",
+        active && "bg-line text-fg",
         className,
       )}
       {...props}

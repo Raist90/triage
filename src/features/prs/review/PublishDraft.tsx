@@ -78,13 +78,13 @@ export function PublishDraft({
   const failure = publish.error ?? discard.error;
 
   return (
-    <div className="mt-2 flex flex-col gap-1">
+    <div className="flex flex-col gap-2 px-3.5 pb-3">
       {pending ? (
         <>
           <p className="text-micro leading-4 text-fg-faint">
             A draft review on GitHub already carries these findings.
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {count > 0 ? (
               <Button
                 variant="outline"
@@ -106,17 +106,17 @@ export function PublishDraft({
       ) : (
         <>
           <Button
-            variant="outline"
+            variant="primary"
+            className="h-8! w-full justify-center rounded-md! font-semibold!"
             disabled={busy}
             onClick={() => publish.mutate(false)}
           >
             {publish.isPending
               ? "Publishing…"
-              : `Publish ${count} finding${count === 1 ? "" : "s"}`}
+              : `Add ${count > 1 && count === findings.length ? "all " : ""}${count} finding${count === 1 ? "" : "s"} to draft`}
           </Button>
-          <p className="text-micro leading-4 text-fg-faint">
-            Adds one inline comment per finding to a draft review on GitHub.
-            Nothing is public until you submit it.
+          <p className="text-center text-[11px] text-fg-muted">
+            Only you can see the draft until you submit it.{" "}
           </p>
         </>
       )}

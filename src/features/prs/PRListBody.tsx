@@ -192,9 +192,11 @@ function PRListSection({
   return (
     <section role="rowgroup">
       <div role="row">
-        <div role="columnheader" className="flex h-7 items-center gap-2 px-4">
-          <MicroLabel>{label}</MicroLabel>
-          <span className="font-mono text-micro text-fg-faint tabular-nums">
+        <div role="columnheader" className="flex h-10 items-center gap-2 px-4">
+          <MicroLabel className="text-[11px]! text-fg-muted!">
+            {label}
+          </MicroLabel>
+          <span className="font-mono text-[11px] text-fg-faint tabular-nums">
             {items.length}
           </span>
         </div>

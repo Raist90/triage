@@ -43,7 +43,7 @@
   --color-diff-del-word: #4a2224;
 
   /* Syntax tiers: dimmed hues over neutral identifiers. Code may carry hue;
-     chrome stays neutral. */
+     review severity also uses number and type. */
   --color-syn-keyword: #d99a93;
   --color-syn-string: #8fb8d3;
   --color-syn-number: #d4b483;
@@ -52,7 +52,9 @@
   --color-syn-func: #bda9d6;
   --color-syn-tag: #94cfa9;
 
-  /* Type scale: six UI sizes plus code. Nothing else. */
+  /* Type scale: shared sizes plus the cockpit title. */
+  --text-pr-title: 22px;
+  --text-pr-title--line-height: 28px;
   --text-micro: 10px;
   --text-micro--line-height: 14px;
   --text-meta: 12px;
@@ -74,9 +76,9 @@
   --radius-md: 6px;
 
   /* Detail sits next to the list only when it has room. */
-  --breakpoint-cockpit: 1180px;
-  /* The 300px review bar needs this much detail width to stay usable. */
-  --breakpoint-wide: 1400px;
+  --breakpoint-cockpit: 801px;
+  /* Keep the dock breakpoint in sync with reviewDock in the UI store. */
+  --breakpoint-wide: 1100px;
 }
 
 @layer base {

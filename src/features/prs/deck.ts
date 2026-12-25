@@ -276,14 +276,6 @@ function ownerPriority(pr: DeckPR): {
   };
 }
 
-export function isReviewActionable(pr: DeckPR): boolean {
-  return (
-    !pr.isDraft &&
-    (pr.ownerSummary?.progress.status === "absent" ||
-      pr.ownerSummary?.progress.status === "superseded")
-  );
-}
-
 /** Bucket assignment for one PR in the active tab. */
 export function bucketFor(
   pr: DeckPR,
