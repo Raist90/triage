@@ -31,7 +31,6 @@
   --color-fg-muted: #a1a1aa;
   --color-fg-body: #d4d4d8;
   --color-fg-faint: color-mix(in srgb, #71717a 65%, var(--color-fg-muted));
-  --color-workspace: color-mix(in srgb, var(--color-surface) 70%, var(--color-canvas));
 
   /* One chrome accent; danger is semantic only (failures, deletions). */
   --color-accent: #4ade80;
@@ -204,11 +203,19 @@
 }
 
 @utility bg-warning-thread {
-  background-color: color-mix(in srgb, var(--color-syn-number) 6%, var(--color-surface));
+  background-color: color-mix(
+    in srgb,
+    var(--color-syn-number) 6%,
+    var(--color-surface)
+  );
 }
 
 /* Apply the header treatment to the bar controls and the Manage trigger. */
-:is(.detail-header > button, .detail-header > div > button, .detail-header > div > div > button):is(:hover, [aria-pressed="true"], [aria-expanded="true"]) {
+:is(
+  .detail-header > button,
+  .detail-header > div > button,
+  .detail-header > div > div > button
+):is(:hover, [aria-pressed="true"], [aria-expanded="true"]) {
   background-color: var(--color-line);
   color: var(--color-fg);
 }
