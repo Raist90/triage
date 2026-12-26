@@ -177,14 +177,14 @@ function openFiles() {
 }
 
 describe("DiffView", () => {
-  test("the strip owns the PR facts", () => {
+  test("the strip shows line totals without Overview metadata", () => {
     renderDiff();
     expect(screen.queryByText("2 files")).toBeNull();
     expect(screen.getByText("+12")).toBeDefined();
     expect(screen.getByText("−4")).toBeDefined();
-    expect(screen.getByText("3 commits")).toBeDefined();
-    expect(screen.getByText("Checks passing")).toBeDefined();
-    expect(screen.getByText("abc1234")).toBeDefined();
+    expect(screen.queryByText("3 commits")).toBeNull();
+    expect(screen.queryByText("Checks passing")).toBeNull();
+    expect(screen.queryByText("abc1234")).toBeNull();
   });
 
   test("the strip has one Files trigger and moves the view toggles into its popover", () => {

@@ -106,9 +106,8 @@ stay side by side; reviewing is the only flow that matters.
   current diff.
 - **PR detail.** The header spans both columns. Overview opens first with
   the title, Description and Explain. The shared toolbar holds accessible
-  Overview and Diff tabs and one right-aligned summary cluster for responsive
-  change totals, commits, checks and SHA. In Diff the Files button follows that
-  cluster. Keep both panels mounted. Suspend hidden Diff listeners, measurements
+  Overview and Diff tabs and right-aligned change totals. Overview also shows
+  commits, checks and SHA. In Diff the Files button follows the change totals. Keep both panels mounted. Suspend hidden Diff listeners, measurements
   and jumps. Restore scroll unless a fresh token targets a thread on the full
   diff. Close overlays on jumps. Escape clears confirmation, review form,
   fullscreen and detail in order. Closed and merged PRs use PRSummary with the Overview width and inset, a state pill and a surface receipt card.

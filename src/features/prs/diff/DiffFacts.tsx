@@ -30,42 +30,46 @@ export function DiffFacts({ pr, diff = false }: { pr: PR; diff?: boolean }) {
           }}
         />
       )}
-      {pr.commitCount > 0 && (
-        <span className="flex items-center gap-2 @max-[620px]:hidden">
-          <FactSeparator />
-          {pr.commitCount} {pr.commitCount === 1 ? "commit" : "commits"}
-        </span>
-      )}
-      {status !== "none" && (
-        <span className="flex items-center gap-2 @max-[550px]:hidden">
-          <FactSeparator />
-          <span className="flex items-center gap-1.5">
-            <span
-              aria-hidden
-              className={cx(
-                "size-1.5 rounded-full",
-                status === "success"
-                  ? "bg-accent"
-                  : status === "failure" || status === "error"
-                    ? "bg-danger"
-                    : "bg-fg-faint",
-              )}
-            />
-            <span>
-              Checks{" "}
-              {status === "success"
-                ? "passing"
-                : status === "failure"
-                  ? "failing"
-                  : status}
+      {!diff && (
+        <>
+          {pr.commitCount > 0 && (
+            <span className="flex items-center gap-2 @max-[620px]:hidden">
+              <FactSeparator />
+              {pr.commitCount} {pr.commitCount === 1 ? "commit" : "commits"}
             </span>
+          )}
+          {status !== "none" && (
+            <span className="flex items-center gap-2 @max-[550px]:hidden">
+              <FactSeparator />
+              <span className="flex items-center gap-1.5">
+                <span
+                  aria-hidden
+                  className={cx(
+                    "size-1.5 rounded-full",
+                    status === "success"
+                      ? "bg-accent"
+                      : status === "failure" || status === "error"
+                        ? "bg-danger"
+                        : "bg-fg-faint",
+                  )}
+                />
+                <span>
+                  Checks{" "}
+                  {status === "success"
+                    ? "passing"
+                    : status === "failure"
+                      ? "failing"
+                      : status}
+                </span>
+              </span>
+            </span>
+          )}
+          <span className="flex items-center gap-2 font-mono text-micro @max-[700px]:hidden">
+            <FactSeparator />
+            {pr.headSHA.slice(0, 7)}
           </span>
-        </span>
+        </>
       )}
-      <span className="flex items-center gap-2 font-mono text-micro @max-[700px]:hidden">
-        <FactSeparator />
-        {pr.headSHA.slice(0, 7)}
-      </span>
     </div>
   );
 }
