@@ -8,7 +8,7 @@ macOS desktop app for GitHub pull request review. It collects the PRs you own,
 the ones awaiting your review, and everything open in the repos you track, then
 opens a diff view with inline comments.
 
-![Triage review workspace](docs/screenshot.png)
+![Triage showing a repository’s pull request queue, the selected PR diff with an inline finding, and findings in the Review bar](docs/screenshot.png)
 
 ## Stack
 
