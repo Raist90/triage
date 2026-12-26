@@ -1,20 +1,9 @@
-import type {
-  DiffFile,
-  DiffFileKind,
-  DiffHunk,
-  SemanticChange,
-} from "../../../lib/types";
+import type { DiffFile, DiffFileKind, DiffHunk } from "../../../lib/types";
 import { newSideLines } from "./findingAnchors";
 
 /** Stable identity for a file entry in the diff list. */
 export function fileKey(file: DiffFile, index: number): string {
   return `${file.path}:${index}`;
-}
-
-/** A file whose only sem changes are formatting, whitespace, or comments. */
-export function isCosmeticFile(file: DiffFile): boolean {
-  const changes = file.semantic ?? [];
-  return changes.length > 0 && changes.every((change) => change.cosmetic);
 }
 
 /** Deterministic focus rank from the Go side. 0 means unranked. */
@@ -28,116 +17,6 @@ export function focusBand(file: DiffFile): "high" | "medium" | "low" {
 
 export function compareByFocus(a: DiffFile, b: DiffFile): number {
   return focusScore(b) - focusScore(a);
-}
-
-/**
- * Plain-language reasons behind a file's score. Counts arrive numeric so the
- * copy lives here, not in the Go scorer.
- */
-export function reviewSignals(file: DiffFile): string[] {
-  const signals = file.review?.signals;
-  if (!signals) return [];
-
-  const labels: string[] = [];
-  if (signals.deletes) {
-    labels.push(`deletes ${signals.deletes}`);
-  }
-  if (signals.rewrites) {
-    labels.push(
-      `${signals.rewrites} rewrite${signals.rewrites === 1 ? "" : "s"}`,
-    );
-  }
-  if (signals.renameRipples) {
-    labels.push(
-      `rename ripples into ${signals.renameRipples} file${signals.renameRipples === 1 ? "" : "s"}`,
-    );
-  }
-  if (signals.moduleOnly) labels.push("module-level only");
-  if (signals.cosmeticOnly) labels.push("cosmetic only");
-  if (signals.noTests) labels.push("no tests changed");
-  return labels;
-}
-
-export type SemanticAnchors = {
-  byHunk: SemanticChange[][];
-  unanchored: SemanticChange[];
-};
-
-/**
- * Assigns every sem change to at most one hunk. sem reports entity ranges that
- * can span several hunks, so matching on range alone would repeat the same
- * annotation above every hunk in a large function. Prefer the first hunk that
- * changed a line inside the entity, then fall back to range overlap.
- */
-export function anchorSemanticChanges(
-  path: string,
-  hunks: DiffHunk[],
-  changes: SemanticChange[],
-): SemanticAnchors {
-  const byHunk = hunks.map(() => [] as SemanticChange[]);
-  const unanchored: SemanticChange[] = [];
-
-  for (const change of changes) {
-    let target = hunks.findIndex((hunk) => touchesChangedLine(hunk, change));
-    if (target < 0) {
-      target = hunks.findIndex((hunk) => touchesRange(hunk, change, path));
-    }
-    if (target >= 0) byHunk[target].push(change);
-    else unanchored.push(change);
-  }
-
-  return { byHunk, unanchored };
-}
-
-function touchesChangedLine(hunk: DiffHunk, change: SemanticChange): boolean {
-  return hunk.lines.some(
-    (line) =>
-      (line.kind === "add" &&
-        inRange(line.newNumber, change.startLine, change.endLine)) ||
-      (line.kind === "del" &&
-        inRange(line.oldNumber, change.oldStartLine, change.oldEndLine)),
-  );
-}
-
-function touchesRange(
-  hunk: DiffHunk,
-  change: SemanticChange,
-  path: string,
-): boolean {
-  // A move's old range belongs to the source file; only the new range is
-  // local to this file.
-  const sameFile = !change.oldFilePath || change.oldFilePath === path;
-  return (
-    rangeOverlaps(
-      hunk.newStart,
-      hunk.newCount,
-      change.startLine,
-      change.endLine,
-    ) ||
-    (sameFile &&
-      rangeOverlaps(
-        hunk.oldStart,
-        hunk.oldCount,
-        change.oldStartLine,
-        change.oldEndLine,
-      ))
-  );
-}
-
-function rangeOverlaps(
-  start: number,
-  count: number,
-  changeStart?: number,
-  changeEnd?: number,
-): boolean {
-  if (!changeStart || count <= 0) return false;
-  const end = Math.max(changeEnd || changeStart, changeStart);
-  return changeStart <= start + count - 1 && end >= start;
-}
-
-function inRange(line?: number, start?: number, end?: number): boolean {
-  if (!line || !start) return false;
-  return line >= start && line <= Math.max(end || start, start);
 }
 
 /** Order matches the order of the chips in the diff sidebar. */
@@ -217,8 +96,7 @@ function hunkDistance(
 
 /**
  * Fixed row metrics from `src/index.css`: `text-code` is 12/20px, and a hunk
- * header row is one line plus `py-1`. Comment threads, finding patches and the
- * open semantic rows add variable height, so this is a floor the mounted body
+ * header row is one line plus `py-1`. Comment threads, and finding patches add variable height, so this is a floor the mounted body
  * corrects through scroll compensation.
  */
 const LINE_HEIGHT = 20;
@@ -249,12 +127,6 @@ export function estimateDiffBodyHeight(
   let height = BODY_BORDER;
   for (const hunk of rendered) {
     height += HUNK_HEADER_HEIGHT + hunk.lines.length * LINE_HEIGHT;
-  }
-  // The whole-file view puts unanchored semantic changes behind one row.
-  const changes = file.semantic ?? [];
-  if (scopedHunks === undefined && changes.length > 0) {
-    const { unanchored } = anchorSemanticChanges(file.path, all, changes);
-    if (unanchored.length > 0) height += HUNK_HEADER_HEIGHT;
   }
   return height;
 }

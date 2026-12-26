@@ -85,32 +85,6 @@
         },
         "type": "object"
       },
-      "ChangeCounts": {
-        "additionalProperties": false,
-        "properties": {
-          "added": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "cosmetic": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "deleted": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "modified": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "moved": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "type": "object"
-      },
       "Checkpoint": {
         "additionalProperties": false,
         "properties": {
@@ -258,53 +232,6 @@
         },
         "required": [
           "comments"
-        ],
-        "type": "object"
-      },
-      "Complexity": {
-        "additionalProperties": false,
-        "properties": {
-          "band": {
-            "description": "Review effort band derived from the score",
-            "enum": [
-              "high",
-              "medium",
-              "low"
-            ],
-            "type": "string"
-          },
-          "changes": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "deletes": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "rewrites": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "ripples": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "score": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "sourceFiles": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "score",
-          "band",
-          "sourceFiles",
-          "changes",
-          "deletes",
-          "rewrites"
         ],
         "type": "object"
       },
@@ -511,12 +438,6 @@
           "review": {
             "$ref": "#/components/schemas/FileReview"
           },
-          "semantic": {
-            "items": {
-              "$ref": "#/components/schemas/SemanticChange"
-            },
-            "type": "array"
-          },
           "status": {
             "description": "What happened to the file",
             "enum": [
@@ -550,22 +471,14 @@
             ],
             "type": "string"
           },
-          "changes": {
-            "$ref": "#/components/schemas/ChangeCounts"
-          },
           "score": {
             "format": "int64",
             "type": "integer"
-          },
-          "signals": {
-            "$ref": "#/components/schemas/ReviewSignals"
           }
         },
         "required": [
           "score",
-          "band",
-          "changes",
-          "signals"
+          "band"
         ],
         "type": "object"
       },
@@ -1162,9 +1075,6 @@
           "baseSHA": {
             "type": "string"
           },
-          "complexity": {
-            "$ref": "#/components/schemas/Complexity"
-          },
           "files": {
             "items": {
               "$ref": "#/components/schemas/File"
@@ -1174,12 +1084,6 @@
           "headSHA": {
             "type": "string"
           },
-          "semanticAvailable": {
-            "type": "boolean"
-          },
-          "semanticSummary": {
-            "$ref": "#/components/schemas/SemanticSummary"
-          },
           "walkthrough": {
             "$ref": "#/components/schemas/Walkthrough",
             "description": "Deterministic ordered path through the changed hunks"
@@ -1187,8 +1091,7 @@
         },
         "required": [
           "headSHA",
-          "files",
-          "semanticAvailable"
+          "files"
         ],
         "type": "object"
       },
@@ -1274,33 +1177,6 @@
         ],
         "type": "object"
       },
-      "ReviewSignals": {
-        "additionalProperties": false,
-        "properties": {
-          "cosmeticOnly": {
-            "type": "boolean"
-          },
-          "deletes": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "moduleOnly": {
-            "type": "boolean"
-          },
-          "noTests": {
-            "type": "boolean"
-          },
-          "renameRipples": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "rewrites": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "type": "object"
-      },
       "Revision": {
         "additionalProperties": false,
         "properties": {
@@ -1321,109 +1197,6 @@
           "headSHA",
           "baseBranch",
           "baseSHA"
-        ],
-        "type": "object"
-      },
-      "SemanticChange": {
-        "additionalProperties": false,
-        "properties": {
-          "changeType": {
-            "type": "string"
-          },
-          "cosmetic": {
-            "type": "boolean"
-          },
-          "endLine": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "entityName": {
-            "type": "string"
-          },
-          "entityType": {
-            "type": "string"
-          },
-          "oldEndLine": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "oldEntityName": {
-            "type": "string"
-          },
-          "oldFilePath": {
-            "type": "string"
-          },
-          "oldStartLine": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "startLine": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "changeType",
-          "entityType",
-          "entityName"
-        ],
-        "type": "object"
-      },
-      "SemanticSummary": {
-        "additionalProperties": false,
-        "properties": {
-          "added": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "binary": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "deleted": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "fileCount": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "modified": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "moved": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "orphan": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "renamed": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "reordered": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "total": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "fileCount",
-          "added",
-          "modified",
-          "deleted",
-          "moved",
-          "renamed",
-          "reordered",
-          "orphan",
-          "binary",
-          "total"
         ],
         "type": "object"
       },
@@ -2499,16 +2272,6 @@
             }
           },
           {
-            "description": "Opt in to experimental semantic diff annotations using sem",
-            "explode": false,
-            "in": "query",
-            "name": "semantic",
-            "schema": {
-              "description": "Opt in to experimental semantic diff annotations using sem",
-              "type": "boolean"
-            }
-          },
-          {
             "description": "Bypass the cached head and diff",
             "explode": false,
             "in": "query",
@@ -2541,7 +2304,7 @@
             "description": "Error"
           }
         },
-        "summary": "Per-file unified diff with semantic annotations",
+        "summary": "Per-file unified diff",
         "tags": [
           "prs"
         ]

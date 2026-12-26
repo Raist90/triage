@@ -102,13 +102,53 @@ function mockPaneGeometry(
   }
 }
 
+function getDiffPane(): HTMLElement {
+  const section = document.querySelector("section[data-diff-file]");
+  if (!section?.parentElement?.parentElement) {
+    throw new Error("diff pane not mounted");
+  }
+  return section.parentElement.parentElement as HTMLElement;
+}
+
+/** A scrollable pane whose targets move with its own scroll offset. */
+function mockScrollPane(
+  pane: HTMLElement,
+  rects: { element: Element; top: () => number }[],
+  initial = 0,
+) {
+  let scrollTop = initial;
+  const set = (value: number) => {
+    scrollTop = value;
+  };
+  Object.defineProperty(pane, "scrollTop", {
+    configurable: true,
+    get: () => scrollTop,
+    set,
+  });
+  Object.defineProperty(pane, "getBoundingClientRect", {
+    configurable: true,
+    value: () => ({ top: 0 }),
+  });
+  for (const { element, top } of rects) {
+    Object.defineProperty(element, "getBoundingClientRect", {
+      configurable: true,
+      value: () => ({ top: top(), bottom: top() + 100 }),
+    });
+  }
+  return {
+    get scrollTop() {
+      return scrollTop;
+    },
+    move: set,
+  };
+}
+
 function renderDiff(
   overrides: {
     files?: DiffFile[];
     canComment?: boolean;
     focusTarget?: { path: string; line?: number; token: number };
     comments?: DiffCommentsController;
-    semantic?: boolean;
     walkthrough?: Walkthrough;
     mode?: "files" | "path";
   } = {},
@@ -121,7 +161,6 @@ function renderDiff(
     <DiffView
       pr={makePR({ headSHA })}
       files={files}
-      semanticAvailable={overrides.semantic ?? false}
       walkthrough={overrides.walkthrough}
       comments={overrides.comments ?? makeCommentsController()}
       headSHA={headSHA}
@@ -138,14 +177,14 @@ function openFiles() {
 }
 
 describe("DiffView", () => {
-  test("the strip owns the PR facts", () => {
+  test("the strip shows line totals without Overview metadata", () => {
     renderDiff();
     expect(screen.queryByText("2 files")).toBeNull();
     expect(screen.getByText("+12")).toBeDefined();
     expect(screen.getByText("−4")).toBeDefined();
-    expect(screen.getByText("3 commits")).toBeDefined();
-    expect(screen.getByText("Checks passing")).toBeDefined();
-    expect(screen.getByText("abc1234")).toBeDefined();
+    expect(screen.queryByText("3 commits")).toBeNull();
+    expect(screen.queryByText("Checks passing")).toBeNull();
+    expect(screen.queryByText("abc1234")).toBeNull();
   });
 
   test("the strip has one Files trigger and moves the view toggles into its popover", () => {
@@ -164,9 +203,6 @@ describe("DiffView", () => {
     ).toBeDefined();
     expect(
       within(dialog).getByRole("button", { name: "Code comments off" }),
-    ).toBeDefined();
-    expect(
-      within(dialog).getByRole("button", { name: /Cosmetic files/ }),
     ).toBeDefined();
   });
 
@@ -303,7 +339,6 @@ describe("DiffView", () => {
           <DiffView
             pr={makePR({ headSHA })}
             files={[fileA(), fileB()]}
-            semanticAvailable={false}
             comments={makeCommentsController()}
             headSHA={headSHA}
             canComment={false}
@@ -369,7 +404,6 @@ describe("DiffView", () => {
           <DiffView
             pr={makePR({ headSHA })}
             files={[fileB()]}
-            semanticAvailable={false}
             comments={comments}
             headSHA={headSHA}
             canComment={false}
@@ -594,7 +628,6 @@ describe("DiffView", () => {
         <DiffView
           pr={makePR({ headSHA })}
           files={[file]}
-          semanticAvailable={false}
           comments={makeCommentsController()}
           headSHA={headSHA}
           canComment={false}
@@ -619,26 +652,6 @@ describe("DiffView", () => {
     renderDiff({ files: [raw] });
 
     expect(screen.getByText("+// raw comment")).toBeDefined();
-  });
-
-  test("semantic changes appear in a hunk chip on demand", () => {
-    const file = fileA();
-    file.semantic = [
-      {
-        changeType: "added",
-        entityType: "function",
-        entityName: "checkout",
-        startLine: 2,
-        endLine: 2,
-      },
-    ];
-    renderDiff({ files: [file], semantic: true });
-
-    expect(screen.queryByText("checkout")).toBeNull();
-    fireEvent.click(
-      screen.getByRole("button", { name: "1 added in this hunk" }),
-    );
-    expect(screen.getByText("checkout")).toBeDefined();
   });
 
   test("falls back to a raw patch when the server did not structure a file", () => {
@@ -687,32 +700,11 @@ describe("DiffView", () => {
     expect(within(dialog).getByText("2 of 2 files")).toBeDefined();
   });
 
-  test("cosmetic-only files are hidden by default and can be shown", () => {
-    const a = fileA();
-    a.semantic = [
-      {
-        changeType: "modified",
-        entityType: "rule",
-        entityName: ".a",
-        cosmetic: true,
-      },
-    ];
-    renderDiff({ files: [a, fileB()] });
-    const dialog = openFiles();
-
-    expect(within(dialog).queryByText("a.ts")).toBeNull();
-
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: /Cosmetic files/ }),
-    );
-    expect(within(dialog).getByText("a.ts")).toBeDefined();
-  });
-
   test("low-focus files can be hidden from the popover", () => {
     const a = fileA();
-    a.review = { band: "low", score: 10, changes: {}, signals: {} };
+    a.review = { band: "low", score: 10 };
     const b = fileB();
-    b.review = { band: "high", score: 90, changes: {}, signals: {} };
+    b.review = { band: "high", score: 90 };
     renderDiff({ files: [a, b] });
     const dialog = openFiles();
 
@@ -724,7 +716,7 @@ describe("DiffView", () => {
 
   test("the sort choice is a radio group in the popover", () => {
     const a = fileA();
-    a.review = { band: "low", score: 10, changes: {}, signals: {} };
+    a.review = { band: "low", score: 10 };
     renderDiff({ files: [a, fileB()] });
     const dialog = openFiles();
     const group = within(dialog).getByRole("radiogroup", {
@@ -745,7 +737,7 @@ describe("DiffView", () => {
 
   test("arrow keys move focus with the sort selection", () => {
     const a = fileA();
-    a.review = { band: "low", score: 10, changes: {}, signals: {} };
+    a.review = { band: "low", score: 10 };
     renderDiff({ files: [a, fileB()] });
     const dialog = openFiles();
     const group = within(dialog).getByRole("radiogroup", {
@@ -776,26 +768,6 @@ describe("DiffView", () => {
     const empty = makeFile({ path: "src/empty.txt", hunks: [], patch: "" });
     renderDiff({ files: [empty] });
     expect(screen.getByText("No textual changes.")).toBeDefined();
-  });
-
-  test("unanchored semantic changes stay collapsed until asked for", () => {
-    const file = fileA();
-    file.semantic = [
-      {
-        changeType: "modified",
-        entityType: "function",
-        entityName: "orphan",
-        startLine: 50,
-        endLine: 50,
-      },
-    ];
-    renderDiff({ files: [file], semantic: true });
-
-    expect(screen.queryByText("orphan")).toBeNull();
-    fireEvent.click(
-      screen.getByRole("button", { name: /unanchored semantic change/ }),
-    );
-    expect(screen.getByText("orphan")).toBeDefined();
   });
 
   test("the author can delete their inline comment after confirming", async () => {
@@ -882,6 +854,74 @@ describe("DiffView", () => {
     fireEvent.click(screen.getByRole("button", { name: "One at a time" }));
     expect(screen.getByText("alpha added")).toBeDefined();
     expect(screen.queryByText("beta added")).toBeNull();
+  });
+
+  test("leaving focus mode mounts patches based on fresh intersections", () => {
+    type Entry = Pick<IntersectionObserverEntry, "target" | "isIntersecting">;
+    class ControlledObserver {
+      observe = mock<(target: Element) => void>();
+      unobserve = mock();
+      disconnect = mock();
+
+      constructor(readonly notify: (entries: Entry[]) => void) {
+        observers.push(this);
+      }
+    }
+    const observers: ControlledObserver[] = [];
+    const originalObserver = globalThis.IntersectionObserver;
+    Object.defineProperty(globalThis, "IntersectionObserver", {
+      value: ControlledObserver,
+    });
+
+    try {
+      const { unmount } = renderDiff();
+      try {
+        const beta = screen.getByText("b.ts").closest("section")!;
+        const [collapsedObserver] = observers;
+        expect(
+          collapsedObserver.observe.mock.calls.some(
+            ([target]) => target === beta,
+          ),
+        ).toBe(true);
+        act(() =>
+          collapsedObserver.notify([{ target: beta, isIntersecting: true }]),
+        );
+
+        const dialog = openFiles();
+        fireEvent.click(
+          within(dialog).getByRole("button", { name: "One at a time" }),
+        );
+
+        expect(
+          within(beta).getByRole("button", { expanded: true }),
+        ).toBeDefined();
+        expect(screen.getByText("alpha added")).toBeDefined();
+        expect(screen.queryByText("beta added")).toBeNull();
+        expect(collapsedObserver.disconnect).toHaveBeenCalledTimes(1);
+        const expandedObserver = observers[1];
+        expect(
+          expandedObserver.observe.mock.calls.some(
+            ([target]) => target === beta,
+          ),
+        ).toBe(true);
+
+        act(() =>
+          expandedObserver.notify([{ target: beta, isIntersecting: false }]),
+        );
+        expect(screen.queryByText("beta added")).toBeNull();
+
+        act(() =>
+          expandedObserver.notify([{ target: beta, isIntersecting: true }]),
+        );
+        expect(screen.getByText("beta added")).toBeDefined();
+      } finally {
+        unmount();
+      }
+    } finally {
+      Object.defineProperty(globalThis, "IntersectionObserver", {
+        value: originalObserver,
+      });
+    }
   });
 
   test("Escape closes only the Files popover and restores the trigger", () => {
@@ -1176,33 +1216,97 @@ test("hidden diff suspends shortcuts and only consumes fresh jump tokens when vi
       active={active}
       pr={makePR()}
       files={files}
-      semanticAvailable={false}
       comments={makeCommentsController()}
       headSHA={headSHA}
       canComment
       focusTarget={{ path: "src/b.ts", token }}
     />
   );
-  const original = Element.prototype.scrollIntoView;
-  const scroll = mock(() => {});
-  Element.prototype.scrollIntoView = scroll;
-  try {
-    const { rerender } = render(view(false, 1));
-    expect(fireEvent.keyDown(window, { key: "j" })).toBe(true);
-    expect(fireEvent.keyDown(window, { key: "/" })).toBe(true);
-    expect(scroll).not.toHaveBeenCalled();
-    rerender(view(true, 1));
-    expect(scroll).toHaveBeenCalledTimes(1);
-    openFiles();
-    rerender(view(false, 1));
-    rerender(view(true, 1));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(scroll).toHaveBeenCalledTimes(1);
-    rerender(view(true, 2));
-    expect(scroll).toHaveBeenCalledTimes(2);
-  } finally {
-    Element.prototype.scrollIntoView = original;
-  }
+  const { rerender } = render(view(false, 1));
+  const pane = getDiffPane();
+  const target = document.querySelector('section[data-diff-file="src/b.ts:1"]');
+  if (!target) throw new Error("target section missing");
+  let targetTop = 300;
+  const geometry = mockScrollPane(pane, [
+    { element: target, top: () => targetTop - pane.scrollTop },
+  ]);
+  expect(fireEvent.keyDown(window, { key: "j" })).toBe(true);
+  expect(fireEvent.keyDown(window, { key: "/" })).toBe(true);
+  expect(geometry.scrollTop).toBe(0);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  rerender(view(true, 1));
+  expect(geometry.scrollTop).toBe(300);
+  // Record the jump offset as the pane's saved scroll position.
+  fireEvent.scroll(pane);
+  openFiles();
+  targetTop = 400;
+  rerender(view(false, 1));
+  rerender(view(true, 1));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(geometry.scrollTop).toBe(300);
+  rerender(view(true, 2));
+  expect(geometry.scrollTop).toBe(400);
+});
+
+test("selecting a file lands its header at the pane top and manual scroll resumes selection", async () => {
+  renderDiff();
+  const pane = getDiffPane();
+  const a = document.querySelector('section[data-diff-file="src/a.ts:0"]');
+  const b = document.querySelector('section[data-diff-file="src/b.ts:1"]');
+  if (!a || !b) throw new Error("sections missing");
+  const geometry = mockScrollPane(pane, [
+    { element: a, top: () => 0 - pane.scrollTop },
+    { element: b, top: () => 200 - pane.scrollTop },
+  ]);
+  const dialog = openFiles();
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "One at a time" }),
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: /b\.ts/ }));
+
+  expect(geometry.scrollTop).toBe(200);
+
+  // The jump's own scroll event is ignored, then a manual scroll infers again.
+  fireEvent.scroll(pane);
+  await act(
+    () =>
+      new Promise((resolve) => {
+        requestAnimationFrame(() => resolve(undefined));
+      }),
+  );
+  geometry.move(0);
+  fireEvent.scroll(pane);
+  const filesDialog = openFiles();
+  await waitFor(() =>
+    expect(
+      within(filesDialog)
+        .getByRole("button", { name: /a\.ts/ })
+        .getAttribute("aria-current"),
+    ).toBe("location"),
+  );
+});
+
+test("a hunk jump lands below the sticky file header", () => {
+  const view = (token: number) => (
+    <DiffView
+      pr={makePR({ headSHA })}
+      files={[fileA(), fileB()]}
+      comments={makeCommentsController()}
+      headSHA={headSHA}
+      canComment={false}
+      viewerLogin="viewer"
+      focusTarget={{ path: "src/b.ts", line: 2, token }}
+    />
+  );
+  const { rerender } = render(view(1));
+  const pane = getDiffPane();
+  const hunk = pane.querySelector('[data-diff-hunk="src/b.ts:1:0"]');
+  if (!hunk) throw new Error("hunk missing");
+  const geometry = mockScrollPane(pane, [{ element: hunk, top: () => 500 }]);
+
+  rerender(view(2));
+
+  expect(geometry.scrollTop).toBe(500 - 36);
 });
 
 test("a jump reveals only its filtered target and keeps the original filter preference", () => {
@@ -1216,7 +1320,6 @@ test("a jump reveals only its filtered target and keeps the original filter pref
     <DiffView
       pr={makePR()}
       files={files}
-      semanticAvailable={false}
       comments={makeCommentsController()}
       headSHA={headSHA}
       canComment

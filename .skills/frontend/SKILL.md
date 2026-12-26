@@ -14,7 +14,7 @@ Dark, quiet cockpit. Dense, aligned, low-chrome. The PR list and the PR detail
 stay side by side; reviewing is the only flow that matters.
 
 - **Type: Geist Sans + Geist Mono** (`src/index.css`, bundled woff2, OFL). Use the
-  shared scale: `text-micro` 10, `text-meta` 12, `text-ui` 13,
+  shared scale: `text-micro` 11, `text-meta` 12, `text-ui` 13,
   `text-prose` 14, `text-lead` 16, `text-title` 20, plus `text-code` 12/20 for
   code. Use 400 and 500 outside the cockpit.
   `text-sm`/`text-xs`/`text-2xs` are gone.
@@ -34,13 +34,15 @@ stay side by side; reviewing is the only flow that matters.
   decisions, not defaults: passing checks use a 6px accent dot in detail and pending states stay neutral,
   accent is an approval or the next action, danger is a failure.
 - **Flat surfaces, no gradients.** There are no lighting utilities: no glow,
-  wash, seam, dot grid, shimmer or lit fill. Use solid color roles and 1px
+  wash, seam, shimmer or lit fill. The one exception is `dot-grid`, a masked
+  dotted plane behind the empty detail placeholder. Use solid color roles and 1px
   `line` borders. `elevated` is one flat `raised` fill, a 1px `line-strong`
   border and one soft shadow on dialogs and popovers. Active rail tabs,
   selected list rows and selected repo options use a rounded `bg-accent/10`
   fill with normal foreground text. Cursor and hover
   rows are `surface/60`. Loading skeletons are flat `surface` bars; the
-  connected dot is static. Keep only `surface-in`, `fade-*` and `row-fill`.
+  connected dot is static. Keep only `surface-in`, `fade-*`, `row-fill` and
+  `dot-grid`.
 - **Cockpit scale.** Use 11px mono metadata, 12px rows, 13px UI and review
   summary, 14px/22px reading text and a 22px/28px PR title. Use 500 for
   controls and 600 for the title, emphasis and primary action. Top bands are
@@ -52,28 +54,33 @@ stay side by side; reviewing is the only flow that matters.
   `index.css`; do not re-style focus per component.
 - **Shell:** 48px rail holds the static brand mark, the config-driven tabs
   (icon + tooltip, fallback icon for unknown IDs) and Settings at the bottom.
-  There is no sidebar column; repo scope lives in the list toolbar as a flat
-  `elevated` picker with search and roving options. Then the PR list and detail.
+  Every PR tab opens on Repositories and derives counts and scopes from one
+  aggregate query per tab. Group the combined deck by repository and show
+  the repository filter there. A single repository uses Ready and Drafts.
+  Back restores focus to the previous entry. Changing tabs resets the scope and filters.
   The rail is 48px and the queue clamps 23vw to 264–344px. Below 801px
   show either the queue or detail. Through 540px hide the rail in detail and
   use a 36px rail in the queue. Keep the queue mounted through fullscreen.
   Fullscreen hides both side panels and restores their visibility on exit.
-- **Edges.** Use canvas behind the header and toolbar. Navigation and reading
-  panels use surface, the Review bar and file headers use raised. Use 1px
-  line/75 between queue and detail and around description articles, Explain,
+- **Edges.** The macOS title bar, rail and queue share a surface background.
+  The detail pane uses canvas. In windowed mode it has 12px corners, a 1px
+  line/75 border and a 6px gap at the right and bottom. Detail fullscreen
+  adds the same gap at the left in windowed mode. Reading panels use surface,
+  and the Review bar and file headers use raised. Use 1px line/75 between
+  queue and detail and around description articles, Explain,
   diff files (11px radii) and the Review bar (12px). Use spacing within the
   bar. Selection uses accent/10, pressed utilities and cursor use neutral fills.
 - **PR rows:** single-line rows show the PR number, title, optional linked
   target and timestamp. Ready and Drafts use the same label and count. The
   deck keeps its priority order within each section. The toolbar shows the
-  tab, count, repo and three icon controls, and gives search the entire band
+  active scope, count, Back and three icon controls, and gives search the entire band
   while it is open.
 - **States:** one `StateView` renders every empty, error and placeholder pane:
   icon, 16px title, 13px description, optional mono footnote, action and key
   hints. Panes never hand-roll their own empty markup.
-- **Review.** Follow the server verdict and summary with one file-grouped
-  index for every nonempty current review. Prioritize security, severity and
-  source order. Keep one file open at most and preserve deliberate collapse
+- **Review.** Follow the server verdict and summary with direct cards for up to
+  three findings and a file-grouped index for larger reviews. Prioritize security,
+  severity and source order. Keep one file open at most and preserve deliberate collapse
   until the artifact changes. Use 6px dots and quiet inline tints. Blocking
   uses danger, warning syn-number, nitpick syn-type and praise accent. Include
   severity and category in row labels and inline text. A published finding
@@ -81,7 +88,7 @@ stay side by side; reviewing is the only flow that matters.
   still a draft — and the finding thread is suppressed. Comment threads and
   findings share one frame (`DiffThread`): pinned to the patch scrollport
   (`100cqw`, sticky left) so a long code line never forces a sideways scroll to
-  read them. Bodies use 12px text with a pending comment indicator.
+  read them. Finding bodies use 13px text. Pending comments keep their indicator.
   Conversation review entries jump to their thread. Issue comments
   have no diff anchor. A review comment anchors by `path`/`side`/`line`, never
   by the commit it was written at: after a rebase or push the head SHA moves but
@@ -99,26 +106,25 @@ stay side by side; reviewing is the only flow that matters.
   current diff.
 - **PR detail.** The header spans both columns. Overview opens first with
   the title, Description and Explain. The shared toolbar holds accessible
-  Overview and Diff tabs and responsive change totals, commits, checks and
-  SHA. Keep both panels mounted. Suspend hidden Diff listeners, measurements
+  Overview and Diff tabs and right-aligned change totals. Overview also shows
+  commits, checks and SHA. In Diff the Files button follows the change totals. Keep both panels mounted. Suspend hidden Diff listeners, measurements
   and jumps. Restore scroll unless a fresh token targets a thread on the full
   diff. Close overlays on jumps. Escape clears confirmation, review form,
-  fullscreen and detail in order. Closed and merged PRs use PRSummary.
+  fullscreen and detail in order. Closed and merged PRs use PRSummary with the Overview width and inset, a state pill and a surface receipt card.
   The content-sized Review bar docks at 1100px (23vw clamped to 286–350px)
   and otherwise opens as a right overlay up to 340px. Keep reviewBarOpen
   across tabs. Scroll the whole aside. Review and Conversation fold separately.
-  The focused review form goes first and hides the draft action.
-- **Diffs.** Keep one scroll with 36px sticky file headers. Diff adds the
+  After a successful publish on a reviewable PR, open the focused draft
+  form first with the server comment count and hide the draft action.
+- **Diffs.** Keep one scroll with 36px sticky file headers and no fade mask on
+  the pane. Jumps scroll the pane directly: file headers land at its top and hunk
+  targets land below the sticky header. Diff adds the
   scope selector for comparable checkpoints (read-only checkpoint access),
   the Steps pager in path mode, and one `Files` button. Every view control lives
   in the `Diff options and files` popover: Comments, Code comments off,
-  Cosmetic files, search, file-kind filters, sort, low-focus, one-at-a-time
-  focus, walkthrough steps and the semantic map toggle (off by default). In
-  Steps mode the pager can wrap to a second line in narrow panes. Semantic diff runs via `sem` only when enabled
-  in Settings under Experimental;
-  fall back to a plain unified diff. Never fail a review flow because `sem` is
-  absent. Semantic changes stay as a per-hunk chip that opens the entity rows
-  on demand; never as always-on rows above the code. File bodies mount lazily
+  search, file-kind filters, sort, low-focus, one-at-a-time focus and
+  walkthrough steps. In Steps mode the pager can wrap to a second line in
+  narrow panes. File bodies mount lazily
   when their section nears the viewport (and always for the selected file), with
   a height-estimated placeholder; expanding every file must never mount every
   row. A body stays mounted while scrolling (so an open composer survives) but a

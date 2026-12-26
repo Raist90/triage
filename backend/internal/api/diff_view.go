@@ -66,36 +66,22 @@ func (s *Server) loadDiff(ctx context.Context, owner, repo string, number int, p
 	return body, nil
 }
 
-// buildDiffResponse parses the unified diff, runs the sem CLI for semantic
-// annotations only when semantic is requested, and ranks the files for review.
-func buildDiffResponse(ctx context.Context, body []byte, sha string, semantic bool) diff.Response {
+// buildDiffResponse parses, highlights and ranks the unified diff.
+func buildDiffResponse(body []byte, sha string) diff.Response {
 	files := diff.Parse(body)
-	var report diff.Report
-	var available bool
-	if semantic {
-		report, available = diff.Semantic(ctx, body)
-	}
 	for index := range files {
 		files[index].Kinds = diff.Kinds(files[index].Path)
-		files[index].Semantic = report.Changes[files[index].Path]
 		if !files[index].Binary {
 			files[index].Hunks = diff.BuildHunksFor(files[index].Path, files[index].Patch)
 			diff.Highlight(files[index].Path, files[index].Hunks)
 		}
 	}
 	diff.Prioritize(files)
-	response := diff.Response{
-		HeadSHA:           sha,
-		Files:             files,
-		SemanticAvailable: available,
-		Complexity:        diff.ComplexityFor(files),
-		Walkthrough:       diff.BuildWalkthrough(files),
+	return diff.Response{
+		HeadSHA:     sha,
+		Files:       files,
+		Walkthrough: diff.BuildWalkthrough(files),
 	}
-	if available {
-		summary := report.Summary
-		response.SemanticSummary = &summary
-	}
-	return response
 }
 
 // encodeRawDiff stores a non-JSON diff as a JSON string so the cache entry

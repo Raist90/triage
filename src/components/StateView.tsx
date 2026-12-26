@@ -15,6 +15,8 @@ type StateViewProps = {
   footnote?: ReactNode;
   action?: ReactNode;
   hints?: StateHint[];
+  /** Dotted plane behind the copy, for the first screen of the app. */
+  dotGrid?: boolean;
   tone?: "default" | "danger";
   /** `fill` centres in the whole pane; `inline` sits in a scrolling panel. */
   layout?: "fill" | "inline";
@@ -32,6 +34,7 @@ export function StateView({
   footnote,
   action,
   hints,
+  dotGrid = false,
   tone = "default",
   layout = "fill",
   role,
@@ -47,6 +50,12 @@ export function StateView({
         className,
       )}
     >
+      {dotGrid ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 dot-grid"
+        />
+      ) : null}
       {Icon ? (
         <Icon
           className={cx(

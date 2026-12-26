@@ -121,8 +121,8 @@ describe("ReviewSection", () => {
   test("renders the verdict, counts and one index row per finding", () => {
     renderSection();
     expect(screen.getByText("Needs work")).toBeDefined();
-    expect(screen.getByText(/1 blocking/)).toBeDefined();
-    expect(screen.getByText("L2")).toBeDefined();
+    expect(screen.getByText(/blocking · correctness/)).toBeDefined();
+    expect(screen.getByText("app.ts:2 ↗")).toBeDefined();
     expect(screen.getByText("Skipped commit")).toBeDefined();
   });
 
@@ -130,7 +130,7 @@ describe("ReviewSection", () => {
     const onFocusFinding = mock(() => {});
     renderSection({ onFocusFinding });
 
-    fireEvent.click(screen.getByText("L2"));
+    fireEvent.click(screen.getByText("app.ts:2 ↗"));
 
     expect(onFocusFinding).toHaveBeenCalledWith(finding);
   });
@@ -163,16 +163,17 @@ describe("ReviewSection", () => {
       onFocusFinding,
     });
 
-    const file = screen.getByTitle("src/db.ts");
-    expect(file.textContent).toContain("Security");
-    expect(file.getAttribute("aria-expanded")).toBe("true");
+    expect(
+      screen.getAllByRole("button", { name: /security|correctness/ })[0]
+        .textContent,
+    ).toContain("security");
     const row = screen.getByRole("button", {
       name: /security.*Missing input bound/,
     });
     fireEvent.click(row);
     expect(onFocusFinding).toHaveBeenCalledWith(security);
     expect(screen.getAllByText("Missing input bound")).toHaveLength(1);
-    fireEvent.click(screen.getByTitle("src/app.ts"));
+
     expect(
       screen.getByRole("button", { name: /correctness.*Skipped commit/ }),
     ).toBeDefined();

@@ -35,7 +35,7 @@ export function Avatar({
   return (
     <span
       aria-hidden="true"
-      className={`flex ${box} shrink-0 items-center justify-center rounded-full border border-line bg-surface font-mono text-micro text-fg-muted`}
+      className={`flex ${box} shrink-0 items-center justify-center rounded-full bg-line font-mono text-[10px] text-fg-body`}
     >
       {initials(name)}
     </span>

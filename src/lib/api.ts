@@ -95,14 +95,11 @@ export function getPRDiff({
   repo,
   number,
   refresh = false,
-  semantic = false,
 }: PROptions & {
   refresh?: boolean;
-  semantic?: boolean;
 }): Promise<PRDiffResponse> {
   const params = new URLSearchParams();
   if (refresh) params.set("refresh", "1");
-  if (semantic) params.set("semantic", "true");
   const query = params.toString();
   return request<PRDiffResponse>(
     `${prPath(repo, number)}/diff${query ? `?${query}` : ""}`,

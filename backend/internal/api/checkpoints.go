@@ -305,7 +305,6 @@ func (s *Server) getReviewDelta(ctx context.Context, in *comparisonInput) (*comp
 		BaseSHA:     revision.BaseSHA,
 		BaseBranch:  revision.BaseBranch,
 		Files:       files,
-		Complexity:  diff.ComplexityFor(files),
 		Walkthrough: diff.BuildWalkthrough(files),
 	}
 	result.Body.Commits = comparison.AheadBy

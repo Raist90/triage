@@ -65,8 +65,8 @@ export function DiffDocument({
     active && toolbar
       ? createPortal(
           <>
-            <DiffFacts pr={effective} diff />
             {scope}
+            <DiffFacts pr={effective} diff />
           </>,
           toolbar,
         )
@@ -134,7 +134,6 @@ export function DiffDocument({
         toolbar={toolbar}
         pr={effective}
         files={data.files}
-        semanticAvailable={data.semanticAvailable}
         walkthrough={data.walkthrough}
         comments={incremental ? { ...comments, comments: [] } : comments}
         headSHA={pr.headSHA}

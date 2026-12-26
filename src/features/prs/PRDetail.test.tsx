@@ -25,7 +25,6 @@ import {
   makePR,
 } from "../../test/fixtures";
 import { renderWithQuery } from "../../test/render";
-import { writeSemanticDiff } from "./diff/semanticDiffFlag";
 
 const pr = makePR({
   title: "Add checkout flow",
@@ -183,7 +182,6 @@ const { PRDetail } = await import("./PRDetail");
 const initialUIState = useUIStore.getState();
 
 beforeEach(() => {
-  writeSemanticDiff(false);
   useUIStore.setState(
     {
       ...initialUIState,
@@ -409,91 +407,6 @@ describe("PRDetail document", () => {
     );
     expect(screen.queryByRole("button", { name: /Files/ })).toBeNull();
   });
-  test("opts into semantic diff under its own query key when enabled", async () => {
-    writeSemanticDiff(true);
-    const { client } = await renderDetail();
-
-    expect(getPRDiff).toHaveBeenLastCalledWith({
-      repo: "acme/web",
-      number: 42,
-      refresh: false,
-      semantic: true,
-    });
-    expect(
-      client.getQueryData([
-        "pr-diff",
-        "acme/web",
-        42,
-        pr.headSHA,
-        { semantic: true },
-      ]),
-    ).toBeDefined();
-    expect(
-      client.getQueryData(["pr-diff", "acme/web", 42, pr.headSHA]),
-    ).toBeUndefined();
-  });
-
-  test("omits semantic from the diff request and key while disabled", async () => {
-    const { client } = await renderDetail();
-
-    expect(getPRDiff).toHaveBeenLastCalledWith({
-      repo: "acme/web",
-      number: 42,
-      refresh: false,
-    });
-    expect(
-      client.getQueryData(["pr-diff", "acme/web", 42, pr.headSHA]),
-    ).toBeDefined();
-    expect(
-      client.getQueryData([
-        "pr-diff",
-        "acme/web",
-        42,
-        pr.headSHA,
-        { semantic: true },
-      ]),
-    ).toBeUndefined();
-  });
-
-  test("toggling semantic diff while mounted switches the diff query", async () => {
-    const { client } = await renderDetail();
-
-    expect(getPRDiff).toHaveBeenLastCalledWith({
-      repo: "acme/web",
-      number: 42,
-      refresh: false,
-    });
-    expect(
-      client.getQueryData([
-        "pr-diff",
-        "acme/web",
-        42,
-        pr.headSHA,
-        { semantic: true },
-      ]),
-    ).toBeUndefined();
-
-    act(() => writeSemanticDiff(true));
-
-    await waitFor(() =>
-      expect(getPRDiff).toHaveBeenLastCalledWith({
-        repo: "acme/web",
-        number: 42,
-        refresh: false,
-        semantic: true,
-      }),
-    );
-    expect(
-      client.getQueryData([
-        "pr-diff",
-        "acme/web",
-        42,
-        pr.headSHA,
-        { semantic: true },
-      ]),
-    ).toBeDefined();
-  });
-
   test("the detail bar has back, identity, branch pair, Review, fullscreen and overflow", async () => {
     useUIStore.setState({ reviewBarOpen: true });
     await renderDetail();
@@ -521,7 +434,7 @@ describe("PRDetail document", () => {
     await renderDetail();
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /Request changes/ }));
-    const textarea = screen.getByLabelText("Review comment");
+    const textarea = screen.getByLabelText("Draft review");
     fireEvent.change(textarea, { target: { value: "Keep this draft" } });
 
     const toggle = screen.getByRole("button", { name: "Review" });
@@ -536,7 +449,7 @@ describe("PRDetail document", () => {
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
     expect(
-      (screen.getByLabelText("Review comment") as HTMLTextAreaElement).value,
+      (screen.getByLabelText("Draft review") as HTMLTextAreaElement).value,
     ).toBe("Keep this draft");
   });
 
@@ -721,9 +634,9 @@ describe("PRDetail document", () => {
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /Request changes/ }));
 
-    expect(screen.getByLabelText("Review comment")).toBeDefined();
+    expect(screen.getByLabelText("Draft review")).toBeDefined();
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByLabelText("Review comment")).toBeNull();
+    expect(screen.queryByLabelText("Draft review")).toBeNull();
     expect(useUIStore.getState().detailOpen).toBe(true);
   });
 });
@@ -804,51 +717,6 @@ describe("PRDetail receipts and errors", () => {
     ).toBeUndefined();
     expect(detailCalls).toBeGreaterThanOrEqual(2);
   });
-
-  test("never caches a moved semantic diff under a head it does not describe", async () => {
-    writeSemanticDiff(true);
-    const movedSHA = "fedcba9876543";
-    const movedPR = { ...pr, headSHA: movedSHA };
-    const movedDiff = makeDiffResponse([makeFile({ path: "src/moved.ts" })], {
-      headSHA: movedSHA,
-    });
-    let detailCalls = 0;
-    getPR.mockImplementation(async () => {
-      detailCalls += 1;
-      return { pr: detailCalls === 1 ? pr : movedPR, context: [] };
-    });
-    getPRDiff.mockImplementation(async () => movedDiff);
-
-    const { client } = renderWithQuery(
-      <PRDetail repo="acme/web" number={42} />,
-    );
-    expect(await screen.findByText(/moved\.ts/)).toBeDefined();
-
-    await waitFor(() =>
-      expect(
-        client.getQueryData([
-          "pr-diff",
-          "acme/web",
-          42,
-          movedSHA,
-          { semantic: true },
-        ]),
-      ).toBeDefined(),
-    );
-    expect(
-      client.getQueryData(["pr-diff", "acme/web", 42, movedSHA]),
-    ).toBeUndefined();
-    expect(
-      client.getQueryData([
-        "pr-diff",
-        "acme/web",
-        42,
-        pr.headSHA,
-        { semantic: true },
-      ]),
-    ).toBeUndefined();
-    expect(detailCalls).toBeGreaterThanOrEqual(2);
-  });
 });
 
 describe("PRDetail Manage", () => {
@@ -916,7 +784,7 @@ describe("PRDetail Manage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /Request changes/ }));
-    expect(screen.getByLabelText("Review comment")).toBeDefined();
+    expect(screen.getByLabelText("Draft review")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(
       screen.getByRole("menuitem", { name: "Close pull request" }),
@@ -929,7 +797,7 @@ describe("PRDetail Manage", () => {
     );
 
     expect(await screen.findByText(/Merged into/)).toBeDefined();
-    expect(screen.queryByLabelText("Review comment")).toBeNull();
+    expect(screen.queryByLabelText("Draft review")).toBeNull();
     expect(screen.queryByLabelText("Confirm close pull request")).toBeNull();
 
     // Nothing hidden is left consuming Escape; it closes the detail.
