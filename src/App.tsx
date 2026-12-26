@@ -148,6 +148,7 @@ export function App() {
             windowFullscreen
               ? !detailFullscreen && "cockpit:border-l"
               : "mr-1.5 mb-1.5 overflow-clip rounded-xl border",
+            !windowFullscreen && detailFullscreen && "ml-1.5",
             prSelection ? "flex" : "hidden cockpit:flex",
           )}
         >
