@@ -9,7 +9,6 @@ import {
   DIFF_FILE_KINDS,
   FILE_KIND_LABEL,
   FILE_STATUS_MARK,
-  isCosmeticFile,
   splitPath,
 } from "./diffFile";
 import type { DiffFileEntry, DiffSelection } from "./diffSelection";
@@ -26,53 +25,43 @@ export function DiffFilesPopover({
   filterInputRef,
   activeKey,
   focusMode,
-  hasSemantic,
-  showSemanticRail,
   hasPath,
   pathMode,
   steps,
   activeStepID,
   showComments,
   stripComments,
-  hideCosmetic,
   onFilterChange,
   onSelectFile,
   onSelectStep,
   onToggleFocusMode,
   onTogglePathMode,
-  onToggleSemanticRail,
   onToggleComments,
   onToggleStripComments,
-  onToggleHideCosmetic,
   onClearFileKinds,
   onClose,
 }: {
   files: DiffFile[];
-  /** Files after the kind, cosmetic and priority filters plus the search. */
+  /** Files after the kind and priority filters plus the search. */
   matched: DiffFileEntry[];
   selection: DiffSelection;
   filter: string;
   filterInputRef: RefObject<HTMLInputElement | null>;
   activeKey: string | null;
   focusMode: boolean;
-  hasSemantic: boolean;
-  showSemanticRail: boolean;
   hasPath: boolean;
   pathMode: boolean;
   steps: WalkthroughStep[];
   activeStepID?: string;
   showComments: boolean;
   stripComments: boolean;
-  hideCosmetic: boolean;
   onFilterChange: (value: string) => void;
   onSelectFile: (key: string) => void;
   onSelectStep: (id: string) => void;
   onToggleFocusMode: () => void;
   onTogglePathMode: () => void;
-  onToggleSemanticRail: () => void;
   onToggleComments: () => void;
   onToggleStripComments: () => void;
-  onToggleHideCosmetic: () => void;
   onClearFileKinds: () => void;
   onClose: () => void;
 }) {
@@ -112,7 +101,7 @@ export function DiffFilesPopover({
       aria-label="Diff options and files"
       style={{ maxHeight: placement.maxHeight }}
       className={cx(
-        "absolute right-0 z-30 flex w-80 max-w-[calc(100cqw-24px)] surface-in flex-col rounded-md elevated",
+        "absolute right-0 z-30 flex w-80 max-w-[calc(100cqw-24px)] surface-in flex-col elevated",
         placement.side === "up" ? "bottom-full mb-1" : "top-full mt-1",
       )}
     >
@@ -187,15 +176,6 @@ export function DiffFilesPopover({
               Steps
             </Chip>
           ) : null}
-          {hasSemantic ? (
-            <Chip
-              active={showSemanticRail}
-              aria-pressed={showSemanticRail}
-              onClick={onToggleSemanticRail}
-            >
-              Map
-            </Chip>
-          ) : null}
           <Chip
             active={showComments}
             aria-pressed={showComments}
@@ -213,23 +193,6 @@ export function DiffFilesPopover({
             onClick={onToggleStripComments}
           >
             Code comments off
-          </Chip>
-          <Chip
-            active={!hideCosmetic}
-            aria-pressed={!hideCosmetic}
-            title={
-              hideCosmetic
-                ? "Show cosmetic-only files"
-                : "Hide cosmetic-only files"
-            }
-            onClick={onToggleHideCosmetic}
-          >
-            Cosmetic files
-            {selection.cosmeticFiles > 0 ? (
-              <span className="font-mono text-micro text-fg-faint tabular-nums">
-                {selection.cosmeticFiles}
-              </span>
-            ) : null}
           </Chip>
         </div>
 
@@ -399,9 +362,6 @@ export function DiffFilesPopover({
                     {dir || file.path}
                   </span>
                 </span>
-                {isCosmeticFile(file) ? (
-                  <span className="size-1 shrink-0 rounded-full bg-fg-faint" />
-                ) : null}
                 <span className="shrink-0 font-mono text-micro text-fg-faint tabular-nums">
                   <span className="text-accent">+{file.additions}</span>
                   <span className="px-1 text-line-strong">/</span>

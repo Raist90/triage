@@ -22,8 +22,6 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const windowFullscreen = useWindowFullscreen();
 
-  const selectedRepo = useUIStore((state) => state.selectedRepo);
-  const selectRepo = useUIStore((state) => state.selectRepo);
   const activeTabID = useUIStore((state) => state.activeTabID);
   const setActiveTab = useUIStore((state) => state.setActiveTab);
   const selectedPR = useUIStore((state) => state.selectedPR);
@@ -89,48 +87,43 @@ export function App() {
   } else {
     content = (
       <PRList
-        key={`${selectedRepo ?? ""}:${activeTab.id}`}
+        key={activeTab.id}
         tabID={activeTab.id}
         tabLabel={activeTab.label}
-        repo={selectedRepo}
         repos={configQuery.data.repos}
-        onSelectRepo={selectRepo}
       />
     );
   }
 
   return (
-    <div className="relative flex h-full flex-col overflow-hidden bg-canvas text-fg">
+    <div className="relative flex h-full flex-col overflow-hidden bg-surface text-fg">
       {/* Title bar: the window controls and nothing else. Collapses in macOS
           fullscreen, where the OS hides the controls and it is dead space. */}
       {windowFullscreen ? null : (
         <div data-tauri-drag-region className="relative h-10 shrink-0" />
       )}
 
-      {/* The app box: one flat border across the top closes it off from the
-          window chrome. */}
-      <div
-        className={cx(
-          "relative flex min-h-0 flex-1",
-          !windowFullscreen && "border-t border-line",
-        )}
-      >
-        {detailFullscreen ? null : (
-          <div className={prSelection ? "flex max-[541px]:hidden" : "flex"}>
-            <Rail
-              tabs={tabs}
-              activeTabID={activeTab?.id}
-              onSelectTab={setActiveTab}
-              onOpenSettings={() => setSettingsOpen(true)}
-            />
-          </div>
-        )}
-
-        <main className="flex min-w-0 flex-1">
+      <main className="relative flex min-h-0 flex-1">
+        <div
+          className={cx(
+            "min-w-0 cockpit:shrink-0",
+            detailFullscreen
+              ? "hidden"
+              : prSelection
+                ? "hidden min-[542px]:flex"
+                : "flex flex-1 cockpit:flex-none",
+          )}
+        >
+          <Rail
+            tabs={tabs}
+            activeTabID={activeTab?.id}
+            onSelectTab={setActiveTab}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
           <section
             aria-hidden={detailFullscreen || undefined}
             className={cx(
-              "min-w-0 flex-col bg-surface cockpit:w-[clamp(264px,23vw,344px)] cockpit:shrink-0 cockpit:border-r cockpit:border-line/75",
+              "relative min-w-0 flex-col pl-px cockpit:w-[clamp(264px,23vw,344px)] cockpit:shrink-0",
               detailFullscreen
                 ? // Hidden, not unmounted: the list keeps its cursor and scroll
                   // for when fullscreen exits.
@@ -140,24 +133,32 @@ export function App() {
                   : "flex flex-1 cockpit:flex-none",
             )}
           >
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-0 w-px bg-line mask-[linear-gradient(to_bottom,transparent,black_22%,black_78%,transparent)]"
+            />
             {/* The list stays mounted so its cursor and scroll survive a detail visit. */}
             <div className="flex h-full min-h-0 flex-1 flex-col">{content}</div>
           </section>
+        </div>
 
-          <section
-            className={cx(
-              "min-w-0 flex-1 flex-col",
-              prSelection ? "flex" : "hidden cockpit:flex",
-            )}
-          >
-            {prSelection ? (
-              <PRDetail repo={prSelection.repo} number={prSelection.number} />
-            ) : (
-              <DetailPlaceholder />
-            )}
-          </section>
-        </main>
-      </div>
+        <section
+          className={cx(
+            "min-w-0 flex-1 flex-col border-line/75 bg-canvas",
+            windowFullscreen
+              ? !detailFullscreen && "cockpit:border-l"
+              : "mr-1.5 mb-1.5 overflow-clip rounded-xl border",
+            !windowFullscreen && detailFullscreen && "ml-1.5",
+            prSelection ? "flex" : "hidden cockpit:flex",
+          )}
+        >
+          {prSelection ? (
+            <PRDetail repo={prSelection.repo} number={prSelection.number} />
+          ) : (
+            <DetailPlaceholder />
+          )}
+        </section>
+      </main>
 
       <SettingsDialog
         open={settingsOpen}

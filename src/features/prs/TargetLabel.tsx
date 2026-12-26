@@ -17,7 +17,7 @@ export function TargetLabel({
     <span
       title={`Targets ${title}`}
       aria-label={`Based on ${title}`}
-      className="max-w-28 shrink-0 truncate font-mono text-[11px] text-fg-faint tabular-nums"
+      className="max-w-28 shrink-0 truncate font-mono text-micro text-fg-faint tabular-nums"
     >
       → {labels.join(", ")}
     </span>

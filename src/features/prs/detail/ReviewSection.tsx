@@ -1,12 +1,11 @@
 import { FindingIndex } from "./FindingIndex";
 import { Disclosure } from "./Disclosure";
 import { Button, MicroLabel } from "../../../components/ui";
-import { cx } from "../../../lib/cx";
+
 import type {
   ActionArtifact,
   PR,
   ReviewFinding,
-  ReviewSeverity,
   ReviewState,
   ReviewDocument,
 } from "../../../lib/types";
@@ -14,13 +13,6 @@ import { FindingCategoryTag } from "../review/FindingCategoryTag";
 
 import { artifactProvenance } from "./artifact";
 import { ReviewVerdict } from "../review/ReviewVerdict";
-
-const SEVERITY_RAIL: Record<ReviewSeverity, string> = {
-  blocking: "before:bg-danger",
-  warning: "before:bg-syn-number",
-  nitpick: "before:bg-syn-type",
-  praise: "before:bg-accent",
-};
 
 /**
  * Review as a bar section: the PR's GitHub state, the artifact verdict and a
@@ -63,12 +55,12 @@ export function ReviewSection({
       meta={
         <>
           {githubState ? (
-            <span className="shrink-0 font-mono text-[11px] text-fg-faint">
+            <span className="shrink-0 text-micro text-fg-faint">
               {githubState}
             </span>
           ) : null}
           {provenance ? (
-            <span className="min-w-0 truncate font-mono text-[11px] text-fg-faint">
+            <span className="min-w-0 truncate text-micro text-fg-faint">
               {provenance}
             </span>
           ) : null}
@@ -76,12 +68,14 @@ export function ReviewSection({
       }
     >
       {stale && artifact ? (
-        <p className="text-meta text-fg-faint">
+        <p className="px-2 text-meta text-fg-faint">
           This review is from an older commit.
         </p>
       ) : current ? (
         <>
-          <ReviewVerdict review={current} />
+          <div className="px-2">
+            <ReviewVerdict review={current} />
+          </div>
 
           {current.findings.length > 0 ? (
             <FindingIndex
@@ -90,7 +84,7 @@ export function ReviewSection({
               onFocusFinding={onFocusFinding}
             />
           ) : (
-            <p className="text-meta text-fg-faint">
+            <p className="px-2 text-meta text-fg-faint">
               {current.unverified
                 ? "No finding could be verified against the changed code."
                 : "No issues found in the changed code."}
@@ -98,13 +92,13 @@ export function ReviewSection({
           )}
 
           {current.omitted ? (
-            <p className="mt-2 text-[11px] text-fg-faint">
+            <p className="mt-2 px-2 text-micro text-fg-faint">
               {current.omitted} duplicate finding
               {current.omitted === 1 ? "" : "s"} skipped.
             </p>
           ) : null}
           {current.unverified ? (
-            <p className="mt-1 text-[11px] text-fg-faint">
+            <p className="mt-1 px-2 text-micro text-fg-faint">
               {current.unverified} unverified finding
               {current.unverified === 1 ? "" : "s"} hidden
               {current.unverifiedBlocking
@@ -115,10 +109,10 @@ export function ReviewSection({
           ) : null}
         </>
       ) : loading ? (
-        <p className="text-meta leading-4.5 text-fg-faint">Loading review…</p>
+        <p className="px-2 text-ui leading-5 text-fg-faint">Loading review…</p>
       ) : error ? (
-        <div role="alert" className="flex flex-col gap-1">
-          <p className="text-meta leading-4.5 text-fg-faint">
+        <div role="alert" className="flex flex-col gap-1 px-2">
+          <p className="text-ui leading-5 text-fg-faint">
             Can’t load this review. {error}
           </p>
           <Button variant="outline" className="self-start" onClick={onRetry}>
@@ -126,12 +120,12 @@ export function ReviewSection({
           </Button>
         </div>
       ) : (
-        <p className="text-meta leading-4.5 text-fg-faint">
+        <p className="px-2 text-ui leading-5 text-fg-faint">
           No review yet. Ask your harness to run a Triage review on this PR.
         </p>
       )}
       {history.length > 0 ? (
-        <div className="mt-3 pt-3">
+        <div className="mt-3 px-2 pt-3">
           <MicroLabel className="mb-2 block">Previous reviews</MicroLabel>
           {history.map((entry) => (
             <PreviousReview key={entry.sha} artifact={entry} />
@@ -181,11 +175,7 @@ function PreviousReview({ artifact }: { artifact: ActionArtifact }) {
       {review.findings.map((finding) => (
         <div
           key={finding.id}
-          className={cx(
-            "relative mt-2 pl-3 wrap-anywhere",
-            "before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:rounded-full",
-            SEVERITY_RAIL[finding.severity] ?? "before:bg-line-strong",
-          )}
+          className="mt-2 rounded-lg bg-surface px-3 py-2.5 wrap-anywhere"
         >
           <div className="font-mono text-meta text-fg-faint">
             {finding.file}:{finding.line}

@@ -274,7 +274,7 @@ fn sidecar_path() -> Option<PathBuf> {
 }
 
 /// Resolves the user's interactive PATH once. A GUI launch inherits a minimal
-/// PATH, which hides `git`, `gh`, `sem`, `claude` and `opencode` from the Go
+/// PATH, which hides `git`, `gh`, `claude` and `opencode` from the Go
 /// sidecar. The bound is deliberate: a slow rc file can delay the sidecar start
 /// by up to `PATH_TIMEOUT`, well inside `HANDSHAKE_TIMEOUT`, and the alternative
 /// (caching PATH across launches) hides tools installed since the last launch.

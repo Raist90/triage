@@ -10,13 +10,17 @@ skill.
 - **Repo path**: an entry in `repoPaths` mapping a tracked repo to its local
   clone.
 - **Viewer**: the authenticated GitHub user, used to decide which PRs are mine.
-- **Deck**: the PR list for the active tab. The **Ready** section holds
+- **Repositories**: the first screen in each PR tab. Choose one tracked repo
+  or open **All my PRs**, **All review requests** or **All open PRs** to see
+  the active tab’s deck grouped by tracked repo.
+- **Deck**: the PR list for the active tab. In a single repo, **Ready** holds
   non-draft PRs and **Drafts** holds draft PRs. Within each section, the deck
   keeps its tab-specific bucket order, severity and recency. My PRs orders
   open PRs by the owner’s next action, including a first pass and changes
   since review.
 - **PR detail**: an open PR has a header, Overview and Diff tabs, and a
-  Review bar with a file-grouped finding index and Conversation.
+  Review bar with finding cards for up to three findings, a file-grouped index
+  for larger reviews, and Conversation.
 - **Overview**: the initial tab with the PR title, Description and Explain.
 - **Context**: stored entries shown in Description in source order. Description
   falls back to the PR body when no entries exist.
@@ -27,10 +31,6 @@ skill.
   for a target in another repository.
 
 ## Review
-
-- **Semantic diff**: experimental annotations from the installed `sem` CLI
-  that identify changed code entities in a full PR diff. Enable it in Settings
-  under Experimental.
 
 - **Review checkpoint**: the exact PR revision the Viewer marked reviewed in
   Triage. It is local to the Viewer and PR. **Since last review** compares the

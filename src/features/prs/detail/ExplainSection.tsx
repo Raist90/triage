@@ -21,7 +21,7 @@ export function ExplainSection({
 
   return (
     <Disclosure label="Explain" reading meta={provenance}>
-      <div className="rounded-[11px] border border-line/75 bg-surface p-4">
+      <div className="explain-copy rounded-[11px] border border-line/75 bg-surface px-4.5 py-4 max-[541px]:p-3">
         {artifact ? (
           <div className="text-meta text-fg-muted">
             {stale ? (

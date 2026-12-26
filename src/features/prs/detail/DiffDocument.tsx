@@ -134,7 +134,6 @@ export function DiffDocument({
         toolbar={toolbar}
         pr={effective}
         files={data.files}
-        semanticAvailable={data.semanticAvailable}
         walkthrough={data.walkthrough}
         comments={incremental ? { ...comments, comments: [] } : comments}
         headSHA={pr.headSHA}

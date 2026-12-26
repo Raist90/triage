@@ -32,9 +32,6 @@ curl -fsSL https://bun.sh/install | bash
 
 Optional setup:
 
-- Enable **Semantic diff** under **Settings → Experimental** to use `sem` for
-  annotations. It is off by default. If `sem` is unavailable, Triage shows a plain
-  unified diff.
 - A harness (such as Claude Code or OpenCode) connected to `triage-server mcp`
   drives review and explanation; Triage displays the validated artifacts and
   publishes findings to a draft.
@@ -117,8 +114,7 @@ worktrees survive. The bundle identifier stays `com.triage.app`, so macOS treats
 the replacement as the same app.
 
 The app resolves your login shell's `PATH` before starting the sidecar, so
-`git`, `gh` and `sem` are found even from a Finder launch. Startup logs
-`git_available` and `sem_available`; check them when a tool silently degrades.
+`git` and `gh` are found even from a Finder launch.
 
 Raw scripts, for debugging one side:
 
@@ -150,7 +146,7 @@ backend/              Go module
   cmd/triage-server/  entrypoint, handshake, HTTP server
   internal/api/       routes, response types and MCP tool handlers
   internal/github/    GitHub GraphQL and REST
-  internal/diff/      diff parsing, highlighting, sem annotations
+  internal/diff/      diff parsing and highlighting
   internal/mcp/       JSON-RPC subset and stdio bridge
   internal/review/    review brief, guide and finding validation
   internal/worktree/  disposable review checkouts

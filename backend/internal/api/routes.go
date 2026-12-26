@@ -120,7 +120,7 @@ func (s *Server) registerRoutes(api huma.API) {
 		OperationID: "get-pr-diff",
 		Method:      http.MethodGet,
 		Path:        "/pr/{owner}/{repo}/{number}/diff",
-		Summary:     "Per-file unified diff with semantic annotations",
+		Summary:     "Per-file unified diff",
 		Tags:        []string{"prs"},
 	}, s.getPRDiff)
 

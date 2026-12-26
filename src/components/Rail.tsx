@@ -31,7 +31,7 @@ export function Rail({
     <nav
       aria-label="Primary"
       data-tauri-drag-region
-      className="flex w-12 shrink-0 flex-col items-center bg-surface pb-2 max-[541px]:w-9"
+      className="flex w-12 shrink-0 flex-col items-center pb-2 max-[541px]:w-9"
     >
       <span
         aria-hidden="true"
@@ -58,10 +58,10 @@ export function Rail({
               title={tab.label}
               onClick={() => onSelectTab(tab.id)}
               className={cx(
-                "relative flex size-8 items-center justify-center rounded-sm transition-colors",
+                "relative flex size-8 items-center justify-center rounded-[7px] transition-colors",
                 active
                   ? "bg-accent/10 text-accent"
-                  : "text-fg-faint hover:bg-line hover:text-fg",
+                  : "text-fg-faint hover:text-fg",
               )}
             >
               <Icon className="size-4" aria-hidden />
