@@ -36,7 +36,6 @@ export type { DiffTarget } from "./diffSelection";
  * diff falls back to mounting every open body, which is what tests and any
  * odd webview expect.
  */
-const canLazyMount = typeof IntersectionObserver !== "undefined";
 
 /**
  * One scroll: the strip, then every file as a 36px sticky header. The old file
@@ -72,6 +71,7 @@ export function DiffView({
   notice?: ReactNode;
   refreshing?: ReactNode;
 }) {
+  const canLazyMount = typeof IntersectionObserver !== "undefined";
   const [draft, setDraft] = useState<string | null>(null);
   // Bodies mounted once and kept: unmounting would lose an open comment
   // composer and force a re-measure of every section below it.
@@ -317,7 +317,7 @@ export function DiffView({
       observer.disconnect();
       bodyObserver.current = null;
     };
-  }, [active, focusMode, paneRef, sectionRefs]);
+  }, [active, canLazyMount, focusMode, paneRef, sectionRefs]);
 
   // Stable registration so a memoized section owns its own ref callback.
   // Must be referentially stable: a fresh closure here would invalidate every

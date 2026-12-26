@@ -856,6 +856,74 @@ describe("DiffView", () => {
     expect(screen.queryByText("beta added")).toBeNull();
   });
 
+  test("leaving focus mode mounts patches based on fresh intersections", () => {
+    type Entry = Pick<IntersectionObserverEntry, "target" | "isIntersecting">;
+    class ControlledObserver {
+      observe = mock<(target: Element) => void>();
+      unobserve = mock();
+      disconnect = mock();
+
+      constructor(readonly notify: (entries: Entry[]) => void) {
+        observers.push(this);
+      }
+    }
+    const observers: ControlledObserver[] = [];
+    const originalObserver = globalThis.IntersectionObserver;
+    Object.defineProperty(globalThis, "IntersectionObserver", {
+      value: ControlledObserver,
+    });
+
+    try {
+      const { unmount } = renderDiff();
+      try {
+        const beta = screen.getByText("b.ts").closest("section")!;
+        const [collapsedObserver] = observers;
+        expect(
+          collapsedObserver.observe.mock.calls.some(
+            ([target]) => target === beta,
+          ),
+        ).toBe(true);
+        act(() =>
+          collapsedObserver.notify([{ target: beta, isIntersecting: true }]),
+        );
+
+        const dialog = openFiles();
+        fireEvent.click(
+          within(dialog).getByRole("button", { name: "One at a time" }),
+        );
+
+        expect(
+          within(beta).getByRole("button", { expanded: true }),
+        ).toBeDefined();
+        expect(screen.getByText("alpha added")).toBeDefined();
+        expect(screen.queryByText("beta added")).toBeNull();
+        expect(collapsedObserver.disconnect).toHaveBeenCalledTimes(1);
+        const expandedObserver = observers[1];
+        expect(
+          expandedObserver.observe.mock.calls.some(
+            ([target]) => target === beta,
+          ),
+        ).toBe(true);
+
+        act(() =>
+          expandedObserver.notify([{ target: beta, isIntersecting: false }]),
+        );
+        expect(screen.queryByText("beta added")).toBeNull();
+
+        act(() =>
+          expandedObserver.notify([{ target: beta, isIntersecting: true }]),
+        );
+        expect(screen.getByText("beta added")).toBeDefined();
+      } finally {
+        unmount();
+      }
+    } finally {
+      Object.defineProperty(globalThis, "IntersectionObserver", {
+        value: originalObserver,
+      });
+    }
+  });
+
   test("Escape closes only the Files popover and restores the trigger", () => {
     renderDiff();
     const dialog = openFiles();
