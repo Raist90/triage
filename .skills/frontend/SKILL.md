@@ -63,7 +63,8 @@ stay side by side; reviewing is the only flow that matters.
   use a 36px rail in the queue. Keep the queue mounted through fullscreen.
   Fullscreen hides both side panels and restores their visibility on exit.
 - **Edges.** Use canvas behind the header, toolbar and borderless macOS title
-  bar. Navigation and reading panels use surface. The Review bar and file
+  bar. Navigation and reading panels use surface. The rail and queue share a
+  rounded top edge with a 1px line/75 border in windowed mode. The Review bar and file
   headers use raised. Use 1px
   line/75 between queue and detail and around description articles, Explain,
   diff files (11px radii) and the Review bar (12px). Use spacing within the
