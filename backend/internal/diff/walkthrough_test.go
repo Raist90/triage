@@ -5,14 +5,13 @@ import (
 	"testing"
 )
 
-func walkthroughFile(path string, kinds []string, change SemanticChange) File {
+func walkthroughFile(path string, kinds []string) File {
 	patch := "--- a/" + path + "\n+++ b/" + path + "\n@@ -1,2 +1,3 @@\n context\n-old line\n+new line\n+added line\n"
 	file := File{
-		Path:     path,
-		Kinds:    kinds,
-		Patch:    patch,
-		Hunks:    BuildHunksFor(path, patch),
-		Semantic: []SemanticChange{change},
+		Path:  path,
+		Kinds: kinds,
+		Patch: patch,
+		Hunks: BuildHunksFor(path, patch),
 	}
 	for _, hunk := range file.Hunks {
 		added, deleted := hunkStats(hunk)
@@ -22,15 +21,6 @@ func walkthroughFile(path string, kinds []string, change SemanticChange) File {
 	return file
 }
 
-func changed(name string) SemanticChange {
-	return SemanticChange{
-		ChangeType: "modified", EntityType: "function", EntityName: name,
-		StartLine: 1, EndLine: 3, OldStartLine: 1, OldEndLine: 2,
-		before: "context\nold line", after: "context\nnew line",
-	}
-}
-
-// assertCoverage fails when a hunk appears twice or not at all.
 func assertCoverage(t *testing.T, files []File, walkthrough *Walkthrough) {
 	t.Helper()
 	seen := make(map[[2]int]int)
@@ -68,9 +58,9 @@ func assertCoverage(t *testing.T, files []File, walkthrough *Walkthrough) {
 
 func TestBuildWalkthroughCoversEveryHunkOnce(t *testing.T) {
 	files := []File{
-		walkthroughFile("src/a.go", nil, changed("Alpha")),
-		walkthroughFile("src/a_test.go", []string{KindTest}, changed("TestAlpha")),
-		walkthroughFile("docs/guide.md", []string{KindDocs}, changed("Usage")),
+		walkthroughFile("src/a.go", nil),
+		walkthroughFile("src/a_test.go", []string{KindTest}),
+		walkthroughFile("docs/guide.md", []string{KindDocs}),
 	}
 	Prioritize(files)
 
@@ -94,58 +84,9 @@ func TestBuildWalkthroughCoversEveryHunkOnce(t *testing.T) {
 	}
 }
 
-func TestBuildWalkthroughGroupsRename(t *testing.T) {
-	file := walkthroughFile("src/a.go", nil, SemanticChange{
-		ChangeType: "renamed", EntityType: "function",
-		EntityName: "renamed", OldEntityName: "helper",
-		StartLine: 1, EndLine: 3, OldStartLine: 1, OldEndLine: 2,
-	})
-	files := []File{file}
-
-	walkthrough := BuildWalkthrough(files)
-	assertCoverage(t, files, walkthrough)
-	if len(walkthrough.Steps) != 1 {
-		t.Fatalf("steps = %d, want 1: %+v", len(walkthrough.Steps), walkthrough.Steps)
-	}
-	step := walkthrough.Steps[0]
-	if step.Title != "Rename helper to renamed" {
-		t.Fatalf("title = %q", step.Title)
-	}
-	if len(step.Files[0].Hunks) != 1 || step.Files[0].Hunks[0] != 0 {
-		t.Fatalf("hunks = %v, want the only hunk", step.Files[0].Hunks)
-	}
-}
-
-func TestBuildWalkthroughPairsCrossFileMove(t *testing.T) {
-	deleted := walkthroughFile("src/a.go", nil, SemanticChange{
-		ChangeType: "deleted", EntityType: "function", EntityName: "helper",
-		StartLine: 1, EndLine: 2, OldStartLine: 1, OldEndLine: 2,
-		before: "def helper():\n    return 1",
-	})
-	added := walkthroughFile("src/b.go", nil, SemanticChange{
-		ChangeType: "added", EntityType: "function", EntityName: "helper",
-		StartLine: 1, EndLine: 2,
-		after: "def helper():\n    return 1",
-	})
-	files := []File{deleted, added}
-
-	walkthrough := BuildWalkthrough(files)
-	assertCoverage(t, files, walkthrough)
-	if len(walkthrough.Steps) != 1 {
-		t.Fatalf("steps = %d, want one move step: %+v", len(walkthrough.Steps), walkthrough.Steps)
-	}
-	step := walkthrough.Steps[0]
-	if step.Title != "Move helper to b.go" {
-		t.Fatalf("title = %q", step.Title)
-	}
-	if len(step.Files) != 2 || step.Files[0].Path != "src/a.go" || step.Files[1].Path != "src/b.go" {
-		t.Fatalf("files = %+v", step.Files)
-	}
-}
-
 func TestBuildWalkthroughOrdersSourceByFocus(t *testing.T) {
-	low := walkthroughFile("src/low.go", nil, changed("Low"))
-	high := walkthroughFile("src/high.go", nil, changed("High"))
+	low := walkthroughFile("src/low.go", nil)
+	high := walkthroughFile("src/high.go", nil)
 	low.Review = &FileReview{Score: 10, Band: bandLow}
 	high.Review = &FileReview{Score: 80, Band: bandHigh}
 	files := []File{low, high}
@@ -161,10 +102,10 @@ func TestBuildWalkthroughOrdersSourceByFocus(t *testing.T) {
 
 func TestBuildWalkthroughKeepsLongStepTitles(t *testing.T) {
 	name := strings.Repeat("wide", 40)
-	files := []File{walkthroughFile("src/a.go", nil, changed(name))}
+	files := []File{walkthroughFile("src/"+name+".go", nil)}
 
 	walkthrough := BuildWalkthrough(files)
-	if got, want := walkthrough.Steps[0].Title, "Change "+name; got != want {
+	if got, want := walkthrough.Steps[0].Title, "Update "+name+".go"; got != want {
 		t.Fatalf("title = %q, want the untruncated title", got)
 	}
 }
@@ -172,7 +113,7 @@ func TestBuildWalkthroughKeepsLongStepTitles(t *testing.T) {
 func TestBuildWalkthroughCapsSourceSteps(t *testing.T) {
 	files := make([]File, 0, 12)
 	for index := range 12 {
-		files = append(files, walkthroughFile("src/file"+string(rune('a'+index))+".go", nil, changed("Entity")))
+		files = append(files, walkthroughFile("src/file"+string(rune('a'+index))+".go", nil))
 	}
 	Prioritize(files)
 

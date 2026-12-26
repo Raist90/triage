@@ -22,12 +22,7 @@ export function FindingCategoryTag({
           ? security
             ? "text-fg-body"
             : "text-fg-muted"
-          : cx(
-              "h-4.5 rounded-sm border px-1 font-mono",
-              security
-                ? "border-line-strong text-fg"
-                : "border-line text-fg-muted",
-            ),
+          : "text-fg-muted capitalize",
       )}
     >
       {security ? <ShieldAlert className="size-3" aria-hidden /> : null}

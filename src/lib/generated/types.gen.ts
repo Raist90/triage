@@ -39,14 +39,6 @@ export type ArtifactResponse = {
   stale?: boolean;
 };
 
-export type ChangeCounts = {
-  added?: number;
-  cosmetic?: number;
-  deleted?: number;
-  modified?: number;
-  moved?: number;
-};
-
 export type Checkpoint = {
   baseBranch: string;
   baseSHA: string;
@@ -100,19 +92,6 @@ export type CommentRequest = {
 
 export type CommentsResponse = {
   comments: Array<InlineComment>;
-};
-
-export type Complexity = {
-  /**
-   * Review effort band derived from the score
-   */
-  band: "high" | "medium" | "low";
-  changes: number;
-  deletes: number;
-  rewrites: number;
-  ripples?: number;
-  score: number;
-  sourceFiles: number;
 };
 
 export type ConfigResponse = {
@@ -183,7 +162,6 @@ export type File = {
   patch: string;
   path: string;
   review?: FileReview;
-  semantic?: Array<SemanticChange>;
   /**
    * What happened to the file
    */
@@ -195,9 +173,7 @@ export type FileReview = {
    * Focus band derived from the score
    */
   band: "high" | "medium" | "low";
-  changes: ChangeCounts;
   score: number;
-  signals: ReviewSignals;
 };
 
 export type Finding = {
@@ -443,11 +419,8 @@ export type RepoView = {
 export type Response = {
   baseBranch?: string;
   baseSHA?: string;
-  complexity?: Complexity;
   files: Array<File>;
   headSHA: string;
-  semanticAvailable: boolean;
-  semanticSummary?: SemanticSummary;
   /**
    * Deterministic ordered path through the changed hunks
    */
@@ -482,45 +455,10 @@ export type ReviewRequest = {
   event: string;
 };
 
-export type ReviewSignals = {
-  cosmeticOnly?: boolean;
-  deletes?: number;
-  moduleOnly?: boolean;
-  noTests?: boolean;
-  renameRipples?: number;
-  rewrites?: number;
-};
-
 export type Revision = {
   baseBranch: string;
   baseSHA: string;
   headSHA: string;
-};
-
-export type SemanticChange = {
-  changeType: string;
-  cosmetic?: boolean;
-  endLine?: number;
-  entityName: string;
-  entityType: string;
-  oldEndLine?: number;
-  oldEntityName?: string;
-  oldFilePath?: string;
-  oldStartLine?: number;
-  startLine?: number;
-};
-
-export type SemanticSummary = {
-  added: number;
-  binary: number;
-  deleted: number;
-  fileCount: number;
-  modified: number;
-  moved: number;
-  orphan: number;
-  renamed: number;
-  reordered: number;
-  total: number;
 };
 
 export type Span = {
@@ -1086,10 +1024,6 @@ export type GetPrDiffData = {
     number: number;
   };
   query?: {
-    /**
-     * Opt in to experimental semantic diff annotations using sem
-     */
-    semantic?: boolean;
     /**
      * Bypass the cached head and diff
      */

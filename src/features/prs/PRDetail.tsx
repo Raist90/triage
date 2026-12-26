@@ -9,10 +9,11 @@ import {
 } from "react";
 import { ErrorState } from "../../components/ErrorState";
 import { describeError, getPR } from "../../lib/api";
+import { cx } from "../../lib/cx";
 import { useLiveRefresh } from "../../lib/liveRefresh";
 import { diffQueryKey, loadDiffForHead } from "../../lib/prRefresh";
 import type { InlineComment, ReviewFinding } from "../../lib/types";
-import { useSemanticDiff } from "./diff/semanticDiffFlag";
+import { useScrollEdges } from "../../lib/useScrollEdges";
 import { reviewDock, useUIStore } from "../../stores/ui";
 import { Overview } from "./detail/Overview";
 import { ExplainSection } from "./detail/ExplainSection";
@@ -127,18 +128,10 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
 
   const headSHA = pr?.headSHA ?? "";
   const queryClient = useQueryClient();
-  const semantic = useSemanticDiff();
   const diffQuery = useQuery({
     // A diff only describes one commit. Keying by SHA makes a moved head a
     // different query, so an older diff can never stand in for the new one.
-    queryKey: diffQueryKey(
-      repo,
-      number,
-      headSHA,
-      pr?.baseSHA,
-      pr?.baseBranch,
-      semantic,
-    ),
+    queryKey: diffQueryKey(repo, number, headSHA, pr?.baseSHA, pr?.baseBranch),
     // The loader also verifies the response SHA, so a head that moved between
     // the two requests cannot be cached under this key.
     queryFn: () =>
@@ -150,7 +143,6 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
         false,
         pr?.baseSHA,
         pr?.baseBranch,
-        semantic,
       ),
     enabled: headSHA !== "" && isOpen,
   });
@@ -314,6 +306,9 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
     ? describeError(explainArtifactQuery.error)
     : null;
 
+  const overviewRef = useRef<HTMLDivElement>(null);
+  const overviewEdges = useScrollEdges(overviewRef, isOpen && !diff);
+
   // One value for the bar and the body. Stable as long as the PR and the two
   // memoized controllers are, so an unrelated pane render wakes no consumer.
   const detail = useMemo(
@@ -346,7 +341,7 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
   ) : null;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="isolate flex h-full min-h-0 flex-col">
       <PRDetailBar
         repo={repo}
         number={number}
@@ -377,7 +372,7 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
             <ReviewFindingsContext value={findingsValue}>
               <div className="relative flex min-h-0 flex-1">
                 <div className="@container flex min-h-0 min-w-0 flex-1 flex-col [--detail-inset:clamp(12px,1.5vw,24px)]">
-                  <div className="flex shrink-0 flex-wrap items-center gap-2 px-(--detail-inset) py-2">
+                  <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 bg-canvas px-(--detail-inset) py-2 @max-[330px]:gap-x-1.5">
                     <DetailSurfaceTabs id={id} diff={diff} onChange={setDiff} />
                     {!diff && <DiffFacts pr={detail.pr} />}
                     <div className="contents" ref={setToolbar} />
@@ -388,7 +383,12 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
                     id={id + "OverviewPanel"}
                     aria-labelledby={id + "Overview"}
                     hidden={diff}
-                    className="min-h-0 flex-1 overflow-y-auto"
+                    ref={overviewRef}
+                    className={cx(
+                      "min-h-0 flex-1 overflow-y-auto",
+                      (overviewEdges === "top" || overviewEdges === "both") &&
+                        "fade-top",
+                    )}
                   >
                     <Overview
                       title={detail.pr.title}

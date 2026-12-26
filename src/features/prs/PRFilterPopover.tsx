@@ -68,7 +68,7 @@ export function PRFilterPopover({
       aria-label="Filter pull requests"
       style={{ maxHeight: placement.maxHeight }}
       className={cx(
-        "absolute right-0 z-30 flex w-65 max-w-[calc(100vw-52px)] surface-in flex-col overflow-hidden rounded-md elevated",
+        "absolute right-0 z-30 flex w-65 max-w-[calc(100vw-52px)] surface-in flex-col overflow-hidden elevated max-cockpit:-right-7",
         placement.side === "up" ? "bottom-8" : "top-8",
       )}
     >
