@@ -1,5 +1,6 @@
 import { EyeOff, ListTree, Search, X } from "lucide-react";
-import { useRef, type ComponentProps, type RefObject } from "react";
+import { useRef, type RefObject } from "react";
+import { Chip, IconButton, MicroLabel } from "../../../components/ui";
 import { cx } from "../../../lib/cx";
 import { useOverlaySide } from "../../../lib/useOverlaySide";
 import type { DiffFile, WalkthroughStep } from "../../../lib/types";
@@ -8,40 +9,13 @@ import {
   DIFF_FILE_KINDS,
   FILE_KIND_LABEL,
   FILE_STATUS_MARK,
-  isCosmeticFile,
   splitPath,
 } from "./diffFile";
 import type { DiffFileEntry, DiffSelection } from "./diffSelection";
 
-type DiffFilesPopoverProps = {
-  files: DiffFile[];
-  /** Files after the kind, cosmetic and priority filters plus the search. */
-  matched: DiffFileEntry[];
-  selection: DiffSelection;
-  filter: string;
-  filterInputRef: RefObject<HTMLInputElement | null>;
-  activeKey: string | null;
-  focusMode: boolean;
-  hasSemantic: boolean;
-  showSemanticRail: boolean;
-  hasPath: boolean;
-  pathMode: boolean;
-  steps: WalkthroughStep[];
-  activeStepID?: string;
-  onFilterChange: (value: string) => void;
-  onSelectFile: (key: string) => void;
-  onSelectStep: (id: string) => void;
-  onToggleFocusMode: () => void;
-  onTogglePathMode: () => void;
-  onToggleSemanticRail: () => void;
-  onClearFileKinds: () => void;
-  onClose: () => void;
-};
-
 /**
- * The diff's only secondary surface: search, file-kind and focus filters, the
- * review order, walkthrough steps and the file list. It replaces the old rail
- * without dropping any of its controls.
+ * The diff's only secondary surface: every view control, search, file-kind and
+ * focus filters, the review order, walkthrough steps and the file list.
  */
 export function DiffFilesPopover({
   files,
@@ -51,21 +25,46 @@ export function DiffFilesPopover({
   filterInputRef,
   activeKey,
   focusMode,
-  hasSemantic,
-  showSemanticRail,
   hasPath,
   pathMode,
   steps,
   activeStepID,
+  showComments,
+  stripComments,
   onFilterChange,
   onSelectFile,
   onSelectStep,
   onToggleFocusMode,
   onTogglePathMode,
-  onToggleSemanticRail,
+  onToggleComments,
+  onToggleStripComments,
   onClearFileKinds,
   onClose,
-}: DiffFilesPopoverProps) {
+}: {
+  files: DiffFile[];
+  /** Files after the kind and priority filters plus the search. */
+  matched: DiffFileEntry[];
+  selection: DiffSelection;
+  filter: string;
+  filterInputRef: RefObject<HTMLInputElement | null>;
+  activeKey: string | null;
+  focusMode: boolean;
+  hasPath: boolean;
+  pathMode: boolean;
+  steps: WalkthroughStep[];
+  activeStepID?: string;
+  showComments: boolean;
+  stripComments: boolean;
+  onFilterChange: (value: string) => void;
+  onSelectFile: (key: string) => void;
+  onSelectStep: (id: string) => void;
+  onToggleFocusMode: () => void;
+  onTogglePathMode: () => void;
+  onToggleComments: () => void;
+  onToggleStripComments: () => void;
+  onClearFileKinds: () => void;
+  onClose: () => void;
+}) {
   const hiddenKinds = useUIStore((state) => state.hiddenFileKinds);
   const toggleFileKind = useUIStore((state) => state.toggleFileKind);
   const sort = useUIStore((state) => state.diffSort);
@@ -99,10 +98,10 @@ export function DiffFilesPopover({
     <div
       ref={panelRef}
       role="dialog"
-      aria-label="Diff files"
+      aria-label="Diff options and files"
       style={{ maxHeight: placement.maxHeight }}
       className={cx(
-        "absolute right-0 z-30 flex w-80 surface-in flex-col rounded-md border border-line-strong elevated",
+        "absolute right-0 z-30 flex w-80 max-w-[calc(100cqw-24px)] surface-in flex-col elevated",
         placement.side === "up" ? "bottom-full mb-1" : "top-full mt-1",
       )}
     >
@@ -140,44 +139,18 @@ export function DiffFilesPopover({
           autoFocus
           className="h-7 min-w-0 flex-1 rounded-sm border border-line bg-surface px-2 text-meta text-fg placeholder:text-fg-faint focus:border-line-strong focus:outline-none"
         />
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close files"
-          className="flex size-6 shrink-0 items-center justify-center rounded-sm text-fg-faint transition-colors hover:bg-surface hover:text-fg"
-        >
-          <X className="size-3.5" aria-hidden />
-        </button>
+        <IconButton label="Close files" onClick={onClose}>
+          <X className="size-4" aria-hidden />
+        </IconButton>
       </div>
 
       <div className="shrink-0 border-b border-line p-2">
-        {kinds.length > 0 ? (
-          <div
-            role="group"
-            aria-label="Hide file types"
-            className="flex flex-wrap gap-1"
-          >
-            {kinds.map((kind) => (
-              <Chip
-                key={kind}
-                active={hiddenKinds.includes(kind)}
-                aria-pressed={hiddenKinds.includes(kind)}
-                aria-label={`${FILE_KIND_LABEL[kind]}, ${selection.kindCounts[kind]} ${selection.kindCounts[kind] === 1 ? "file" : "files"}, ${hiddenKinds.includes(kind) ? "hidden" : "shown"}`}
-                onClick={() => toggleFileKind(kind)}
-              >
-                {hiddenKinds.includes(kind) ? (
-                  <EyeOff className="size-3.5 shrink-0" aria-hidden />
-                ) : null}
-                {FILE_KIND_LABEL[kind]}
-                <span className="font-mono text-micro text-fg-faint tabular-nums">
-                  {selection.kindCounts[kind]}
-                </span>
-              </Chip>
-            ))}
-          </div>
-        ) : null}
-
-        <div className="mt-2 flex flex-wrap items-center gap-1">
+        <MicroLabel>View</MicroLabel>
+        <div
+          role="group"
+          aria-label="Diff view"
+          className="mt-2 flex flex-wrap gap-1"
+        >
           <Chip
             active={focusMode}
             aria-pressed={focusMode}
@@ -203,20 +176,24 @@ export function DiffFilesPopover({
               Steps
             </Chip>
           ) : null}
-          {hasSemantic ? (
-            <Chip
-              active={showSemanticRail}
-              aria-pressed={showSemanticRail}
-              onClick={onToggleSemanticRail}
-            >
-              Map
-            </Chip>
-          ) : null}
-          {selection.cosmeticFiles > 0 ? (
-            <span className="ml-auto font-mono text-micro text-fg-faint tabular-nums">
-              {selection.cosmeticFiles} cosmetic
-            </span>
-          ) : null}
+          <Chip
+            active={showComments}
+            aria-pressed={showComments}
+            title={
+              showComments ? "Hide inline comments" : "Show inline comments"
+            }
+            onClick={onToggleComments}
+          >
+            Comments
+          </Chip>
+          <Chip
+            active={stripComments}
+            aria-pressed={stripComments}
+            title={stripComments ? "Show code comments" : "Strip code comments"}
+            onClick={onToggleStripComments}
+          >
+            Code comments off
+          </Chip>
         </div>
 
         {selection.hasReview ? (
@@ -267,20 +244,50 @@ export function DiffFilesPopover({
             ) : null}
           </div>
         ) : null}
-
-        {selection.hiddenByKind > 0 ? (
-          <p className="mt-2 flex items-center gap-2 font-mono text-micro text-fg-faint">
-            {selection.hiddenByKind} hidden
-            <button
-              type="button"
-              onClick={onClearFileKinds}
-              className="text-fg-muted underline decoration-line-strong underline-offset-2 transition-colors hover:text-fg"
-            >
-              Clear
-            </button>
-          </p>
-        ) : null}
       </div>
+
+      {kinds.length > 0 || selection.hiddenByKind > 0 ? (
+        <div className="shrink-0 border-b border-line p-2">
+          <MicroLabel>File types</MicroLabel>
+          {kinds.length > 0 ? (
+            <div
+              role="group"
+              aria-label="Hide file types"
+              className="mt-2 flex flex-wrap gap-1"
+            >
+              {kinds.map((kind) => (
+                <Chip
+                  key={kind}
+                  active={hiddenKinds.includes(kind)}
+                  aria-pressed={hiddenKinds.includes(kind)}
+                  aria-label={`${FILE_KIND_LABEL[kind]}, ${selection.kindCounts[kind]} ${selection.kindCounts[kind] === 1 ? "file" : "files"}, ${hiddenKinds.includes(kind) ? "hidden" : "shown"}`}
+                  onClick={() => toggleFileKind(kind)}
+                >
+                  {hiddenKinds.includes(kind) ? (
+                    <EyeOff className="size-3.5 shrink-0" aria-hidden />
+                  ) : null}
+                  {FILE_KIND_LABEL[kind]}
+                  <span className="font-mono text-micro text-fg-faint tabular-nums">
+                    {selection.kindCounts[kind]}
+                  </span>
+                </Chip>
+              ))}
+            </div>
+          ) : null}
+          {selection.hiddenByKind > 0 ? (
+            <p className="mt-2 flex items-center gap-2 font-mono text-micro text-fg-faint">
+              {selection.hiddenByKind} hidden
+              <button
+                type="button"
+                onClick={onClearFileKinds}
+                className="text-fg-muted underline decoration-line-strong underline-offset-2 transition-colors hover:text-fg"
+              >
+                Clear
+              </button>
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="min-h-0 flex-1 overflow-y-auto py-1">
         {pathMode ? (
@@ -355,9 +362,6 @@ export function DiffFilesPopover({
                     {dir || file.path}
                   </span>
                 </span>
-                {isCosmeticFile(file) ? (
-                  <span className="size-1 shrink-0 rounded-full bg-fg-faint" />
-                ) : null}
                 <span className="shrink-0 font-mono text-micro text-fg-faint tabular-nums">
                   <span className="text-accent">+{file.additions}</span>
                   <span className="px-1 text-line-strong">/</span>
@@ -369,31 +373,10 @@ export function DiffFilesPopover({
         )}
       </div>
 
-      <div className="shrink-0 border-t border-line p-2 font-mono text-micro text-fg-faint tabular-nums">
+      <div className="h-9 shrink-0 border-t border-line p-2 font-mono text-micro text-fg-faint tabular-nums">
         {footer}
       </div>
     </div>
-  );
-}
-
-const CHIP_BASE =
-  "inline-flex h-6 shrink-0 items-center gap-1 rounded-sm border px-2 text-meta transition-colors disabled:cursor-not-allowed disabled:opacity-45";
-const CHIP_ACTIVE = "border-line-strong bg-surface text-fg";
-const CHIP_IDLE =
-  "border-line text-fg-faint hover:border-line-strong hover:text-fg";
-
-function Chip({
-  active,
-  className,
-  type = "button",
-  ...props
-}: ComponentProps<"button"> & { active: boolean }) {
-  return (
-    <button
-      type={type}
-      className={cx(CHIP_BASE, active ? CHIP_ACTIVE : CHIP_IDLE, className)}
-      {...props}
-    />
   );
 }
 

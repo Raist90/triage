@@ -10,7 +10,6 @@ import * as actualApi from "../../lib/api";
 import type {
   ArtifactResponse,
   Checkpoint,
-  PRListResponse,
   ReviewDelta,
   PRCommentsResponse,
   PRDetailResponse,
@@ -25,8 +24,7 @@ import {
   makeLine,
   makePR,
 } from "../../test/fixtures";
-import { createTestQueryClient, renderWithQuery } from "../../test/render";
-import { writeSemanticDiff } from "./diff/semanticDiffFlag";
+import { renderWithQuery } from "../../test/render";
 
 const pr = makePR({
   title: "Add checkout flow",
@@ -154,18 +152,6 @@ const checkpoint: Checkpoint = {
   baseSHA: "",
   reviewedAt: "2026-06-15T12:00:00Z",
 };
-const saveReviewCheckpoint = mock(
-  async (input: Parameters<typeof actualApi.saveReviewCheckpoint>[0]) => {
-    void input;
-    return checkpoint;
-  },
-);
-const deleteReviewCheckpoint = mock(
-  async (input: Parameters<typeof actualApi.deleteReviewCheckpoint>[0]) => {
-    void input;
-    return { status: "absent" as const };
-  },
-);
 const getReviewDelta = mock(
   async (
     input: Parameters<typeof actualApi.getReviewDelta>[0],
@@ -186,8 +172,6 @@ mock.module("../../lib/api", () => ({
   getArtifact,
   getPRComments,
   mergePR,
-  saveReviewCheckpoint,
-  deleteReviewCheckpoint,
   getReviewDelta,
 }));
 
@@ -198,10 +182,10 @@ const { PRDetail } = await import("./PRDetail");
 const initialUIState = useUIStore.getState();
 
 beforeEach(() => {
-  writeSemanticDiff(false);
   useUIStore.setState(
     {
       ...initialUIState,
+      reviewBarOpen: true,
       selectedPR: "acme/web#42",
       detailOpen: true,
     },
@@ -213,8 +197,6 @@ beforeEach(() => {
   getArtifact.mockClear();
   getPRComments.mockClear();
   mergePR.mockClear();
-  saveReviewCheckpoint.mockClear();
-  deleteReviewCheckpoint.mockClear();
   getReviewDelta.mockClear();
   getConfig.mockImplementation(async () => makeConfig());
   getPR.mockImplementation(async () => ({ pr, context: [] }));
@@ -263,103 +245,18 @@ function spyScrollIntoView() {
 describe("Owner review checkpoint", () => {
   const owned = { ...pr, headSHA: ownerHead, baseBranch: "main" };
 
-  test("keeps the PR open after a failed save and advances within the active filters on success", async () => {
-    const client = createTestQueryClient();
-    const next = makePR({ number: 44, repo: "acme/web" });
-    const filteredOut = makePR({ number: 43, repo: "acme/api" });
-    const mine: PRListResponse = {
-      viewer: { login: "viewer", name: "Viewer" },
-      prs: [
-        { ...owned, number: 42, updatedAt: "2026-06-16T12:00:00Z" },
-        filteredOut,
-        next,
-      ],
-      ownerSummaries: Object.fromEntries(
-        ["acme/web#42", "acme/api#43", "acme/web#44"].map((key) => [
-          key,
-          { progress: { status: "absent" as const } },
-        ]),
-      ),
-    };
-    client.setQueryData(["prs", null, "mine"], mine);
-    const ui = useUIStore.getState();
-    useUIStore.setState({
-      activeTabID: "mine",
-      prFilters: { ...ui.prFilters, repos: ["acme/web"] },
-    });
+  test("keeps checkpoints read-only", async () => {
     getPR.mockImplementation(async () => ({
       pr: owned,
       context: [],
-      ownerCheckpoint: { status: "absent" },
+      ownerCheckpoint: { status: "current", checkpoint },
     }));
     getPRDiff.mockImplementation(async () => ({ ...diff, headSHA: ownerHead }));
-    saveReviewCheckpoint.mockRejectedValueOnce(
-      new Error("The pull request changed."),
-    );
-    saveReviewCheckpoint.mockImplementation(async () => checkpoint);
-    renderWithQuery(<PRDetail repo="acme/web" number={42} tabID="mine" />, {
-      client,
-    });
-    await screen.findByText("added line");
-    expect(saveReviewCheckpoint).not.toHaveBeenCalled();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Review checkpoint options" }),
-    );
-    const mark = screen.getByRole("button", { name: "Mark reviewed and next" });
-    fireEvent.click(mark);
-    expect(await screen.findByText("The pull request changed.")).toBeDefined();
-    fireEvent.keyDown(window, { key: "Escape", cancelable: true });
-    await waitFor(() => {
-      // Bun's assertion output can traverse the entire DOM if a node is
-      // still present while the mutation state settles.
-      expect(
-        screen.queryByText("The pull request changed.")?.textContent,
-      ).toBeUndefined();
-      expect(
-        screen.queryByRole("button", { name: "Mark reviewed and next" })
-          ?.textContent,
-      ).toBeUndefined();
-    });
-    expect(useUIStore.getState().selectedPR).toBe("acme/web#42");
-    fireEvent.click(
-      screen.getByRole("button", { name: "Review checkpoint options" }),
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Mark reviewed and next" }),
-    );
-    await waitFor(() =>
-      expect(useUIStore.getState().selectedPR).toBe("acme/web#44"),
-    );
-    expect(saveReviewCheckpoint).toHaveBeenLastCalledWith({
-      repo: "acme/web",
-      number: 42,
-      revision: { headSHA: ownerHead, baseBranch: "main", baseSHA: "" },
-    });
-  });
-
-  test("marks the current revision unreviewed and keeps the PR open", async () => {
-    getPR.mockImplementation(async () => ({
-      pr: owned,
-      context: [],
-      ownerCheckpoint: deleteReviewCheckpoint.mock.calls.length
-        ? { status: "absent" }
-        : { status: "current", checkpoint },
-    }));
-    getPRDiff.mockImplementation(async () => ({ ...diff, headSHA: ownerHead }));
-    renderWithQuery(<PRDetail repo="acme/web" number={42} tabID="mine" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Reviewed" }));
-    fireEvent.click(screen.getByRole("button", { name: "Mark unreviewed" }));
+    await renderDetail();
     expect(
-      await screen.findByRole("button", { name: "Mark reviewed" }),
-    ).toBeDefined();
-    expect(deleteReviewCheckpoint).toHaveBeenCalledWith({
-      repo: "acme/web",
-      number: 42,
-      revision: { headSHA: ownerHead, baseBranch: "main", baseSHA: "" },
-    });
-    expect(useUIStore.getState().selectedPR).toBe("acme/web#42");
+      screen.queryByRole("button", { name: /reviewed|checkpoint/i }),
+    ).toBeNull();
   });
-
   test("falls back to the full diff when the comparison is incomplete", async () => {
     getPR.mockImplementation(async () => ({
       pr: owned,
@@ -377,6 +274,7 @@ describe("Owner review checkpoint", () => {
       reason: "GitHub did not provide a complete comparison.",
     }));
     renderWithQuery(<PRDetail repo="acme/web" number={42} />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Diff" }));
     expect(
       await screen.findByText(
         "GitHub did not provide a complete comparison. Showing the full PR diff.",
@@ -406,6 +304,7 @@ describe("Owner review checkpoint", () => {
       Promise.withResolvers<Awaited<ReturnType<typeof getReviewDelta>>>();
     getReviewDelta.mockReturnValue(comparison.promise);
     renderWithQuery(<PRDetail repo="acme/web" number={42} />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Diff" }));
     const scope = () => screen.getByRole("combobox", { name: "Diff scope" });
     (await screen.findByRole("combobox", { name: "Diff scope" })).focus();
     fireEvent.change(scope(), { target: { value: "full" } });
@@ -448,6 +347,7 @@ describe("Owner review checkpoint", () => {
     const scroll = spyScrollIntoView();
     try {
       renderWithQuery(<PRDetail repo="acme/web" number={42} />);
+      fireEvent.click(await screen.findByRole("tab", { name: "Diff" }));
       await screen.findByText("added line");
       expect(
         (
@@ -460,7 +360,7 @@ describe("Owner review checkpoint", () => {
         document.querySelector('[data-finding-id="finding-1"]'),
       ).toBeNull();
       fireEvent.click(
-        await screen.findByTitle("src/app.ts:2 · Skipped commit"),
+        await screen.findByRole("button", { name: /Skipped commit/ }),
       );
       await waitFor(() =>
         expect(
@@ -477,7 +377,6 @@ describe("Owner review checkpoint", () => {
           }) as HTMLSelectElement
         ).value,
       ).toBe("full");
-      expect(saveReviewCheckpoint).not.toHaveBeenCalled();
     } finally {
       scroll.restore();
     }
@@ -485,126 +384,87 @@ describe("Owner review checkpoint", () => {
 });
 
 describe("PRDetail document", () => {
-  test("is one screen: bar, Context, strip, diff, and no repeated title", async () => {
+  test("opens Overview and supports roving tabs and same-PR intent", async () => {
     await renderDetail();
-
-    expect(screen.queryByText("Add checkout flow")).toBeNull();
-    expect(screen.queryByRole("tablist")).toBeNull();
-    expect(
-      screen.getAllByText("acme/web", { exact: false }).length,
-    ).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: /Context/ })).toBeDefined();
-    expect(screen.getByText("2 files")).toBeDefined();
-    expect(await screen.findByText("added line")).toBeDefined();
-    expect(screen.queryByRole("button", { name: "Start review" })).toBeNull();
-  });
-
-  test("opts into semantic diff under its own query key when enabled", async () => {
-    writeSemanticDiff(true);
-    const { client } = await renderDetail();
-
-    expect(getPRDiff).toHaveBeenLastCalledWith({
-      repo: "acme/web",
-      number: 42,
-      refresh: false,
-      semantic: true,
+    const overview = screen.getByRole("tab", {
+      name: "Overview",
+      selected: true,
     });
-    expect(
-      client.getQueryData([
-        "pr-diff",
-        "acme/web",
-        42,
-        pr.headSHA,
-        { semantic: true },
-      ]),
-    ).toBeDefined();
-    expect(
-      client.getQueryData(["pr-diff", "acme/web", 42, pr.headSHA]),
-    ).toBeUndefined();
-  });
-
-  test("omits semantic from the diff request and key while disabled", async () => {
-    const { client } = await renderDetail();
-
-    expect(getPRDiff).toHaveBeenLastCalledWith({
-      repo: "acme/web",
-      number: 42,
-      refresh: false,
-    });
-    expect(
-      client.getQueryData(["pr-diff", "acme/web", 42, pr.headSHA]),
-    ).toBeDefined();
-    expect(
-      client.getQueryData([
-        "pr-diff",
-        "acme/web",
-        42,
-        pr.headSHA,
-        { semantic: true },
-      ]),
-    ).toBeUndefined();
-  });
-
-  test("toggling semantic diff while mounted switches the diff query", async () => {
-    const { client } = await renderDetail();
-
-    expect(getPRDiff).toHaveBeenLastCalledWith({
-      repo: "acme/web",
-      number: 42,
-      refresh: false,
-    });
-    expect(
-      client.getQueryData([
-        "pr-diff",
-        "acme/web",
-        42,
-        pr.headSHA,
-        { semantic: true },
-      ]),
-    ).toBeUndefined();
-
-    act(() => writeSemanticDiff(true));
-
-    await waitFor(() =>
-      expect(getPRDiff).toHaveBeenLastCalledWith({
-        repo: "acme/web",
-        number: 42,
-        refresh: false,
-        semantic: true,
-      }),
+    expect(screen.getByRole("heading", { name: pr.title })).toBeDefined();
+    const diffTab = screen.getByRole("tab", { name: "Diff" });
+    fireEvent.keyDown(overview, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(diffTab);
+    expect(screen.getByRole("button", { name: /Files/ })).toBeDefined();
+    fireEvent.keyDown(diffTab, { key: "Home" });
+    expect(document.activeElement).toBe(overview);
+    fireEvent.keyDown(overview, { key: "End" });
+    expect(diffTab.getAttribute("aria-selected")).toBe("true");
+    act(() =>
+      useUIStore.getState().setDetailIntent({ prKey: "acme/web#42", token: 7 }),
     );
+    await waitFor(() =>
+      expect(overview.getAttribute("aria-selected")).toBe("true"),
+    );
+    expect(screen.queryByRole("button", { name: /Files/ })).toBeNull();
+  });
+  test("the detail bar has back, identity, branch pair, Review, fullscreen and overflow", async () => {
+    useUIStore.setState({ reviewBarOpen: true });
+    await renderDetail();
+
+    expect(screen.getByRole("button", { name: "Back to list" })).toBeDefined();
+    expect(screen.getByText(/feat\/checkout → main/)).toBeDefined();
     expect(
-      client.getQueryData([
-        "pr-diff",
-        "acme/web",
-        42,
-        pr.headSHA,
-        { semantic: true },
-      ]),
+      screen.getByRole("button", {
+        name: "Enter fullscreen, hide side panels",
+      }),
+    ).toBeDefined();
+    const toggle = screen.getByRole("button", { name: "Review" });
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(
+      screen.getByRole("menuitem", { name: "Open on GitHub" }),
+    ).toBeDefined();
+    expect(
+      screen.getByRole("menuitem", { name: /Request changes/ }),
     ).toBeDefined();
   });
 
-  test("Context starts collapsed, expands in place and closes first on Escape", async () => {
-    useUIStore.setState({ detailFullscreen: true });
+  test("the Review toggle closes and reopens the bar without losing the draft", async () => {
+    useUIStore.setState({ reviewBarOpen: true });
     await renderDetail();
-    const context = screen.getByRole("button", { name: /Context/ });
-    expect(context.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Request changes/ }));
+    const textarea = screen.getByLabelText("Draft review");
+    fireEvent.change(textarea, { target: { value: "Keep this draft" } });
 
-    fireEvent.click(context);
-    expect(context.getAttribute("aria-expanded")).toBe("true");
+    const toggle = screen.getByRole("button", { name: "Review" });
+    const bar = screen.getByLabelText("Review bar");
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(bar.className).not.toContain("hidden");
 
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(bar.className).toContain("hidden");
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(
+      (screen.getByLabelText("Draft review") as HTMLTextAreaElement).value,
+    ).toBe("Keep this draft");
+  });
+
+  test("Escape restores the dock before closing detail", async () => {
+    useUIStore.setState({ reviewBarOpen: true });
+    await renderDetail();
+    fireEvent.click(screen.getByRole("button", { name: /Enter fullscreen/ }));
+    expect(useUIStore.getState().reviewBarOpen).toBe(false);
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(context.getAttribute("aria-expanded")).toBe("false");
-    expect(useUIStore.getState().detailFullscreen).toBe(true);
-
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(useUIStore.getState().detailFullscreen).toBe(false);
-
+    expect(useUIStore.getState().reviewBarOpen).toBe(true);
+    expect(useUIStore.getState().detailOpen).toBe(true);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(useUIStore.getState().detailOpen).toBe(false);
   });
-
-  test("stored context entries render in the Context row even with an empty body", async () => {
+  test("stored context entries render in Description even with an empty body", async () => {
     getPR.mockImplementation(async () => ({
       pr: makePR({ description: "" }),
       context: [
@@ -633,7 +493,7 @@ describe("PRDetail document", () => {
       await renderDetail();
 
       fireEvent.click(
-        await screen.findByTitle("src/app.ts:2 · Skipped commit"),
+        await screen.findByRole("button", { name: /Skipped commit/ }),
       );
 
       await waitFor(() => {
@@ -675,7 +535,7 @@ describe("PRDetail document", () => {
       expect(document.querySelector("[data-comment-id='77']")).toBeNull();
 
       fireEvent.click(
-        await screen.findByTitle("src/app.ts:2 · Skipped commit"),
+        await screen.findByRole("button", { name: /Skipped commit/ }),
       );
 
       await waitFor(() =>
@@ -771,12 +631,12 @@ describe("PRDetail document", () => {
 
   test("review submission mounts at the top of the bar and Escape closes it first", async () => {
     await renderDetail();
-    fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /Request changes/ }));
 
-    expect(screen.getByLabelText("Review comment")).toBeDefined();
+    expect(screen.getByLabelText("Draft review")).toBeDefined();
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByLabelText("Review comment")).toBeNull();
+    expect(screen.queryByLabelText("Draft review")).toBeNull();
     expect(useUIStore.getState().detailOpen).toBe(true);
   });
 });
@@ -857,51 +717,6 @@ describe("PRDetail receipts and errors", () => {
     ).toBeUndefined();
     expect(detailCalls).toBeGreaterThanOrEqual(2);
   });
-
-  test("never caches a moved semantic diff under a head it does not describe", async () => {
-    writeSemanticDiff(true);
-    const movedSHA = "fedcba9876543";
-    const movedPR = { ...pr, headSHA: movedSHA };
-    const movedDiff = makeDiffResponse([makeFile({ path: "src/moved.ts" })], {
-      headSHA: movedSHA,
-    });
-    let detailCalls = 0;
-    getPR.mockImplementation(async () => {
-      detailCalls += 1;
-      return { pr: detailCalls === 1 ? pr : movedPR, context: [] };
-    });
-    getPRDiff.mockImplementation(async () => movedDiff);
-
-    const { client } = renderWithQuery(
-      <PRDetail repo="acme/web" number={42} />,
-    );
-    expect(await screen.findByText(/moved\.ts/)).toBeDefined();
-
-    await waitFor(() =>
-      expect(
-        client.getQueryData([
-          "pr-diff",
-          "acme/web",
-          42,
-          movedSHA,
-          { semantic: true },
-        ]),
-      ).toBeDefined(),
-    );
-    expect(
-      client.getQueryData(["pr-diff", "acme/web", 42, movedSHA]),
-    ).toBeUndefined();
-    expect(
-      client.getQueryData([
-        "pr-diff",
-        "acme/web",
-        42,
-        pr.headSHA,
-        { semantic: true },
-      ]),
-    ).toBeUndefined();
-    expect(detailCalls).toBeGreaterThanOrEqual(2);
-  });
 });
 
 describe("PRDetail Manage", () => {
@@ -927,7 +742,7 @@ describe("PRDetail Manage", () => {
     useUIStore.setState({ detailFullscreen: true });
     await renderDetail();
 
-    fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Squash merge" }));
     const confirm = screen.getByLabelText("Confirm squash merge");
     mergePR.mockImplementation(async () => {
@@ -967,10 +782,10 @@ describe("PRDetail Manage", () => {
     }));
     const { client } = await renderDetail();
 
-    fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /Request changes/ }));
-    expect(screen.getByLabelText("Review comment")).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+    expect(screen.getByLabelText("Draft review")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(
       screen.getByRole("menuitem", { name: "Close pull request" }),
     );
@@ -982,11 +797,39 @@ describe("PRDetail Manage", () => {
     );
 
     expect(await screen.findByText(/Merged into/)).toBeDefined();
-    expect(screen.queryByLabelText("Review comment")).toBeNull();
+    expect(screen.queryByLabelText("Draft review")).toBeNull();
     expect(screen.queryByLabelText("Confirm close pull request")).toBeNull();
 
     // Nothing hidden is left consuming Escape; it closes the detail.
     fireEvent.keyDown(window, { key: "Escape" });
     expect(useUIStore.getState().detailOpen).toBe(false);
   });
+});
+
+test("conversation opens the inline thread from Overview and closes a narrow overlay", async () => {
+  getPRComments.mockImplementation(async () => ({
+    comments: [makeInlineComment({ id: 91, body: "Check the line" })],
+  }));
+  const scroll = spyScrollIntoView();
+  try {
+    await renderDetail();
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Check the line/ }),
+    );
+    expect(
+      screen.getByRole("tab", { name: "Diff", selected: true }),
+    ).toBeDefined();
+    expect(useUIStore.getState().reviewBarOpen).toBe(
+      window.matchMedia("(min-width: 1100px)").matches,
+    );
+    await waitFor(() =>
+      expect(
+        scroll.calls.some(
+          ({ target }) => target.getAttribute("data-comment-id") === "91",
+        ),
+      ).toBe(true),
+    );
+  } finally {
+    scroll.restore();
+  }
 });

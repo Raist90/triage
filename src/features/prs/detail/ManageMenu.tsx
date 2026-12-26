@@ -1,6 +1,7 @@
 import {
   Check,
   CircleX,
+  ExternalLink,
   FilePenLine,
   GitMerge,
   MessageSquare,
@@ -8,8 +9,9 @@ import {
   Send,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button } from "../../../components/ui";
+import { IconButton } from "../../../components/ui";
 import { cx } from "../../../lib/cx";
+import { openExternal } from "../../../lib/open";
 import { useOverlaySide } from "../../../lib/useOverlaySide";
 import { useUIStore } from "../../../stores/ui";
 import type { PR } from "../../../lib/types";
@@ -30,9 +32,8 @@ const BLOCKER_NOTE: Record<Exclude<MergeBlocker, null>, string> = {
 };
 
 /**
- * Hand-rolled popover, following `PRFilterPopover`: no new dependency, outside
- * click and Escape close it, Escape is handled in capture so it never reaches
- * the pane's own precedence chain.
+ * The detail bar's single overflow menu. GitHub and Manage actions share it;
+ * outside click and capture Escape close it, Escape never reaches the pane.
  */
 export function ManageMenu({
   pr,
@@ -47,6 +48,7 @@ export function ManageMenu({
   const setReviewBarOpen = useUIStore((state) => state.setReviewBarOpen);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
   const placement = useOverlaySide({
     anchorRef: wrapRef,
     panelRef: menuRef,
@@ -61,7 +63,9 @@ export function ManageMenu({
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
       event.preventDefault();
+      event.stopPropagation();
       setOpen(false);
+      triggerRef.current?.focus();
     }
     document.addEventListener("pointerdown", handlePointerDown);
     window.addEventListener("keydown", handleKeyDown, true);
@@ -73,33 +77,53 @@ export function ManageMenu({
 
   const reviewable = canReview(pr);
   const manageable = canManagePR(pr);
-  if (!reviewable && !manageable) return null;
+  const actions = reviewable || manageable;
+  if (!pr.url && !actions) return null;
 
   const blocker = mergeBlocker(pr);
   const close = () => setOpen(false);
 
   return (
     <div ref={wrapRef} className="relative">
-      <Button
-        onClick={() => setOpen((value) => !value)}
+      <IconButton
+        ref={triggerRef}
+        label="More actions"
         aria-haspopup="true"
         aria-expanded={open}
+        active={open}
+        onClick={() => setOpen((value) => !value)}
       >
-        <MoreHorizontal className="size-3.5" aria-hidden />
-        Manage
-      </Button>
+        <MoreHorizontal className="size-4" aria-hidden />
+      </IconButton>
 
       {open ? (
         <div
           ref={menuRef}
           role="menu"
-          aria-label="Manage pull request"
+          aria-label="Pull request actions"
           style={{ maxHeight: placement.maxHeight }}
           className={cx(
-            "absolute right-0 z-30 w-60 surface-in overflow-y-auto rounded-md border border-line-strong elevated p-1",
+            "absolute right-0 z-30 w-65 max-w-[calc(100vw-24px)] surface-in overflow-y-auto elevated p-2",
             placement.side === "up" ? "bottom-full mb-1" : "top-full mt-1",
           )}
         >
+          {pr.url ? (
+            <>
+              <MenuItem
+                icon={<ExternalLink className="size-3.5" />}
+                onClick={() => {
+                  void openExternal(pr.url ?? "");
+                  close();
+                }}
+              >
+                Open on GitHub
+              </MenuItem>
+              {actions ? (
+                <span aria-hidden="true" className="my-1 block h-px bg-line" />
+              ) : null}
+            </>
+          ) : null}
+
           {reviewable ? (
             <>
               {pr.viewerReview === "approved" ? (
@@ -111,8 +135,6 @@ export function ManageMenu({
                   icon={<Check className="size-3.5" />}
                   disabled={review.pending}
                   onClick={() => {
-                    // Below the wide breakpoint the review bar is hidden by
-                    // default; approval errors only render inside it.
                     setReviewBarOpen(true);
                     review.submit("APPROVE", "");
                     close();
@@ -125,8 +147,6 @@ export function ManageMenu({
                 icon={<MessageSquare className="size-3.5" />}
                 disabled={review.pending}
                 onClick={() => {
-                  // Below the wide breakpoint the form lives in a hidden bar;
-                  // opening it must also reveal the bar.
                   setReviewBarOpen(true);
                   review.openPanel();
                   close();

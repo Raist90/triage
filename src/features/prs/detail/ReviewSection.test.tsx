@@ -1,5 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import type {
   ActionArtifact,
   ReviewDocument,
@@ -74,17 +74,33 @@ function renderSection({
       loading={loading}
       error={error}
       onRetry={onRetry}
-      comments={[]}
+      current={
+        !stale && current
+          ? current === artifact
+            ? currentReview
+            : current.review
+          : undefined
+      }
       onFocusFinding={onFocusFinding}
     />,
   );
 }
 
 describe("ReviewSection", () => {
-  test("shows GitHub review state and via MCP provenance with signature", () => {
+  test("hides the GitHub review state when the verdict already says it and shows provenance", () => {
     renderSection();
-    expect(screen.getByText("Changes requested")).toBeDefined();
+    expect(screen.queryByText("Changes requested")).toBeNull();
     expect(screen.getByText(/via MCP · Banana/)).toBeDefined();
+  });
+
+  test("shows the GitHub review state on the header line when it differs from the verdict", () => {
+    renderSection({
+      review: {
+        ...review,
+        verdict: { safeToMerge: true, summary: "Safe." },
+      },
+    });
+    expect(screen.getByText("Changes requested")).toBeDefined();
   });
 
   test("shows via MCP without a signature", () => {
@@ -105,8 +121,8 @@ describe("ReviewSection", () => {
   test("renders the verdict, counts and one index row per finding", () => {
     renderSection();
     expect(screen.getByText("Needs work")).toBeDefined();
-    expect(screen.getByText(/1 blocking/)).toBeDefined();
-    expect(screen.getByText("src/app.ts:2")).toBeDefined();
+    expect(screen.getByText(/blocking · correctness/)).toBeDefined();
+    expect(screen.getByText("app.ts:2 ↗")).toBeDefined();
     expect(screen.getByText("Skipped commit")).toBeDefined();
   });
 
@@ -114,7 +130,7 @@ describe("ReviewSection", () => {
     const onFocusFinding = mock(() => {});
     renderSection({ onFocusFinding });
 
-    fireEvent.click(screen.getByText("src/app.ts:2"));
+    fireEvent.click(screen.getByText("app.ts:2 ↗"));
 
     expect(onFocusFinding).toHaveBeenCalledWith(finding);
   });
@@ -147,50 +163,21 @@ describe("ReviewSection", () => {
       onFocusFinding,
     });
 
-    const securityGroup = screen.getByRole("group", { name: "Security · 1" });
-    const securityRow = screen
-      .getByText("Missing input bound")
-      .closest("button")!;
-    const blockingRow = screen.getByText("Skipped commit").closest("button")!;
     expect(
-      securityRow.compareDocumentPosition(blockingRow) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(screen.getAllByText("Missing input bound")).toHaveLength(1);
-    expect(within(securityGroup).getAllByRole("button")).toEqual([securityRow]);
-    expect(
-      within(securityRow).getByText("security").querySelector("svg"),
-    ).not.toBeNull();
-    expect(within(blockingRow).getByText("correctness")).toBeDefined();
-
-    fireEvent.click(within(securityRow).getByText("src/db.ts:9"));
-    expect(onFocusFinding).toHaveBeenCalledWith(security);
-  });
-
-  test("shows a category tag on every index row without a security group when none exist", () => {
-    const second: ReviewFinding = {
-      ...finding,
-      id: "finding-2",
-      category: "tests",
-      severity: "warning",
-      title: "Missing coverage",
-      file: "src/app.test.ts",
-      line: 4,
-    };
-    renderSection({
-      review: {
-        findings: [finding, second],
-        verdict: { safeToMerge: false, summary: "Needs work." },
-      },
+      screen.getAllByRole("button", { name: /security|correctness/ })[0]
+        .textContent,
+    ).toContain("security");
+    const row = screen.getByRole("button", {
+      name: /security.*Missing input bound/,
     });
+    fireEvent.click(row);
+    expect(onFocusFinding).toHaveBeenCalledWith(security);
+    expect(screen.getAllByText("Missing input bound")).toHaveLength(1);
 
-    expect(screen.queryByText(/^Security ·/)).toBeNull();
-    const firstRow = screen.getByText("Skipped commit").closest("button")!;
-    const secondRow = screen.getByText("Missing coverage").closest("button")!;
-    expect(within(firstRow).getByText("correctness")).toBeDefined();
-    expect(within(secondRow).getByText("tests")).toBeDefined();
+    expect(
+      screen.getByRole("button", { name: /correctness.*Skipped commit/ }),
+    ).toBeDefined();
   });
-
   test("a stale artifact exposes historical findings without a diff jump", () => {
     renderSection({
       stale: true,
@@ -235,7 +222,7 @@ describe("ReviewSection", () => {
         loading={false}
         error={null}
         onRetry={() => {}}
-        comments={[]}
+
         onFocusFinding={() => {}}
       />,
     );

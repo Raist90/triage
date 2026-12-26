@@ -1,13 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { GitPullRequest } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { ConnectionState } from "./components/ConnectionStatus";
 import { EmptyState } from "./components/EmptyState";
 import { ErrorState } from "./components/ErrorState";
 import { LoadingState } from "./components/LoadingState";
 import { Rail } from "./components/Rail";
-import { SettingsDialog } from "./components/SettingsDialog";
-import { Sidebar, type ConfigStatus } from "./components/Sidebar";
+import { SettingsDialog, type ConfigStatus } from "./components/SettingsDialog";
 import { StateView } from "./components/StateView";
 import { cx } from "./lib/cx";
 import { describeError, getConfig, getHealth } from "./lib/api";
@@ -15,7 +14,7 @@ import { parsePRKey } from "./lib/pr";
 import { useWindowFullscreen } from "./lib/useWindowFullscreen";
 import { PRDetail } from "./features/prs/PRDetail";
 import { PRList } from "./features/prs/PRList";
-import { useUIStore } from "./stores/ui";
+import { reviewDock, useUIStore } from "./stores/ui";
 
 export function App() {
   const configQuery = useQuery({ queryKey: ["config"], queryFn: getConfig });
@@ -23,17 +22,23 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const windowFullscreen = useWindowFullscreen();
 
-  const selectedRepo = useUIStore((state) => state.selectedRepo);
-  const selectRepo = useUIStore((state) => state.selectRepo);
   const activeTabID = useUIStore((state) => state.activeTabID);
   const setActiveTab = useUIStore((state) => state.setActiveTab);
   const selectedPR = useUIStore((state) => state.selectedPR);
   const detailOpen = useUIStore((state) => state.detailOpen);
-  const sidebarOpen = useUIStore((state) => state.sidebarOpen);
   const detailFullscreen = useUIStore((state) => state.detailFullscreen);
-  const toggleSidebar = useUIStore((state) => state.toggleSidebar);
   const prSelection = detailOpen && selectedPR ? parsePRKey(selectedPR) : null;
 
+  useEffect(() => {
+    const media = window.matchMedia(reviewDock);
+    function update() {
+      const state = useUIStore.getState();
+      if (!state.detailFullscreen && !document.getElementById("review-panel"))
+        state.setReviewBarOpen(media.matches);
+    }
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   const tabs = configQuery.data?.tabs ?? [];
   const activeTab = tabs.find((tab) => tab.id === activeTabID) ?? tabs[0];
 
@@ -82,73 +87,43 @@ export function App() {
   } else {
     content = (
       <PRList
-        key={`${selectedRepo ?? ""}:${activeTab.id}`}
+        key={activeTab.id}
         tabID={activeTab.id}
         tabLabel={activeTab.label}
-        repo={selectedRepo}
+        repos={configQuery.data.repos}
       />
     );
   }
 
   return (
-    <div className="relative flex h-full flex-col overflow-hidden bg-canvas text-fg">
-      {/* One light source behind the main panes; opaque chrome covers it. */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 ambient-wash"
-      />
-
-      {/* Title bar: the window controls and nothing else. Transparent, so the
-          light behind it carries it into the chrome band below. Collapses in
-          macOS fullscreen, where the OS hides the controls and it is dead
-          space. */}
+    <div className="relative flex h-full flex-col overflow-hidden bg-surface text-fg">
+      {/* Title bar: the window controls and nothing else. Collapses in macOS
+          fullscreen, where the OS hides the controls and it is dead space. */}
       {windowFullscreen ? null : (
         <div data-tauri-drag-region className="relative h-10 shrink-0" />
       )}
 
-      {/* The app box: one border across the top closes it off from the window
-          chrome, so the panes read as a single framed surface. */}
-      <div
-        className={cx(
-          "relative flex min-h-0 flex-1",
-          !windowFullscreen && "border-t border-line",
-        )}
-      >
-        {/* One seam under the whole 44px chrome band. */}
+      <main className="relative flex min-h-0 flex-1">
         <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-[43px] z-10 h-px app-seam"
-        />
-
-        {detailFullscreen ? null : (
+          className={cx(
+            "min-w-0 cockpit:shrink-0",
+            detailFullscreen
+              ? "hidden"
+              : prSelection
+                ? "hidden min-[542px]:flex"
+                : "flex flex-1 cockpit:flex-none",
+          )}
+        >
           <Rail
             tabs={tabs}
             activeTabID={activeTab?.id}
-            repoPanelOpen={sidebarOpen}
             onSelectTab={setActiveTab}
-            onToggleRepoPanel={toggleSidebar}
             onOpenSettings={() => setSettingsOpen(true)}
           />
-        )}
-
-        {sidebarOpen && !detailFullscreen ? (
-          <Sidebar
-            connection={connection}
-            configStatus={configStatus}
-            repos={configQuery.data?.repos ?? []}
-            selectedRepo={selectedRepo}
-            user={configQuery.data?.user.login}
-            onSelectRepo={selectRepo}
-            onRetryConfig={retryConnection}
-            onCollapse={toggleSidebar}
-          />
-        ) : null}
-
-        <main className="flex min-w-0 flex-1">
           <section
             aria-hidden={detailFullscreen || undefined}
             className={cx(
-              "min-w-0 flex-col cockpit:w-85 cockpit:shrink-0 cockpit:border-r cockpit:border-line",
+              "relative min-w-0 flex-col pl-px cockpit:w-[clamp(264px,23vw,344px)] cockpit:shrink-0",
               detailFullscreen
                 ? // Hidden, not unmounted: the list keeps its cursor and scroll
                   // for when fullscreen exits.
@@ -158,32 +133,39 @@ export function App() {
                   : "flex flex-1 cockpit:flex-none",
             )}
           >
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-0 w-px bg-line mask-[linear-gradient(to_bottom,transparent,black_22%,black_78%,transparent)]"
+            />
             {/* The list stays mounted so its cursor and scroll survive a detail visit. */}
             <div className="flex h-full min-h-0 flex-1 flex-col">{content}</div>
           </section>
+        </div>
 
-          <section
-            className={cx(
-              "min-w-0 flex-1 flex-col",
-              prSelection ? "flex" : "hidden cockpit:flex",
-            )}
-          >
-            {prSelection ? (
-              <PRDetail
-                repo={prSelection.repo}
-                number={prSelection.number}
-                tabID={activeTab?.id}
-              />
-            ) : (
-              <DetailPlaceholder />
-            )}
-          </section>
-        </main>
-      </div>
+        <section
+          className={cx(
+            "min-w-0 flex-1 flex-col border-line/75 bg-canvas",
+            windowFullscreen
+              ? !detailFullscreen && "cockpit:border-l"
+              : "mr-1.5 mb-1.5 overflow-clip rounded-xl border",
+            !windowFullscreen && detailFullscreen && "ml-1.5",
+            prSelection ? "flex" : "hidden cockpit:flex",
+          )}
+        >
+          {prSelection ? (
+            <PRDetail repo={prSelection.repo} number={prSelection.number} />
+          ) : (
+            <DetailPlaceholder />
+          )}
+        </section>
+      </main>
 
       <SettingsDialog
         open={settingsOpen}
         config={configQuery.data}
+        connection={connection}
+        configStatus={configStatus}
+        onRetryConfig={retryConnection}
         onClose={() => setSettingsOpen(false)}
       />
     </div>

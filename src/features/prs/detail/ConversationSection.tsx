@@ -1,13 +1,9 @@
+import { Disclosure } from "./Disclosure";
 import type { Comment, InlineComment } from "../../../lib/types";
 import { formatAgo } from "../../../lib/time";
 import { Avatar } from "./Avatar";
 import { actionFor, buildEntries } from "./conversationEntries";
 
-/**
- * Conversation as a bar section: chronological, every entry, bodies clamped to
- * two lines. Review comments jump to their thread on the diff; issue comments
- * have nowhere to land and stay plain.
- */
 export function ConversationSection({
   comments,
   inline,
@@ -20,18 +16,9 @@ export function ConversationSection({
   const entries = buildEntries(comments, inline);
 
   return (
-    <section aria-label="Conversation">
-      <div className="mb-2 flex items-baseline gap-2">
-        <span className="text-micro font-medium tracking-[0.08em] text-fg-faint uppercase">
-          Conversation
-        </span>
-        <span className="ml-auto shrink-0 font-mono text-micro text-fg-faint tabular-nums">
-          {entries.length}
-        </span>
-      </div>
-
+    <Disclosure label="Conversation" meta={entries.length}>
       {entries.length === 0 ? (
-        <p className="text-meta text-fg-faint">No comments yet.</p>
+        <p className="px-2 text-meta text-fg-faint">No comments yet.</p>
       ) : (
         <div className="flex flex-col">
           {entries.map((entry) => {
@@ -41,12 +28,12 @@ export function ConversationSection({
                 <Avatar name={entry.author} src={entry.avatarURL} />
                 <div className="min-w-0">
                   <div className="flex min-w-0 items-baseline gap-1 text-meta text-fg-muted">
-                    <span className="font-medium text-fg-body">
+                    <span className="min-w-0 truncate font-medium text-fg-body">
                       {entry.author}
                     </span>
                     <span className="min-w-0 truncate">{actionFor(entry)}</span>
                     {comment?.pending ? (
-                      <span className="inline-flex h-4.5 shrink-0 items-center rounded-sm border border-accent/28 px-1 font-mono text-micro text-accent">
+                      <span className="inline-flex h-4.5 shrink-0 items-center rounded-sm bg-accent/10 px-1 font-sans text-micro text-accent">
                         Pending
                       </span>
                     ) : null}
@@ -55,12 +42,12 @@ export function ConversationSection({
                     </span>
                   </div>
                   {entry.body.trim() ? (
-                    <p className="mt-1 line-clamp-2 text-meta leading-4.5 whitespace-pre-wrap text-fg-muted">
+                    <p className="mt-1 text-meta leading-[19px] wrap-anywhere whitespace-pre-wrap text-fg-body">
                       {entry.body}
                     </p>
                   ) : null}
                   {comment?.path ? (
-                    <p className="mt-1 truncate font-mono text-micro text-fg-faint">
+                    <p className="mt-1 font-mono text-micro wrap-anywhere text-fg-faint">
                       {comment.path}
                       {comment.line ? `:${comment.line}` : ""}
                       {comment.outdated ? " · outdated" : ""}
@@ -79,7 +66,7 @@ export function ConversationSection({
                   title={`Jump to ${comment.path}${
                     comment.line ? `:${comment.line}` : ""
                   }`}
-                  className="grid w-full grid-cols-[20px_minmax(0,1fr)] gap-2 border-b border-line/55 py-2 text-left transition-colors first:pt-0 last:border-b-0 last:pb-0 hover:bg-surface focus-visible:bg-surface"
+                  className="grid w-full grid-cols-[20px_minmax(0,1fr)] gap-2 px-2 py-[9px] text-left transition-colors first:pt-0.5 last:pb-0.5 hover:bg-surface focus-visible:bg-surface"
                 >
                   {content}
                 </button>
@@ -88,7 +75,7 @@ export function ConversationSection({
             return (
               <article
                 key={entry.key}
-                className="grid grid-cols-[20px_minmax(0,1fr)] gap-2 border-b border-line/55 py-2 first:pt-0 last:border-b-0 last:pb-0"
+                className="grid grid-cols-[20px_minmax(0,1fr)] gap-2 px-2 py-[9px] first:pt-0.5 last:pb-0.5"
               >
                 {content}
               </article>
@@ -96,6 +83,6 @@ export function ConversationSection({
           })}
         </div>
       )}
-    </section>
+    </Disclosure>
   );
 }

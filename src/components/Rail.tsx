@@ -19,34 +19,26 @@ const TAB_ICON: Record<PRTabID, LucideIcon> = {
 export function Rail({
   tabs,
   activeTabID,
-  repoPanelOpen,
   onSelectTab,
-  onToggleRepoPanel,
   onOpenSettings,
 }: {
   tabs: Tab[];
   activeTabID: PRTabID | undefined;
-  repoPanelOpen: boolean;
   onSelectTab: (tabID: PRTabID) => void;
-  onToggleRepoPanel: () => void;
   onOpenSettings: () => void;
 }) {
   return (
     <nav
       aria-label="Primary"
       data-tauri-drag-region
-      className="flex w-12 shrink-0 flex-col items-center border-r border-line py-2"
+      className="flex w-12 shrink-0 flex-col items-center pb-2 max-[541px]:w-9"
     >
-      <button
-        type="button"
-        onClick={onToggleRepoPanel}
-        title={repoPanelOpen ? "Hide repositories" : "Show repositories"}
-        aria-label={repoPanelOpen ? "Hide repositories" : "Show repositories"}
-        aria-expanded={repoPanelOpen}
-        className="mb-3 flex size-7 items-center justify-center rounded-sm lit text-fg transition-colors hover:brightness-110"
+      <span
+        aria-hidden="true"
+        className="flex h-11.5 w-8 items-center justify-center text-fg"
       >
-        <BrandMark className="size-4" />
-      </button>
+        <BrandMark className="size-4.5" />
+      </span>
 
       <div
         role="tablist"
@@ -66,10 +58,10 @@ export function Rail({
               title={tab.label}
               onClick={() => onSelectTab(tab.id)}
               className={cx(
-                "relative flex size-9 items-center justify-center rounded-sm transition-colors",
+                "relative flex size-8 items-center justify-center rounded-[7px] transition-colors",
                 active
-                  ? "rail-active text-fg"
-                  : "text-fg-faint hover:bg-surface hover:text-fg",
+                  ? "bg-accent/10 text-accent"
+                  : "text-fg-faint hover:text-fg",
               )}
             >
               <Icon className="size-4" aria-hidden />
@@ -84,7 +76,7 @@ export function Rail({
           onClick={onOpenSettings}
           title="Settings"
           aria-label="Settings"
-          className="flex size-9 items-center justify-center rounded-sm text-fg-faint transition-colors hover:bg-surface hover:text-fg"
+          className="flex size-8 items-center justify-center rounded-sm text-fg-faint transition-colors hover:bg-line hover:text-fg"
         >
           <Settings className="size-4" aria-hidden />
         </button>

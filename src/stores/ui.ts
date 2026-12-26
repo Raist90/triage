@@ -1,3 +1,4 @@
+import { parsePRKey } from "../lib/pr";
 import { create } from "zustand";
 import type {
   CheckState,
@@ -9,24 +10,23 @@ import type {
 /**
  * Ephemeral UI state only. Server data belongs to TanStack Query, never here.
  *
- * `selectedRepo` is `owner/name`, or null for "All repos".
  * `selectedPR` is `owner/name#number`, or null when nothing is open.
  */
 export type PRFilterSection = "review" | "checks" | "authors" | "repos";
 
-/** Sidebar ordering for the diff file list. */
+/** Ordering for the diff file list. */
 export type DiffSort = "priority" | "path";
 
 /** The diff lists files or walks the deterministic review path. */
 type DiffMode = "files" | "path";
 
 /**
- * A row click that must open the document with Context collapsed. The token
+ * A row click that must open Overview. The token
  * re-applies on the same PR.
  */
 type DetailIntent = {
   prKey: string;
-  /** Re-triggers the same collapse for two actions on one PR. */
+  /** Re-triggers the same intent for two actions on one PR. */
   token: number;
 };
 
@@ -39,7 +39,7 @@ export type PRFilters = {
   review: ReviewState[];
   checks: CheckState[];
   authors: string[];
-  /** `owner/name`; only meaningful while the repo scope is "All repos". */
+  /** `owner/name`; only meaningful while the repo scope includes all repositories. */
   repos: string[];
   hideDrafts: boolean;
 };
@@ -53,16 +53,20 @@ export const EMPTY_PR_FILTERS: PRFilters = {
   hideDrafts: false,
 };
 
+type DeckScope = { kind: "all" } | { kind: "repo"; repo: string };
+export type PRScope = { kind: "repos" } | DeckScope;
+
 type UIState = {
-  selectedRepo: string | null;
+  prScope: PRScope;
+  lastDeckScope: DeckScope | null;
+  openPRScope: (scope: PRScope) => void;
   activeTabID: PRTabID | null;
   selectedPR: string | null;
   /** Whether the detail panel is open over the list. */
   detailOpen: boolean;
-  /** Whether the left sidebar is visible. */
-  sidebarOpen: boolean;
-  /** Whether the detail pane hides the rail and repo panel. */
+  /** Whether the detail pane hides the rail and list. */
   detailFullscreen: boolean;
+  barBeforeFullscreen: boolean;
   /** Diff file categories the user chose to exclude, session-wide. */
   hiddenFileKinds: DiffFileKind[];
   /** Priority keeps the highest-focus file first; path restores patch order. */
@@ -71,32 +75,27 @@ type UIState = {
   diffMode: DiffMode;
   /** Whether low-focus files are hidden from the diff file list. */
   hideLowPriority: boolean;
-  /** Whether the diff shows the semantic change map on its right edge. */
-  showSemanticRail: boolean;
   /** Whether inline comment threads render in the diff. */
   showDiffComments: boolean;
   /** Whether whole-line code comments render in the diff. Display only. */
   stripCodeComments: boolean;
-  /** Whether the 300px review bar is toggled open below the wide breakpoint. */
+  /** Whether the review bar is open; starts open at the wide dock. */
   reviewBarOpen: boolean;
   /** PR list facets and search, session-wide. */
   prFilters: PRFilters;
-  /** Row actions that must open the document with Context collapsed. */
+  /** Row actions that must open Overview. */
   detailIntent: DetailIntent | null;
-  selectRepo: (repo: string | null) => void;
   setActiveTab: (tabID: PRTabID) => void;
   selectPR: (pr: string | null, preserveDetail?: boolean) => void;
   setDetailIntent: (intent: DetailIntent) => void;
   clearDetailIntent: () => void;
   closeDetail: () => void;
-  toggleSidebar: () => void;
   toggleDetailFullscreen: () => void;
   toggleFileKind: (kind: DiffFileKind) => void;
   clearFileKinds: () => void;
   setDiffSort: (sort: DiffSort) => void;
   setDiffMode: (mode: DiffMode) => void;
   toggleLowPriority: () => void;
-  toggleSemanticRail: () => void;
   toggleDiffComments: () => void;
   setShowDiffComments: (show: boolean) => void;
   toggleStripCodeComments: () => void;
@@ -115,42 +114,67 @@ function toggle<T>(values: T[], value: T): T[] {
     : [...values, value];
 }
 
+export const reviewDock = "(min-width: 1100px)";
+function initialReviewBarOpen(): boolean {
+  if (typeof window === "undefined") return false;
+  if (typeof window.matchMedia !== "function") return false;
+  return window.matchMedia(reviewDock).matches;
+}
+
 export const useUIStore = create<UIState>((set) => ({
-  selectedRepo: null,
+  prScope: { kind: "repos" },
+  lastDeckScope: null,
+  openPRScope: (scope) =>
+    set((state) => {
+      const previous = state.prScope;
+      const clearSelection =
+        scope.kind === "repo" &&
+        state.selectedPR !== null &&
+        parsePRKey(state.selectedPR)?.repo.toLowerCase() !==
+          scope.repo.toLowerCase();
+      return {
+        prScope: scope,
+        lastDeckScope:
+          previous.kind === "repos" ? state.lastDeckScope : previous,
+        prFilters: EMPTY_PR_FILTERS,
+        detailIntent: null,
+        ...(clearSelection && {
+          selectedPR: null,
+          detailOpen: false,
+          detailFullscreen: false,
+        }),
+      };
+    }),
   activeTabID: null,
   selectedPR: null,
   detailOpen: false,
-  sidebarOpen: true,
   detailFullscreen: false,
+  barBeforeFullscreen: false,
   hiddenFileKinds: [],
   diffSort: "priority",
   diffMode: "files",
   hideLowPriority: false,
-  showSemanticRail: false,
   showDiffComments: true,
   stripCodeComments: false,
-  reviewBarOpen: false,
+  reviewBarOpen: initialReviewBarOpen(),
   prFilters: EMPTY_PR_FILTERS,
   detailIntent: null,
-  selectRepo: (repo) =>
-    set((state) => ({
-      selectedRepo: repo,
-      selectedPR: null,
-      detailOpen: false,
-      detailFullscreen: false,
-      detailIntent: null,
-      // The repo facet is a narrower view of "All repos"; an explicit scope
-      // supersedes it, so it must not linger invisibly.
-      prFilters: { ...state.prFilters, repos: [] },
-    })),
   setActiveTab: (tabID) =>
-    set({
+    set((state) => ({
+      prScope: { kind: "repos" },
+      lastDeckScope:
+        state.activeTabID !== tabID
+          ? null
+          : state.prScope.kind === "repos"
+            ? state.lastDeckScope
+            : state.prScope,
+      prFilters: EMPTY_PR_FILTERS,
       activeTabID: tabID,
       selectedPR: null,
       detailOpen: false,
       detailFullscreen: false,
       detailIntent: null,
-    }),
+    })),
   selectPR: (pr, preserveDetail) =>
     set((state) => ({
       selectedPR: pr,
@@ -163,11 +187,20 @@ export const useUIStore = create<UIState>((set) => ({
   setDetailIntent: (intent) => set({ detailIntent: intent }),
   clearDetailIntent: () => set({ detailIntent: null }),
   closeDetail: () =>
-    set({ detailOpen: false, detailFullscreen: false, detailIntent: null }),
-  toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
-  // The repo panel preference is left alone, so exiting fullscreen restores it.
+    set((state) => ({
+      detailOpen: false,
+      detailFullscreen: false,
+      detailIntent: null,
+      reviewBarOpen: state.detailFullscreen
+        ? state.barBeforeFullscreen
+        : state.reviewBarOpen,
+    })),
   toggleDetailFullscreen: () =>
-    set((state) => ({ detailFullscreen: !state.detailFullscreen })),
+    set((state) => ({
+      detailFullscreen: !state.detailFullscreen,
+      reviewBarOpen: state.detailFullscreen ? state.barBeforeFullscreen : false,
+      barBeforeFullscreen: state.reviewBarOpen,
+    })),
   toggleFileKind: (kind) =>
     set((state) => ({
       hiddenFileKinds: state.hiddenFileKinds.includes(kind)
@@ -179,8 +212,6 @@ export const useUIStore = create<UIState>((set) => ({
   setDiffMode: (mode) => set({ diffMode: mode }),
   toggleLowPriority: () =>
     set((state) => ({ hideLowPriority: !state.hideLowPriority })),
-  toggleSemanticRail: () =>
-    set((state) => ({ showSemanticRail: !state.showSemanticRail })),
   toggleDiffComments: () =>
     set((state) => ({ showDiffComments: !state.showDiffComments })),
   setShowDiffComments: (show) => set({ showDiffComments: show }),

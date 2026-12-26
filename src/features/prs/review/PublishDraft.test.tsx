@@ -1,9 +1,31 @@
-import { describe, expect, test } from "bun:test";
-import { screen } from "@testing-library/react";
+import { afterAll, mock, describe, expect, test } from "bun:test";
+import { fireEvent, waitFor, screen } from "@testing-library/react";
 import type { InlineComment, ReviewFinding } from "../../../lib/types";
-import { makeInlineComment } from "../../../test/fixtures";
+import { makeFindings, makeInlineComment } from "../../../test/fixtures";
 import { renderWithQuery } from "../../../test/render";
-import { PublishDraft } from "./PublishDraft";
+import * as api from "../../../lib/api";
+const onPublished = mock(() => {});
+const publish = mock<typeof api.publishReviewDraft>(
+  async (_input: Parameters<typeof api.publishReviewDraft>[0]) => {
+    void _input;
+    throw new Error("Publish failed");
+  },
+);
+const discard = mock(
+  async (_input: Parameters<typeof api.discardReviewDraft>[0]) => {
+    void _input;
+    return { cleared: 1 };
+  },
+);
+mock.module("../../../lib/api", () => ({
+  ...api,
+  publishReviewDraft: publish,
+  discardReviewDraft: discard,
+}));
+afterAll(() => {
+  mock.module("../../../lib/api", () => api);
+});
+const { PublishDraft } = await import("./PublishDraft");
 
 function finding(id: string): ReviewFinding {
   return {
@@ -34,6 +56,7 @@ function renderDraft({
       findings={findings}
       comments={comments}
       pending={pending}
+      onPublished={onPublished}
     />,
   );
 }
@@ -49,7 +72,7 @@ describe("PublishDraft", () => {
     });
 
     expect(
-      screen.getByRole("button", { name: "Publish 1 finding" }),
+      screen.getByRole("button", { name: "Add 1 finding to draft" }),
     ).toBeDefined();
   });
 
@@ -81,4 +104,72 @@ describe("PublishDraft", () => {
     expect(screen.queryByRole("button", { name: /Replace draft/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Discard draft" })).toBeDefined();
   });
+});
+
+test("adding a short review hands the server comment count to the form", async () => {
+  publish.mockResolvedValueOnce({ ok: true, reviewID: 12, comments: 2 });
+  renderDraft({ findings: makeFindings(3), comments: [], pending: false });
+  fireEvent.click(screen.getByText("Add 3 findings to draft"));
+  await waitFor(() => expect(onPublished).toHaveBeenCalledWith(2));
+});
+
+test("counts all eligible findings across files", () => {
+  renderDraft({ findings: makeFindings(), comments: [], pending: false });
+  expect(
+    screen.getByRole("button", { name: "Add all 12 findings to draft" }),
+  ).toBeDefined();
+});
+test("excludes praise and live submitted markers from the draft count", () => {
+  const findings = makeFindings();
+  findings[0].severity = "praise";
+  renderDraft({
+    findings,
+    comments: [1, 2].map((i) =>
+      makeInlineComment({ id: i, findingID: findings[i].id }),
+    ),
+    pending: false,
+  });
+  expect(
+    screen.getByRole("button", { name: "Add 9 findings to draft" }),
+  ).toBeDefined();
+});
+test("no action for an empty draft without eligible findings", () => {
+  expect(
+    renderDraft({ findings: [], comments: [], pending: false }).container
+      .textContent,
+  ).toBe("");
+});
+
+test("publishing never silently replaces and errors leave an explicit retry", async () => {
+  renderDraft({ findings: makeFindings(), comments: [], pending: false });
+  const pending = Promise.withResolvers<never>();
+  publish.mockReturnValueOnce(pending.promise);
+  fireEvent.click(screen.getByText(/Add all/));
+  expect(
+    (await screen.findByText("Publishing…")).hasAttribute("disabled"),
+  ).toBe(true);
+  expect(publish).toHaveBeenCalledWith({
+    repo: "acme/web",
+    number: 42,
+    replace: false,
+  });
+  pending.reject(new Error("Publish failed"));
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Publish failed",
+  );
+  expect(screen.getByText(/Add all/).hasAttribute("disabled")).toBe(false);
+});
+test("replace and discard require separate explicit actions", async () => {
+  renderDraft({ findings: makeFindings(), comments: [], pending: true });
+  fireEvent.click(screen.getByText(/Replace draft/));
+  await screen.findByRole("alert");
+  expect(publish).toHaveBeenLastCalledWith({
+    repo: "acme/web",
+    number: 42,
+    replace: true,
+  });
+  fireEvent.click(screen.getByText("Discard draft"));
+  await waitFor(() =>
+    expect(discard).toHaveBeenCalledWith({ repo: "acme/web", number: 42 }),
+  );
 });

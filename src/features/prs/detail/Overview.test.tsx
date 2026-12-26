@@ -13,7 +13,7 @@ mock.module("../../../lib/open", () => ({
   openExternal,
 }));
 
-const { ContextRow } = await import("./ContextRow");
+const { Overview } = await import("./Overview");
 
 beforeEach(() => {
   openExternal.mockClear();
@@ -41,44 +41,30 @@ const entries: ContextEntry[] = [
   },
 ];
 
-describe("ContextRow", () => {
-  test("hides when both entries and description are empty", () => {
+describe("Overview", () => {
+  test("omits the article when both entries and description are empty", () => {
     const { container } = renderWithQuery(
-      <ContextRow
-        description="  "
-        entries={[]}
-        open={false}
-        onToggle={() => {}}
-      />,
+      <Overview title="My PR" description="  " entries={[]} />,
     );
-    expect(container.textContent).toBe("");
+    expect(container.querySelector("article")).toBeNull();
+    expect(screen.getByRole("heading", { name: "My PR" })).toBeDefined();
   });
 
   test("falls back to the PR body when there are no entries", () => {
     renderWithQuery(
-      <ContextRow
+      <Overview
+        title="My PR"
         description={"Adds tenant keys.\n\nMore detail."}
         entries={[]}
-        open={false}
-        onToggle={() => {}}
       />,
     );
-    expect(screen.getByText("PR body")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Description" })).toBeDefined();
     expect(screen.getAllByText("Adds tenant keys.").length).toBeGreaterThan(0);
   });
 
   test("shows entries even when the PR body is empty, with source chips and count", () => {
-    let open = false;
-    const onToggle = () => {
-      open = !open;
-    };
-    const { rerender } = renderWithQuery(
-      <ContextRow
-        description=""
-        entries={entries}
-        open={open}
-        onToggle={onToggle}
-      />,
+    renderWithQuery(
+      <Overview title="My PR" description="" entries={entries} />,
     );
     expect(
       screen.getAllByText("Cache isolation between tenants").length,
@@ -86,23 +72,20 @@ describe("ContextRow", () => {
     expect(screen.getAllByText("linear").length).toBeGreaterThan(0);
     expect(screen.getAllByText("note").length).toBeGreaterThan(0);
     expect(screen.getByText("2 entries")).toBeDefined();
+    const collapsed = screen.getByRole("button", { name: /Description/ });
+    expect(collapsed.textContent).not.toContain("linear");
+    expect(collapsed.textContent).not.toContain("note");
 
-    fireEvent.click(screen.getByRole("button", { name: /Context/ }));
-    rerender(
-      <ContextRow
-        description=""
-        entries={entries}
-        open={true}
-        onToggle={onToggle}
-      />,
-    );
+    fireEvent.click(collapsed);
+    expect(collapsed.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(collapsed);
     expect(
       screen.getByText("Keep the existing invalidation path"),
     ).toBeDefined();
     expect(
       screen.getByText("The deploy script still calls the old helper."),
     ).toBeDefined();
-    const link = screen.getByRole("link");
+    const link = screen.getByRole("link", { name: "ENG-123" });
     expect(link.getAttribute("href")).toBe(
       "https://linear.app/acme/issue/ENG-123",
     );

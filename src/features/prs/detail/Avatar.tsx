@@ -8,8 +8,8 @@ function initials(name: string): string {
 }
 
 /**
- * 22px author mark: the GitHub avatar when the payload carries one, otherwise
- * initials in mono, lit from above like other chrome.
+ * 20px author mark: the GitHub avatar when the payload carries one, otherwise
+ * initials in mono on a flat surface.
  */
 export function Avatar({
   name,
@@ -20,7 +20,7 @@ export function Avatar({
   src?: string;
   size?: "sm" | "md";
 }) {
-  const box = size === "sm" ? "size-4.5" : "size-5.5";
+  const box = size === "sm" ? "size-4.5" : "size-5";
   if (src) {
     return (
       <img
@@ -28,14 +28,14 @@ export function Avatar({
         alt=""
         loading="lazy"
         aria-hidden="true"
-        className={`${box} shrink-0 rounded-full border border-line lit object-cover`}
+        className={`${box} shrink-0 rounded-full border border-line object-cover`}
       />
     );
   }
   return (
     <span
       aria-hidden="true"
-      className={`flex ${box} shrink-0 items-center justify-center rounded-full border border-line lit font-mono text-micro text-fg-muted`}
+      className={`flex ${box} shrink-0 items-center justify-center rounded-full bg-line font-mono text-[10px] text-fg-body`}
     >
       {initials(name)}
     </span>

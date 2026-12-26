@@ -9,7 +9,7 @@ const BUTTON_VARIANT: Record<NonNullable<ButtonProps["variant"]>, string> = {
   ghost: "text-fg-muted hover:bg-surface hover:text-fg",
   outline:
     "border border-line text-fg-muted hover:border-line-strong hover:text-fg",
-  primary: "cta font-medium text-canvas",
+  primary: "bg-accent font-medium text-canvas hover:bg-accent/90",
   danger:
     "border border-line text-danger hover:border-danger/50 hover:bg-surface",
 };
@@ -25,7 +25,7 @@ export function Button({
     <button
       type={type}
       className={cx(
-        "inline-flex shrink-0 items-center gap-2 rounded-sm px-2 py-1 text-meta whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex h-7 shrink-0 items-center gap-2 rounded-sm px-2 text-meta whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50",
         BUTTON_VARIANT[variant],
         className,
       )}
@@ -39,7 +39,7 @@ type IconButtonProps = ComponentProps<"button"> & {
   active?: boolean;
 };
 
-/** 28px square icon control. Active state is a 2px accent underline. */
+/** 28px square icon control. Pressed utilities use a neutral fill. */
 export function IconButton({
   label,
   active = false,
@@ -55,8 +55,7 @@ export function IconButton({
       aria-pressed={active || undefined}
       className={cx(
         "relative inline-flex size-7 shrink-0 items-center justify-center rounded-sm text-fg-faint transition-colors hover:bg-surface hover:text-fg disabled:cursor-not-allowed disabled:opacity-50",
-        active &&
-          "text-fg after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:rounded-full after:accent-hairline",
+        active && "bg-line text-fg",
         className,
       )}
       {...props}
@@ -67,12 +66,15 @@ export function IconButton({
 export function MicroLabel({
   children,
   className,
+  id,
 }: {
   children: ReactNode;
   className?: string;
+  id?: string;
 }) {
   return (
     <span
+      id={id}
       className={cx(
         "text-micro font-medium tracking-[0.08em] text-fg-faint uppercase",
         className,
@@ -85,8 +87,34 @@ export function MicroLabel({
 
 export function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="rounded-sm border border-line lit px-1 font-mono text-micro text-fg-faint">
+    <kbd className="rounded-sm border border-line bg-surface px-1 font-mono text-micro text-fg-faint">
       {children}
     </kbd>
+  );
+}
+
+type ChipProps = ComponentProps<"button"> & {
+  active?: boolean;
+};
+
+/** 24px filter or view chip: outline when idle, flat surface when active. */
+export function Chip({
+  active = false,
+  className,
+  type = "button",
+  ...props
+}: ChipProps) {
+  return (
+    <button
+      type={type}
+      className={cx(
+        "inline-flex h-6 shrink-0 items-center gap-1 rounded-sm border px-2 text-meta whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-45",
+        active
+          ? "border-line-strong bg-surface text-fg"
+          : "border-line text-fg-faint hover:border-line-strong hover:text-fg",
+        className,
+      )}
+      {...props}
+    />
   );
 }

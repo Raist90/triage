@@ -1,3 +1,5 @@
+import { createPortal } from "react-dom";
+import { DiffFacts } from "../diff/DiffFacts";
 import type { ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
@@ -10,6 +12,8 @@ import { DiffView, type DiffTarget } from "../diff/DiffView";
 
 /** The loaded document's code half: strip, one scroll and every file. */
 export function DiffDocument({
+  active,
+  toolbar,
   pr,
   prKey,
   diffQuery,
@@ -19,6 +23,8 @@ export function DiffDocument({
   scope,
   fallback,
 }: {
+  active: boolean;
+  toolbar: HTMLDivElement | null;
   pr: PR;
   prKey: string;
   diffQuery: UseQueryResult<PRDiffResponse, Error>;
@@ -36,11 +42,35 @@ export function DiffDocument({
       {fallback} Showing the full PR diff.
     </p>
   ) : null;
-  const pendingStrip = scope ? (
-    <div className="flex h-11 shrink-0 items-center justify-end border-b border-line bg-surface/50 px-3">
-      {scope}
-    </div>
-  ) : null;
+  const comparison = delta?.data;
+  const incremental = comparison?.diff;
+  const data = incremental ?? diffQuery.data;
+  const effective = incremental
+    ? {
+        ...pr,
+        changedFiles: incremental.files.length,
+        additions: incremental.files.reduce(
+          (total, file) => total + file.additions,
+          0,
+        ),
+        deletions: incremental.files.reduce(
+          (total, file) => total + file.deletions,
+          0,
+        ),
+        commitCount: comparison.commits,
+      }
+    : pr;
+
+  const pendingStrip =
+    active && toolbar
+      ? createPortal(
+          <>
+            {scope}
+            <DiffFacts pr={effective} diff />
+          </>,
+          toolbar,
+        )
+      : null;
   if (delta?.isPending || (!delta?.data?.diff && diffQuery.isPending)) {
     return (
       <>
@@ -52,7 +82,7 @@ export function DiffDocument({
               key={index}
               className="border-b border-line p-3 last:border-b-0"
             >
-              <div className="h-3 w-1/2 shimmer rounded-sm" />
+              <div className="h-3 w-1/2 rounded-sm bg-surface" />
             </div>
           ))}
         </div>
@@ -84,9 +114,6 @@ export function DiffDocument({
     );
   }
 
-  const comparison = delta?.data;
-  const incremental = comparison?.diff;
-  const data = incremental ?? diffQuery.data;
   if (!data || data.files.length === 0) {
     return (
       <>
@@ -103,25 +130,10 @@ export function DiffDocument({
         key={
           incremental ? `${prKey}:${comparison.from}:${comparison.to}` : prKey
         }
-        pr={
-          incremental
-            ? {
-                ...pr,
-                changedFiles: data.files.length,
-                additions: data.files.reduce(
-                  (total, file) => total + file.additions,
-                  0,
-                ),
-                deletions: data.files.reduce(
-                  (total, file) => total + file.deletions,
-                  0,
-                ),
-                commitCount: comparison.commits,
-              }
-            : pr
-        }
+        active={active}
+        toolbar={toolbar}
+        pr={effective}
         files={data.files}
-        semanticAvailable={data.semanticAvailable}
         walkthrough={data.walkthrough}
         comments={incremental ? { ...comments, comments: [] } : comments}
         headSHA={pr.headSHA}

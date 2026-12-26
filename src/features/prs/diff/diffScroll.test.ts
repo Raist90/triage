@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { activeSectionKey, clampedAtBottom } from "./diffScroll";
+import {
+  activeSectionKey,
+  clampedAtBottom,
+  DIFF_FILE_HEADER_HEIGHT,
+  jumpScrollTop,
+} from "./diffScroll";
 
 describe("clampedAtBottom", () => {
   test("is true when the last pixel is reached or nearly reached", () => {
@@ -33,6 +38,28 @@ describe("clampedAtBottom", () => {
     expect(
       clampedAtBottom({ scrollTop: 0, clientHeight: 500, scrollHeight: 500 }),
     ).toBe(false);
+  });
+});
+
+describe("jumpScrollTop", () => {
+  test("lands a file header at the pane top", () => {
+    expect(jumpScrollTop({ scrollTop: 120, top: 40 }, { top: 400 }, 0)).toBe(
+      480,
+    );
+  });
+
+  test("offsets a hunk target below the sticky file header", () => {
+    expect(
+      jumpScrollTop(
+        { scrollTop: 0, top: 0 },
+        { top: 500 },
+        DIFF_FILE_HEADER_HEIGHT,
+      ),
+    ).toBe(464);
+  });
+
+  test("never scrolls above the pane start", () => {
+    expect(jumpScrollTop({ scrollTop: 0, top: 0 }, { top: -80 }, 36)).toBe(0);
   });
 });
 

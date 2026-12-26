@@ -1,17 +1,27 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useId,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ErrorState } from "../../components/ErrorState";
 import { describeError, getPR } from "../../lib/api";
 import { cx } from "../../lib/cx";
 import { useLiveRefresh } from "../../lib/liveRefresh";
 import { diffQueryKey, loadDiffForHead } from "../../lib/prRefresh";
-import type { InlineComment, PRTabID, ReviewFinding } from "../../lib/types";
-import { useSemanticDiff } from "./diff/semanticDiffFlag";
-import { useUIStore } from "../../stores/ui";
-import { ContextRow } from "./detail/ContextRow";
+import type { InlineComment, ReviewFinding } from "../../lib/types";
+import { useScrollEdges } from "../../lib/useScrollEdges";
+import { reviewDock, useUIStore } from "../../stores/ui";
+import { Overview } from "./detail/Overview";
+import { ExplainSection } from "./detail/ExplainSection";
+import { DetailSurfaceTabs } from "./detail/DetailSurfaceTabs";
+import { DiffFacts } from "./diff/DiffFacts";
 import { DetailSkeleton } from "./detail/DetailSkeleton";
 import { useOwnerReview } from "./detail/useOwnerReview";
-import { CheckpointControls, DiffScope } from "./detail/CheckpointControls";
+import { DiffScope } from "./detail/DiffScope";
 import { DiffDocument } from "./detail/DiffDocument";
 import { ManageMenu } from "./detail/ManageMenu";
 import { PRDetailBar } from "./detail/PRDetailBar";
@@ -30,23 +40,15 @@ import { useDiffComments } from "./diff/useDiffComments";
 type PRDetailProps = {
   repo: string;
   number: number;
-  tabID?: PRTabID;
 };
 
-export function PRDetail({ repo, number, tabID }: PRDetailProps) {
-  // Remount per PR so local UI state (context expansion, diff jump target) can
+export function PRDetail({ repo, number }: PRDetailProps) {
+  // Remount per PR so local UI state (active tab, diff jump target) can
   // never leak from one pull request into the next.
-  return (
-    <PRDetailBody
-      key={`${repo}#${number}`}
-      repo={repo}
-      number={number}
-      tabID={tabID}
-    />
-  );
+  return <PRDetailBody key={`${repo}#${number}`} repo={repo} number={number} />;
 }
 
-function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
+function PRDetailBody({ repo, number }: PRDetailProps) {
   const closeDetail = useUIStore((state) => state.closeDetail);
   const fullscreen = useUIStore((state) => state.detailFullscreen);
   const toggleFullscreen = useUIStore((state) => state.toggleDetailFullscreen);
@@ -67,13 +69,20 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
     };
   }, []);
 
-  // The Context row is collapsed by default and is the first thing Escape
-  // closes, ahead of fullscreen.
-  const [contextOpen, setContextOpen] = useState(false);
+  const [diff, setDiff] = useState(false);
+  const id = useId();
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
+  const jumpToken = useRef(0);
+  const setBar = useUIStore((s) => s.setReviewBarOpen);
+  function revealDiff() {
+    setDiff(true);
+    ownerReview.showFull();
+    if (!window.matchMedia(reviewDock).matches) setBar(false);
+  }
   // A diff jump owned by the bar; the token re-triggers the same target.
   const [diffTarget, setDiffTarget] = useState<DiffTarget | null>(null);
 
-  // A row click lands on the document with Context collapsed. Apply it during
+  // A row click lands on Overview. Apply it during
   // render (the React "adjust state when props change" pattern), then clear the
   // store intent in an effect so a refetch or remount cannot replay it.
   const detailIntent = useUIStore((state) => state.detailIntent);
@@ -85,7 +94,7 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
     detailIntent.token !== appliedIntent
   ) {
     setAppliedIntent(detailIntent.token);
-    setContextOpen(false);
+    setDiff(false);
   }
   useEffect(() => {
     if (detailIntent && detailIntent.prKey === prKey) clearDetailIntent();
@@ -119,18 +128,10 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
 
   const headSHA = pr?.headSHA ?? "";
   const queryClient = useQueryClient();
-  const semantic = useSemanticDiff();
   const diffQuery = useQuery({
     // A diff only describes one commit. Keying by SHA makes a moved head a
     // different query, so an older diff can never stand in for the new one.
-    queryKey: diffQueryKey(
-      repo,
-      number,
-      headSHA,
-      pr?.baseSHA,
-      pr?.baseBranch,
-      semantic,
-    ),
+    queryKey: diffQueryKey(repo, number, headSHA, pr?.baseSHA, pr?.baseBranch),
     // The loader also verifies the response SHA, so a head that moved between
     // the two requests cannot be cached under this key.
     queryFn: () =>
@@ -142,7 +143,6 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
         false,
         pr?.baseSHA,
         pr?.baseBranch,
-        semantic,
       ),
     enabled: headSHA !== "" && isOpen,
   });
@@ -150,10 +150,10 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
   const ownerReview = useOwnerReview({
     repo,
     number,
-    tabID,
+
     pr,
     status: detailQuery.data?.ownerCheckpoint,
-    fullDiffReady: diffQuery.isSuccess,
+
     refresh: () => {
       liveRefetch.current = true;
       return detailQuery.refetch();
@@ -184,30 +184,30 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
   // (not outdated) keeps the finding hidden. Comments can be hidden, so a
   // published target turns them on, exactly as focusComment does.
   function focusFinding(finding: ReviewFinding) {
-    ownerReview.showFull();
+    revealDiff();
     const published = diffComments.comments.find(
       (comment) => comment.findingID === finding.id && !comment.outdated,
     );
     if (published) setShowDiffComments(true);
     setDiffTarget({
-      path: finding.file,
-      line: finding.line,
+      path: published?.path ?? finding.file,
+      line: published?.line ?? finding.line,
       findingID: published ? undefined : finding.id,
       commentID: published?.id,
-      token: Date.now(),
+      token: ++jumpToken.current,
     });
   }
 
   // Conversation jumps land on the exact thread; comments can be hidden, so
   // the target also turns them on.
   function focusComment(comment: InlineComment) {
-    ownerReview.showFull();
+    revealDiff();
     setShowDiffComments(true);
     setDiffTarget({
       path: comment.path,
       line: comment.line,
       commentID: comment.id,
-      token: Date.now(),
+      token: ++jumpToken.current,
     });
   }
 
@@ -237,7 +237,7 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
       if (event.defaultPrevented) return;
       event.preventDefault();
       // Confirmations and the review form outrank the document: they cannot
-      // scroll away, so Escape clears them first. Then Context, then fullscreen,
+      // scroll away, so Escape clears them first. Then fullscreen,
       // then the detail itself.
       if (isOpen && confirming !== null) {
         closeConfirm();
@@ -245,10 +245,6 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
       }
       if (isOpen && reviewOpen) {
         closeReview();
-        return;
-      }
-      if (isOpen && contextOpen) {
-        setContextOpen(false);
         return;
       }
       if (fullscreen) {
@@ -310,6 +306,9 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
     ? describeError(explainArtifactQuery.error)
     : null;
 
+  const overviewRef = useRef<HTMLDivElement>(null);
+  const overviewEdges = useScrollEdges(overviewRef, isOpen && !diff);
+
   // One value for the bar and the body. Stable as long as the PR and the two
   // memoized controllers are, so an unrelated pane render wakes no consumer.
   const detail = useMemo(
@@ -342,7 +341,7 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
   ) : null;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="isolate flex h-full min-h-0 flex-col">
       <PRDetailBar
         repo={repo}
         number={number}
@@ -354,12 +353,6 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
         showBarToggle={isOpen}
         onClose={closeDetail}
         onToggleFullscreen={toggleFullscreen}
-        url={pr?.url}
-        checkpoint={
-          isOpen ? (
-            <CheckpointControls key={prKey} review={ownerReview} />
-          ) : null
-        }
         manage={
           detail ? (
             <ManageMenu
@@ -377,53 +370,84 @@ function PRDetailBody({ repo, number, tabID }: PRDetailProps) {
 
           {isOpen ? (
             <ReviewFindingsContext value={findingsValue}>
-              <div
-                className={cx(
-                  "grid min-h-0 flex-1",
-                  barOpen
-                    ? "grid-cols-[minmax(0,1fr)_300px]"
-                    : "grid-cols-1 wide:grid-cols-[minmax(0,1fr)_300px]",
-                )}
-              >
-                <div className="flex min-h-0 min-w-0 flex-col">
-                  <ContextRow
-                    description={detail.pr.description}
-                    entries={detailQuery.data?.context ?? []}
-                    open={contextOpen}
-                    onToggle={() => setContextOpen((current) => !current)}
-                  />
-                  <DiffDocument
-                    pr={detail.pr}
-                    prKey={prKey}
-                    diffQuery={diffQuery}
-                    comments={diffComments}
-                    focusTarget={
-                      ownerReview.useDelta
-                        ? undefined
-                        : (diffTarget ?? undefined)
-                    }
-                    scope={
-                      ownerReview.comparable ? (
-                        <DiffScope review={ownerReview} selectRef={scopeRef} />
-                      ) : undefined
-                    }
-                    fallback={ownerReview.fallback}
-                    delta={ownerReview.useDelta ? ownerReview.delta : undefined}
-                  />
+              <div className="relative flex min-h-0 flex-1">
+                <div className="@container flex min-h-0 min-w-0 flex-1 flex-col [--detail-inset:clamp(12px,1.5vw,24px)]">
+                  <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 bg-canvas px-(--detail-inset) py-2 @max-[330px]:gap-x-1.5">
+                    <DetailSurfaceTabs id={id} diff={diff} onChange={setDiff} />
+                    {!diff && <DiffFacts pr={detail.pr} />}
+                    <div className="contents" ref={setToolbar} />
+                  </div>
+                  <div
+                    role="tabpanel"
+                    tabIndex={0}
+                    id={id + "OverviewPanel"}
+                    aria-labelledby={id + "Overview"}
+                    hidden={diff}
+                    ref={overviewRef}
+                    className={cx(
+                      "min-h-0 flex-1 overflow-y-auto",
+                      (overviewEdges === "top" || overviewEdges === "both") &&
+                        "fade-top",
+                    )}
+                  >
+                    <Overview
+                      title={detail.pr.title}
+                      description={detail.pr.description}
+                      entries={detailQuery.data?.context}
+                    >
+                      <ExplainSection
+                        artifact={explainArtifactQuery.artifact}
+                        stale={explainStale}
+                        loading={explainArtifactQuery.isPending}
+                        error={explainError}
+                        onRetry={() => void explainArtifactQuery.refetch()}
+                      />
+                    </Overview>
+                  </div>
+                  <div
+                    role="tabpanel"
+                    tabIndex={0}
+                    id={id + "DiffPanel"}
+                    aria-labelledby={id + "Diff"}
+                    hidden={!diff}
+                    className="min-h-0 flex-1 flex-col [&:not([hidden])]:flex"
+                  >
+                    <DiffDocument
+                      active={diff}
+                      toolbar={toolbar}
+                      pr={detail.pr}
+                      prKey={prKey}
+                      diffQuery={diffQuery}
+                      comments={diffComments}
+                      focusTarget={
+                        ownerReview.useDelta
+                          ? undefined
+                          : (diffTarget ?? undefined)
+                      }
+                      scope={
+                        ownerReview.comparable ? (
+                          <DiffScope
+                            review={ownerReview}
+                            selectRef={scopeRef}
+                            onChange={() => setDiffTarget(null)}
+                          />
+                        ) : undefined
+                      }
+                      fallback={ownerReview.fallback}
+                      delta={
+                        ownerReview.useDelta ? ownerReview.delta : undefined
+                      }
+                    />
+                  </div>
                 </div>
                 <ReviewBar
                   pr={detail.pr}
                   reviewArtifact={artifact}
                   previousReviews={reviewArtifactQuery.previous}
-                  explainArtifact={explainArtifactQuery.artifact}
                   reviewStale={reviewStale}
-                  explainStale={explainStale}
                   reviewLoading={reviewArtifactQuery.isPending}
                   reviewError={reviewError}
-                  explainLoading={explainArtifactQuery.isPending}
-                  explainError={explainError}
                   onRetryReview={() => void reviewArtifactQuery.refetch()}
-                  onRetryExplain={() => void explainArtifactQuery.refetch()}
                   onFocusFinding={focusFinding}
                   inlineComments={diffComments.comments}
                   onFocusComment={focusComment}
