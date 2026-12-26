@@ -3,7 +3,7 @@ import { makeFile } from "../../../test/fixtures";
 import { filterDiffEntries, selectDiffFiles } from "./diffSelection";
 
 function review(band: "high" | "medium" | "low", score: number) {
-  return { band, score, changes: {}, signals: {} };
+  return { band, score };
 }
 
 describe("selectDiffFiles", () => {
@@ -16,7 +16,6 @@ describe("selectDiffFiles", () => {
 
     const selection = selectDiffFiles(files, {
       hiddenKinds: [],
-      hideCosmetic: false,
       hideLowPriority: false,
       sort: "priority",
     });
@@ -37,7 +36,6 @@ describe("selectDiffFiles", () => {
 
     const selection = selectDiffFiles(files, {
       hiddenKinds: [],
-      hideCosmetic: false,
       hideLowPriority: false,
       sort: "path",
     });
@@ -56,7 +54,6 @@ describe("selectDiffFiles", () => {
 
     const selection = selectDiffFiles(files, {
       hiddenKinds: ["test"],
-      hideCosmetic: false,
       hideLowPriority: false,
       sort: "priority",
     });
@@ -71,35 +68,6 @@ describe("selectDiffFiles", () => {
     expect(selection.hiddenByKind).toBe(1);
   });
 
-  test("hideCosmetic removes cosmetic-only files and counts them", () => {
-    const files = [
-      makeFile({
-        path: "src/style.css",
-        semantic: [
-          {
-            changeType: "modified",
-            entityType: "rule",
-            entityName: ".a",
-            cosmetic: true,
-          },
-        ],
-      }),
-      makeFile({ path: "src/a.ts" }),
-    ];
-
-    const selection = selectDiffFiles(files, {
-      hiddenKinds: [],
-      hideCosmetic: true,
-      hideLowPriority: false,
-      sort: "priority",
-    });
-
-    expect(selection.cosmeticFiles).toBe(1);
-    expect(selection.visible.map(({ file }) => file.path)).toEqual([
-      "src/a.ts",
-    ]);
-  });
-
   test("hideLowPriority removes low-band files and counts them", () => {
     const files = [
       makeFile({ path: "src/a.ts", review: review("low", 10) }),
@@ -108,7 +76,6 @@ describe("selectDiffFiles", () => {
 
     const selection = selectDiffFiles(files, {
       hiddenKinds: [],
-      hideCosmetic: false,
       hideLowPriority: true,
       sort: "priority",
     });

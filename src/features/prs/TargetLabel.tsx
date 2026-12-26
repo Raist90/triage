@@ -1,4 +1,3 @@
-import { cx } from "../../lib/cx";
 import { prKey, type DeckPR } from "./deck";
 
 export function TargetLabel({
@@ -14,17 +13,11 @@ export function TargetLabel({
   const labels = targets.map((pr) =>
     pr.repo.toLowerCase() === repoKey ? `#${pr.number}` : prKey(pr),
   );
-  const hasCrossRepoTarget = labels.some((label) => !label.startsWith("#"));
   return (
     <span
       title={`Targets ${title}`}
       aria-label={`Based on ${title}`}
-      className={cx(
-        "min-w-0 font-mono text-micro text-fg-muted tabular-nums",
-        hasCrossRepoTarget
-          ? "wrap-anywhere whitespace-normal"
-          : "max-w-28 truncate",
-      )}
+      className="max-w-28 shrink-0 truncate font-mono text-micro text-fg-faint tabular-nums"
     >
       → {labels.join(", ")}
     </span>

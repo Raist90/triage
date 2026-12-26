@@ -18,7 +18,7 @@ function makeFinding(overrides: Partial<ReviewFinding>): ReviewFinding {
 }
 
 describe("ReviewVerdict", () => {
-  test("lists only present categories in fixed order with security first", () => {
+  test("keeps the verdict and summary without duplicating the index", () => {
     const review: ReviewDocument = {
       findings: [
         makeFinding({ id: "f1", severity: "nitpick", category: "security" }),
@@ -31,23 +31,10 @@ describe("ReviewVerdict", () => {
     render(<ReviewVerdict review={review} />);
 
     expect(screen.getByText("Safe to merge")).toBeDefined();
-    expect(screen.getByText(/3 warnings · 1 nitpick/)).toBeDefined();
+    expect(screen.queryByText(/3 warnings · 1 nitpick/)).toBeNull();
     expect(screen.getByText("Safe with notes.")).toBeDefined();
 
-    const security = screen.getByText("1 security");
-    const correctness = screen.getByText("2 correctness");
-    const tests = screen.getByText("1 tests");
-    expect(
-      security.compareDocumentPosition(correctness) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      correctness.compareDocumentPosition(tests) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(screen.queryByText(/design/)).toBeNull();
-    expect(screen.queryByText(/architecture/)).toBeNull();
-    expect(screen.queryByText(/conventions/)).toBeNull();
+    expect(screen.queryByText("1 security")).toBeNull();
   });
 
   test("omits the category row when there are no findings", () => {

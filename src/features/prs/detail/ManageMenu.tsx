@@ -103,7 +103,7 @@ export function ManageMenu({
           aria-label="Pull request actions"
           style={{ maxHeight: placement.maxHeight }}
           className={cx(
-            "absolute right-0 z-30 w-60 surface-in overflow-y-auto rounded-md elevated p-2",
+            "absolute right-0 z-30 w-65 max-w-[calc(100vw-24px)] surface-in overflow-y-auto elevated p-2",
             placement.side === "up" ? "bottom-full mb-1" : "top-full mt-1",
           )}
         >

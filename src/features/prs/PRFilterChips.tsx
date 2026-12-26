@@ -2,18 +2,16 @@ import { X } from "lucide-react";
 import { Button, Chip } from "../../components/ui";
 import type { FilterChip } from "./prFilters";
 
-type PRFilterChipsProps = {
-  chips: FilterChip[];
-  onRemove: (chip: FilterChip) => void;
-  onClear: () => void;
-};
-
 /** Applied facet filters, one removable chip each. Hidden when nothing applies. */
 export function PRFilterChips({
   chips,
   onRemove,
   onClear,
-}: PRFilterChipsProps) {
+}: {
+  chips: FilterChip[];
+  onRemove: (chip: FilterChip) => void;
+  onClear: () => void;
+}) {
   if (chips.length === 0) return null;
 
   return (
@@ -35,7 +33,7 @@ export function PRFilterChips({
             >
               {chip.label}
             </span>
-            <X className="size-3 text-fg-faint" aria-hidden />
+            <X className="size-3.5 text-fg-faint" aria-hidden />
           </Chip>
         ))}
       </div>

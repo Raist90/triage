@@ -8,10 +8,6 @@ import {
   invalidateCache,
 } from "../lib/api";
 import {
-  writeSemanticDiff,
-  useSemanticDiff,
-} from "../features/prs/diff/semanticDiffFlag";
-import {
   readLinkedPRsFlag,
   writeLinkedPRsFlag,
 } from "../features/prs/linked/linkedPRsFlag";
@@ -21,15 +17,6 @@ import { Button, IconButton, MicroLabel } from "./ui";
 
 export type ConfigStatus = "loading" | "error" | "ready";
 
-type SettingsDialogProps = {
-  open: boolean;
-  config: Config | undefined;
-  connection: ConnectionState;
-  configStatus: ConfigStatus;
-  onRetryConfig: () => void;
-  onClose: () => void;
-};
-
 export function SettingsDialog({
   open,
   config,
@@ -37,14 +24,19 @@ export function SettingsDialog({
   configStatus,
   onRetryConfig,
   onClose,
-}: SettingsDialogProps) {
-  const semanticDiff = useSemanticDiff();
+}: {
+  open: boolean;
+  config: Config | undefined;
+  connection: ConnectionState;
+  configStatus: ConfigStatus;
+  onRetryConfig: () => void;
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<"cache" | "artifacts" | "worktrees" | null>(
     null,
   );
   const [message, setMessage] = useState<string | null>(null);
-  const [semanticDiffSaveFailed, setSemanticDiffSaveFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -127,7 +119,7 @@ export function SettingsDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-title"
-        className="flex max-h-full w-full max-w-md surface-in flex-col overflow-hidden rounded-md elevated"
+        className="flex max-h-full w-full max-w-md surface-in flex-col overflow-hidden elevated"
       >
         <div className="flex h-11 shrink-0 items-center justify-between border-b border-line pr-2 pl-4">
           <h2 id="settings-title" className="text-ui font-medium text-fg">
@@ -224,41 +216,6 @@ export function SettingsDialog({
           </section>
 
           <section className="mt-6">
-            <MicroLabel>Experimental</MicroLabel>
-            <label className="mt-2 flex items-center gap-2 text-ui text-fg">
-              <input
-                type="checkbox"
-                className="size-4 accent-accent"
-                checked={semanticDiff}
-                onChange={(event) => {
-                  const input = event.currentTarget;
-                  try {
-                    writeSemanticDiff(input.checked);
-                    setSemanticDiffSaveFailed(false);
-                  } catch {
-                    input.checked = semanticDiff;
-                    setSemanticDiffSaveFailed(true);
-                  }
-                }}
-                aria-describedby="semantic-diff-scope"
-              />
-              Semantic diff
-            </label>
-            <p
-              id="semantic-diff-scope"
-              className="mt-2 text-meta text-fg-muted"
-            >
-              Uses the installed sem CLI to annotate changes to functions and
-              other code entities.
-            </p>
-            {semanticDiffSaveFailed ? (
-              <p role="alert" className="mt-2 text-meta text-danger">
-                Couldn’t save the Semantic diff setting.
-              </p>
-            ) : null}
-          </section>
-
-          <section className="mt-6">
             <MicroLabel>Data</MicroLabel>
             <p className="mt-2 text-meta text-fg-muted">
               Provider responses are cached aggressively. Refresh clears them
@@ -271,7 +228,7 @@ export function SettingsDialog({
                 disabled={busy !== null}
               >
                 <RefreshCw
-                  className={`size-3.5 ${busy === "cache" ? "animate-spin" : ""}`}
+                  className={`size-4 ${busy === "cache" ? "animate-spin" : ""}`}
                   aria-hidden
                 />
                 {busy === "cache" ? "Refreshing…" : "Refresh data"}
@@ -291,7 +248,7 @@ export function SettingsDialog({
                 onClick={() => void clearStoredArtifacts()}
                 disabled={busy !== null}
               >
-                <Trash2 className="size-3.5" aria-hidden />
+                <Trash2 className="size-4" aria-hidden />
                 {busy === "artifacts" ? "Clearing…" : "Clear artifacts"}
               </Button>
               <Button
@@ -299,7 +256,7 @@ export function SettingsDialog({
                 onClick={() => void clearDisposableWorktrees()}
                 disabled={busy !== null}
               >
-                <Trash2 className="size-3.5" aria-hidden />
+                <Trash2 className="size-4" aria-hidden />
                 {busy === "worktrees" ? "Clearing…" : "Clear worktrees"}
               </Button>
             </div>

@@ -1,17 +1,23 @@
+import { ChevronRight } from "lucide-react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { useEffect, useMemo, type ReactNode, type RefObject } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
 import { Button, MicroLabel } from "../../components/ui";
 import { describeError } from "../../lib/api";
 import { cx } from "../../lib/cx";
-import type { PR, PRListResponse, PRTabID } from "../../lib/types";
+import type { PR, PRListResponse } from "../../lib/types";
 import { scrollEdgeClass, useScrollEdges } from "../../lib/useScrollEdges";
 import { useUIStore, type PRFilters } from "../../stores/ui";
 import { DeckRow } from "./DeckRow";
-import { DraftRow } from "./DraftRow";
-import { prKey, type Deck } from "./deck";
-import { optionID, type DeckRowEntry } from "./deckPresentation";
+import { prKey, type Deck, type DeckPR } from "./deck";
+import { optionID } from "./deckPresentation";
 import { linkedTargets } from "./linked/prLinks";
 import { usePRListCursor } from "./usePRListCursor";
 
@@ -21,13 +27,13 @@ import { usePRListCursor } from "./usePRListCursor";
  */
 export function PRListBody({
   query,
+  grouped,
   listRef,
   deck,
   prsCount,
   visibleCount,
   filters,
   isLoading,
-  tabID,
   tabLabel,
   repo,
   selectedPR,
@@ -40,6 +46,7 @@ export function PRListBody({
   onCloseFilters,
   onClearSelection,
 }: {
+  grouped: boolean;
   query: UseQueryResult<PRListResponse, Error>;
   /** Focus and scroll container; also the grid while rows exist. */
   listRef: RefObject<HTMLDivElement | null>;
@@ -48,7 +55,6 @@ export function PRListBody({
   visibleCount: number;
   filters: PRFilters;
   isLoading: boolean;
-  tabID: PRTabID;
   tabLabel: string;
   repo: string | null;
   selectedPR: string | null;
@@ -64,36 +70,57 @@ export function PRListBody({
   const scrollEdges = useScrollEdges(listRef);
   const live = !isLoading && !query.isError && visibleCount > 0;
 
-  const targets = useMemo(() => {
-    if (!showLinkedTargets) return undefined;
-    const visiblePRs = deck.buckets.flatMap((bucket) =>
-      bucket.items.map(({ pr }) => pr),
+  const ordered = useMemo(
+    () => deck.buckets.flatMap((bucket) => bucket.items.map(({ pr }) => pr)),
+    [deck],
+  );
+  const targets = useMemo(
+    () => (showLinkedTargets ? linkedTargets(ordered) : undefined),
+    [ordered, showLinkedTargets],
+  );
+  const sections = [
+    { label: "Ready", items: ordered.filter((pr) => !pr.isDraft) },
+    { label: "Drafts", items: ordered.filter((pr) => pr.isDraft) },
+  ];
+  const groups = new Map<string, DeckPR[]>();
+  if (grouped) {
+    for (const { items } of sections) {
+      for (const pr of items) {
+        const group = groups.get(pr.repo);
+        if (group) group.push(pr);
+        else groups.set(pr.repo, [pr]);
+      }
+    }
+  }
+  const [collapsed, setCollapsed] = useState(new Set<string>());
+  const [previousFilters, setPreviousFilters] = useState(filters);
+  if (previousFilters !== filters) {
+    setPreviousFilters(filters);
+    setCollapsed(
+      (previous) => new Set([...previous].filter((repo) => !groups.has(repo))),
     );
-    return linkedTargets(visiblePRs);
-  }, [deck, showLinkedTargets]);
+  }
+  const rows = !live
+    ? []
+    : grouped
+      ? [...groups].flatMap(([repo, items]) =>
+          collapsed.has(repo) ? [] : items,
+        )
+      : sections.flatMap((section) => section.items);
 
-  const buckets = deck.buckets.map((bucket) => ({
-    ...bucket,
-    items: bucket.items.map(({ pr }): DeckRowEntry => ({
-      pr,
-      bucket: bucket.id,
-      useDraftRow: bucket.id === "drafts",
-      targets: targets?.get(prKey(pr)),
-    })),
-  }));
-  const rows = live ? buckets.flatMap((bucket) => bucket.items) : [];
-  const keys = rows.map((row) => prKey(row.pr));
-  const isGrid = keys.length > 0;
-  const byKey = new Map(rows.map((row) => [prKey(row.pr), row]));
+  const keys = rows.map(prKey);
+  const isGrid = live;
+  const byKey = new Map(rows.map((pr) => [prKey(pr), pr]));
 
-  const { cursorKey, handleKeyDown } = usePRListCursor({
+  const [keyboard, setKeyboard] = useState(true);
+  const { cursorKey, handleKeyDown, moveTo } = usePRListCursor({
     keys,
     selectedKey: selectedPR,
     scrollRef: listRef,
     optionID,
     onOpen: (key) => {
-      const row = byKey.get(key);
-      if (row) onPick(row.pr);
+      const pr = byKey.get(key);
+      if (pr) onPick(pr);
     },
     onSearch: onOpenSearch,
     onToggleFilters,
@@ -110,34 +137,26 @@ export function PRListBody({
     if (!detailOpen) listRef.current?.focus();
   }, [detailOpen, listRef]);
 
-  function renderRow(row: DeckRowEntry) {
-    const key = prKey(row.pr);
-    if (row.useDraftRow) {
-      return (
-        <DraftRow
-          key={key}
-          pr={row.pr}
-          optionId={optionID(key)}
-          cursor={cursorKey === key}
-          selected={selectedPR === key}
-          tab={tabID}
-          showRepo={repo === null}
-          targets={row.targets}
-          onPick={() => onPick(row.pr)}
-        />
-      );
-    }
+  useEffect(() => {
+    listRef.current?.focus();
+  }, [listRef]);
+
+  function renderRow(pr: DeckPR) {
+    const key = prKey(pr);
     return (
       <DeckRow
         key={key}
-        pr={row.pr}
+        pr={pr}
         optionId={optionID(key)}
         cursor={cursorKey === key}
         selected={selectedPR === key}
-        tab={tabID}
-        showRepo={repo === null}
-        targets={row.targets}
-        onClick={() => onPick(row.pr)}
+        keyboard={keyboard}
+        targets={targets?.get(key)}
+        showDraftLabel={grouped}
+        onClick={() => {
+          moveTo(key);
+          onPick(pr);
+        }}
       />
     );
   }
@@ -151,7 +170,12 @@ export function PRListBody({
         isGrid && cursorKey ? optionID(cursorKey) : undefined
       }
       tabIndex={0}
-      onKeyDown={handleKeyDown}
+      onKeyDown={(event) => {
+        setKeyboard(true);
+        handleKeyDown(event);
+      }}
+      onPointerMove={() => setKeyboard(false)}
+      onPointerDown={() => setKeyboard(false)}
       className={cx(
         "min-h-0 flex-1 overflow-y-auto outline-none",
         scrollEdgeClass(scrollEdges),
@@ -188,46 +212,79 @@ export function PRListBody({
           }
         />
       ) : (
-        buckets.map((bucket) => (
-          <PRListBucket
-            key={bucket.id}
-            bucket={bucket}
-            isGrid={isGrid}
-            renderRow={renderRow}
-          />
-        ))
+        <div className="flex flex-col gap-1 py-2" role="presentation">
+          {grouped
+            ? [...groups].map(([repo, items]) => (
+                <section key={repo} role="rowgroup">
+                  <div role="row" className="sticky top-0 z-10 bg-surface px-2">
+                    <div role="columnheader">
+                      <button
+                        type="button"
+                        aria-expanded={!collapsed.has(repo)}
+                        onClick={() =>
+                          setCollapsed((previous) => {
+                            const next = new Set(previous);
+                            if (next.has(repo)) next.delete(repo);
+                            else next.add(repo);
+                            return next;
+                          })
+                        }
+                        className="group flex w-full items-center gap-2 rounded-[7px] px-2.5 py-2.25 text-left text-ui font-semibold text-fg-body hover:bg-raised"
+                      >
+                        <ChevronRight
+                          className="size-3 shrink-0 text-fg-muted group-aria-expanded:rotate-90"
+                          aria-hidden
+                        />
+                        <span className="truncate">{repo}</span>
+                        <span className="ml-auto font-mono text-micro text-fg-muted tabular-nums">
+                          {items.length}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                  {!collapsed.has(repo) && items.map(renderRow)}
+                </section>
+              ))
+            : sections
+                .filter(({ items }) => items.length > 0)
+                .map(({ label, items }) => (
+                  <PRListSection
+                    key={label}
+                    label={label}
+                    items={items}
+                    renderRow={renderRow}
+                  />
+                ))}
+        </div>
       )}
     </div>
   );
 }
 
-function PRListBucket({
-  bucket,
-  isGrid,
+function PRListSection({
+  label,
+  items,
   renderRow,
 }: {
-  bucket: Deck<DeckRowEntry>["buckets"][number];
-  isGrid: boolean;
-  renderRow: (row: DeckRowEntry) => ReactNode;
+  label: string;
+  items: DeckPR[];
+  renderRow: (pr: DeckPR) => ReactNode;
 }) {
   return (
-    <section
-      role={isGrid ? "rowgroup" : undefined}
-      className="group/bucket px-2 pb-1"
-    >
-      <div role={isGrid ? "row" : undefined}>
-        <div
-          role={isGrid ? "columnheader" : undefined}
-          className="flex h-7 items-center gap-1.5 border-line px-2 group-not-first/bucket:border-t"
-        >
-          <MicroLabel className="text-fg-muted">{bucket.label}</MicroLabel>
+    <section role="rowgroup">
+      <div role="row">
+        <div role="columnheader" className="flex h-10 items-center gap-2 px-4">
+          <MicroLabel className="font-semibold! text-fg-muted!">
+            {label}
+          </MicroLabel>
           <span className="font-mono text-micro text-fg-faint tabular-nums">
-            {bucket.count}
+            {items.length}
           </span>
         </div>
       </div>
-
-      <div className="flex flex-col">{bucket.items.map(renderRow)}</div>
+      <div className="flex flex-col gap-0.5" role="presentation">
+        {items.map(renderRow)}
+      </div>
     </section>
   );
 }
@@ -236,12 +293,9 @@ function PRListSkeleton() {
   return (
     <div aria-hidden="true">
       {Array.from({ length: 8 }, (_, index) => (
-        <div
-          key={index}
-          className="flex h-13 flex-col justify-center gap-2 border-b border-line px-3"
-        >
-          <div className="h-3 w-2/3 rounded-sm bg-surface" />
-          <div className="h-2.5 w-1/3 rounded-sm bg-surface" />
+        <div key={index} className="flex h-10 items-center gap-2 px-4">
+          <div className="h-2.5 w-4 rounded-sm bg-line" />
+          <div className="h-3 w-2/3 rounded-sm bg-line" />
         </div>
       ))}
     </div>

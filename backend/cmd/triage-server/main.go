@@ -98,7 +98,6 @@ func run(logger *slog.Logger, parentPID int) error {
 	tokens := config.LoadTokens()
 
 	gitPath, _ := exec.LookPath("git")
-	semPath, _ := exec.LookPath("sem")
 
 	cacheDir, err := cache.DefaultDir()
 	if err != nil {
@@ -193,7 +192,6 @@ func run(logger *slog.Logger, parentPID int) error {
 		"github_configured", tokens.GitHub != "",
 		"linear_configured", tokens.Linear != "",
 		"git_available", gitPath != "",
-		"sem_available", semPath != "",
 		"worktree_root", worktreeRoot,
 		"brief_root", briefRoot,
 	)

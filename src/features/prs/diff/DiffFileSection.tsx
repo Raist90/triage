@@ -1,12 +1,7 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { memo, useCallback, useLayoutEffect, useRef } from "react";
 import type { DiffFile } from "../../../lib/types";
-import {
-  estimateDiffBodyHeight,
-  isCosmeticFile,
-  reviewSignals,
-  splitPath,
-} from "./diffFile";
+import { estimateDiffBodyHeight, splitPath } from "./diffFile";
 import { useDiffCommentsContext } from "./DiffCommentsContext";
 import { FilePatch } from "./DiffPatch";
 
@@ -15,27 +10,6 @@ const STATUS_LABEL: Record<DiffFile["status"], string> = {
   removed: "Removed",
   modified: "Modified",
   renamed: "Renamed",
-};
-
-type DiffFileSectionProps = {
-  file: DiffFile;
-  fileKey: string;
-  /** Hunk indices a path step owns; undefined renders the whole file. */
-  hunks?: number[];
-  open: boolean;
-  /** Stable across renders: the section supplies its own key. */
-  onToggle: (fileKey: string) => void;
-  /** Stable across renders: the section registers itself in the scroll map. */
-  onSectionRef: (fileKey: string, element: HTMLElement | null) => void;
-  /** Only the section that owns the open composer receives the draft key. */
-  draft: string | null;
-  onDraftChange: (key: string | null) => void;
-  /** Only the target section receives the flash label. */
-  flash: string | null;
-  /** False until the pane's observer says this section is near the viewport. */
-  mount: boolean;
-  /** Reports how a lazily mounted body differs from its placeholder height. */
-  onBodySettled: (fileKey: string, delta: number) => void;
 };
 
 /**
@@ -55,8 +29,29 @@ export const DiffFileSection = memo(function DiffFileSection({
   onDraftChange,
   flash,
   mount,
+  active = true,
   onBodySettled,
-}: DiffFileSectionProps) {
+}: {
+  active?: boolean;
+  file: DiffFile;
+  fileKey: string;
+  /** Hunk indices a path step owns; undefined renders the whole file. */
+  hunks?: number[];
+  open: boolean;
+  /** Stable across renders: the section supplies its own key. */
+  onToggle: (fileKey: string) => void;
+  /** Stable across renders: the section registers itself in the scroll map. */
+  onSectionRef: (fileKey: string, element: HTMLElement | null) => void;
+  /** Only the section that owns the open composer receives the draft key. */
+  draft: string | null;
+  onDraftChange: (key: string | null) => void;
+  /** Only the target section receives the flash label. */
+  flash: string | null;
+  /** False until the pane's observer says this section is near the viewport. */
+  mount: boolean;
+  /** Reports how a lazily mounted body differs from its placeholder height. */
+  onBodySettled: (fileKey: string, delta: number) => void;
+}) {
   const { comments } = useDiffCommentsContext();
   const bodyRef = useRef<HTMLDivElement | null>(null);
   // Height the placeholder occupied before the body mounted. Zero once the
@@ -72,13 +67,13 @@ export const DiffFileSection = memo(function DiffFileSection({
   // different height than its placeholder: the parent owns the pane's scroll.
   useLayoutEffect(() => {
     const previous = placeholderHeight.current;
-    if (!open || !mount || previous === 0 || !bodyRef.current) return;
+    if (!active || !open || !mount || previous === 0 || !bodyRef.current)
+      return;
     placeholderHeight.current = 0;
-    const delta = bodyRef.current.offsetHeight - previous;
+    const delta = bodyRef.current.clientHeight - previous;
     if (delta !== 0) onBodySettled(fileKey, delta);
-  }, [open, mount, fileKey, onBodySettled]);
+  }, [active, open, mount, fileKey, onBodySettled]);
   const { dir, name } = splitPath(file.path);
-  const signals = reviewSignals(file);
   const fileCommentCount = comments.comments.filter(
     (comment) =>
       comment.path === file.path &&
@@ -88,8 +83,6 @@ export const DiffFileSection = memo(function DiffFileSection({
   const meta = [
     STATUS_LABEL[file.status],
     file.oldPath ? `from ${file.oldPath}` : "",
-    isCosmeticFile(file) ? "cosmetic" : "",
-    ...signals,
     fileCommentCount > 0
       ? `${fileCommentCount} ${fileCommentCount === 1 ? "comment" : "comments"}`
       : "",
@@ -104,40 +97,51 @@ export const DiffFileSection = memo(function DiffFileSection({
     <section
       data-diff-file={fileKey}
       ref={sectionRef}
-      className={open ? "border-b border-line last:border-b-0" : undefined}
+      className="min-w-0 overflow-clip bg-canvas"
     >
-      <button
-        type="button"
-        onClick={toggle}
-        aria-expanded={open}
-        className="sticky top-0 z-10 flex h-11 w-full items-center gap-2 border-b border-line bg-surface px-3 text-left transition-colors hover:bg-raised"
-      >
-        {open ? (
-          <ChevronDown className="size-4 shrink-0 text-fg-faint" aria-hidden />
-        ) : (
-          <ChevronRight className="size-4 shrink-0 text-fg-faint" aria-hidden />
-        )}
-        <span className="flex min-w-0 flex-1 items-baseline truncate font-mono text-meta">
-          <span className="truncate text-fg-faint">{dir}</span>
-          <span className="shrink-0 text-fg-body">{name}</span>
-        </span>
-        {meta.length > 0 ? (
-          <span
-            title={meta.join(" · ")}
-            className="hidden max-w-[46%] min-w-0 shrink truncate text-micro text-fg-faint min-[560px]:inline"
-          >
-            {meta.join(" · ")}
+      <div className="sticky top-0 z-10 bg-canvas">
+        <button
+          type="button"
+          onClick={toggle}
+          aria-expanded={open}
+          className="flex h-9 w-full items-center gap-2 rounded-[11px] border border-line/75 bg-raised px-3 text-left transition-colors hover:bg-line aria-expanded:rounded-b-none aria-expanded:border-b-line"
+        >
+          {open ? (
+            <ChevronDown
+              className="size-3 shrink-0 text-fg-faint"
+              aria-hidden
+            />
+          ) : (
+            <ChevronRight
+              className="size-3 shrink-0 text-fg-faint"
+              aria-hidden
+            />
+          )}
+          <span className="flex min-w-0 flex-1 items-baseline truncate font-mono text-meta">
+            <span className="truncate text-fg-faint">{dir}</span>
+            <span className="shrink-0 text-fg-body">{name}</span>
           </span>
-        ) : null}
-        <span className="shrink-0 font-mono text-meta text-fg-faint tabular-nums">
-          <span className="text-accent">+{file.additions}</span>
-          <span className="px-1 text-line-strong">/</span>
-          <span className="text-danger">−{file.deletions}</span>
-        </span>
-      </button>
+          {meta.length > 0 ? (
+            <span
+              title={meta.join(" · ")}
+              className="hidden max-w-[46%] min-w-0 shrink truncate text-micro text-fg-faint min-[560px]:inline"
+            >
+              {meta.join(" · ")}
+            </span>
+          ) : null}
+          <span className="shrink-0 font-mono text-meta text-fg-faint tabular-nums">
+            <span className="text-accent">+{file.additions}</span>
+            <span className="px-1 text-line-strong">/</span>
+            <span className="text-danger">−{file.deletions}</span>
+          </span>
+        </button>
+      </div>
 
       {open ? (
-        <div ref={bodyRef}>
+        <div
+          ref={bodyRef}
+          className="overflow-clip rounded-b-[11px] border-x border-b border-line/75"
+        >
           {mount ? (
             <FilePatch
               file={file}

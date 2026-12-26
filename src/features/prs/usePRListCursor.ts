@@ -69,6 +69,15 @@ export function usePRListCursor({
     [cursorIndex, cursorKey, keys, optionID],
   );
 
+  const moveTo = useCallback(
+    (key: string) => {
+      const index = keys.indexOf(key);
+      if (index < 0) return;
+      setState({ key, index });
+    },
+    [keys],
+  );
+
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
       // A control inside the grid (bucket head) owns its keys.
@@ -113,5 +122,5 @@ export function usePRListCursor({
   // caller can keep focus on the grid.
   void scrollRef;
 
-  return { cursorKey, handleKeyDown };
+  return { cursorKey, handleKeyDown, moveTo };
 }

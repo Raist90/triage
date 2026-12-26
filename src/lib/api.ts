@@ -1,8 +1,6 @@
 import { getHandshake } from "./handshake";
 import type {
   ArtifactResponse,
-  Checkpoint,
-  CheckpointStatus,
   Config,
   HealthResponse,
   InvalidateCacheResponse,
@@ -12,7 +10,6 @@ import type {
   PRListResponse,
   PRTabID,
   ReviewDelta,
-  Revision,
   ReviewDraftResponse,
   ReviewEvent,
 } from "./types";
@@ -98,40 +95,15 @@ export function getPRDiff({
   repo,
   number,
   refresh = false,
-  semantic = false,
 }: PROptions & {
   refresh?: boolean;
-  semantic?: boolean;
 }): Promise<PRDiffResponse> {
   const params = new URLSearchParams();
   if (refresh) params.set("refresh", "1");
-  if (semantic) params.set("semantic", "true");
   const query = params.toString();
   return request<PRDiffResponse>(
     `${prPath(repo, number)}/diff${query ? `?${query}` : ""}`,
   );
-}
-
-export function saveReviewCheckpoint({
-  repo,
-  number,
-  revision,
-}: PROptions & { revision: Revision }): Promise<Checkpoint> {
-  return request<Checkpoint>(`${prPath(repo, number)}/checkpoint`, {
-    method: "POST",
-    body: revision,
-  });
-}
-
-export function deleteReviewCheckpoint({
-  repo,
-  number,
-  revision,
-}: PROptions & { revision: Revision }): Promise<CheckpointStatus> {
-  return request<CheckpointStatus>(`${prPath(repo, number)}/checkpoint`, {
-    method: "DELETE",
-    body: revision,
-  });
 }
 
 export function getReviewDelta({

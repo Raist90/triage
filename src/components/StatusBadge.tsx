@@ -55,7 +55,7 @@ const REVIEW: Record<ReviewState, Style | null> = {
 export function StatusIcon({ kind, state, withLabel = false }: StatusProps) {
   const style = kind === "check" ? CHECK[state] : REVIEW[state];
   if (!style) {
-    return <span className="flex size-4 shrink-0" aria-hidden />;
+    return <span className="flex size-3.5 shrink-0" aria-hidden />;
   }
 
   const { Icon, label, tone } = style;
@@ -65,7 +65,7 @@ export function StatusIcon({ kind, state, withLabel = false }: StatusProps) {
       aria-label={label}
       className={`flex shrink-0 items-center gap-2 ${tone}`}
     >
-      <Icon className="size-4" aria-hidden />
+      <Icon className="size-3.5" aria-hidden />
       {withLabel ? <span className="text-meta">{label}</span> : null}
     </span>
   );

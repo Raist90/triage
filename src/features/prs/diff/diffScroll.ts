@@ -23,6 +23,20 @@ export function clampedAtBottom(pane: {
   );
 }
 
+export const DIFF_FILE_HEADER_HEIGHT = 36;
+
+/**
+ * The scroll offset that places a jump target at the top of the pane, below a
+ * sticky file header when the target is a hunk.
+ */
+export function jumpScrollTop(
+  pane: { scrollTop: number; top: number },
+  target: { top: number },
+  stickyOffset = 0,
+): number {
+  return Math.max(0, pane.scrollTop + target.top - pane.top - stickyOffset);
+}
+
 /**
  * The section that owns the pane's top edge. A section fully above the edge
  * loses to the first one that starts below it. Clamping at the bottom is not a
