@@ -8,13 +8,14 @@ import { cx } from "../lib/cx";
 import { openExternal } from "../lib/open";
 import { Kbd } from "./ui";
 
-type MarkdownProps = {
+export function Markdown({
+  children,
+  dense = false,
+}: {
   children: string;
   /** Compact body for annotations: the 12px measure findings already use. */
   dense?: boolean;
-};
-
-export function Markdown({ children, dense = false }: MarkdownProps) {
+}) {
   return (
     <div
       className={cx(
@@ -121,12 +122,17 @@ const components: Components = {
       className="mr-2 size-3 align-middle accent-accent"
     />
   ),
-  img: ({ src, alt }) => (
+  img: ({ src, alt, width, height }) => (
     <img
       src={src}
       alt={alt ?? ""}
+      width={width}
+      height={height}
+      style={
+        width == null && typeof height === "number" ? { height } : undefined
+      }
       loading="lazy"
-      className="my-3 max-w-full rounded-sm border border-line"
+      className="my-1 inline-block max-w-full"
     />
   ),
   details: ({ children }) => (
