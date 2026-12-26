@@ -8,7 +8,7 @@ export function PRStatePanel() {
     return (
       <section
         aria-label="Confirm squash merge"
-        className="shrink-0 border-b border-line px-4 py-3"
+        className="shrink-0 bg-surface px-4 py-3"
       >
         <p className="text-ui text-fg">
           Squash merge{" "}
@@ -18,7 +18,7 @@ export function PRStatePanel() {
         <p className="mt-1 font-mono text-meta text-fg-faint">
           {pr.headSHA.slice(0, 7)}
         </p>
-        <div className="mt-2 flex items-center gap-2">
+        <div className="mt-2 flex flex-wrap items-center gap-2">
           <Button
             variant="primary"
             onClick={() => mutations.merge(pr.headSHA)}
@@ -43,7 +43,7 @@ export function PRStatePanel() {
     return (
       <section
         aria-label="Confirm close pull request"
-        className="shrink-0 border-b border-line px-4 py-3"
+        className="shrink-0 bg-surface px-4 py-3"
       >
         <p className="text-ui text-fg">
           Close <span className="font-mono text-fg-muted">#{pr.number}</span>{" "}
@@ -52,7 +52,7 @@ export function PRStatePanel() {
         <p className="mt-1 text-meta text-fg-faint">
           The branch is kept. You can reopen it on GitHub.
         </p>
-        <div className="mt-2 flex items-center gap-2">
+        <div className="mt-2 flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
             onClick={mutations.close}
@@ -80,7 +80,7 @@ export function PRStatePanel() {
   return (
     <div
       role="alert"
-      className="shrink-0 border-b border-line px-4 py-2 text-meta text-danger"
+      className="shrink-0 bg-surface px-4 py-2 text-meta text-danger"
     >
       {mutations.error}
     </div>

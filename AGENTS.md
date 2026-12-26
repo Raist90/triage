@@ -29,7 +29,6 @@ differ.
 | Backend  | Go sidecar, HTTP on `127.0.0.1`                                             |
 | GitHub   | GraphQL for metadata/reviews, REST for diffs and file lists                 |
 | Linear   | GraphQL                                                                     |
-| Semantic | `sem` CLI (Rust), shelled out from Go                                       |
 
 Package manager and script runner: **Bun**. Rust is only used for Tauri glue.
 
@@ -42,7 +41,6 @@ React (webview)
 Go sidecar  ──►  GitHub GraphQL / REST
             ──►  Linear GraphQL
             ──►  ~/.triage/cache (JSON)
-            ──►  sem CLI (stdin/stdout)
 ```
 
 - The Go server binds `127.0.0.1` on a **random port**, prints `{"port":N,"token":"..."}`

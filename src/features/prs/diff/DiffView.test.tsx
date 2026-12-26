@@ -149,7 +149,6 @@ function renderDiff(
     canComment?: boolean;
     focusTarget?: { path: string; line?: number; token: number };
     comments?: DiffCommentsController;
-    semantic?: boolean;
     walkthrough?: Walkthrough;
     mode?: "files" | "path";
   } = {},
@@ -162,7 +161,6 @@ function renderDiff(
     <DiffView
       pr={makePR({ headSHA })}
       files={files}
-      semanticAvailable={overrides.semantic ?? false}
       walkthrough={overrides.walkthrough}
       comments={overrides.comments ?? makeCommentsController()}
       headSHA={headSHA}
@@ -179,14 +177,14 @@ function openFiles() {
 }
 
 describe("DiffView", () => {
-  test("the strip owns the PR facts", () => {
+  test("the strip shows line totals without Overview metadata", () => {
     renderDiff();
     expect(screen.queryByText("2 files")).toBeNull();
     expect(screen.getByText("+12")).toBeDefined();
     expect(screen.getByText("−4")).toBeDefined();
-    expect(screen.getByText("3 commits")).toBeDefined();
-    expect(screen.getByText("Checks passing")).toBeDefined();
-    expect(screen.getByText("abc1234")).toBeDefined();
+    expect(screen.queryByText("3 commits")).toBeNull();
+    expect(screen.queryByText("Checks passing")).toBeNull();
+    expect(screen.queryByText("abc1234")).toBeNull();
   });
 
   test("the strip has one Files trigger and moves the view toggles into its popover", () => {
@@ -205,9 +203,6 @@ describe("DiffView", () => {
     ).toBeDefined();
     expect(
       within(dialog).getByRole("button", { name: "Code comments off" }),
-    ).toBeDefined();
-    expect(
-      within(dialog).getByRole("button", { name: /Cosmetic files/ }),
     ).toBeDefined();
   });
 
@@ -344,7 +339,6 @@ describe("DiffView", () => {
           <DiffView
             pr={makePR({ headSHA })}
             files={[fileA(), fileB()]}
-            semanticAvailable={false}
             comments={makeCommentsController()}
             headSHA={headSHA}
             canComment={false}
@@ -410,7 +404,6 @@ describe("DiffView", () => {
           <DiffView
             pr={makePR({ headSHA })}
             files={[fileB()]}
-            semanticAvailable={false}
             comments={comments}
             headSHA={headSHA}
             canComment={false}
@@ -635,7 +628,6 @@ describe("DiffView", () => {
         <DiffView
           pr={makePR({ headSHA })}
           files={[file]}
-          semanticAvailable={false}
           comments={makeCommentsController()}
           headSHA={headSHA}
           canComment={false}
@@ -660,26 +652,6 @@ describe("DiffView", () => {
     renderDiff({ files: [raw] });
 
     expect(screen.getByText("+// raw comment")).toBeDefined();
-  });
-
-  test("semantic changes appear in a hunk chip on demand", () => {
-    const file = fileA();
-    file.semantic = [
-      {
-        changeType: "added",
-        entityType: "function",
-        entityName: "checkout",
-        startLine: 2,
-        endLine: 2,
-      },
-    ];
-    renderDiff({ files: [file], semantic: true });
-
-    expect(screen.queryByText("checkout")).toBeNull();
-    fireEvent.click(
-      screen.getByRole("button", { name: "1 added in this hunk" }),
-    );
-    expect(screen.getByText("checkout")).toBeDefined();
   });
 
   test("falls back to a raw patch when the server did not structure a file", () => {
@@ -728,32 +700,11 @@ describe("DiffView", () => {
     expect(within(dialog).getByText("2 of 2 files")).toBeDefined();
   });
 
-  test("cosmetic-only files are hidden by default and can be shown", () => {
-    const a = fileA();
-    a.semantic = [
-      {
-        changeType: "modified",
-        entityType: "rule",
-        entityName: ".a",
-        cosmetic: true,
-      },
-    ];
-    renderDiff({ files: [a, fileB()] });
-    const dialog = openFiles();
-
-    expect(within(dialog).queryByText("a.ts")).toBeNull();
-
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: /Cosmetic files/ }),
-    );
-    expect(within(dialog).getByText("a.ts")).toBeDefined();
-  });
-
   test("low-focus files can be hidden from the popover", () => {
     const a = fileA();
-    a.review = { band: "low", score: 10, changes: {}, signals: {} };
+    a.review = { band: "low", score: 10 };
     const b = fileB();
-    b.review = { band: "high", score: 90, changes: {}, signals: {} };
+    b.review = { band: "high", score: 90 };
     renderDiff({ files: [a, b] });
     const dialog = openFiles();
 
@@ -765,7 +716,7 @@ describe("DiffView", () => {
 
   test("the sort choice is a radio group in the popover", () => {
     const a = fileA();
-    a.review = { band: "low", score: 10, changes: {}, signals: {} };
+    a.review = { band: "low", score: 10 };
     renderDiff({ files: [a, fileB()] });
     const dialog = openFiles();
     const group = within(dialog).getByRole("radiogroup", {
@@ -786,7 +737,7 @@ describe("DiffView", () => {
 
   test("arrow keys move focus with the sort selection", () => {
     const a = fileA();
-    a.review = { band: "low", score: 10, changes: {}, signals: {} };
+    a.review = { band: "low", score: 10 };
     renderDiff({ files: [a, fileB()] });
     const dialog = openFiles();
     const group = within(dialog).getByRole("radiogroup", {
@@ -817,26 +768,6 @@ describe("DiffView", () => {
     const empty = makeFile({ path: "src/empty.txt", hunks: [], patch: "" });
     renderDiff({ files: [empty] });
     expect(screen.getByText("No textual changes.")).toBeDefined();
-  });
-
-  test("unanchored semantic changes stay collapsed until asked for", () => {
-    const file = fileA();
-    file.semantic = [
-      {
-        changeType: "modified",
-        entityType: "function",
-        entityName: "orphan",
-        startLine: 50,
-        endLine: 50,
-      },
-    ];
-    renderDiff({ files: [file], semantic: true });
-
-    expect(screen.queryByText("orphan")).toBeNull();
-    fireEvent.click(
-      screen.getByRole("button", { name: /unanchored semantic change/ }),
-    );
-    expect(screen.getByText("orphan")).toBeDefined();
   });
 
   test("the author can delete their inline comment after confirming", async () => {
@@ -923,6 +854,74 @@ describe("DiffView", () => {
     fireEvent.click(screen.getByRole("button", { name: "One at a time" }));
     expect(screen.getByText("alpha added")).toBeDefined();
     expect(screen.queryByText("beta added")).toBeNull();
+  });
+
+  test("leaving focus mode mounts patches based on fresh intersections", () => {
+    type Entry = Pick<IntersectionObserverEntry, "target" | "isIntersecting">;
+    class ControlledObserver {
+      observe = mock<(target: Element) => void>();
+      unobserve = mock();
+      disconnect = mock();
+
+      constructor(readonly notify: (entries: Entry[]) => void) {
+        observers.push(this);
+      }
+    }
+    const observers: ControlledObserver[] = [];
+    const originalObserver = globalThis.IntersectionObserver;
+    Object.defineProperty(globalThis, "IntersectionObserver", {
+      value: ControlledObserver,
+    });
+
+    try {
+      const { unmount } = renderDiff();
+      try {
+        const beta = screen.getByText("b.ts").closest("section")!;
+        const [collapsedObserver] = observers;
+        expect(
+          collapsedObserver.observe.mock.calls.some(
+            ([target]) => target === beta,
+          ),
+        ).toBe(true);
+        act(() =>
+          collapsedObserver.notify([{ target: beta, isIntersecting: true }]),
+        );
+
+        const dialog = openFiles();
+        fireEvent.click(
+          within(dialog).getByRole("button", { name: "One at a time" }),
+        );
+
+        expect(
+          within(beta).getByRole("button", { expanded: true }),
+        ).toBeDefined();
+        expect(screen.getByText("alpha added")).toBeDefined();
+        expect(screen.queryByText("beta added")).toBeNull();
+        expect(collapsedObserver.disconnect).toHaveBeenCalledTimes(1);
+        const expandedObserver = observers[1];
+        expect(
+          expandedObserver.observe.mock.calls.some(
+            ([target]) => target === beta,
+          ),
+        ).toBe(true);
+
+        act(() =>
+          expandedObserver.notify([{ target: beta, isIntersecting: false }]),
+        );
+        expect(screen.queryByText("beta added")).toBeNull();
+
+        act(() =>
+          expandedObserver.notify([{ target: beta, isIntersecting: true }]),
+        );
+        expect(screen.getByText("beta added")).toBeDefined();
+      } finally {
+        unmount();
+      }
+    } finally {
+      Object.defineProperty(globalThis, "IntersectionObserver", {
+        value: originalObserver,
+      });
+    }
   });
 
   test("Escape closes only the Files popover and restores the trigger", () => {
@@ -1217,7 +1216,6 @@ test("hidden diff suspends shortcuts and only consumes fresh jump tokens when vi
       active={active}
       pr={makePR()}
       files={files}
-      semanticAvailable={false}
       comments={makeCommentsController()}
       headSHA={headSHA}
       canComment
@@ -1293,7 +1291,6 @@ test("a hunk jump lands below the sticky file header", () => {
     <DiffView
       pr={makePR({ headSHA })}
       files={[fileA(), fileB()]}
-      semanticAvailable={false}
       comments={makeCommentsController()}
       headSHA={headSHA}
       canComment={false}
@@ -1323,7 +1320,6 @@ test("a jump reveals only its filtered target and keeps the original filter pref
     <DiffView
       pr={makePR()}
       files={files}
-      semanticAvailable={false}
       comments={makeCommentsController()}
       headSHA={headSHA}
       canComment

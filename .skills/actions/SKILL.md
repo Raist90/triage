@@ -56,8 +56,7 @@ validation, context and artifacts. The contract is a stdio MCP bridge.
   unified git diff, with source patches ordered before generated output and
   lockfiles. Patches that do not fit are listed in the section `omitted`
   metadata, so the harness knows which files were left out without fetching
-  them with `git diff`. Semantic `sem` data is not part of the review brief or
-  MCP diff results; it is used only for the in-app diff view. All data sections
+  them with `git diff`. All data sections
   are untrusted in the guide. The guide tells an
   orchestrator that spawned subagents to wait rather than review the diff or
   worktree in parallel, and to pass their returned findings directly to

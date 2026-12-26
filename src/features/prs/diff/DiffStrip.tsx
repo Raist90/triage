@@ -2,7 +2,6 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DiffFacts } from "./DiffFacts";
 import { Button, IconButton } from "../../../components/ui";
-import { cx } from "../../../lib/cx";
 import type { PR } from "../../../lib/types";
 import type { DiffSelection } from "./diffSelection";
 
@@ -110,7 +109,7 @@ export function DiffStrip({
             title={stepPager.title}
             onClick={() => setOpen(true)}
           >
-            <span className="font-mono text-[11px] text-fg-faint tabular-nums">
+            <span className="font-mono text-micro text-fg-faint tabular-nums">
               {stepPager.index + 1}/{stepPager.count}
             </span>
             <span className="hidden max-w-36 truncate @min-[640px]:inline">
@@ -127,17 +126,17 @@ export function DiffStrip({
         </div>
       ) : null}
       <DiffFacts pr={pr} diff />
-      <div ref={wrapRef} className="relative shrink-0">
+      <div ref={wrapRef} className="relative shrink-0 @max-[435px]:ml-auto">
         <Button
           ref={triggerRef}
           variant="ghost"
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => setOpen((current) => !current)}
-          className={cx("bg-raised @max-[330px]:px-1", open && "text-fg")}
+          className="rounded-md! border border-transparent bg-raised text-fg-body! hover:border-line-strong @max-[330px]:px-1"
         >
           Files
-          <span className="font-mono text-[11px] text-fg-faint tabular-nums">
+          <span className="font-mono text-micro text-fg-faint tabular-nums">
             {selection.visible.length}
           </span>
         </Button>
