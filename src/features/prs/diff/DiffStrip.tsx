@@ -133,7 +133,7 @@ export function DiffStrip({
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => setOpen((current) => !current)}
-          className="rounded-md! border border-transparent bg-raised text-fg-body! hover:border-line-strong @max-[330px]:px-1"
+          className="border border-transparent bg-raised text-fg-body! hover:border-line-strong @max-[330px]:px-1"
         >
           Files
           <span className="font-mono text-micro text-fg-faint tabular-nums">

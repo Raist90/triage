@@ -88,17 +88,17 @@ const components: Components = {
     <strong className="font-medium text-fg">{children}</strong>
   ),
   code: ({ children }) => (
-    <code className="rounded-sm border border-line bg-surface px-1 py-px font-mono text-meta text-fg-body">
+    <code className="border border-line bg-surface px-1 py-px font-mono text-meta text-fg-body">
       {children}
     </code>
   ),
   pre: ({ children }) => (
-    <pre className="my-4 overflow-x-auto rounded-md border border-line bg-surface p-3 font-mono text-code whitespace-pre text-fg-body [&>code]:border-0 [&>code]:bg-transparent [&>code]:p-0 [&>code]:text-code">
+    <pre className="my-4 overflow-x-auto border border-line bg-surface p-3 font-mono text-code whitespace-pre text-fg-body [&>code]:border-0 [&>code]:bg-transparent [&>code]:p-0 [&>code]:text-code">
       {children}
     </pre>
   ),
   table: ({ children }) => (
-    <div className="my-4 overflow-x-auto rounded-md border border-line">
+    <div className="my-4 overflow-x-auto border border-line">
       <table className="w-full border-collapse text-meta leading-6 [&_tr:last-child>*]:border-b-0">
         {children}
       </table>
@@ -136,9 +136,7 @@ const components: Components = {
     />
   ),
   details: ({ children }) => (
-    <details className="my-3 rounded-sm border border-line px-3 py-2">
-      {children}
-    </details>
+    <details className="my-3 border border-line px-3 py-2">{children}</details>
   ),
   summary: ({ children }) => (
     <summary className="cursor-pointer text-fg select-none">{children}</summary>

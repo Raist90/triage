@@ -19,7 +19,7 @@ export function DiffFacts({ pr, diff = false }: { pr: PR; diff?: boolean }) {
       {total > 0 && (
         <span
           aria-hidden
-          className="h-1.5 w-10.5 rounded-[1px]"
+          className="h-1.5 w-10.5"
           style={{
             background:
               pr.deletions === 0
@@ -45,7 +45,7 @@ export function DiffFacts({ pr, diff = false }: { pr: PR; diff?: boolean }) {
                 <span
                   aria-hidden
                   className={cx(
-                    "size-1.5 rounded-full",
+                    "size-1.5",
                     status === "success"
                       ? "bg-accent"
                       : status === "failure" || status === "error"
@@ -75,10 +75,5 @@ export function DiffFacts({ pr, diff = false }: { pr: PR; diff?: boolean }) {
 }
 
 function FactSeparator() {
-  return (
-    <span
-      aria-hidden
-      className="size-0.5 shrink-0 rounded-full bg-line-strong"
-    />
-  );
+  return <span aria-hidden className="size-0.5 shrink-0 bg-line-strong" />;
 }

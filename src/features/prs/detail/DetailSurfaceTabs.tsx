@@ -22,7 +22,7 @@ export function DetailSurfaceTabs({
             aria-selected={selected}
             tabIndex={selected ? 0 : -1}
             className={cx(
-              "h-7 rounded-md px-2.5 text-ui font-medium @max-[330px]:px-1.5",
+              "h-7 px-2.5 text-ui font-medium @max-[330px]:px-1.5",
               selected
                 ? "bg-accent/10 text-accent"
                 : "text-fg-muted hover:bg-raised hover:text-fg",

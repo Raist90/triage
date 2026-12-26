@@ -236,7 +236,7 @@ function MenuItem({
       title={title}
       onClick={onClick}
       className={cx(
-        "flex w-full items-center gap-2 rounded-sm p-2 text-left text-meta transition-colors disabled:cursor-not-allowed disabled:opacity-45",
+        "flex w-full items-center gap-2 p-2 text-left text-meta transition-colors disabled:cursor-not-allowed disabled:opacity-45",
         danger
           ? "text-danger hover:bg-surface"
           : "text-fg-muted hover:bg-surface hover:text-fg",

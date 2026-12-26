@@ -137,7 +137,7 @@ export function DiffFilesPopover({
           placeholder={pathMode ? "Filter steps" : "Filter files"}
           aria-label={pathMode ? "Filter steps" : "Filter files"}
           autoFocus
-          className="h-7 min-w-0 flex-1 rounded-sm border border-line bg-surface px-2 text-meta text-fg placeholder:text-fg-faint focus:border-line-strong focus:outline-none"
+          className="h-7 min-w-0 flex-1 border border-line bg-surface px-2 text-meta text-fg placeholder:text-fg-faint focus:border-line-strong focus:outline-none"
         />
         <IconButton label="Close files" onClick={onClose}>
           <X className="size-4" aria-hidden />
@@ -343,7 +343,7 @@ export function DiffFilesPopover({
               >
                 <span
                   className={cx(
-                    "w-3.5 shrink-0 rounded-sm border text-center font-mono text-micro leading-none",
+                    "w-3.5 shrink-0 border text-center font-mono text-micro leading-none",
                     status.className,
                   )}
                 >

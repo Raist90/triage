@@ -116,7 +116,7 @@ export function PublishDraft({
         <>
           <Button
             variant="primary"
-            className="h-8! w-full justify-center rounded-md! font-semibold!"
+            className="h-8! w-full justify-center font-semibold!"
             disabled={busy}
             onClick={() => publishDraft(false)}
           >

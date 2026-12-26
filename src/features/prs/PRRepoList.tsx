@@ -62,7 +62,7 @@ export function PRRepoList({
               type="button"
               ref={label === focusLabel ? focusRef : undefined}
               onClick={() => open(scope)}
-              className="flex h-10 w-full items-center gap-2.5 rounded-[7px] px-2.5 text-left text-ui font-medium text-fg-body hover:bg-raised hover:text-fg"
+              className="flex h-10 w-full items-center gap-2.5 px-2.5 text-left text-ui font-medium text-fg-body hover:bg-raised hover:text-fg"
             >
               {all ? (
                 <svg
@@ -83,7 +83,7 @@ export function PRRepoList({
               )}
               <span className="min-w-0 flex-1 truncate">{label}</span>
               {loading ? (
-                <span className="h-2 w-4 rounded-sm bg-line" aria-hidden />
+                <span className="h-2 w-4 bg-line" aria-hidden />
               ) : (
                 <span className="font-mono text-micro text-fg-muted tabular-nums">
                   {count}

@@ -12,7 +12,7 @@ export function DiffScope({
 }) {
   if (!review.comparable) return null;
   return (
-    <div className="relative flex h-7 items-center gap-1 rounded-md bg-raised px-2 text-meta text-fg-muted focus-within:outline-1 focus-within:outline-accent">
+    <div className="relative flex h-7 items-center gap-1 bg-raised px-2 text-meta text-fg-muted focus-within:outline-1 focus-within:outline-accent">
       {review.useDelta ? "Since last review" : "Full PR diff"}
       <ChevronDown className="size-3" aria-hidden />
       <select

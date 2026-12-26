@@ -70,11 +70,6 @@
   --text-code: 12px;
   --text-code--line-height: 20px;
 
-  /* Radii stay on the Tailwind scale, declared in px so ESLint maps
-     rounded-[4px] and rounded-[6px] onto rounded-sm and rounded-md. */
-  --radius-sm: 4px;
-  --radius-md: 6px;
-
   /* Detail sits next to the list only when it has room. */
   --breakpoint-cockpit: 801px;
   /* Keep the dock breakpoint in sync with reviewDock in the UI store. */
@@ -121,7 +116,6 @@
 
   ::-webkit-scrollbar-thumb {
     border: 2px solid transparent;
-    border-radius: 999px;
     background-clip: content-box;
     background-color: var(--color-line-strong);
   }
@@ -138,7 +132,6 @@
 
 /* Floating surfaces: one flat raised fill, one 1px border, one soft shadow. */
 @utility elevated {
-  border-radius: 9px;
   background-color: var(--color-raised);
   border: 1px solid var(--color-line-strong);
   box-shadow: 0 18px 44px -18px rgb(0 0 0 / 0.8);
@@ -294,7 +287,6 @@
     height: 14px;
     appearance: none;
     border: 1px solid var(--color-fg-faint);
-    border-radius: var(--radius-sm);
   }
 
   input[type="checkbox"]:checked {

@@ -148,7 +148,7 @@ export function PRFilterPopover({
         </Section>
 
         <div className="mt-1 border-t border-line pt-1">
-          <label className="flex h-7 cursor-default items-center gap-2 rounded-sm px-1 text-ui text-fg-body hover:bg-surface/60">
+          <label className="flex h-7 cursor-default items-center gap-2 px-1 text-ui text-fg-body hover:bg-surface/60">
             <input
               type="checkbox"
               checked={filters.hideDrafts}
@@ -264,7 +264,7 @@ function FacetRow({
   return (
     <label
       title={`${option.label} · ${option.count}`}
-      className="flex h-7 cursor-default items-center gap-2 rounded-sm px-1 text-ui text-fg-body hover:bg-surface/60"
+      className="flex h-7 cursor-default items-center gap-2 px-1 text-ui text-fg-body hover:bg-surface/60"
     >
       <input
         type="checkbox"
@@ -297,7 +297,7 @@ function Checkbox({
     <span
       aria-hidden
       className={cx(
-        "flex size-3.5 shrink-0 items-center justify-center rounded-sm border transition-colors peer-focus-visible:outline-1 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-accent/45",
+        "flex size-3.5 shrink-0 items-center justify-center border transition-colors peer-focus-visible:outline-1 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-accent/45",
         checked || indeterminate
           ? "border-accent bg-accent text-canvas"
           : "border-line-strong text-transparent",

@@ -164,7 +164,7 @@ function PreviousReview({ artifact }: { artifact: ActionArtifact }) {
   const count = review.findings.length;
   return (
     <details className="py-2 last:pb-0 first-of-type:pt-0">
-      <summary className="cursor-pointer rounded-sm text-meta text-fg-muted hover:text-fg">
+      <summary className="cursor-pointer text-meta text-fg-muted hover:text-fg">
         <span className="font-mono" title={artifact.sha}>
           {artifact.sha.slice(0, 7)}
         </span>
@@ -175,7 +175,7 @@ function PreviousReview({ artifact }: { artifact: ActionArtifact }) {
       {review.findings.map((finding) => (
         <div
           key={finding.id}
-          className="mt-2 rounded-lg bg-surface px-3 py-2.5 wrap-anywhere"
+          className="mt-2 bg-surface px-3 py-2.5 wrap-anywhere"
         >
           <div className="font-mono text-meta text-fg-faint">
             {finding.file}:{finding.line}

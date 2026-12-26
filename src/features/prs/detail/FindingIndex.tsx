@@ -55,7 +55,7 @@ export function FindingIndex({
         {!compact && open !== null && (
           <button
             type="button"
-            className="ml-auto rounded-md px-1.5 py-0.75 text-fg-muted hover:bg-line"
+            className="ml-auto px-1.5 py-0.75 text-fg-muted hover:bg-line"
             onClick={() => {
               setOpen(null);
               first.current?.focus();
@@ -78,7 +78,7 @@ export function FindingIndex({
                 title={`${f.file}:${f.line} · ${f.title}`}
                 onClick={() => focus(f)}
                 className={cx(
-                  "mx-2 mt-[7px] flex w-[calc(100%-16px)] flex-col gap-1.5 rounded-lg px-3 py-2.5 text-left wrap-anywhere transition-colors first-of-type:mt-0.75 hover:bg-line",
+                  "mx-2 mt-[7px] flex w-[calc(100%-16px)] flex-col gap-1.5 px-3 py-2.5 text-left wrap-anywhere transition-colors first-of-type:mt-0.75 hover:bg-line",
                   cards[f.severity],
                 )}
               >
@@ -104,7 +104,7 @@ export function FindingIndex({
                     aria-controls={controls}
                     title={file}
                     onClick={() => setOpen(expanded ? null : file)}
-                    className="flex w-full items-center gap-[7px] rounded-md p-2 text-left text-fg hover:bg-line"
+                    className="flex w-full items-center gap-[7px] p-2 text-left text-fg hover:bg-line"
                   >
                     <ChevronRight
                       aria-hidden
@@ -145,12 +145,12 @@ export function FindingIndex({
                           aria-label={name}
                           aria-current={active === f.id || undefined}
                           onClick={() => focus(f)}
-                          className="flex w-full items-start gap-[9px] rounded-md py-1.5 pr-2 pl-3.5 text-left leading-[17px] text-fg-body hover:bg-line hover:text-fg aria-current:bg-line aria-current:text-fg"
+                          className="flex w-full items-start gap-[9px] py-1.5 pr-2 pl-3.5 text-left leading-[17px] text-fg-body hover:bg-line hover:text-fg aria-current:bg-line aria-current:text-fg"
                         >
                           <span
                             aria-hidden
                             className={cx(
-                              "mt-1.5 size-1.5 shrink-0 rounded-full",
+                              "mt-1.5 size-1.5 shrink-0",
                               dots[f.severity],
                             )}
                           />

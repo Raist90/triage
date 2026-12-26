@@ -16,7 +16,7 @@ export function PRStateTag({ status }: { status: PRStatus }) {
   return (
     <span
       className={cx(
-        "shrink-0 rounded-md px-1.75 py-0.5 align-middle text-micro font-normal tracking-[0.06em] uppercase",
+        "shrink-0 px-1.75 py-0.5 align-middle text-micro font-normal tracking-[0.06em] uppercase",
         accent ? "bg-accent/10 text-accent" : "bg-raised text-fg-faint",
       )}
     >
