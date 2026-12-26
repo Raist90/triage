@@ -31,7 +31,7 @@ export function Rail({
     <nav
       aria-label="Primary"
       data-tauri-drag-region
-      className="flex w-12 shrink-0 flex-col items-center bg-surface pb-2 max-[541px]:w-9"
+      className="flex w-12 shrink-0 flex-col items-center pb-2 max-[541px]:w-9"
     >
       <span
         aria-hidden="true"

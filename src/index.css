@@ -196,10 +196,31 @@
    sits at z-index 1. */
 @utility row-fill {
   position: absolute;
-  inset: 0;
   z-index: 0;
   pointer-events: none;
   transition: background-color 120ms;
+}
+
+@utility bg-warning-card {
+  background-color: color-mix(
+    in srgb,
+    var(--color-syn-number) 8%,
+    var(--color-raised)
+  );
+}
+@utility bg-blocking-card {
+  background-color: color-mix(
+    in srgb,
+    var(--color-danger) 8%,
+    var(--color-raised)
+  );
+}
+@utility bg-blocking-thread {
+  background-color: color-mix(
+    in srgb,
+    var(--color-danger) 7%,
+    var(--color-surface)
+  );
 }
 
 @utility bg-warning-thread {
@@ -291,5 +312,20 @@
     border-width: 0 1.5px 1.5px 0;
     content: "";
     transform: rotate(45deg);
+  }
+}
+
+.overview-content .explain-copy .markdown-body {
+  ul {
+    list-style: none;
+    padding-left: 0;
+  }
+  ul > li {
+    padding: 8px 0;
+  }
+  ul > li > strong:first-child {
+    display: block;
+    color: var(--color-syn-type);
+    font-size: var(--text-meta);
   }
 }

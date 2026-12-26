@@ -20,7 +20,7 @@ export function ConversationSection({
       {entries.length === 0 ? (
         <p className="px-2 text-meta text-fg-faint">No comments yet.</p>
       ) : (
-        <div className="flex flex-col gap-0.5">
+        <div className="flex flex-col">
           {entries.map((entry) => {
             const comment = entry.comment;
             const content = (
@@ -28,7 +28,7 @@ export function ConversationSection({
                 <Avatar name={entry.author} src={entry.avatarURL} />
                 <div className="min-w-0">
                   <div className="flex min-w-0 items-baseline gap-1 text-meta text-fg-muted">
-                    <span className="font-medium text-fg-body">
+                    <span className="min-w-0 truncate font-medium text-fg-body">
                       {entry.author}
                     </span>
                     <span className="min-w-0 truncate">{actionFor(entry)}</span>
