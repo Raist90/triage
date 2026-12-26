@@ -7,23 +7,6 @@ import { useOverlaySide } from "../../lib/useOverlaySide";
 import type { PRFilterSection, PRFilters } from "../../stores/ui";
 import { facetCounts, type FacetOption } from "./prFilters";
 
-type PRFilterPopoverProps = {
-  /** The toolbar control the panel hangs from. */
-  anchorRef: RefObject<HTMLElement | null>;
-  /** The unfiltered list, used for facet counts. */
-  prs: PR[];
-  filters: PRFilters;
-  /** The repo facet is redundant while a single repo is in scope. */
-  showRepos: boolean;
-  shown: number;
-  total: number;
-  onToggleFacet: (section: PRFilterSection, value: string) => void;
-  onSetFacet: (section: PRFilterSection, values: string[]) => void;
-  onToggleDrafts: () => void;
-  onClear: () => void;
-  onClose: () => void;
-};
-
 /**
  * Floating facet panel for the PR list. Filtering is live: every toggle edits
  * the store and the list re-renders, so there is no Apply button.
@@ -40,7 +23,22 @@ export function PRFilterPopover({
   onToggleDrafts,
   onClear,
   onClose,
-}: PRFilterPopoverProps) {
+}: {
+  /** The toolbar control the panel hangs from. */
+  anchorRef: RefObject<HTMLElement | null>;
+  /** The unfiltered list, used for facet counts. */
+  prs: PR[];
+  filters: PRFilters;
+  /** The repo facet is redundant while a single repo is in scope. */
+  showRepos: boolean;
+  shown: number;
+  total: number;
+  onToggleFacet: (section: PRFilterSection, value: string) => void;
+  onSetFacet: (section: PRFilterSection, values: string[]) => void;
+  onToggleDrafts: () => void;
+  onClear: () => void;
+  onClose: () => void;
+}) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const placement = useOverlaySide({
     anchorRef,
@@ -70,14 +68,14 @@ export function PRFilterPopover({
       aria-label="Filter pull requests"
       style={{ maxHeight: placement.maxHeight }}
       className={cx(
-        "absolute right-0 z-30 flex w-64 surface-in flex-col overflow-hidden rounded-md elevated",
+        "absolute right-0 z-30 flex w-65 max-w-[calc(100vw-52px)] surface-in flex-col overflow-hidden elevated max-cockpit:-right-7",
         placement.side === "up" ? "bottom-8" : "top-8",
       )}
     >
-      <div className="flex h-9 shrink-0 items-center justify-between border-b border-line pr-1 pl-3">
+      <div className="flex h-11 shrink-0 items-center justify-between border-b border-line pr-1 pl-3">
         <span className="text-ui font-medium text-fg">Filter</span>
         <IconButton label="Close filters" onClick={onClose}>
-          <X className="size-3.5" aria-hidden />
+          <X className="size-4" aria-hidden />
         </IconButton>
       </div>
 

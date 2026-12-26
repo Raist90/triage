@@ -21,7 +21,6 @@ afterEach(() => cleanup());
 
 // happy-dom has no layout, so its IntersectionObserver reports every observed
 // node asynchronously and outside act(). Remove the API so the diff takes its
-// documented eager fallback: lazy body mounting is viewport behavior, exercised
-// in the app, not in layout-less unit tests.
+// documented eager fallback unless a test supplies a controlled observer.
 (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver =
   undefined;

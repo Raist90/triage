@@ -1,15 +1,16 @@
 import { ShieldAlert } from "lucide-react";
+import type { ReviewCategory } from "../../../lib/types";
 import { cx } from "../../../lib/cx";
 
 /**
- * Quiet category tag shared by the review index and finding threads. Security
+ * Quiet category tag shared by the review history and finding threads. Security
  * uses stronger neutral text and a shield icon; no extra hue.
  */
 export function FindingCategoryTag({
   category,
   variant,
 }: {
-  category: string;
+  category: ReviewCategory;
   variant: "index" | "thread";
 }) {
   const security = category === "security";
@@ -21,12 +22,7 @@ export function FindingCategoryTag({
           ? security
             ? "text-fg-body"
             : "text-fg-muted"
-          : cx(
-              "h-4.5 rounded-sm border px-1 font-mono",
-              security
-                ? "border-line-strong text-fg"
-                : "border-line text-fg-muted",
-            ),
+          : "text-fg-muted capitalize",
       )}
     >
       {security ? <ShieldAlert className="size-3" aria-hidden /> : null}

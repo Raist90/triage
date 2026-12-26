@@ -31,11 +31,11 @@ export function Rail({
     <nav
       aria-label="Primary"
       data-tauri-drag-region
-      className="flex w-12 shrink-0 flex-col items-center border-r border-line py-2"
+      className="flex w-12 shrink-0 flex-col items-center pb-2 max-[541px]:w-9"
     >
       <span
         aria-hidden="true"
-        className="mb-2 flex size-8 items-center justify-center text-fg"
+        className="flex h-11.5 w-8 items-center justify-center text-fg"
       >
         <BrandMark className="size-4.5" />
       </span>
@@ -58,10 +58,10 @@ export function Rail({
               title={tab.label}
               onClick={() => onSelectTab(tab.id)}
               className={cx(
-                "relative flex size-8 items-center justify-center rounded-sm transition-colors",
+                "relative flex size-8 items-center justify-center rounded-[7px] transition-colors",
                 active
-                  ? "bg-accent/10 text-fg"
-                  : "text-fg-faint hover:bg-surface hover:text-fg",
+                  ? "bg-accent/10 text-accent"
+                  : "text-fg-faint hover:text-fg",
               )}
             >
               <Icon className="size-4" aria-hidden />
@@ -76,7 +76,7 @@ export function Rail({
           onClick={onOpenSettings}
           title="Settings"
           aria-label="Settings"
-          className="flex size-8 items-center justify-center rounded-sm text-fg-faint transition-colors hover:bg-surface hover:text-fg"
+          className="flex size-8 items-center justify-center rounded-sm text-fg-faint transition-colors hover:bg-line hover:text-fg"
         >
           <Settings className="size-4" aria-hidden />
         </button>

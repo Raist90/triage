@@ -1,19 +1,14 @@
-import { ChevronDown } from "lucide-react";
-import { type CSSProperties, useMemo, useState } from "react";
-import type { DiffFile, DiffHunk, SemanticChange } from "../../../lib/types";
+import { type CSSProperties, useMemo } from "react";
+import type { DiffFile, DiffHunk } from "../../../lib/types";
 import { useUIStore } from "../../../stores/ui";
 import { buildCommentMask } from "./commentMask";
-import { ChangeAnnotation } from "./DiffAnnotation";
 import { groupCommentsByAnchor } from "./diffAnchors";
-import { anchorSemanticChanges, type SemanticAnchors } from "./diffFile";
 import { newSideLines } from "./findingAnchors";
 import { HunkRows } from "./DiffHunkRows";
 import { RawPatch } from "./DiffRawPatch";
 import { useDiffCommentsContext } from "./DiffCommentsContext";
 
-const EMPTY_CHANGES: SemanticChange[] = [];
 const EMPTY_HUNKS: DiffHunk[] = [];
-const EMPTY_ANCHORS: SemanticAnchors = { byHunk: [], unanchored: [] };
 
 type FilePatchProps = {
   file: DiffFile;
@@ -22,7 +17,7 @@ type FilePatchProps = {
   hunks?: number[];
   draft: string | null;
   onDraftChange: (key: string | null) => void;
-  /** `${fileKey}:${hunkIndex}` of a rail jump, highlighted briefly. */
+  /** `${fileKey}:${hunkIndex}` of a hunk jump, highlighted briefly. */
   flash: string | null;
 };
 
@@ -36,7 +31,6 @@ export function FilePatch({
 }: FilePatchProps) {
   const { comments } = useDiffCommentsContext();
   const stripCodeComments = useUIStore((state) => state.stripCodeComments);
-  const [showUnanchored, setShowUnanchored] = useState(false);
 
   const allHunks = file.hunks ?? EMPTY_HUNKS;
   const lineNumberDigits = useMemo(() => {
@@ -62,9 +56,7 @@ export function FilePatch({
     [allHunks, scopedHunks],
   );
 
-  // Grouping is O(comments) and the semantic anchor pass is O(hunks × changes).
-  // Both are shared by every row below, so run them once per patch change, not
-  // on every draft, flash or selection render.
+  // Share comment grouping across rows and draft or selection changes.
   const byAnchor = useMemo(
     () => groupCommentsByAnchor(comments.comments, file.path),
     [comments.comments, file.path],
@@ -86,15 +78,6 @@ export function FilePatch({
   // Findings resolve their side against the whole file, not against one hunk:
   // computed once here so every hunk below agrees with the backend.
   const newLines = useMemo(() => newSideLines(allHunks), [allHunks]);
-  const changes = file.semantic ?? EMPTY_CHANGES;
-  const { byHunk, unanchored } = useMemo(
-    () =>
-      allHunks.length === 0
-        ? EMPTY_ANCHORS
-        : anchorSemanticChanges(file.path, allHunks, changes),
-    [file.path, allHunks, changes],
-  );
-
   if (file.binary) {
     return (
       <p className="bg-canvas px-3 py-2 text-meta text-fg-faint">
@@ -124,46 +107,11 @@ export function FilePatch({
           { "--line-number-width": `${lineNumberDigits}ch` } as CSSProperties
         }
       >
-        {scopedHunks === undefined && unanchored.length > 0 ? (
-          <div className="border-b border-line">
-            <button
-              type="button"
-              onClick={() => setShowUnanchored((current) => !current)}
-              aria-expanded={showUnanchored}
-              className="flex h-7 w-full items-center gap-2 px-3 font-sans text-meta text-fg-faint transition-colors hover:bg-surface/60 hover:text-fg-muted"
-            >
-              <span className="rounded-sm border border-line-strong px-1 font-mono text-micro text-fg-muted">
-                {unanchored.length}
-              </span>
-              unanchored semantic{" "}
-              {unanchored.length === 1 ? "change" : "changes"}
-              <ChevronDown
-                className={`ml-auto size-3.5 transition-transform ${
-                  showUnanchored ? "" : "-rotate-90"
-                }`}
-                aria-hidden
-              />
-            </button>
-            {showUnanchored ? (
-              <div className="pb-1">
-                {unanchored.map((change, index) => (
-                  <ChangeAnnotation
-                    key={`${change.entityType}:${change.entityName}:${index}`}
-                    change={change}
-                    filePath={file.path}
-                  />
-                ))}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-
         {visible.map(({ hunk, index: hunkIndex }) => (
           <div key={`${hunk.header}:${hunkIndex}`}>
             <HunkRows
               hunk={hunk}
               hunkKey={`${fileKey}:${hunkIndex}`}
-              changes={byHunk[hunkIndex] ?? EMPTY_CHANGES}
               flash={flash === `${fileKey}:${hunkIndex}`}
               path={file.path}
               byAnchor={byAnchor}

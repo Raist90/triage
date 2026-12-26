@@ -1,9 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useLayoutEffect,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { findHunkIndex } from "./diffFile";
 import type { DiffFileEntry, DiffTarget } from "./diffSelection";
 import {
   activeSectionKey,
   clampedAtBottom,
+  DIFF_FILE_HEADER_HEIGHT,
+  jumpScrollTop,
   type SectionRect,
 } from "./diffScroll";
 
@@ -27,6 +35,7 @@ type Flash = {
 };
 
 type UseDiffNavigationOptions = {
+  active?: boolean;
   visible: DiffFileEntry[];
   visibleSignature: string;
   firstVisibleKey: string | null;
@@ -54,6 +63,7 @@ type UseDiffNavigationOptions = {
  * hook exists to avoid.
  */
 export function useDiffNavigation({
+  active = true,
   visible,
   visibleSignature,
   firstVisibleKey,
@@ -76,8 +86,8 @@ export function useDiffNavigation({
   // Reused scratch buffer: the scroll handler runs once per frame over every
   // expanded section, so it must not allocate a fresh array each time.
   const sectionRects = useRef<SectionRect[]>([]);
-  // Set while a click-driven jump owns the selection. Scroll inference must not
-  // overwrite it; it only clears when the user scrolls for real.
+  // Set while a click-driven jump owns the selection. Scroll inference skips
+  // the jump's own scroll event, then resumes. User input clears it early.
   const programmaticScroll = useRef(false);
 
   // Keep the latest values reachable from the stable window key handler.
@@ -122,7 +132,7 @@ export function useDiffNavigation({
     setActiveKey(firstVisibleKey);
   }, [firstVisibleKey]);
 
-  // A filter or the cosmetic toggle can hide the active file; fall back to the
+  // A filter can hide the active file; fall back to the
   // first file that is still visible.
   useEffect(() => {
     const entries = visibleRef.current;
@@ -134,16 +144,25 @@ export function useDiffNavigation({
     );
   }, [visibleSignature]);
 
-  // A finding clicked in the Review tab opens its file and hunk here. The token
-  // changes on every click, so two findings in the same file both jump. A file
-  // hidden by a user filter is left alone rather than silently un-filtered.
+  // Keep the last visible offset. New jumps run after layout and take priority.
+  const offset = useRef(0);
+  useLayoutEffect(() => {
+    if (active && paneRef.current) paneRef.current.scrollTop = offset.current;
+  }, [active]);
+  const appliedToken = useRef<number | null>(null);
   const focusPath = focusTarget?.path;
   const focusLine = focusTarget?.line;
   const focusFindingID = focusTarget?.findingID;
   const focusCommentID = focusTarget?.commentID;
   const focusToken = focusTarget?.token;
   useEffect(() => {
-    if (focusToken === undefined || focusPath === undefined) return;
+    if (
+      !active ||
+      appliedToken.current === focusToken ||
+      focusToken === undefined ||
+      focusPath === undefined
+    )
+      return;
     const entries = visibleRef.current;
     if (entries.length === 0) return;
     const entry = entries.find(
@@ -151,6 +170,7 @@ export function useDiffNavigation({
     );
     if (!entry) return;
 
+    appliedToken.current = focusToken;
     const key = entry.key;
     const hunkIndex = findHunkIndex(entry.file, focusLine);
     programmaticScroll.current = true;
@@ -173,6 +193,7 @@ export function useDiffNavigation({
       token: (current?.token ?? 0) + 1,
     }));
   }, [
+    active,
     focusToken,
     focusPath,
     focusLine,
@@ -181,49 +202,79 @@ export function useDiffNavigation({
     visibleSignature,
   ]);
 
+  const completedJump = useRef<Jump | null>(null);
   // Run the jump after the expanded-state commit, never before it: collapsing
   // the previously open file changes the height of every section above, so a
-  // synchronous scrollIntoView would land on the wrong file.
+  // scroll taken before that commit would land on the wrong file.
   useEffect(() => {
-    if (!jump) return;
+    if (!active || !jump || completedJump.current === jump) return;
+    completedJump.current = jump;
     const pane = paneRef.current;
+    if (!pane) {
+      programmaticScroll.current = false;
+      return;
+    }
+    const scrollTo = (target: HTMLElement, stickyOffset = 0) => {
+      const paneRect = pane.getBoundingClientRect();
+      const targetRect = target.getBoundingClientRect();
+      const before = pane.scrollTop;
+      pane.scrollTop = jumpScrollTop(
+        { scrollTop: before, top: paneRect.top },
+        { top: targetRect.top },
+        stickyOffset,
+      );
+      // No movement means no scroll event will clear the lock.
+      if (pane.scrollTop === before) programmaticScroll.current = false;
+    };
+    const scrollThread = (thread: HTMLElement) => {
+      const before = pane.scrollTop;
+      thread.scrollIntoView({ block: "center" });
+      // No movement means no scroll event will clear the lock.
+      if (pane.scrollTop === before) programmaticScroll.current = false;
+    };
     // A comment clicked in the conversation targets the rendered thread
     // itself, so the row the user clicked is centred.
-    if (pane && jump.commentID !== undefined) {
+    if (jump.commentID !== undefined) {
       const thread = Array.from(
         pane.querySelectorAll<HTMLElement>("[data-comment-id]"),
       ).find(
         (candidate) => candidate.dataset.commentId === String(jump.commentID),
       );
       if (thread) {
-        thread.scrollIntoView({ block: "center" });
+        scrollThread(thread);
         return;
       }
     }
     // A finding jump targets the rendered thread itself, so the comment the
     // user clicked is centred instead of the head of its hunk.
-    if (jump.findingID && pane) {
+    if (jump.findingID) {
       const thread = Array.from(
         pane.querySelectorAll<HTMLElement>("[data-finding-id]"),
       ).find((candidate) => candidate.dataset.findingId === jump.findingID);
       if (thread) {
-        thread.scrollIntoView({ block: "center" });
+        scrollThread(thread);
         return;
       }
     }
     const section = sectionRefs.current.get(jump.key);
     let element: HTMLElement | undefined = section;
-    let id: string | null = null;
-    if (jump.hunkIndex !== undefined && pane) {
-      id = `${jump.key}:${jump.hunkIndex}`;
+    let stickyOffset = 0;
+    if (jump.hunkIndex !== undefined) {
+      const id = `${jump.key}:${jump.hunkIndex}`;
       const hunk = Array.from(
         pane.querySelectorAll<HTMLElement>("[data-diff-hunk]"),
       ).find((candidate) => candidate.dataset.diffHunk === id);
-      element = hunk ?? section;
+      if (hunk) {
+        element = hunk;
+        stickyOffset = DIFF_FILE_HEADER_HEIGHT;
+      }
     }
-    if (!element) return;
-    element.scrollIntoView({ block: "start" });
-  }, [jump]);
+    if (!element) {
+      programmaticScroll.current = false;
+      return;
+    }
+    scrollTo(element, stickyOffset);
+  }, [active, jump]);
 
   useEffect(() => {
     if (!flash) return;
@@ -235,13 +286,15 @@ export function useDiffNavigation({
     return () => {
       if (scrollFrame.current !== null) {
         cancelAnimationFrame(scrollFrame.current);
+        scrollFrame.current = null;
       }
     };
-  }, []);
+  }, [active]);
 
   // Keyboard navigation lives on the window because focus can sit on the tab
   // strip or the file sidebar when the diff opens.
   useEffect(() => {
+    if (!active) return;
     function handleKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -296,7 +349,7 @@ export function useDiffNavigation({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [openFilter]);
+  }, [active, openFilter]);
 
   // Stable so a memoized file section never re-renders because the parent
   // render handed it a fresh closure. They read mutable state through refs.
@@ -320,24 +373,6 @@ export function useDiffNavigation({
         return next;
       });
       requestJump(key);
-    },
-    [requestJump],
-  );
-
-  // A semantic tick owns its own hunk target: expand the file, then land on the
-  // hunk header instead of the top of the file.
-  const selectHunk = useCallback(
-    (key: string, hunkIndex: number) => {
-      setActiveKey(key);
-      setExpanded((current) => {
-        const next = singleFileRef.current
-          ? new Set<string>()
-          : new Set(current);
-        next.add(key);
-        return next;
-      });
-      setFlash({ key, label: `${key}:${hunkIndex}` });
-      requestJump(key, hunkIndex);
     },
     [requestJump],
   );
@@ -368,15 +403,18 @@ export function useDiffNavigation({
   }, []);
 
   const handleScroll = useCallback(() => {
+    offset.current = paneRef.current?.scrollTop ?? 0;
     if (scrollFrame.current !== null) return;
     scrollFrame.current = requestAnimationFrame(() => {
       scrollFrame.current = null;
       const pane = paneRef.current;
       if (!pane) return;
-      // A click-driven jump owns the selection until the user scrolls again.
-      // Inferring from viewport position here is what used to highlight the
-      // wrong file right after a sidebar click.
-      if (programmaticScroll.current) return;
+      // A click-driven jump owns the selection for its own scroll event. Once
+      // that event is consumed, inference resumes without waiting for input.
+      if (programmaticScroll.current) {
+        programmaticScroll.current = false;
+        return;
+      }
       const visibleEntries = visibleRef.current;
       if (visibleEntries.length === 0) return;
       const threshold = pane.getBoundingClientRect().top + 1;
@@ -438,7 +476,6 @@ export function useDiffNavigation({
     filterInputRef,
     sectionRefs,
     selectFile,
-    selectHunk,
     toggleFile,
     expandFiles,
     handleScroll,

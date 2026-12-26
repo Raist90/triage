@@ -58,9 +58,9 @@ export function CommentComposer({ anchor, onDone }: CommentComposerProps) {
         rows={3}
         autoFocus
         placeholder="Leave a comment on this line…"
-        className="w-full resize-y rounded-sm border border-line bg-canvas p-2 text-prose text-fg placeholder:text-fg-faint"
+        className="w-full resize-y rounded-lg border border-line bg-surface px-3 py-2.5 text-prose text-fg placeholder:text-fg-faint"
       />
-      <div className="mt-2 flex items-center gap-2">
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button
           variant="primary"
           onClick={() => void submit()}

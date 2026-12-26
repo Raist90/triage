@@ -20,12 +20,13 @@ const FADE_CLASS: Record<ScrollEdges, string> = {
  */
 export function useScrollEdges(
   ref: RefObject<HTMLElement | null>,
+  enabled = true,
 ): ScrollEdges {
   const [edges, setEdges] = useState<ScrollEdges>("none");
 
   useEffect(() => {
     const node = ref.current;
-    if (!node) return;
+    if (!enabled || !node) return;
     const pane = node;
 
     let frame = 0;
@@ -79,7 +80,7 @@ export function useScrollEdges(
       observer.disconnect();
       mutations.disconnect();
     };
-  }, [ref]);
+  }, [ref, enabled]);
 
   return edges;
 }

@@ -17,7 +17,7 @@ package; `internal/api` orchestrates and never talks to HTTP providers inline.
 | `internal/gql/`          | hand-rolled GraphQL client (`POST` + JSON, no deps)                      |
 | `internal/github/`       | GraphQL queries, REST diffs, types                                       |
 | `internal/linear/`       | Linear queries, issue linking                                            |
-| `internal/diff/`         | unified-diff splitting + `sem` annotations                               |
+| `internal/diff/`         | unified-diff splitting and highlighting                               |
 | `internal/plugin/`       | plugin interface + registry                                              |
 | `internal/actions/`      | artifact store — see `skill://actions`                                   |
 | `internal/briefstore/`   | `~/.triage/briefs` review brief files, manifest and bounded reads        |

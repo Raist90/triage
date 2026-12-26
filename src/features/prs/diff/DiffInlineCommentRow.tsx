@@ -45,7 +45,7 @@ export function InlineCommentRow({
     <article
       data-comment-id={comment.id}
       className={cx(
-        "group scroll-mt-11",
+        "group scroll-mt-9",
         reply && "border-l-2 border-l-line-strong pl-3",
       )}
     >
