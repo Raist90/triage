@@ -138,7 +138,7 @@ export function App() {
           >
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 left-0 w-px bg-line fade-both"
+              className="pointer-events-none absolute inset-y-0 left-0 w-px bg-line mask-[linear-gradient(to_bottom,transparent,black_22%,black_78%,transparent)]"
             />
             {/* The list stays mounted so its cursor and scroll survive a detail visit. */}
             <div className="flex h-full min-h-0 flex-1 flex-col">{content}</div>
