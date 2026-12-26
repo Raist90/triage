@@ -147,7 +147,7 @@ export function App() {
             "min-w-0 flex-1 flex-col border-line/75 bg-canvas",
             windowFullscreen
               ? !detailFullscreen && "cockpit:border-l"
-              : "mr-1.5 mb-1.5 overflow-clip rounded-md border",
+              : "mr-1.5 mb-1.5 overflow-clip rounded-xl border",
             prSelection ? "flex" : "hidden cockpit:flex",
           )}
         >
