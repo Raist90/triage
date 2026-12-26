@@ -98,7 +98,7 @@ const components: Components = {
   ),
   table: ({ children }) => (
     <div className="my-4 overflow-x-auto rounded-md border border-line">
-      <table className="w-full border-collapse text-meta [&_tr:last-child>*]:border-b-0">
+      <table className="w-full border-collapse text-meta leading-6 [&_tr:last-child>*]:border-b-0">
         {children}
       </table>
     </div>
