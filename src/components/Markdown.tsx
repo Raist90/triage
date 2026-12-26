@@ -8,17 +8,18 @@ import { cx } from "../lib/cx";
 import { openExternal } from "../lib/open";
 import { Kbd } from "./ui";
 
-type MarkdownProps = {
+export function Markdown({
+  children,
+  dense = false,
+}: {
   children: string;
   /** Compact body for annotations: the 12px measure findings already use. */
   dense?: boolean;
-};
-
-export function Markdown({ children, dense = false }: MarkdownProps) {
+}) {
   return (
     <div
       className={cx(
-        "wrap-break-word text-fg-body",
+        "markdown-body wrap-break-word text-fg-body",
         dense ? "text-meta leading-4.5" : "text-prose",
       )}
     >
@@ -98,7 +99,7 @@ const components: Components = {
   ),
   table: ({ children }) => (
     <div className="my-4 overflow-x-auto rounded-md border border-line">
-      <table className="w-full border-collapse text-meta [&_tr:last-child>*]:border-b-0">
+      <table className="w-full border-collapse text-meta leading-6 [&_tr:last-child>*]:border-b-0">
         {children}
       </table>
     </div>
@@ -121,12 +122,17 @@ const components: Components = {
       className="mr-2 size-3 align-middle accent-accent"
     />
   ),
-  img: ({ src, alt }) => (
+  img: ({ src, alt, width, height }) => (
     <img
       src={src}
       alt={alt ?? ""}
+      width={width}
+      height={height}
+      style={
+        width == null && typeof height === "number" ? { height } : undefined
+      }
       loading="lazy"
-      className="my-3 max-w-full rounded-sm border border-line"
+      className="my-1 inline-block max-w-full"
     />
   ),
   details: ({ children }) => (

@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test";
+import * as api from "../../../lib/api";
+import { expect, test, spyOn } from "bun:test";
 import { fireEvent, screen } from "@testing-library/react";
 import { makeFindings, makePR } from "../../../test/fixtures";
 import { renderWithQuery } from "../../../test/render";
@@ -69,10 +70,30 @@ test("the draft uses every file while both sections are folded and hides during 
   rerender(<Example revision="2026-06-15T13:00:00Z" />);
   expect(screen.getByText("Collapse files")).toBeDefined();
   fireEvent.click(screen.getByText("Write"));
-  expect(document.activeElement).toBe(screen.getByLabelText("Review comment"));
+  expect(document.activeElement).toBe(screen.getByLabelText("Draft review"));
   expect(screen.queryByText(/to draft/)).toBeNull();
 });
 test("stale artifacts never offer publishing", () => {
   renderWithQuery(<Example stale />);
   expect(screen.queryByText(/to draft/)).toBeNull();
+});
+
+test("successful publication focuses the draft and reports the actual inline count", async () => {
+  const publish = spyOn(api, "publishReviewDraft").mockResolvedValue({
+    ok: true,
+    reviewID: 10,
+    comments: 8,
+  });
+  try {
+    renderWithQuery(<Example />);
+    fireEvent.click(screen.getByText("Add all 12 findings to draft"));
+    expect(await screen.findByText("8 inline comments")).toBeDefined();
+    expect(document.activeElement).toBe(screen.getByLabelText("Draft review"));
+    expect(screen.queryByText(/to draft/)).toBeNull();
+    fireEvent.click(screen.getByText("Cancel"));
+    fireEvent.click(screen.getByText("Write"));
+    expect(screen.queryByText("8 inline comments")).toBeNull();
+  } finally {
+    publish.mockRestore();
+  }
 });

@@ -101,7 +101,7 @@ export function DiffFilesPopover({
       aria-label="Diff options and files"
       style={{ maxHeight: placement.maxHeight }}
       className={cx(
-        "absolute right-0 z-30 flex w-80 max-w-[calc(100cqw-24px)] surface-in flex-col rounded-md elevated",
+        "absolute right-0 z-30 flex w-80 max-w-[calc(100cqw-24px)] surface-in flex-col elevated",
         placement.side === "up" ? "bottom-full mb-1" : "top-full mt-1",
       )}
     >

@@ -4,7 +4,8 @@ import type { InlineComment, ReviewFinding } from "../../../lib/types";
 import { makeFindings, makeInlineComment } from "../../../test/fixtures";
 import { renderWithQuery } from "../../../test/render";
 import * as api from "../../../lib/api";
-const publish = mock(
+const onPublished = mock(() => {});
+const publish = mock<typeof api.publishReviewDraft>(
   async (_input: Parameters<typeof api.publishReviewDraft>[0]) => {
     void _input;
     throw new Error("Publish failed");
@@ -55,6 +56,7 @@ function renderDraft({
       findings={findings}
       comments={comments}
       pending={pending}
+      onPublished={onPublished}
     />,
   );
 }
@@ -102,6 +104,13 @@ describe("PublishDraft", () => {
     expect(screen.queryByRole("button", { name: /Replace draft/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Discard draft" })).toBeDefined();
   });
+});
+
+test("adding a short review hands the server comment count to the form", async () => {
+  publish.mockResolvedValueOnce({ ok: true, reviewID: 12, comments: 2 });
+  renderDraft({ findings: makeFindings(3), comments: [], pending: false });
+  fireEvent.click(screen.getByText("Add 3 findings to draft"));
+  await waitFor(() => expect(onPublished).toHaveBeenCalledWith(2));
 });
 
 test("counts all eligible findings across files", () => {

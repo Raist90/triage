@@ -70,7 +70,7 @@ export const DiffFileSection = memo(function DiffFileSection({
     if (!active || !open || !mount || previous === 0 || !bodyRef.current)
       return;
     placeholderHeight.current = 0;
-    const delta = bodyRef.current.offsetHeight - previous;
+    const delta = bodyRef.current.clientHeight - previous;
     if (delta !== 0) onBodySettled(fileKey, delta);
   }, [active, open, mount, fileKey, onBodySettled]);
   const { dir, name } = splitPath(file.path);
@@ -97,40 +97,51 @@ export const DiffFileSection = memo(function DiffFileSection({
     <section
       data-diff-file={fileKey}
       ref={sectionRef}
-      className="min-w-0 overflow-clip rounded-[11px] border border-line/75 bg-canvas"
+      className="min-w-0 overflow-clip bg-canvas"
     >
-      <button
-        type="button"
-        onClick={toggle}
-        aria-expanded={open}
-        className="sticky top-0 z-10 flex h-9 w-full items-center gap-2 bg-raised px-3 text-left transition-colors hover:bg-line aria-expanded:border-b aria-expanded:border-line"
-      >
-        {open ? (
-          <ChevronDown className="size-3 shrink-0 text-fg-faint" aria-hidden />
-        ) : (
-          <ChevronRight className="size-3 shrink-0 text-fg-faint" aria-hidden />
-        )}
-        <span className="flex min-w-0 flex-1 items-baseline truncate font-mono text-meta">
-          <span className="truncate text-fg-faint">{dir}</span>
-          <span className="shrink-0 text-fg-body">{name}</span>
-        </span>
-        {meta.length > 0 ? (
-          <span
-            title={meta.join(" · ")}
-            className="hidden max-w-[46%] min-w-0 shrink truncate text-micro text-fg-faint min-[560px]:inline"
-          >
-            {meta.join(" · ")}
+      <div className="sticky top-0 z-10 bg-canvas">
+        <button
+          type="button"
+          onClick={toggle}
+          aria-expanded={open}
+          className="flex h-9 w-full items-center gap-2 rounded-[11px] border border-line/75 bg-raised px-3 text-left transition-colors hover:bg-line aria-expanded:rounded-b-none aria-expanded:border-b-line"
+        >
+          {open ? (
+            <ChevronDown
+              className="size-3 shrink-0 text-fg-faint"
+              aria-hidden
+            />
+          ) : (
+            <ChevronRight
+              className="size-3 shrink-0 text-fg-faint"
+              aria-hidden
+            />
+          )}
+          <span className="flex min-w-0 flex-1 items-baseline truncate font-mono text-meta">
+            <span className="truncate text-fg-faint">{dir}</span>
+            <span className="shrink-0 text-fg-body">{name}</span>
           </span>
-        ) : null}
-        <span className="shrink-0 font-mono text-meta text-fg-faint tabular-nums">
-          <span className="text-accent">+{file.additions}</span>
-          <span className="px-1 text-line-strong">/</span>
-          <span className="text-danger">−{file.deletions}</span>
-        </span>
-      </button>
+          {meta.length > 0 ? (
+            <span
+              title={meta.join(" · ")}
+              className="hidden max-w-[46%] min-w-0 shrink truncate text-micro text-fg-faint min-[560px]:inline"
+            >
+              {meta.join(" · ")}
+            </span>
+          ) : null}
+          <span className="shrink-0 font-mono text-meta text-fg-faint tabular-nums">
+            <span className="text-accent">+{file.additions}</span>
+            <span className="px-1 text-line-strong">/</span>
+            <span className="text-danger">−{file.deletions}</span>
+          </span>
+        </button>
+      </div>
 
       {open ? (
-        <div ref={bodyRef} className="overflow-clip">
+        <div
+          ref={bodyRef}
+          className="overflow-clip rounded-b-[11px] border-x border-b border-line/75"
+        >
           {mount ? (
             <FilePatch
               file={file}

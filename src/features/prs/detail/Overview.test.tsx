@@ -85,7 +85,7 @@ describe("Overview", () => {
     expect(
       screen.getByText("The deploy script still calls the old helper."),
     ).toBeDefined();
-    const link = screen.getByRole("link");
+    const link = screen.getByRole("link", { name: "ENG-123" });
     expect(link.getAttribute("href")).toBe(
       "https://linear.app/acme/issue/ENG-123",
     );
