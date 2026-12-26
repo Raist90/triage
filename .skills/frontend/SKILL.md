@@ -62,11 +62,11 @@ stay side by side; reviewing is the only flow that matters.
   show either the queue or detail. Through 540px hide the rail in detail and
   use a 36px rail in the queue. Keep the queue mounted through fullscreen.
   Fullscreen hides both side panels and restores their visibility on exit.
-- **Edges.** Use canvas behind the header, toolbar and borderless macOS title
-  bar. Navigation and reading panels use surface. The rail and queue share a
-  rounded top edge with a 1px line/75 border in windowed mode. The Review bar and file
-  headers use raised. Use 1px
-  line/75 between queue and detail and around description articles, Explain,
+- **Edges.** The macOS title bar, rail and queue share a surface background.
+  The detail pane uses canvas and has rounded top corners with a 1px line/75
+  top border in windowed mode. Reading panels use surface, and the Review bar
+  and file headers use raised. Use 1px line/75 between queue and detail and
+  around description articles, Explain,
   diff files (11px radii) and the Review bar (12px). Use spacing within the
   bar. Selection uses accent/10, pressed utilities and cursor use neutral fills.
 - **PR rows:** single-line rows show the PR number, title, optional linked

@@ -96,7 +96,7 @@ export function App() {
   }
 
   return (
-    <div className="relative flex h-full flex-col overflow-hidden bg-canvas text-fg">
+    <div className="relative flex h-full flex-col overflow-hidden bg-surface text-fg">
       {/* Title bar: the window controls and nothing else. Collapses in macOS
           fullscreen, where the OS hides the controls and it is dead space. */}
       {windowFullscreen ? null : (
@@ -106,8 +106,7 @@ export function App() {
       <main className="relative flex min-h-0 flex-1">
         <div
           className={cx(
-            "min-w-0 border-line/75 bg-surface cockpit:shrink-0 cockpit:border-r",
-            !windowFullscreen && "rounded-t-md border-t",
+            "min-w-0 cockpit:shrink-0",
             detailFullscreen
               ? "hidden"
               : prSelection
@@ -145,7 +144,9 @@ export function App() {
 
         <section
           className={cx(
-            "min-w-0 flex-1 flex-col",
+            "min-w-0 flex-1 flex-col border-line/75 bg-canvas",
+            !windowFullscreen && "overflow-clip rounded-t-md border-t",
+            !detailFullscreen && "cockpit:border-l",
             prSelection ? "flex" : "hidden cockpit:flex",
           )}
         >
