@@ -9,9 +9,11 @@ import {
 } from "react";
 import { ErrorState } from "../../components/ErrorState";
 import { describeError, getPR } from "../../lib/api";
+import { cx } from "../../lib/cx";
 import { useLiveRefresh } from "../../lib/liveRefresh";
 import { diffQueryKey, loadDiffForHead } from "../../lib/prRefresh";
 import type { InlineComment, ReviewFinding } from "../../lib/types";
+import { useScrollEdges } from "../../lib/useScrollEdges";
 import { reviewDock, useUIStore } from "../../stores/ui";
 import { Overview } from "./detail/Overview";
 import { ExplainSection } from "./detail/ExplainSection";
@@ -304,6 +306,9 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
     ? describeError(explainArtifactQuery.error)
     : null;
 
+  const overviewRef = useRef<HTMLDivElement>(null);
+  const overviewEdges = useScrollEdges(overviewRef, isOpen && !diff);
+
   // One value for the bar and the body. Stable as long as the PR and the two
   // memoized controllers are, so an unrelated pane render wakes no consumer.
   const detail = useMemo(
@@ -378,7 +383,12 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
                     id={id + "OverviewPanel"}
                     aria-labelledby={id + "Overview"}
                     hidden={diff}
-                    className="min-h-0 flex-1 overflow-y-auto"
+                    ref={overviewRef}
+                    className={cx(
+                      "min-h-0 flex-1 overflow-y-auto",
+                      (overviewEdges === "top" || overviewEdges === "both") &&
+                        "fade-top",
+                    )}
                   >
                     <Overview
                       title={detail.pr.title}
