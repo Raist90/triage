@@ -103,7 +103,7 @@ export const DiffFileSection = memo(function DiffFileSection({
         type="button"
         onClick={toggle}
         aria-expanded={open}
-        className="sticky top-0 z-10 flex h-9 w-full items-center gap-2 bg-raised px-3 text-left transition-colors hover:bg-line aria-expanded:border-b aria-expanded:border-line"
+        className="sticky top-0 z-10 flex h-9 w-full items-center gap-2 rounded-t-[10px] bg-raised px-3 text-left transition-colors hover:bg-line aria-expanded:border-b aria-expanded:border-line"
       >
         {open ? (
           <ChevronDown className="size-3 shrink-0 text-fg-faint" aria-hidden />
