@@ -147,8 +147,10 @@ export function App() {
             "min-w-0 flex-1 flex-col border-line/75 bg-canvas",
             windowFullscreen
               ? !detailFullscreen && "cockpit:border-l"
-              : "mr-1.5 mb-1.5 overflow-clip rounded-xl border",
-            !windowFullscreen && detailFullscreen && "ml-1.5",
+              : "mr-2.5 mb-2.5 overflow-clip rounded-xl border",
+            // With the queue visible, the traffic lights sit entirely above it.
+            !windowFullscreen &&
+              (detailFullscreen ? "ml-2.5" : "cockpit:-mt-7.5"),
             prSelection ? "flex" : "hidden cockpit:flex",
           )}
         >

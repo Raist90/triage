@@ -35,7 +35,7 @@ export function Rail({
     >
       <span
         aria-hidden="true"
-        className="flex h-11.5 w-8 items-center justify-center text-fg"
+        className="flex w-8 shrink-0 justify-center pt-3.5 pb-2 text-fg"
       >
         <BrandMark className="size-4.5" />
       </span>

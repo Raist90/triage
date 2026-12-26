@@ -64,8 +64,11 @@ stay side by side; reviewing is the only flow that matters.
   Fullscreen hides both side panels and restores their visibility on exit.
 - **Edges.** The macOS title bar, rail and queue share a surface background.
   The detail pane uses canvas. In windowed mode it has 12px corners, a 1px
-  line/75 border and a 6px gap at the right and bottom. Detail fullscreen
-  adds the same gap at the left in windowed mode. Reading panels use surface,
+  line/75 border and a 10px gap at the right and bottom. With the queue visible,
+  use the same gap at the top. Center the brand on the queue toolbar and
+  leave 8px before the rail tabs. When the queue is hidden,
+  leave room above detail for the window controls. Detail fullscreen adds a
+  10px gap at the left in windowed mode. Reading panels use surface,
   and the Review bar and file headers use raised. Use 1px line/75 between
   queue and detail and around description articles, Explain,
   diff files (11px radii) and the Review bar (12px). Use spacing within the
