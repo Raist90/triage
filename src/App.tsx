@@ -100,17 +100,13 @@ export function App() {
       {/* Title bar: the window controls and nothing else. Collapses in macOS
           fullscreen, where the OS hides the controls and it is dead space. */}
       {windowFullscreen ? null : (
-        <div data-tauri-drag-region className="relative h-10 shrink-0" />
+        <div
+          data-tauri-drag-region
+          className="relative z-10 h-10 shrink-0 bg-[color-mix(in_srgb,var(--color-canvas),var(--color-surface))] shadow-[0_1px_4px_rgb(0_0_0/0.22)]"
+        />
       )}
 
-      {/* The app box: one flat border across the top closes it off from the
-          window chrome. */}
-      <div
-        className={cx(
-          "relative flex min-h-0 flex-1",
-          !windowFullscreen && "border-t border-line",
-        )}
-      >
+      <div className="relative flex min-h-0 flex-1">
         {detailFullscreen ? null : (
           <div className={prSelection ? "flex max-[541px]:hidden" : "flex"}>
             <Rail
