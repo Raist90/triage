@@ -280,6 +280,7 @@ export function DiffView({
   useEffect(() => {
     const pane = paneRef.current;
     if (!active || !pane || !canLazyMount) return;
+    nearSections.current = new Set();
     const observer = new IntersectionObserver(
       (entries) => {
         const near = new Set(nearSections.current);
@@ -316,7 +317,7 @@ export function DiffView({
       observer.disconnect();
       bodyObserver.current = null;
     };
-  }, [active, paneRef, sectionRefs]);
+  }, [active, focusMode, paneRef, sectionRefs]);
 
   // Stable registration so a memoized section owns its own ref callback.
   // Must be referentially stable: a fresh closure here would invalidate every
@@ -404,7 +405,9 @@ export function DiffView({
           onSelectFile={selectFile}
           onSelectStep={setActiveStepID}
           onToggleFocusMode={() => {
-            resetMounts();
+            // Measure the expanded layout before mounting nearby patches.
+            // Collapsed headers pack many more files into the observer margin.
+            setMounted(new Set());
             setFocusMode((current) => !current);
           }}
           onTogglePathMode={() => {

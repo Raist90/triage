@@ -70,7 +70,7 @@ export const DiffFileSection = memo(function DiffFileSection({
     if (!active || !open || !mount || previous === 0 || !bodyRef.current)
       return;
     placeholderHeight.current = 0;
-    const delta = bodyRef.current.offsetHeight - previous;
+    const delta = bodyRef.current.clientHeight - previous;
     if (delta !== 0) onBodySettled(fileKey, delta);
   }, [active, open, mount, fileKey, onBodySettled]);
   const { dir, name } = splitPath(file.path);
