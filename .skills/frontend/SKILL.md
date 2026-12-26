@@ -37,8 +37,7 @@ stay side by side; reviewing is the only flow that matters.
   wash, seam, shimmer or lit fill. The one exception is `dot-grid`, a masked
   dotted plane behind the empty detail placeholder. Use solid color roles and 1px
   `line` borders. `elevated` is one flat `raised` fill, a 1px `line-strong`
-  border and one soft shadow on dialogs and popovers. The macOS title bar
-  also uses a shallow shadow. Active rail tabs,
+  border and one soft shadow on dialogs and popovers. Active rail tabs,
   selected list rows and selected repo options use a rounded `bg-accent/10`
   fill with normal foreground text. Cursor and hover
   rows are `surface/60`. Loading skeletons are flat `surface` bars; the
@@ -63,9 +62,9 @@ stay side by side; reviewing is the only flow that matters.
   show either the queue or detail. Through 540px hide the rail in detail and
   use a 36px rail in the queue. Keep the queue mounted through fullscreen.
   Fullscreen hides both side panels and restores their visibility on exit.
-- **Edges.** Use canvas behind the header and toolbar. The macOS title bar uses
-  a canvas/surface mix and a shallow shadow without a border. Navigation and
-  reading panels use surface. The Review bar and file headers use raised. Use 1px
+- **Edges.** Use canvas behind the header, toolbar and borderless macOS title
+  bar. Navigation and reading panels use surface. The Review bar and file
+  headers use raised. Use 1px
   line/75 between queue and detail and around description articles, Explain,
   diff files (11px radii) and the Review bar (12px). Use spacing within the
   bar. Selection uses accent/10, pressed utilities and cursor use neutral fills.
