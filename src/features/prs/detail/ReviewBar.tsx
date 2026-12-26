@@ -58,7 +58,7 @@ export function ReviewBar({
       ref={aside}
       aria-label="Review bar"
       className={cx(
-        "absolute top-0 right-0 z-20 mt-1 mr-2.5 max-h-[calc(100%-14px)] w-[min(340px,100%-20px)] shrink-0 self-start overflow-y-auto overscroll-contain rounded-xl border border-line/75 bg-raised shadow-[-12px_0_32px_var(--color-canvas)] wide:static wide:z-auto wide:w-[clamp(286px,23vw,350px)] wide:shadow-none",
+        "absolute top-0 right-0 z-20 mt-1 mr-2.5 max-h-[calc(100%-14px)] w-[min(340px,100%-20px)] shrink-0 self-start overflow-y-auto overscroll-contain border border-line/75 bg-raised shadow-[-12px_0_32px_var(--color-canvas)] wide:static wide:z-auto wide:w-[clamp(286px,23vw,350px)] wide:shadow-none",
         !open && "hidden",
       )}
     >

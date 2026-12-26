@@ -30,12 +30,12 @@ export function DeckRow({
         role="gridcell"
         aria-selected={selected}
         onClick={onClick}
-        className="group relative isolate mx-2 flex h-9.5 cursor-pointer items-center gap-[7px] rounded-md px-2"
+        className="group relative isolate mx-2 flex h-9.5 cursor-pointer items-center gap-[7px] px-2"
       >
         <span
           aria-hidden="true"
           className={cx(
-            "row-fill inset-px rounded-md",
+            "row-fill inset-px",
             selected
               ? "bg-accent/10"
               : keyboard

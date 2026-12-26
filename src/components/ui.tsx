@@ -25,7 +25,7 @@ export function Button({
     <button
       type={type}
       className={cx(
-        "inline-flex h-7 shrink-0 items-center gap-2 rounded-sm px-2 text-meta whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex h-7 shrink-0 items-center gap-2 px-2 text-meta whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50",
         BUTTON_VARIANT[variant],
         className,
       )}
@@ -54,7 +54,7 @@ export function IconButton({
       aria-label={label}
       aria-pressed={active || undefined}
       className={cx(
-        "relative inline-flex size-7 shrink-0 items-center justify-center rounded-sm text-fg-faint transition-colors hover:bg-surface hover:text-fg disabled:cursor-not-allowed disabled:opacity-50",
+        "relative inline-flex size-7 shrink-0 items-center justify-center text-fg-faint transition-colors hover:bg-surface hover:text-fg disabled:cursor-not-allowed disabled:opacity-50",
         active && "bg-line text-fg",
         className,
       )}
@@ -87,7 +87,7 @@ export function MicroLabel({
 
 export function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="rounded-sm border border-line bg-surface px-1 font-mono text-micro text-fg-faint">
+    <kbd className="border border-line bg-surface px-1 font-mono text-micro text-fg-faint">
       {children}
     </kbd>
   );
@@ -108,7 +108,7 @@ export function Chip({
     <button
       type={type}
       className={cx(
-        "inline-flex h-6 shrink-0 items-center gap-1 rounded-sm border px-2 text-meta whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-45",
+        "inline-flex h-6 shrink-0 items-center gap-1 border px-2 text-meta whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-45",
         active
           ? "border-line-strong bg-surface text-fg"
           : "border-line text-fg-faint hover:border-line-strong hover:text-fg",

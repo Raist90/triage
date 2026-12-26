@@ -38,7 +38,7 @@ export function ReviewPanel({ count }: { count: number }) {
         rows={3}
         autoFocus
         placeholder="Add a review summary…"
-        className="w-full resize-y rounded-lg border border-line bg-surface px-3 py-2.5 text-prose text-fg placeholder:text-fg-faint"
+        className="w-full resize-y border border-line bg-surface px-3 py-2.5 text-prose text-fg placeholder:text-fg-faint"
       />
 
       <div className="mt-2 flex flex-wrap items-center gap-2">

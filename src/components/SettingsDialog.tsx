@@ -135,8 +135,8 @@ export function SettingsDialog({
             <MicroLabel>Configuration</MicroLabel>
             {configStatus === "loading" ? (
               <div className="mt-2 flex flex-col gap-2" aria-hidden="true">
-                <div className="h-3 w-2/3 rounded-sm bg-surface" />
-                <div className="h-8 w-full rounded-sm bg-surface" />
+                <div className="h-3 w-2/3 bg-surface" />
+                <div className="h-8 w-full bg-surface" />
               </div>
             ) : configStatus === "error" ? (
               <div className="mt-2">
@@ -155,7 +155,7 @@ export function SettingsDialog({
                   Repositories and Linear teams come from this file. Edit it and
                   restart Triage to apply changes.
                 </p>
-                <p className="mt-2 rounded-sm border border-line bg-surface px-3 py-2 font-mono text-meta break-all text-fg-body select-all">
+                <p className="mt-2 border border-line bg-surface px-3 py-2 font-mono text-meta break-all text-fg-body select-all">
                   {config?.configPath ?? "…"}
                 </p>
                 {config?.configError ? (

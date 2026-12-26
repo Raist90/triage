@@ -33,7 +33,7 @@ export function ConversationSection({
                     </span>
                     <span className="min-w-0 truncate">{actionFor(entry)}</span>
                     {comment?.pending ? (
-                      <span className="inline-flex h-4.5 shrink-0 items-center rounded-sm bg-accent/10 px-1 font-sans text-micro text-accent">
+                      <span className="inline-flex h-4.5 shrink-0 items-center bg-accent/10 px-1 font-sans text-micro text-accent">
                         Pending
                       </span>
                     ) : null}

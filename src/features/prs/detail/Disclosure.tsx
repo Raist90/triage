@@ -24,7 +24,7 @@ export function Disclosure({
           aria-controls={id}
           onClick={() => setOpen(!open)}
           className={cx(
-            "flex w-full items-center gap-1.5 rounded-md hover:text-fg",
+            "flex w-full items-center gap-1.5 hover:text-fg",
             reading
               ? "mb-3 h-7 text-prose font-semibold text-fg"
               : "h-10 px-3.5 text-ui font-medium text-fg-muted",

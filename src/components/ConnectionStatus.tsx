@@ -24,10 +24,7 @@ export function ConnectionStatus({ state }: ConnectionStatusProps) {
       title={LABELS[state]}
       className="flex shrink-0 items-center gap-2 text-meta text-fg-faint"
     >
-      <span
-        aria-hidden="true"
-        className={`size-1.5 rounded-full ${DOTS[state]}`}
-      />
+      <span aria-hidden="true" className={`size-1.5 ${DOTS[state]}`} />
       {LABELS[state]}
     </span>
   );

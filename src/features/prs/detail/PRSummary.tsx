@@ -67,11 +67,7 @@ export function PRSummary({ pr }: { pr: PR }) {
           </p>
 
           <div>
-            <Button
-              className="rounded-md!"
-              variant="primary"
-              onClick={() => void openExternal(pr.url)}
-            >
+            <Button variant="primary" onClick={() => void openExternal(pr.url)}>
               <ExternalLink className="size-4" aria-hidden />
               Open on GitHub
             </Button>
@@ -88,7 +84,7 @@ function Receipt({ pr, merged }: { pr: PR; merged: boolean }) {
   const { copied, copy } = useCopy(sha);
 
   return (
-    <dl className="grid grid-cols-[minmax(94px,25%)_minmax(0,1fr)] gap-x-4 rounded-[11px] border border-line/75 bg-surface px-4 py-1.5 text-meta text-fg-body *:flex *:min-h-9 *:items-center [&>dt]:text-fg-muted">
+    <dl className="grid grid-cols-[minmax(94px,25%)_minmax(0,1fr)] gap-x-4 border border-line/75 bg-surface px-4 py-1.5 text-meta text-fg-body *:flex *:min-h-9 *:items-center [&>dt]:text-fg-muted">
       {merged && sha ? (
         <>
           <dt>Merge commit</dt>
@@ -99,7 +95,7 @@ function Receipt({ pr, merged }: { pr: PR; merged: boolean }) {
               onClick={() => void copy()}
               title={copied ? "Copied" : "Copy merge commit"}
               aria-label={copied ? "Copied" : "Copy merge commit"}
-              className="-my-1 flex size-5 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-surface hover:text-fg"
+              className="-my-1 flex size-5 items-center justify-center text-fg-faint transition-colors hover:bg-surface hover:text-fg"
             >
               {copied ? (
                 <Check className="size-3.5 text-accent" aria-hidden />

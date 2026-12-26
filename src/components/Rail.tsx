@@ -58,7 +58,7 @@ export function Rail({
               title={tab.label}
               onClick={() => onSelectTab(tab.id)}
               className={cx(
-                "relative flex size-8 items-center justify-center rounded-[7px] transition-colors",
+                "relative flex size-8 items-center justify-center transition-colors",
                 active
                   ? "bg-accent/10 text-accent"
                   : "text-fg-faint hover:text-fg",
@@ -76,7 +76,7 @@ export function Rail({
           onClick={onOpenSettings}
           title="Settings"
           aria-label="Settings"
-          className="flex size-8 items-center justify-center rounded-sm text-fg-faint transition-colors hover:bg-line hover:text-fg"
+          className="flex size-8 items-center justify-center text-fg-faint transition-colors hover:bg-line hover:text-fg"
         >
           <Settings className="size-4" aria-hidden />
         </button>

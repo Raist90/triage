@@ -121,7 +121,7 @@ export function PRListToolbar({
             }}
             placeholder="Search pull requests"
             aria-label="Search pull requests"
-            className="h-7 w-full rounded-sm border border-line bg-surface px-7 text-meta text-fg placeholder:text-fg-faint focus:border-line-strong focus:outline-none"
+            className="h-7 w-full border border-line bg-surface px-7 text-meta text-fg placeholder:text-fg-faint focus:border-line-strong focus:outline-none"
           />
           {filters.query ? (
             <button
@@ -131,7 +131,7 @@ export function PRListToolbar({
                 searchRef.current?.focus();
               }}
               aria-label="Clear search"
-              className="absolute top-1/2 right-1 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm text-fg-faint transition-colors hover:text-fg"
+              className="absolute top-1/2 right-1 flex size-5 -translate-y-1/2 items-center justify-center text-fg-faint transition-colors hover:text-fg"
             >
               <X className="size-3.5" aria-hidden />
             </button>
@@ -142,7 +142,7 @@ export function PRListToolbar({
           {mode !== "repos" && (
             <IconButton
               label="Back to repositories"
-              className="-ml-1.5 w-6.5 shrink-0 rounded-md! text-fg-muted! hover:bg-raised! hover:text-fg!"
+              className="-ml-1.5 w-6.5 shrink-0 text-fg-muted! hover:bg-raised! hover:text-fg!"
               onClick={onBack}
             >
               <ArrowLeft className="size-4" aria-hidden />

@@ -55,7 +55,7 @@ export function InlineCommentRow({
           {comment.author}
         </span>
         {comment.pending ? (
-          <span className="inline-flex h-4.5 shrink-0 items-center rounded-sm border border-accent px-1 font-mono text-micro text-accent">
+          <span className="inline-flex h-4.5 shrink-0 items-center border border-accent px-1 font-mono text-micro text-accent">
             Pending
           </span>
         ) : null}
@@ -66,7 +66,7 @@ export function InlineCommentRow({
                 ? "The line this comment was written on has changed since."
                 : `Written on ${comment.commitID.slice(0, 7)}; head is ${headSHA.slice(0, 7)}`
             }
-            className="inline-flex h-4.5 shrink-0 items-center rounded-sm border border-line px-1 font-mono text-micro text-fg-faint"
+            className="inline-flex h-4.5 shrink-0 items-center border border-line px-1 font-mono text-micro text-fg-faint"
           >
             Outdated
           </span>

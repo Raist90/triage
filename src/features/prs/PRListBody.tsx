@@ -229,7 +229,7 @@ export function PRListBody({
                             return next;
                           })
                         }
-                        className="group flex w-full items-center gap-2 rounded-[7px] px-2.5 py-2.25 text-left text-ui font-semibold text-fg-body hover:bg-raised"
+                        className="group flex w-full items-center gap-2 px-2.5 py-2.25 text-left text-ui font-semibold text-fg-body hover:bg-raised"
                       >
                         <ChevronRight
                           className="size-3 shrink-0 text-fg-muted group-aria-expanded:rotate-90"
@@ -294,8 +294,8 @@ function PRListSkeleton() {
     <div aria-hidden="true">
       {Array.from({ length: 8 }, (_, index) => (
         <div key={index} className="flex h-10 items-center gap-2 px-4">
-          <div className="h-2.5 w-4 rounded-sm bg-line" />
-          <div className="h-3 w-2/3 rounded-sm bg-line" />
+          <div className="h-2.5 w-4 bg-line" />
+          <div className="h-3 w-2/3 bg-line" />
         </div>
       ))}
     </div>

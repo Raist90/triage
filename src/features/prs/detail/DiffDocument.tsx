@@ -76,13 +76,13 @@ export function DiffDocument({
       <>
         {pendingStrip}
         {notice}
-        <div aria-hidden="true" className="m-3 rounded-md border border-line">
+        <div aria-hidden="true" className="m-3 border border-line">
           {Array.from({ length: 4 }, (_, index) => (
             <div
               key={index}
               className="border-b border-line p-3 last:border-b-0"
             >
-              <div className="h-3 w-1/2 rounded-sm bg-surface" />
+              <div className="h-3 w-1/2 bg-surface" />
             </div>
           ))}
         </div>
@@ -97,7 +97,7 @@ export function DiffDocument({
         {notice}
         <div
           role="alert"
-          className="m-3 rounded-md border border-line p-3 text-meta text-fg-faint"
+          className="m-3 border border-line p-3 text-meta text-fg-faint"
         >
           <p className="text-fg-muted">Can’t load the diff.</p>
           <p className="mt-1">{describeError(diffQuery.error)}</p>

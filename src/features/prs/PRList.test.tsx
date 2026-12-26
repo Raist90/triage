@@ -902,9 +902,7 @@ describe("PRList linked targets", () => {
     renderMine();
     const row = await screen.findByRole("gridcell");
     expect(row.classList.contains("h-9.5")).toBe(true);
-    expect(row.querySelector(".row-fill.rounded-md")?.classList).toContain(
-      "inset-px",
-    );
+    expect(row.querySelector(".row-fill")?.classList).toContain("inset-px");
     expect(within(row).getByText("#140").nextElementSibling?.textContent).toBe(
       "Failing row",
     );
@@ -946,7 +944,7 @@ describe("PRList linked targets", () => {
     expect(fills().every((name) => !name.includes("group-hover"))).toBe(true);
   });
 
-  test("selected and focused rows use distinct rounded fills", async () => {
+  test("selected and focused rows use distinct fills", async () => {
     mockList(linkedResponse());
     renderMine();
     await screen.findByRole("grid");

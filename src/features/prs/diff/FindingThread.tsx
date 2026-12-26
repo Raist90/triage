@@ -32,7 +32,7 @@ export function FindingThread({ finding }: { finding: ReviewFinding }) {
       )}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full border border-line text-fg-faint">
+        <span className="flex size-4.5 shrink-0 items-center justify-center border border-line text-fg-faint">
           <Sparkles className="size-3" aria-hidden />
         </span>
         <span className="text-meta font-medium text-fg-body">
