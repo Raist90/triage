@@ -3,13 +3,14 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
+import { Skeleton } from "../../components/Skeleton";
 import { Button } from "../../components/ui";
 import { describeError } from "../../lib/api";
 import { cx } from "../../lib/cx";
 import type { PR, PRListResponse } from "../../lib/types";
 import { scrollEdgeClass, useScrollEdges } from "../../lib/useScrollEdges";
 import { useUIStore, type PRFilters } from "../../stores/ui";
-import { DeckRow } from "./DeckRow";
+import { DeckRow, PR_LIST_STACK, PR_ROW_INSET } from "./DeckRow";
 import { prKey, type Deck, type DeckPR } from "./deck";
 import { optionID } from "./deckPresentation";
 import { linkedTargets } from "./linked/prLinks";
@@ -152,7 +153,7 @@ export function PRListBody({
       )}
     >
       {isLoading && !query.isError ? (
-        <PRListSkeleton />
+        <PRListSkeleton grouped={grouped} />
       ) : query.isError ? (
         <ErrorState
           title="Can’t load pull requests"
@@ -181,7 +182,7 @@ export function PRListBody({
           }
         />
       ) : (
-        <div className="flex flex-col gap-1 py-2" role="presentation">
+        <div className={PR_LIST_STACK} role="presentation">
           {grouped
             ? [...groups].map(([repo, items]) => (
                 <section
@@ -225,18 +226,42 @@ export function PRListBody({
   );
 }
 
-function PRListSkeleton() {
+function PRListSkeleton({ grouped }: { grouped: boolean }) {
   return (
-    <div aria-hidden="true">
-      {Array.from({ length: 8 }, (_, index) => (
-        <div key={index} className="flex h-13 items-center gap-2 px-4">
-          <div className="h-2.5 w-4 rounded-sm bg-line" />
-          <div className="flex flex-1 flex-col gap-1">
-            <div className="h-3 w-2/3 rounded-sm bg-line" />
-            <div className="h-2 w-1/2 rounded-sm bg-line" />
-          </div>
-        </div>
-      ))}
+    <div aria-hidden="true" className={PR_LIST_STACK}>
+      {grouped
+        ? Array.from({ length: 3 }, (_, group) => (
+            <div key={group} className="flex flex-col gap-1">
+              <div className="flex items-center gap-2 px-4.5 py-2.25">
+                <Skeleton className="size-3 shrink-0" />
+                <Skeleton className="h-3 w-28" />
+                <Skeleton className="ml-auto h-3 w-4" />
+              </div>
+              {Array.from({ length: 3 }, (_, index) => (
+                <SkeletonRow key={index} />
+              ))}
+            </div>
+          ))
+        : Array.from({ length: 8 }, (_, index) => <SkeletonRow key={index} />)}
+    </div>
+  );
+}
+
+function SkeletonRow() {
+  return (
+    <div className={PR_ROW_INSET}>
+      <span className="mt-0.5 size-3.5 shrink-0">
+        <Skeleton className="size-full" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex h-4.5 items-center">
+          <Skeleton className="h-3 w-2/3" />
+        </span>
+        <span className="mt-0.5 flex h-3.5 items-center gap-1.5">
+          <Skeleton className="h-2 w-8" />
+          <Skeleton className="h-2 w-16" />
+        </span>
+      </span>
     </div>
   );
 }

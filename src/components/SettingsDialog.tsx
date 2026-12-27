@@ -13,6 +13,7 @@ import {
 } from "../features/prs/linked/linkedPRsFlag";
 import type { Config } from "../lib/types";
 import { ConnectionStatus, type ConnectionState } from "./ConnectionStatus";
+import { Skeleton } from "./Skeleton";
 import { Button, IconButton, MicroLabel } from "./ui";
 
 export type ConfigStatus = "loading" | "error" | "ready";
@@ -136,8 +137,8 @@ export function SettingsDialog({
             <MicroLabel>Configuration</MicroLabel>
             {configStatus === "loading" ? (
               <div className="mt-2 flex flex-col gap-2" aria-hidden="true">
-                <div className="h-3 w-2/3 rounded-sm bg-surface" />
-                <div className="h-8 w-full rounded-sm bg-surface" />
+                <Skeleton className="h-3 w-2/3" />
+                <Skeleton className="h-8 w-full" />
               </div>
             ) : configStatus === "error" ? (
               <div className="mt-2">

@@ -40,9 +40,9 @@ stay side by side; reviewing is the only flow that matters.
   border and one soft shadow on dialogs and popovers. Active rail tabs,
   selected PR rows use a rounded `bg-accent/10`
   fill with normal foreground text. Repository and PR rows share a raised hover fill, foreground hover text,
-  and a focus-visible outline. Only selected PRs keep a green fill on hover. Loading skeletons are flat `surface` bars; the
-  connected dot is static. Keep only `surface-in`, `fade-*`, and
-  `dot-grid`.
+  and a focus-visible outline. Only selected PRs keep a green fill on hover. Loading skeletons are flat `line` bars with a single opacity pulse, disabled under reduced motion; the
+  connected dot is static. Keep only `surface-in`, `skeleton-pulse`, `fade-*`,
+  and `dot-grid`.
 - **Cockpit scale.** Use 11px mono metadata, 12px rows, 13px UI and review
   summary, 14px/22px reading text and a 22px/28px PR title. Use 500 for
   controls and 600 for the title, emphasis and primary action. Top bands are
