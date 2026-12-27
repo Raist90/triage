@@ -62,15 +62,19 @@ export function PRRepoList({
               type="button"
               ref={label === focusLabel ? focusRef : undefined}
               onClick={() => open(scope)}
-              className="flex h-10 w-full items-center gap-2.5 rounded-[7px] px-2.5 text-left text-ui font-medium text-fg-body hover:bg-raised hover:text-fg"
+              className="group relative isolate flex h-10 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-ui font-medium text-fg-body focus-visible:outline-none"
             >
+              <span
+                aria-hidden="true"
+                className="row-fill inset-px rounded-md group-hover:bg-line group-focus:bg-line"
+              />
               {all ? (
                 <svg
                   viewBox="0 0 16 16"
                   fill="none"
                   stroke="currentColor"
                   strokeWidth={1.5}
-                  className="size-3.5 shrink-0"
+                  className="relative z-1 size-3.5 shrink-0"
                   aria-hidden
                 >
                   <circle cx="4" cy="3" r="2" />
@@ -79,18 +83,26 @@ export function PRRepoList({
                   <path d="M4 5v6m8 0V6q0-3-3-3H8" />
                 </svg>
               ) : (
-                <FolderGit className="size-3.5 shrink-0" aria-hidden />
+                <FolderGit
+                  className="relative z-1 size-3.5 shrink-0"
+                  aria-hidden
+                />
               )}
-              <span className="min-w-0 flex-1 truncate">{label}</span>
+              <span className="relative z-1 min-w-0 flex-1 truncate">
+                {label}
+              </span>
               {loading ? (
-                <span className="h-2 w-4 rounded-sm bg-line" aria-hidden />
+                <span
+                  className="relative z-1 h-2 w-4 rounded-sm bg-line"
+                  aria-hidden
+                />
               ) : (
-                <span className="font-mono text-micro text-fg-muted tabular-nums">
+                <span className="relative z-1 font-mono text-micro text-fg-muted tabular-nums">
                   {count}
                 </span>
               )}
               <ChevronRight
-                className="size-3 shrink-0 text-fg-faint"
+                className="relative z-1 size-3 shrink-0 text-fg-faint"
                 aria-hidden
               />
             </button>
