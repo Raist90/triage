@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button, IconButton } from "../../../components/ui";
-import { cx } from "../../../lib/cx";
 
 /**
  * The detail bar: back, repository, number, branch and the pane controls.
@@ -89,15 +88,18 @@ export function PRDetailBar({
       )}
       <div className="ml-auto flex shrink-0 items-center gap-1">
         {showBarToggle ? (
-          <Button
-            variant="ghost"
-            aria-pressed={barOpen}
-            onClick={onToggleBar}
-            className={cx(barOpen && "bg-line text-fg!")}
-          >
-            <PanelRight className="size-4" aria-hidden />
-            Review
-          </Button>
+          <>
+            <Button
+              variant="ghost"
+              aria-pressed={barOpen}
+              onClick={onToggleBar}
+              className="h-6! gap-1.5! px-1.5! font-medium"
+            >
+              <PanelRight className="size-3.5" aria-hidden />
+              Review
+            </Button>
+            <span aria-hidden className="mx-1 h-4 w-px bg-line-strong" />
+          </>
         ) : null}
         <IconButton
           label={
@@ -105,13 +107,14 @@ export function PRDetailBar({
               ? "Exit fullscreen"
               : "Enter fullscreen, hide side panels"
           }
+          className="size-6!"
           active={fullscreen}
           onClick={onToggleFullscreen}
         >
           {fullscreen ? (
-            <Minimize2 className="size-4" aria-hidden />
+            <Minimize2 className="size-3.5" aria-hidden />
           ) : (
-            <Maximize2 className="size-4" aria-hidden />
+            <Maximize2 className="size-3.5" aria-hidden />
           )}
         </IconButton>
         {manage}

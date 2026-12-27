@@ -88,12 +88,13 @@ export function ManageMenu({
       <IconButton
         ref={triggerRef}
         label="More actions"
+        className="size-6!"
         aria-haspopup="true"
         aria-expanded={open}
         active={open}
         onClick={() => setOpen((value) => !value)}
       >
-        <MoreHorizontal className="size-4" aria-hidden />
+        <MoreHorizontal className="size-3.5" aria-hidden />
       </IconButton>
 
       {open ? (
