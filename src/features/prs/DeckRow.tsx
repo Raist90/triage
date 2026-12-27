@@ -38,7 +38,7 @@ export function DeckRow({
           #{pr.number}
         </span>
         <span title={pr.title} className="min-w-0 flex-1 truncate">
-          {pr.title}
+          {displayTitle(pr.title)}
         </span>
         {showDraftLabel && pr.isDraft && (
           <span className="text-micro font-normal text-fg-muted">Draft</span>
@@ -52,4 +52,29 @@ export function DeckRow({
       </div>
     </div>
   );
+}
+
+const COMMIT_TYPE: Record<string, true> = {
+  build: true,
+  chore: true,
+  ci: true,
+  docs: true,
+  feat: true,
+  fix: true,
+  perf: true,
+  refactor: true,
+  revert: true,
+  style: true,
+  test: true,
+  tests: true,
+};
+
+/** Drop a conventional-commit prefix and capitalize the subject. */
+function displayTitle(title: string): string {
+  const match = /^([A-Za-z][A-Za-z0-9-]*)(?:\([^)]*\))?!?:\s+(.+)$/.exec(title);
+  const subject =
+    match && COMMIT_TYPE[match[1].toLowerCase()] === true
+      ? match[2].trim()
+      : title;
+  return subject.charAt(0).toUpperCase() + subject.slice(1);
 }
