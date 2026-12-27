@@ -523,6 +523,27 @@ describe("All open deck", () => {
     expect(screen.queryByText("j k move · enter open · f filter")).toBeNull();
   });
 
+  test("grouped loading skeleton stays hidden and exposes no rows", async () => {
+    getPRs.mockImplementation(() => new Promise<PRListResponse>(() => {}));
+    const { container } = renderWithQuery(
+      <PRList tabID="all" tabLabel="All open" />,
+    );
+    const surface = await screen.findByRole("group", {
+      name: "All open PRs pull requests",
+    });
+    expect(surface).toBeDefined();
+    expect(screen.queryAllByRole("gridcell")).toHaveLength(0);
+    expect(screen.queryAllByRole("row")).toHaveLength(0);
+    expect(screen.queryAllByRole("columnheader")).toHaveLength(0);
+    const skeletons = [...container.querySelectorAll(".skeleton")];
+    expect(skeletons.length).toBeGreaterThan(0);
+    expect(
+      skeletons.every(
+        (skeleton) => skeleton.getAttribute("aria-hidden") === "true",
+      ),
+    ).toBe(true);
+  });
+
   test("keys stay inert while a placeholder load is on screen", async () => {
     const client = createTestQueryClient();
     client.setQueryData(["prs", null, "all"], listResponse());

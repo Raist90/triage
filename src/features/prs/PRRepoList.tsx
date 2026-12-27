@@ -1,6 +1,7 @@
 import { BookMarked, ChevronRight, Layers } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { listNavigationIndex } from "./listNavigation";
+import { Skeleton } from "../../components/Skeleton";
 import { MicroLabel } from "../../components/ui";
 import { cx } from "../../lib/cx";
 import type { PR, Repo } from "../../lib/types";
@@ -110,7 +111,7 @@ export function PRRepoList({
                 />
                 <span className="min-w-0 flex-1 truncate">{label}</span>
                 {loading ? (
-                  <span className="h-2 w-4 rounded-sm bg-line" aria-hidden />
+                  <Skeleton className="h-2 w-4" />
                 ) : (
                   <span
                     className={cx(
