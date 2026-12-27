@@ -460,7 +460,20 @@ describe("All open deck", () => {
     expect(document.activeElement).toBe(screen.getByRole("grid"));
   });
 
-  test("filters remain available when the search empties the list", async () => {
+  test("empty search stays open when focus moves to Close", async () => {
+    getPRs.mockImplementation(async () => listResponse());
+    await renderList();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Search pull requests" }),
+    );
+    const close = screen.getByRole("button", { name: "Close search" });
+    close.focus();
+    expect(document.activeElement).toBe(close);
+    fireEvent.click(close);
+    expect(document.activeElement).toBe(screen.getByRole("grid"));
+  });
+
+  test("closing search clears a query with no results and restores filters", async () => {
     getPRs.mockImplementation(async () => listResponse());
     await renderList();
 
@@ -474,6 +487,14 @@ describe("All open deck", () => {
     await screen.findByRole("group", {
       name: "All open PRs pull requests",
     });
+    expect(
+      screen.queryByRole("button", { name: "Filter pull requests" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close search" }));
+    expect(
+      screen.queryByRole("textbox", { name: "Search pull requests" }),
+    ).toBeNull();
+    expect(await screen.findByRole("grid")).toBeDefined();
     fireEvent.click(
       screen.getByRole("button", { name: "Filter pull requests" }),
     );

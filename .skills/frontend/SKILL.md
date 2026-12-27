@@ -83,8 +83,8 @@ stay side by side; reviewing is the only flow that matters.
   update and optional linked target. Hovering the timestamp reveals the
   opening date. Align non-default targets on the right, using the visible
   linked PR number or the branch name. Keep the deck’s priority order. The toolbar shows the
-  active scope, count, Back and three icon controls, and keeps the filter button beside search
-  while it is open.
+  active scope, count, Back and three icon controls, and switches to a search field
+  with a single Close button. Closing search clears the query.
 - **States:** one `StateView` renders every empty, error and placeholder pane:
   icon, 16px title, 13px description, optional mono footnote, action and key
   hints. Panes never hand-roll their own empty markup.

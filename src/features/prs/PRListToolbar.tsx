@@ -94,19 +94,22 @@ export function PRListToolbar({
       className="relative flex h-11.5 shrink-0 items-center justify-between gap-2 pr-1 pl-3"
     >
       {searchOpen ? (
-        <label className="relative block min-w-0 flex-1">
-          <Search
-            className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-fg-faint"
-            aria-hidden
-          />
+        <div
+          className="flex min-w-0 flex-1 items-center gap-2"
+          onBlur={(event) => {
+            if (
+              !event.currentTarget.contains(event.relatedTarget) &&
+              !filters.query.trim()
+            )
+              onCloseSearch();
+          }}
+        >
+          <Search className="size-3.5 shrink-0 text-fg-faint" aria-hidden />
           <input
             ref={searchRef}
             type="text"
             value={filters.query}
             onChange={(event) => onSetQuery(event.target.value)}
-            onBlur={() => {
-              if (filters.query.trim() === "") onCloseSearch();
-            }}
             onKeyDown={(event) => {
               if (event.key !== "Escape") return;
               event.preventDefault();
@@ -120,22 +123,20 @@ export function PRListToolbar({
             }}
             placeholder="Search pull requests"
             aria-label="Search pull requests"
-            className="h-7 w-full rounded-sm border border-line bg-surface px-7 text-meta text-fg placeholder:text-fg-faint focus:border-line-strong focus:outline-none"
+            className="h-7 min-w-0 flex-1 rounded-sm border border-line bg-surface px-2 text-meta text-fg placeholder:text-fg-faint focus:border-line-strong focus:outline-none"
           />
-          {filters.query ? (
-            <button
-              type="button"
-              onClick={() => {
-                onSetQuery("");
-                searchRef.current?.focus();
-              }}
-              aria-label="Clear search"
-              className="absolute top-1/2 right-1 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm text-fg-faint transition-colors hover:text-fg"
-            >
-              <X className="size-3.5" aria-hidden />
-            </button>
-          ) : null}
-        </label>
+          <IconButton
+            label="Close search"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              onSetQuery("");
+              onCloseSearch();
+              onFocusList();
+            }}
+          >
+            <X className="size-4" aria-hidden />
+          </IconButton>
+        </div>
       ) : (
         <div className="flex min-w-0 flex-1 items-center gap-1.25">
           {mode !== "repos" && (
@@ -157,13 +158,11 @@ export function PRListToolbar({
           )}
         </div>
       )}
-      {mode !== "repos" && (
+      {mode !== "repos" && !searchOpen && (
         <div className="flex shrink-0 items-center">
-          {!searchOpen && (
-            <IconButton label="Search pull requests" onClick={onOpenSearch}>
-              <Search className="size-4" aria-hidden />
-            </IconButton>
-          )}
+          <IconButton label="Search pull requests" onClick={onOpenSearch}>
+            <Search className="size-4" aria-hidden />
+          </IconButton>
           <div ref={filterRef} className="relative h-7">
             <IconButton
               label="Filter pull requests"
@@ -190,18 +189,16 @@ export function PRListToolbar({
             ) : null}
           </div>
 
-          {!searchOpen && (
-            <IconButton
-              label="Refresh from GitHub"
-              onClick={onRefresh}
-              disabled={refreshing}
-            >
-              <RefreshCw
-                className={`size-4 ${refreshing ? "animate-spin" : ""}`}
-                aria-hidden
-              />
-            </IconButton>
-          )}
+          <IconButton
+            label="Refresh from GitHub"
+            onClick={onRefresh}
+            disabled={refreshing}
+          >
+            <RefreshCw
+              className={`size-4 ${refreshing ? "animate-spin" : ""}`}
+              aria-hidden
+            />
+          </IconButton>
         </div>
       )}
     </div>
