@@ -69,7 +69,7 @@ func (s *Server) mcpListPRs(ctx context.Context, raw json.RawMessage) (any, erro
 		}
 		prs = append(prs, mcpPR{
 			PR:                 pr,
-			TriageReviewStatus: s.reviewStatus(owner, repo, pr.Number, pr.HeadSHA),
+			TriageReviewStatus: string(s.reviewStatus(owner, repo, pr.Number, pr.HeadSHA)),
 		})
 	}
 	return mcpPRListResult{Viewer: result.Viewer, PRs: prs}, nil
@@ -83,11 +83,11 @@ func splitRepoName(repo string) (string, string) {
 	return parts[0], parts[1]
 }
 
-func (s *Server) reviewStatus(owner, repo string, number int, headSHA string) string {
+func (s *Server) reviewStatus(owner, repo string, number int, headSHA string) artifactState {
 	if owner == "" || repo == "" {
-		return "none"
+		return artifactNone
 	}
-	_, state := s.resolveArtifact(owner, repo, number, headSHA, "review")
+	_, state := s.resolveArtifact(owner, repo, number, headSHA, actions.ActionReview)
 	return state
 }
 
@@ -143,21 +143,21 @@ func (s *Server) mcpGetPR(ctx context.Context, raw json.RawMessage) (any, error)
 		PR:      pr,
 		Context: resolved,
 	}
-	if artifact, state := s.resolveArtifact(tracked.Owner, tracked.Name, args.Number, pr.HeadSHA, "review"); state != "none" {
+	if artifact, state := s.resolveArtifact(tracked.Owner, tracked.Name, args.Number, pr.HeadSHA, actions.ActionReview); state != artifactNone {
 		result.Review = reviewSummary(state, artifact)
 	}
-	if _, state := s.resolveArtifact(tracked.Owner, tracked.Name, args.Number, pr.HeadSHA, "explain"); state != "none" {
+	if _, state := s.resolveArtifact(tracked.Owner, tracked.Name, args.Number, pr.HeadSHA, actions.ActionExplain); state != artifactNone {
 		result.HasExplain = true
 	}
 	return result, nil
 }
 
-func reviewSummary(status string, artifact *actions.Artifact) *mcpReviewSummary {
+func reviewSummary(status artifactState, artifact *actions.Artifact) *mcpReviewSummary {
 	if artifact == nil || artifact.Review == nil {
 		return nil
 	}
 	return &mcpReviewSummary{
-		Status:       status,
+		Status:       string(status),
 		SHA:          artifact.SHA,
 		CreatedAt:    artifact.CreatedAt,
 		Signature:    artifact.Signature,

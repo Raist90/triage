@@ -269,20 +269,32 @@ func TestArtifactStateClassifierTreatsNilReviewAsNone(t *testing.T) {
 	cfg.Repos = []config.Repo{{Owner: "Acme", Name: "Web"}}
 	artifacts := actions.NewStore(t.TempDir())
 	server := NewServer(cfg, nil, nil, artifacts, nil, checkpoint.New(t.TempDir()), nil, nil, "token", nil)
-	if err := artifacts.Put("Acme", "Web", 1, actions.Artifact{ActionID: "review", SHA: testHeadSHA}); err != nil {
-		t.Fatal(err)
-	}
-	result := github.ListResult{
-		Viewer: github.Viewer{Login: "viewer"},
-		PRs:    []github.PR{{Repo: "acme/web", Number: 1, Author: "Viewer", HeadSHA: testHeadSHA}},
-	}
-	if got := server.triageArtifacts(result)["acme/web#1"].Review; got != "none" {
-		t.Fatalf("triageArtifacts review = %q, want none", got)
-	}
-	if got := server.reviewStatus("Acme", "Web", 1, testHeadSHA); got != "none" {
-		t.Fatalf("reviewStatus = %q, want none", got)
-	}
-	if got := server.ownerSummaries(result)["acme/web#1"].CurrentReview; got != nil {
-		t.Fatalf("ownerSummaries current review = %+v, want nil", got)
+	for _, test := range []struct {
+		name   string
+		number int
+		sha    string
+	}{
+		{"current head", 1, testHeadSHA},
+		{"stale head", 2, testBaseSHA},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if err := artifacts.Put("Acme", "Web", test.number, actions.Artifact{ActionID: actions.ActionReview, SHA: test.sha}); err != nil {
+				t.Fatal(err)
+			}
+			result := github.ListResult{
+				Viewer: github.Viewer{Login: "viewer"},
+				PRs:    []github.PR{{Repo: "acme/web", Number: test.number, Author: "Viewer", HeadSHA: testHeadSHA}},
+			}
+			key := fmt.Sprintf("acme/web#%d", test.number)
+			if got := server.triageArtifacts(result)[key].Review; got != "none" {
+				t.Fatalf("triageArtifacts review = %q, want none", got)
+			}
+			if got := server.reviewStatus("Acme", "Web", test.number, testHeadSHA); got != "none" {
+				t.Fatalf("reviewStatus = %q, want none", got)
+			}
+			if got := server.ownerSummaries(result)[key].CurrentReview; got != nil {
+				t.Fatalf("ownerSummaries current review = %+v, want nil", got)
+			}
+		})
 	}
 }

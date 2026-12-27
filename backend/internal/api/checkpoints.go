@@ -55,6 +55,15 @@ type currentReviewSummary struct {
 	Blocking    int  `json:"blocking"`
 }
 
+// artifactState reports where a Triage artifact stands against the PR head.
+type artifactState string
+
+const (
+	artifactCurrent artifactState = "current"
+	artifactStale   artifactState = "stale"
+	artifactNone    artifactState = "none"
+)
+
 // triageArtifactState reports where a Triage artifact stands against the PR
 // head: "current" matches it, "stale" only exists for an older commit, and
 // "none" means no artifact is stored.
@@ -100,7 +109,7 @@ func (s *Server) ownerSummaries(result github.ListResult) map[string]ownerSummar
 			continue
 		}
 		summary := ownerSummary{Progress: s.checkpointStatus(keyFor(repo, pr.Number, result.Viewer.Login), pr)}
-		if artifact, state := s.resolveArtifact(repo.Owner, repo.Name, pr.Number, pr.HeadSHA, "review"); state == "current" {
+		if artifact, state := s.resolveArtifact(repo.Owner, repo.Name, pr.Number, pr.HeadSHA, actions.ActionReview); state == artifactCurrent {
 			summary.CurrentReview = &currentReviewSummary{SafeToMerge: artifact.Review.Verdict.SafeToMerge}
 			for _, finding := range artifact.Review.Findings {
 				if finding.Severity == review.SeverityBlocking {
@@ -121,11 +130,11 @@ func (s *Server) triageArtifacts(result github.ListResult) map[string]triageArti
 		if !ok {
 			continue
 		}
-		_, reviewState := s.resolveArtifact(repo.Owner, repo.Name, pr.Number, pr.HeadSHA, "review")
-		_, explainState := s.resolveArtifact(repo.Owner, repo.Name, pr.Number, pr.HeadSHA, "explain")
+		_, reviewState := s.resolveArtifact(repo.Owner, repo.Name, pr.Number, pr.HeadSHA, actions.ActionReview)
+		_, explainState := s.resolveArtifact(repo.Owner, repo.Name, pr.Number, pr.HeadSHA, actions.ActionExplain)
 		states[strings.ToLower(pr.Repo)+"#"+strconv.Itoa(pr.Number)] = triageArtifactState{
-			Review:  reviewState,
-			Explain: explainState,
+			Review:  string(reviewState),
+			Explain: string(explainState),
 		}
 	}
 	return states
@@ -135,18 +144,18 @@ func (s *Server) triageArtifacts(result github.ListResult) map[string]triageArti
 // "current" matches it, "stale" only exists for an older commit, and "none"
 // means no usable artifact is stored. A review artifact without a Review body
 // counts as absent.
-func (s *Server) resolveArtifact(owner, repo string, number int, headSHA, actionID string) (*actions.Artifact, string) {
+func (s *Server) resolveArtifact(owner, repo string, number int, headSHA, actionID string) (*actions.Artifact, artifactState) {
 	if s.artifacts == nil || !checkpoint.ValidSHA(headSHA) {
-		return nil, "none"
+		return nil, artifactNone
 	}
 	artifact, stale, found := s.artifacts.Resolve(owner, repo, number, headSHA, actionID)
-	if !found || (actionID == "review" && artifact.Review == nil) {
-		return nil, "none"
+	if !found || (actionID == actions.ActionReview && artifact.Review == nil) {
+		return nil, artifactNone
 	}
 	if stale {
-		return artifact, "stale"
+		return artifact, artifactStale
 	}
-	return artifact, "current"
+	return artifact, artifactCurrent
 }
 
 func (s *Server) saveCheckpoint(ctx context.Context, in *checkpointInput) (*checkpointOutput, error) {
