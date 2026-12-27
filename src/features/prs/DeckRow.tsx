@@ -10,12 +10,16 @@ export function DeckRow({
   cursor,
   selected,
   targets,
+  indicator,
+  highlighted,
   onClick,
 }: {
   pr: DeckPR;
   optionId: string;
   cursor: boolean;
   selected: boolean;
+  indicator?: React.ReactNode;
+  highlighted?: boolean;
   targets?: DeckPR[];
   onClick: () => void;
 }) {
@@ -31,7 +35,11 @@ export function DeckRow({
         onClick={onClick}
         className={cx(
           "mx-2 flex cursor-pointer items-start gap-2 rounded-sm px-2.5 py-2 text-left text-ui font-medium text-fg-body hover:text-fg",
-          selected ? "bg-accent/10" : "hover:bg-raised",
+          selected
+            ? "bg-accent/10"
+            : highlighted
+              ? "bg-raised"
+              : "hover:bg-raised",
           cursor &&
             "group-focus-visible/grid:outline group-focus-visible/grid:-outline-offset-1 group-focus-visible/grid:outline-accent/45",
         )}
@@ -67,7 +75,8 @@ export function DeckRow({
                 </time>
               </>
             )}
-            {targets && <TargetLabel pr={pr} targets={targets} />}
+            {indicator ??
+              (targets && <TargetLabel pr={pr} targets={targets} />)}
           </span>
         </span>
       </div>

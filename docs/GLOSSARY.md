@@ -24,10 +24,13 @@ skill.
 - **Context**: stored entries shown in Description in source order. Description
   falls back to the PR body when no entries exist.
 - **Diff**: the tab for changed files, inline findings and comment threads.
+- **Stack**: a linear chain of linked PRs in the loaded tab, starting at the
+  repository’s default branch. The list shows positions from base to tip
+  before local filters. The preview opens any member without changing filters.
 - **Linked PRs**: open PRs linked when one PR’s base repository and
-  branch match another PR’s head repository and branch. When a PR targets another visible row, its list row shows
+  branch match another PR’s head repository and branch. Outside a stack, a linked list row shows
   `→ #<number>` for a target in the same repository or `→ owner/repo#<number>`
-  for a target in another repository. If no visible PR matches, the row shows
+  for a target in another repository. If no loaded PR matches, the row shows
   the target branch. The list hides targets on the repository’s default branch.
   The detail bar shows both branch names and lets you copy either one.
   For a non-default target, it opens the linked PR or offers a choice when

@@ -28,3 +28,30 @@ export function linkedTargets(ordered: DeckPR[]): Map<string, DeckPR[]> {
   }
   return targets;
 }
+
+// Only a unique path from a known default branch has an unambiguous order.
+export function linearStacks(prs: DeckPR[], targets: Map<string, DeckPR[]>) {
+  const children = new Map<string, DeckPR[]>();
+  for (const pr of prs) {
+    if (pr.baseBranch === pr.defaultBranch) continue;
+    for (const parent of targets.get(prKey(pr)) ?? []) {
+      const key = prKey(parent);
+      const list = children.get(key) ?? [];
+      list.push(pr);
+      children.set(key, list);
+    }
+  }
+  const stacks = new Map<string, DeckPR[]>();
+  for (const root of prs) {
+    if (!root.defaultBranch || root.baseBranch !== root.defaultBranch) continue;
+    const chain = [root];
+    let next = children.get(prKey(root));
+    while (next?.length === 1 && targets.get(prKey(next[0]))?.length === 1) {
+      chain.push(next[0]);
+      next = children.get(prKey(next[0]));
+    }
+    if (!next && chain.length > 1)
+      for (const member of chain) stacks.set(prKey(member), chain);
+  }
+  return stacks;
+}

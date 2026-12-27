@@ -12,7 +12,8 @@ import { useUIStore, type PRFilters } from "../../stores/ui";
 import { DeckRow } from "./DeckRow";
 import { prKey, type Deck, type DeckPR } from "./deck";
 import { optionID } from "./deckPresentation";
-import { linkedTargets } from "./linked/prLinks";
+import { StackIndicator } from "./StackIndicator";
+import { linearStacks, linkedTargets } from "./linked/prLinks";
 import { usePRListCursor } from "./usePRListCursor";
 
 /**
@@ -62,10 +63,15 @@ export function PRListBody({
     () => deck.buckets.flatMap((bucket) => bucket.items.map(({ pr }) => pr)),
     [deck],
   );
-  const targets = useMemo(
-    () => (showLinkedTargets ? linkedTargets(ordered) : undefined),
-    [ordered, showLinkedTargets],
-  );
+  const [preview, setPreview] = useState<string | null>(null);
+  const links = useMemo(() => {
+    if (!showLinkedTargets || !query.data) return;
+    const targets = linkedTargets(query.data.prs);
+    const stacks = query.data.incompleteRepos?.length
+      ? undefined
+      : linearStacks(query.data.prs, targets);
+    return { targets, stacks };
+  }, [showLinkedTargets, query.data]);
   const groups = new Map<string, DeckPR[]>();
   if (grouped) {
     for (const pr of ordered) {
@@ -116,8 +122,11 @@ export function PRListBody({
     listRef.current?.focus();
   }, [listRef]);
 
+  const activeStack =
+    preview && byKey.has(preview) ? links?.stacks?.get(preview) : undefined;
   function renderRow(pr: DeckPR) {
     const key = prKey(pr);
+    const stack = links?.stacks?.get(key);
     return (
       <DeckRow
         key={key}
@@ -125,7 +134,23 @@ export function PRListBody({
         optionId={optionID(key)}
         cursor={cursorKey === key}
         selected={selectedPR === key}
-        targets={targets ? (targets.get(key) ?? []) : undefined}
+        targets={links ? (links.targets.get(key) ?? []) : undefined}
+        highlighted={!!stack && activeStack === stack}
+        indicator={
+          stack && (
+            <StackIndicator
+              stack={stack}
+              current={pr}
+              open={preview === key}
+              onOpen={() => setPreview(key)}
+              onClose={() => setPreview((old) => (old === key ? null : old))}
+              onPick={(member) => {
+                moveTo(prKey(member));
+                onPick(member);
+              }}
+            />
+          )
+        }
         onClick={() => {
           moveTo(key);
           onPick(pr);
@@ -143,7 +168,38 @@ export function PRListBody({
         isGrid && cursorKey ? optionID(cursorKey) : undefined
       }
       tabIndex={0}
-      onKeyDown={handleKeyDown}
+      onScroll={(event) => {
+        if (!preview) return;
+        if (
+          event.currentTarget.querySelector("[data-stack-trigger]:focus") ||
+          document.activeElement?.closest("[data-stack-preview]")
+        )
+          event.currentTarget.focus({ preventScroll: true });
+        setPreview(null);
+      }}
+      onKeyDown={(event) => {
+        if (
+          event.target === event.currentTarget &&
+          event.key === "ArrowRight" &&
+          cursorKey &&
+          links?.stacks?.has(cursorKey)
+        ) {
+          event.preventDefault();
+          document
+            .getElementById(optionID(cursorKey))
+            ?.querySelector<HTMLElement>("[data-stack-trigger]")
+            ?.focus();
+          return;
+        }
+        if (event.target === event.currentTarget && preview) {
+          setPreview(null);
+          if (event.key === "Escape") {
+            event.preventDefault();
+            return;
+          }
+        }
+        handleKeyDown(event);
+      }}
       className={cx(
         "group/grid min-h-0 flex-1 overflow-y-auto",
         cursorKey && "outline-none",

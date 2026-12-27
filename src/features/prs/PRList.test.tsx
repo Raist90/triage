@@ -783,6 +783,7 @@ describe("All open deck", () => {
 
 describe("PRList linked targets", () => {
   const mergeable = {
+    defaultBranch: "main",
     author: "viewer",
     reviewState: "none" as const,
     checkStatus: "success" as const,
@@ -794,7 +795,6 @@ describe("PRList linked targets", () => {
     number: 130,
     title: "Tip change",
     branch: "feature-tip",
-    defaultBranch: "main",
     baseBranch: "feature-middle",
     updatedAt: "2026-06-15T12:00:00Z",
     ...mergeable,
@@ -914,16 +914,18 @@ describe("PRList linked targets", () => {
       .getByTitle(middle.title)
       .closest<HTMLElement>('[role="gridcell"]')!;
     expect(b.getAttribute("aria-selected")).toBe("false");
-    expect(within(b).getByLabelText("Based on acme/api#127")).toBeDefined();
+    expect(within(b).getByLabelText("Stack in this tab, 2 of 3")).toBeDefined();
     expect(within(grid).queryByText("Ready")).toBeNull();
     expect(screen.queryByRole("button", { name: /Ready/ })).toBeNull();
   });
 
-  test("filtering out a target falls back to the full branch name", async () => {
+  test("filtered stack members remain available in the preview", async () => {
     mockList(linkedResponse());
     renderMine();
     const grid = await screen.findByRole("grid");
-    expect(within(grid).getByLabelText("Based on acme/api#129")).toBeDefined();
+    expect(
+      within(grid).getByLabelText("Stack in this tab, 3 of 3"),
+    ).toBeDefined();
 
     fireEvent.click(
       screen.getByRole("button", { name: "Search pull requests" }),
@@ -935,9 +937,52 @@ describe("PRList linked targets", () => {
     await waitFor(() =>
       expect(within(grid).getAllByRole("gridcell")).toHaveLength(1),
     );
-    expect(within(grid).getByTitle("Targets feature-middle").textContent).toBe(
-      "→ feature-middle",
+    fireEvent.mouseEnter(
+      within(grid).getByLabelText("Stack in this tab, 3 of 3"),
     );
+    const preview = screen.getByRole("group", { name: "Stack in this tab" });
+    const buttons = within(preview).getAllByRole("button");
+    expect(buttons.map((b) => b.title)).toEqual([
+      base.title,
+      middle.title,
+      tip.title,
+    ]);
+    fireEvent.click(buttons[0]);
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#127");
+    expect(preview.isConnected).toBe(false);
+  });
+
+  test("long stacks show compact positions and highlight only related rows", async () => {
+    const chain = Array.from({ length: 6 }, (_, i) => ({
+      ...base,
+      number: i + 1,
+      branch: "step-" + i,
+      baseBranch: i === 0 ? "main" : "step-" + (i - 1),
+    }));
+    mockList(linkedResponse([...chain, base]));
+    renderMine();
+    const grid = await screen.findByRole("grid");
+    const trigger = within(grid).getByLabelText("Stack in this tab, 4 of 6");
+    expect(trigger.textContent).toBe("4/6");
+    fireEvent.mouseEnter(trigger);
+    expect(grid.querySelectorAll('[role="gridcell"].bg-raised')).toHaveLength(
+      6,
+    );
+    fireEvent.mouseLeave(trigger);
+    expect(grid.querySelectorAll('[role="gridcell"].bg-raised')).toHaveLength(
+      0,
+    );
+  });
+
+  test("capped results retain direct targets without positions", async () => {
+    mockList({
+      ...linkedResponse(),
+      incompleteRepos: [{ repo: base.repo, status: "capped" }],
+    });
+    renderMine();
+    const grid = await screen.findByRole("grid");
+    expect(within(grid).queryByLabelText(/Stack in this tab/)).toBeNull();
+    expect(within(grid).getByLabelText("Based on acme/api#129")).toBeDefined();
   });
 
   test("uses the repository default even when it is not main", async () => {
@@ -954,7 +999,7 @@ describe("PRList linked targets", () => {
     expect(within(grid).getByTitle("Targets main").textContent).toBe("→ main");
   });
 
-  test("left and right leave the cursor and selection alone", async () => {
+  test("right opens the stack and Escape restores the grid cursor", async () => {
     mockList(linkedResponse());
     renderMine();
     const grid = await screen.findByRole("grid");
@@ -965,6 +1010,20 @@ describe("PRList linked targets", () => {
 
     for (const key of ["ArrowRight", "ArrowLeft"]) {
       fireEvent.keyDown(grid, { key });
+      if (key === "ArrowRight") {
+        expect(
+          screen.getByRole("group", { name: "Stack in this tab" }),
+        ).toBeDefined();
+        fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+        expect(document.activeElement?.getAttribute("aria-current")).toBe(
+          "true",
+        );
+        fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+        expect(document.activeElement).toBe(grid);
+        expect(
+          screen.queryByRole("group", { name: "Stack in this tab" }),
+        ).toBeNull();
+      }
       expect(grid.getAttribute("aria-activedescendant")).toBe(next);
       expect(useUIStore.getState().selectedPR).toBeNull();
       expect(within(grid).getAllByRole("gridcell")).toHaveLength(3);
@@ -979,13 +1038,13 @@ describe("PRList linked targets", () => {
   });
 
   test.each(["all", "review"] as const)(
-    "%s shows the target branch and PR title on hover",
+    "%s keeps the target label for incomplete coverage",
     async (tabID) => {
-      mockList(linkedResponse());
+      mockList(linkedResponse([tip, middle]));
       useUIStore.getState().openPRScope({ kind: "all" });
       renderWithQuery(<PRList tabID={tabID} tabLabel={tabID} />);
       const grid = await screen.findByRole("grid");
-      expect(within(grid).getAllByRole("gridcell")).toHaveLength(3);
+      expect(within(grid).getAllByRole("gridcell")).toHaveLength(2);
       expect(within(grid).getByLabelText("Based on acme/api#129").title).toBe(
         "Targets feature-middle\nacme/api#129 · Child change",
       );
@@ -1001,7 +1060,9 @@ describe("PRList linked targets", () => {
       renderMine();
       const grid = await screen.findByRole("grid");
       expect(within(grid).getAllByRole("gridcell")).toHaveLength(3);
-      expect(within(grid).queryByLabelText(/Based on/)).toBeNull();
+      expect(
+        within(grid).queryByLabelText(/Stack in this tab|Based on/),
+      ).toBeNull();
     } finally {
       if (previous === null) localStorage.removeItem(key);
       else localStorage.setItem(key, previous);
@@ -1078,7 +1139,7 @@ describe("PRList linked targets", () => {
       rows.filter((row) => row.classList.contains("bg-accent/10")),
     ).toHaveLength(1);
     expect(
-      within(selected).getByLabelText("Based on acme/api#129").className,
+      within(selected).getByLabelText("Stack in this tab, 3 of 3").className,
     ).toContain("text-fg-muted");
     for (const row of screen.getAllByRole("gridcell")) {
       expect(row.className).not.toContain("before:bg-");
