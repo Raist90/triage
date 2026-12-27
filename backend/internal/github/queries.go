@@ -84,7 +84,12 @@ const detailQuery = `query PRDetail($owner: String!, $name: String!, $number: In
       deletions
       changedFiles
       author { login }
-      repository { nameWithOwner squashMergeAllowed }
+      repository { nameWithOwner squashMergeAllowed defaultBranchRef { name } }
+      baseRef {
+        associatedPullRequests(first: 100, states: [OPEN]) {
+          nodes { number title repository { nameWithOwner } }
+        }
+      }
       commits(last: 1) {
         totalCount
         nodes { commit { statusCheckRollup { state } } }

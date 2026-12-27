@@ -260,6 +260,12 @@ export type LinearConfig = {
   teamKeys: Array<string>;
 };
 
+export type LinkedPr = {
+  number: number;
+  repo: string;
+  title: string;
+};
+
 export type MergeRequest = {
   /**
    * Only squash is supported
@@ -302,7 +308,7 @@ export type Pr = {
   commitCount: number;
   createdAt?: string;
   /**
-   * Default branch of the base repository, when available in the PR list
+   * Default branch of the base repository, when available
    */
   defaultBranch?: string;
   deletions: number;
@@ -316,6 +322,10 @@ export type Pr = {
   headRepo?: string;
   headSHA: string;
   isDraft: boolean;
+  /**
+   * Open PRs headed by this non-default base ref, on detail only
+   */
+  linkedPRs?: Array<LinkedPr>;
   /**
    * Commit the merge created on the base branch
    */

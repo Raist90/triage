@@ -345,8 +345,7 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
       <PRDetailBar
         repo={repo}
         number={number}
-        branch={pr?.branch}
-        baseBranch={pr?.baseBranch}
+        pr={pr}
         fullscreen={fullscreen}
         barOpen={barOpen}
         onToggleBar={toggleBar}

@@ -62,6 +62,8 @@ type UIState = {
   openPRScope: (scope: PRScope) => void;
   activeTabID: PRTabID | null;
   selectedPR: string | null;
+  linkedHistory: string[];
+  openLinkedPR: (key: string) => void;
   /** Whether the detail panel is open over the list. */
   detailOpen: boolean;
   /** Whether the detail pane hides the rail and list. */
@@ -140,6 +142,7 @@ export const useUIStore = create<UIState>((set) => ({
         detailIntent: null,
         ...(clearSelection && {
           selectedPR: null,
+          linkedHistory: [],
           detailOpen: false,
           detailFullscreen: false,
         }),
@@ -147,6 +150,7 @@ export const useUIStore = create<UIState>((set) => ({
     }),
   activeTabID: null,
   selectedPR: null,
+  linkedHistory: [],
   detailOpen: false,
   detailFullscreen: false,
   barBeforeFullscreen: false,
@@ -171,6 +175,7 @@ export const useUIStore = create<UIState>((set) => ({
       prFilters: EMPTY_PR_FILTERS,
       activeTabID: tabID,
       selectedPR: null,
+      linkedHistory: [],
       detailOpen: false,
       detailFullscreen: false,
       detailIntent: null,
@@ -178,23 +183,41 @@ export const useUIStore = create<UIState>((set) => ({
   selectPR: (pr, preserveDetail) =>
     set((state) => ({
       selectedPR: pr,
+      linkedHistory: [],
       detailOpen: pr !== null && (!preserveDetail || state.detailOpen),
       detailFullscreen: pr !== null && state.detailFullscreen,
       // A plain row click opens the document. Row actions set the intent
       // right after selecting, so a stale intent must not survive.
       detailIntent: null,
     })),
+  openLinkedPR: (key) =>
+    set((state) => ({
+      linkedHistory: state.selectedPR
+        ? [state.selectedPR, ...state.linkedHistory]
+        : [],
+      selectedPR: key,
+      detailOpen: true,
+      detailIntent: null,
+    })),
   setDetailIntent: (intent) => set({ detailIntent: intent }),
   clearDetailIntent: () => set({ detailIntent: null }),
   closeDetail: () =>
-    set((state) => ({
-      detailOpen: false,
-      detailFullscreen: false,
-      detailIntent: null,
-      reviewBarOpen: state.detailFullscreen
-        ? state.barBeforeFullscreen
-        : state.reviewBarOpen,
-    })),
+    set((state) =>
+      state.linkedHistory.length
+        ? {
+            selectedPR: state.linkedHistory[0],
+            linkedHistory: state.linkedHistory.slice(1),
+            detailIntent: null,
+          }
+        : {
+            detailOpen: false,
+            detailFullscreen: false,
+            detailIntent: null,
+            reviewBarOpen: state.detailFullscreen
+              ? state.barBeforeFullscreen
+              : state.reviewBarOpen,
+          },
+    ),
   toggleDetailFullscreen: () =>
     set((state) => ({
       detailFullscreen: !state.detailFullscreen,

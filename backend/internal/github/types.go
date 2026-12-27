@@ -25,22 +25,30 @@ type Viewer struct {
 	Name  string `json:"name"`
 }
 
+// LinkedPR identifies an open pull request whose head is the target branch.
+type LinkedPR struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	Title  string `json:"title"`
+}
+
 // PR is the list/detail shape shared by every route. Enums are normalized to
 // lowercase so the webview never has to know GitHub's spelling.
 type PR struct {
-	Number        int    `json:"number"`
-	Title         string `json:"title"`
-	URL           string `json:"url"`
-	Author        string `json:"author"`
-	Repo          string `json:"repo"`
-	HeadRepo      string `json:"headRepo,omitempty" doc:"Repository that owns the head branch, when available"`
-	HeadSHA       string `json:"headSHA"`
-	Branch        string `json:"branch"`
-	BaseSHA       string `json:"baseSHA,omitempty"`
-	BaseBranch    string `json:"baseBranch"`
-	DefaultBranch string `json:"defaultBranch,omitempty" doc:"Default branch of the base repository, when available in the PR list"`
-	CheckStatus   string `json:"checkStatus" enum:"success,failure,pending,expected,error,none" doc:"Rolled-up CI state"`
-	ReviewState   string `json:"reviewState" enum:"approved,changes_requested,review_required,none" doc:"Review decision on the pull request"`
+	Number        int        `json:"number"`
+	Title         string     `json:"title"`
+	URL           string     `json:"url"`
+	Author        string     `json:"author"`
+	Repo          string     `json:"repo"`
+	HeadRepo      string     `json:"headRepo,omitempty" doc:"Repository that owns the head branch, when available"`
+	HeadSHA       string     `json:"headSHA"`
+	Branch        string     `json:"branch"`
+	BaseSHA       string     `json:"baseSHA,omitempty"`
+	BaseBranch    string     `json:"baseBranch"`
+	DefaultBranch string     `json:"defaultBranch,omitempty" doc:"Default branch of the base repository, when available"`
+	LinkedPRs     []LinkedPR `json:"linkedPRs,omitempty" doc:"Open PRs headed by this non-default base ref, on detail only"`
+	CheckStatus   string     `json:"checkStatus" enum:"success,failure,pending,expected,error,none" doc:"Rolled-up CI state"`
+	ReviewState   string     `json:"reviewState" enum:"approved,changes_requested,review_required,none" doc:"Review decision on the pull request"`
 	// ViewerReview is the viewer's latest review on the PR ("approved",
 	// "changes_requested", ...). Populated on list and detail responses when
 	// GitHub reports a viewer review.

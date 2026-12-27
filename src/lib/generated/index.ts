@@ -94,6 +94,7 @@ export type {
   InvalidateCacheResponses,
   Line,
   LinearConfig,
+  LinkedPr,
   ListCommentsData,
   ListCommentsError,
   ListCommentsErrors,

@@ -23,6 +23,7 @@ export type {
   Hunk as DiffHunk,
   InlineComment,
   Line as DiffLine,
+  LinkedPr as LinkedPR,
   OwnerSummary,
   PrListResponse as PRListResponse,
   OkResponse as HealthResponse,

@@ -114,7 +114,10 @@ stay side by side; reviewing is the only flow that matters.
   user asks, never silently. Previous reviews are expandable in the review bar
   by commit SHA. Their findings are read-only and have no navigation into the
   current diff.
-- **PR detail.** The header spans both columns. Overview opens first with
+- **PR detail.** The header spans both columns. The source chip copies the
+  branch name. Keep the target copy button separate from linked PR navigation.
+  Show a picker for multiple matches. Back retraces linked PRs before returning
+  to the list. Overview opens first with
   the title, Description and Explain. The shared toolbar holds accessible
   Overview and Diff tabs and right-aligned change totals. Overview also shows
   commits, checks and SHA. In Diff the Files button follows the change totals. Keep both panels mounted. Suspend hidden Diff listeners, measurements

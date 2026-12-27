@@ -43,6 +43,15 @@ func (c *Client) GetPR(ctx context.Context, owner, repo string, number int) (PR,
 		return PR{}, &gql.APIError{Status: 404, Message: "pull request not found"}
 	}
 	pr := data.Repository.PullRequest.toPR()
+	if pr.State == "open" && pr.BaseBranch != "" && pr.BaseBranch != pr.DefaultBranch {
+		for _, target := range data.Repository.PullRequest.BaseRef.AssociatedPullRequests.Nodes {
+			repo := target.Repository.NameWithOwner
+			if repo == "" || target.Number <= 0 || (target.Number == pr.Number && strings.EqualFold(repo, pr.Repo)) {
+				continue
+			}
+			pr.LinkedPRs = append(pr.LinkedPRs, LinkedPR{Repo: repo, Number: target.Number, Title: target.Title})
+		}
+	}
 	pr.ViewerLogin = data.Viewer.Login
 	pr.ViewerCanApprove = !strings.EqualFold(pr.Author, data.Viewer.Login)
 	return pr, nil
@@ -50,19 +59,30 @@ func (c *Client) GetPR(ctx context.Context, owner, repo string, number int) (PR,
 
 // prNode mirrors the GraphQL selection shared by list and detail queries.
 type prNode struct {
-	Typename           string `json:"__typename"`
-	Number             int    `json:"number"`
-	Title              string `json:"title"`
-	URL                string `json:"url"`
-	Body               string `json:"body"`
-	State              string `json:"state"`
-	IsDraft            bool   `json:"isDraft"`
-	Mergeable          string `json:"mergeable"`
-	MergeStateStatus   string `json:"mergeStateStatus"`
-	HeadRefName        string `json:"headRefName"`
-	HeadRefOid         string `json:"headRefOid"`
-	BaseRefOid         string `json:"baseRefOid"`
-	BaseRefName        string `json:"baseRefName"`
+	Typename         string `json:"__typename"`
+	Number           int    `json:"number"`
+	Title            string `json:"title"`
+	URL              string `json:"url"`
+	Body             string `json:"body"`
+	State            string `json:"state"`
+	IsDraft          bool   `json:"isDraft"`
+	Mergeable        string `json:"mergeable"`
+	MergeStateStatus string `json:"mergeStateStatus"`
+	HeadRefName      string `json:"headRefName"`
+	HeadRefOid       string `json:"headRefOid"`
+	BaseRefOid       string `json:"baseRefOid"`
+	BaseRefName      string `json:"baseRefName"`
+	BaseRef          struct {
+		AssociatedPullRequests struct {
+			Nodes []struct {
+				Number     int    `json:"number"`
+				Title      string `json:"title"`
+				Repository struct {
+					NameWithOwner string `json:"nameWithOwner"`
+				} `json:"repository"`
+			} `json:"nodes"`
+		} `json:"associatedPullRequests"`
+	} `json:"baseRef"`
 	ReviewDecision     string `json:"reviewDecision"`
 	ViewerLatestReview struct {
 		State string `json:"state"`

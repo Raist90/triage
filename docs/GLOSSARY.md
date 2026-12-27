@@ -28,7 +28,10 @@ skill.
   branch match another PR’s head repository and branch. When a PR targets another visible row, its list row shows
   `→ #<number>` for a target in the same repository or `→ owner/repo#<number>`
   for a target in another repository. If no visible PR matches, the row shows
-  the target branch. Targets on the repository’s default branch stay hidden.
+  the target branch. The list hides targets on the repository’s default branch.
+  The detail bar shows both branch names and lets you copy either one.
+  For a non-default target, it opens the linked PR or offers a choice when
+  several match, even outside the current list. Back retraces those jumps.
 
 ## Review
 

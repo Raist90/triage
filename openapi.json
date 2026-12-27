@@ -723,6 +723,27 @@
         ],
         "type": "object"
       },
+      "LinkedPR": {
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo",
+          "number",
+          "title"
+        ],
+        "type": "object"
+      },
       "MergeRequest": {
         "additionalProperties": false,
         "properties": {
@@ -819,7 +840,7 @@
             "type": "string"
           },
           "defaultBranch": {
-            "description": "Default branch of the base repository, when available in the PR list",
+            "description": "Default branch of the base repository, when available",
             "type": "string"
           },
           "deletions": {
@@ -839,6 +860,13 @@
           },
           "isDraft": {
             "type": "boolean"
+          },
+          "linkedPRs": {
+            "description": "Open PRs headed by this non-default base ref, on detail only",
+            "items": {
+              "$ref": "#/components/schemas/LinkedPR"
+            },
+            "type": "array"
           },
           "mergeCommitSHA": {
             "description": "Commit the merge created on the base branch",

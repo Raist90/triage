@@ -1,4 +1,12 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import {
+  afterAll,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  spyOn,
+  test,
+} from "bun:test";
 import {
   act,
   fireEvent,
@@ -408,12 +416,65 @@ describe("PRDetail document", () => {
     );
     expect(screen.queryByRole("button", { name: /Files/ })).toBeNull();
   });
+  test("copies either branch independently and returns from a linked PR", async () => {
+    const write = spyOn(navigator.clipboard, "writeText").mockResolvedValue(
+      undefined,
+    );
+    try {
+      getPR.mockImplementation(async () => ({
+        pr: {
+          ...pr,
+          baseBranch: "feat/base",
+          linkedPRs: [{ repo: pr.repo, number: 12, title: "Base" }],
+        },
+        context: [],
+      }));
+      await renderDetail();
+      fireEvent.click(
+        screen.getByLabelText("Copy source branch feat/checkout"),
+      );
+      await screen.findByLabelText("Copied");
+      expect(write).toHaveBeenCalledWith("feat/checkout");
+      fireEvent.click(screen.getByLabelText("Copy target branch feat/base"));
+      expect(write).toHaveBeenCalledWith("feat/base");
+      expect(useUIStore.getState().selectedPR).toBe("acme/web#42");
+      fireEvent.click(screen.getByLabelText("Open acme/web#12 · feat/base"));
+      expect(useUIStore.getState().selectedPR).toBe("acme/web#12");
+      fireEvent.click(screen.getByLabelText("Back to acme/web#42"));
+      expect(useUIStore.getState().selectedPR).toBe("acme/web#42");
+      expect(useUIStore.getState().detailOpen).toBe(true);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  test("offers a choice when several PRs use the target branch", async () => {
+    getPR.mockImplementation(async () => ({
+      pr: {
+        ...pr,
+        baseBranch: "stack",
+        linkedPRs: [
+          { repo: pr.repo, number: 12, title: "Base" },
+          { repo: "acme/api", number: 12, title: "Other" },
+        ],
+      },
+      context: [],
+    }));
+    await renderDetail();
+    const picker = screen.getByLabelText("Open linked PR for stack");
+    fireEvent.change(picker, { target: { value: "acme/api#12" } });
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#12");
+  });
   test("the detail bar has back, identity, branch pair, Review, fullscreen and overflow", async () => {
     useUIStore.setState({ reviewBarOpen: true });
     await renderDetail();
 
     expect(screen.getByRole("button", { name: "Back to list" })).toBeDefined();
-    expect(screen.getByText(/feat\/checkout → main/)).toBeDefined();
+    expect(
+      screen.getByLabelText("Copy source branch feat/checkout"),
+    ).toBeDefined();
+    expect(screen.getByLabelText("Copy target branch main")).toBeDefined();
+    expect(screen.getByText("main").closest("button")).toBeNull();
     expect(
       screen.getByRole("button", {
         name: "Enter fullscreen, hide side panels",
