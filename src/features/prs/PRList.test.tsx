@@ -307,6 +307,32 @@ describe("PRList", () => {
       });
     },
   );
+
+  test("repository counts use hidden skeleton placeholders while loading", async () => {
+    getPRs.mockImplementation(() => new Promise<PRListResponse>(() => {}));
+    renderWithQuery(
+      <PRList
+        tabID="all"
+        tabLabel="All open"
+        repos={[
+          { owner: "acme", name: "api" },
+          { owner: "acme", name: "web" },
+        ]}
+      />,
+    );
+    const toolbar = screen.getByRole("toolbar", { name: "Repository scope" });
+    const labels = ["All open PRs", "acme/api", "acme/web"];
+    const buttons = labels.map((label) =>
+      within(toolbar).getByRole("button", { name: label }),
+    );
+    expect(buttons.map((button) => button.textContent)).toEqual(labels);
+    for (const button of buttons) {
+      const skeletons = button.querySelectorAll("[data-skeleton]");
+      expect(skeletons).toHaveLength(1);
+      expect(skeletons[0].getAttribute("aria-hidden")).toBe("true");
+    }
+    expect(within(toolbar).queryByText(/\d/)).toBeNull();
+  });
 });
 
 describe("All open deck", () => {
@@ -521,6 +547,27 @@ describe("All open deck", () => {
     const toolbar = screen.getByText("All open PRs").parentElement!;
     expect(within(toolbar).getAllByText("3")).toHaveLength(1);
     expect(screen.queryByText("j k move · enter open · f filter")).toBeNull();
+  });
+
+  test("grouped loading skeleton stays hidden and exposes no rows", async () => {
+    getPRs.mockImplementation(() => new Promise<PRListResponse>(() => {}));
+    const { container } = renderWithQuery(
+      <PRList tabID="all" tabLabel="All open" />,
+    );
+    const surface = await screen.findByRole("group", {
+      name: "All open PRs pull requests",
+    });
+    expect(surface).toBeDefined();
+    expect(screen.queryAllByRole("gridcell")).toHaveLength(0);
+    expect(screen.queryAllByRole("row")).toHaveLength(0);
+    expect(screen.queryAllByRole("columnheader")).toHaveLength(0);
+    const skeletons = [...container.querySelectorAll("[data-skeleton]")];
+    expect(skeletons.length).toBeGreaterThan(0);
+    expect(
+      skeletons.every(
+        (skeleton) => skeleton.getAttribute("aria-hidden") === "true",
+      ),
+    ).toBe(true);
   });
 
   test("keys stay inert while a placeholder load is on screen", async () => {

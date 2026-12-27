@@ -1,3 +1,9 @@
 export function Skeleton({ className }: { className?: string }) {
-  return <div aria-hidden="true" className={`skeleton ${className ?? ""}`} />;
+  return (
+    <span
+      aria-hidden="true"
+      data-skeleton=""
+      className={`block skeleton ${className ?? ""}`}
+    />
+  );
 }
