@@ -263,3 +263,26 @@ func TestTriageArtifactsState(t *testing.T) {
 		t.Fatalf("untracked repo present: %+v", states)
 	}
 }
+
+func TestArtifactStateClassifierTreatsNilReviewAsNone(t *testing.T) {
+	cfg := config.Default()
+	cfg.Repos = []config.Repo{{Owner: "Acme", Name: "Web"}}
+	artifacts := actions.NewStore(t.TempDir())
+	server := NewServer(cfg, nil, nil, artifacts, nil, checkpoint.New(t.TempDir()), nil, nil, "token", nil)
+	if err := artifacts.Put("Acme", "Web", 1, actions.Artifact{ActionID: "review", SHA: testHeadSHA}); err != nil {
+		t.Fatal(err)
+	}
+	result := github.ListResult{
+		Viewer: github.Viewer{Login: "viewer"},
+		PRs:    []github.PR{{Repo: "acme/web", Number: 1, Author: "Viewer", HeadSHA: testHeadSHA}},
+	}
+	if got := server.triageArtifacts(result)["acme/web#1"].Review; got != "none" {
+		t.Fatalf("triageArtifacts review = %q, want none", got)
+	}
+	if got := server.reviewStatus("Acme", "Web", 1, testHeadSHA); got != "none" {
+		t.Fatalf("reviewStatus = %q, want none", got)
+	}
+	if got := server.ownerSummaries(result)["acme/web#1"].CurrentReview; got != nil {
+		t.Fatalf("ownerSummaries current review = %+v, want nil", got)
+	}
+}

@@ -84,17 +84,11 @@ func splitRepoName(repo string) (string, string) {
 }
 
 func (s *Server) reviewStatus(owner, repo string, number int, headSHA string) string {
-	if s.artifacts == nil || owner == "" || repo == "" || headSHA == "" {
+	if owner == "" || repo == "" {
 		return "none"
 	}
-	_, stale, found := s.artifacts.Resolve(owner, repo, number, headSHA, "review")
-	if !found {
-		return "none"
-	}
-	if stale {
-		return "stale"
-	}
-	return "current"
+	_, state := s.resolveArtifact(owner, repo, number, headSHA, "review")
+	return state
 }
 
 type prArgs struct {
@@ -149,17 +143,11 @@ func (s *Server) mcpGetPR(ctx context.Context, raw json.RawMessage) (any, error)
 		PR:      pr,
 		Context: resolved,
 	}
-	if s.artifacts != nil {
-		if artifact, stale, found := s.artifacts.Resolve(tracked.Owner, tracked.Name, args.Number, pr.HeadSHA, "review"); found && artifact.Review != nil {
-			status := "current"
-			if stale {
-				status = "stale"
-			}
-			result.Review = reviewSummary(status, artifact)
-		}
-		if _, _, found := s.artifacts.Resolve(tracked.Owner, tracked.Name, args.Number, pr.HeadSHA, "explain"); found {
-			result.HasExplain = true
-		}
+	if artifact, state := s.resolveArtifact(tracked.Owner, tracked.Name, args.Number, pr.HeadSHA, "review"); state != "none" {
+		result.Review = reviewSummary(state, artifact)
+	}
+	if _, state := s.resolveArtifact(tracked.Owner, tracked.Name, args.Number, pr.HeadSHA, "explain"); state != "none" {
+		result.HasExplain = true
 	}
 	return result, nil
 }
