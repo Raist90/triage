@@ -207,7 +207,7 @@ func TestOwnerSummaryOnlyUsesCurrentHeadReview(t *testing.T) {
 		PRs:    []github.PR{{Repo: "acme/web", Number: 1, Author: "Viewer", HeadSHA: testHeadSHA}},
 	}
 	for _, sha := range []string{testBaseSHA, testHeadSHA} {
-		if err := artifacts.Put("Acme", "Web", 1, actions.Artifact{ActionID: "review", SHA: sha, Review: document}); err != nil {
+		if err := artifacts.Put("Acme", "Web", 1, actions.Artifact{ActionID: actions.ActionReview, SHA: sha, Review: document}); err != nil {
 			t.Fatal(err)
 		}
 		summary := server.ownerSummaries(result)["acme/web#1"]
@@ -243,11 +243,11 @@ func TestTriageArtifactsState(t *testing.T) {
 		}
 	}
 	document := &review.Review{}
-	put(1, testHeadSHA, "review", document)
-	put(1, testBaseSHA, "review", document)
-	put(1, testBaseSHA, "explain", nil)
-	put(2, testBaseSHA, "review", document)
-	put(3, testHeadSHA, "review", nil)
+	put(1, testHeadSHA, actions.ActionReview, document)
+	put(1, testBaseSHA, actions.ActionReview, document)
+	put(1, testBaseSHA, actions.ActionExplain, nil)
+	put(2, testBaseSHA, actions.ActionReview, document)
+	put(3, testHeadSHA, actions.ActionReview, nil)
 
 	states := server.triageArtifacts(result)
 	if got := states["acme/web#1"]; got.Review != "current" || got.Explain != "stale" {
@@ -261,5 +261,40 @@ func TestTriageArtifactsState(t *testing.T) {
 	}
 	if _, ok := states["other/repo#4"]; ok {
 		t.Fatalf("untracked repo present: %+v", states)
+	}
+}
+
+func TestArtifactStateClassifierTreatsNilReviewAsNone(t *testing.T) {
+	cfg := config.Default()
+	cfg.Repos = []config.Repo{{Owner: "Acme", Name: "Web"}}
+	artifacts := actions.NewStore(t.TempDir())
+	server := NewServer(cfg, nil, nil, artifacts, nil, checkpoint.New(t.TempDir()), nil, nil, "token", nil)
+	for _, test := range []struct {
+		name   string
+		number int
+		sha    string
+	}{
+		{"current head", 1, testHeadSHA},
+		{"stale head", 2, testBaseSHA},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if err := artifacts.Put("Acme", "Web", test.number, actions.Artifact{ActionID: actions.ActionReview, SHA: test.sha}); err != nil {
+				t.Fatal(err)
+			}
+			result := github.ListResult{
+				Viewer: github.Viewer{Login: "viewer"},
+				PRs:    []github.PR{{Repo: "acme/web", Number: test.number, Author: "Viewer", HeadSHA: testHeadSHA}},
+			}
+			key := fmt.Sprintf("acme/web#%d", test.number)
+			if got := server.triageArtifacts(result)[key].Review; got != "none" {
+				t.Fatalf("triageArtifacts review = %q, want none", got)
+			}
+			if got := server.reviewStatus("Acme", "Web", test.number, testHeadSHA); got != "none" {
+				t.Fatalf("reviewStatus = %q, want none", got)
+			}
+			if got := server.ownerSummaries(result)[key].CurrentReview; got != nil {
+				t.Fatalf("ownerSummaries current review = %+v, want nil", got)
+			}
+		})
 	}
 }

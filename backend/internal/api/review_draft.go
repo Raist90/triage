@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/Raist90/triage/backend/internal/actions"
 	"github.com/Raist90/triage/backend/internal/diff"
 	"github.com/Raist90/triage/backend/internal/github"
 	"github.com/Raist90/triage/backend/internal/review"
@@ -48,9 +49,9 @@ func (s *Server) publishReviewDraft(ctx context.Context, in *publishDraftInput) 
 		return nil, errorf(http.StatusBadGateway, codeGitHub, "GitHub did not report the head commit")
 	}
 
-	artifact, found := s.artifacts.Get(tracked.Owner, tracked.Name, in.Number, pr.HeadSHA, "review")
+	artifact, found := s.artifacts.Get(tracked.Owner, tracked.Name, in.Number, pr.HeadSHA, actions.ActionReview)
 	if !found {
-		if _, stale := s.artifacts.Latest(tracked.Owner, tracked.Name, in.Number, "review"); stale {
+		if _, stale := s.artifacts.Latest(tracked.Owner, tracked.Name, in.Number, actions.ActionReview); stale {
 			return nil, errorf(http.StatusConflict, codeReviewStale, "This review is from an older commit. Run a new review.")
 		}
 		return nil, errorf(http.StatusNotFound, codeNotFound, "review artifact not found")

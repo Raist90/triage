@@ -14,7 +14,7 @@ import (
 
 func sampleArtifact() Artifact {
 	return Artifact{
-		ActionID:  "review",
+		ActionID:  ActionReview,
 		Model:     "model-a",
 		SHA:       "aaaaaaa",
 		CreatedAt: time.Now().UTC(),
@@ -31,14 +31,14 @@ func TestArtifactStore(t *testing.T) {
 		t.Fatalf("Put: %v", err)
 	}
 
-	got, ok := store.Get("owner", "name", 5, "aaaaaaa", "review")
+	got, ok := store.Get("owner", "name", 5, "aaaaaaa", ActionReview)
 	if !ok {
 		t.Fatal("Get missed stored artifact")
 	}
 	if got.Origin != "mcp" || got.Signature != "Banana" {
 		t.Fatalf("artifact = %+v", got)
 	}
-	if _, ok := store.Get("owner", "name", 5, "bbbbbbb", "review"); ok {
+	if _, ok := store.Get("owner", "name", 5, "bbbbbbb", ActionReview); ok {
 		t.Fatal("different SHA must not resolve")
 	}
 	if _, ok := store.Get("owner", "name", 5, "aaaaaaa", "../review"); ok {
@@ -76,32 +76,32 @@ func TestArtifactStoreLatestAndDeleteAction(t *testing.T) {
 	if err := store.Put("owner", "name", 5, newer); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Put("owner", "name", 5, Artifact{ActionID: "explain", SHA: "bbbbbbb", CreatedAt: time.Now().UTC()}); err != nil {
+	if err := store.Put("owner", "name", 5, Artifact{ActionID: ActionExplain, SHA: "bbbbbbb", CreatedAt: time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
 
-	latest, ok := store.Latest("owner", "name", 5, "review")
+	latest, ok := store.Latest("owner", "name", 5, ActionReview)
 	if !ok || latest.SHA != "bbbbbbb" {
 		t.Fatalf("latest = %+v, ok = %v", latest, ok)
 	}
-	removed, err := store.DeleteAction("owner", "name", 5, "review")
+	removed, err := store.DeleteAction("owner", "name", 5, ActionReview)
 	if err != nil {
 		t.Fatalf("DeleteAction: %v", err)
 	}
 	if removed != 2 {
 		t.Fatalf("removed = %d, want 2", removed)
 	}
-	if _, ok := store.Latest("owner", "name", 5, "review"); ok {
+	if _, ok := store.Latest("owner", "name", 5, ActionReview); ok {
 		t.Fatal("review artifact survived DeleteAction")
 	}
-	if _, ok := store.Latest("owner", "name", 5, "explain"); !ok {
+	if _, ok := store.Latest("owner", "name", 5, ActionExplain); !ok {
 		t.Fatal("DeleteAction removed an explain artifact")
 	}
 }
 
 func TestArtifactStoreResolve(t *testing.T) {
 	store := NewStore(t.TempDir())
-	if _, stale, found := store.Resolve("owner", "name", 5, "aaaaaaa", "review"); found || stale {
+	if _, stale, found := store.Resolve("owner", "name", 5, "aaaaaaa", ActionReview); found || stale {
 		t.Fatalf("empty resolve = found %v stale %v", found, stale)
 	}
 	older := sampleArtifact()
@@ -114,15 +114,15 @@ func TestArtifactStoreResolve(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, stale, found := store.Resolve("owner", "name", 5, "bbbbbbb", "review")
+	got, stale, found := store.Resolve("owner", "name", 5, "bbbbbbb", ActionReview)
 	if !found || stale || got.SHA != "bbbbbbb" {
 		t.Fatalf("current resolve = %+v stale %v found %v", got, stale, found)
 	}
-	got, stale, found = store.Resolve("owner", "name", 5, "ccccccc", "review")
+	got, stale, found = store.Resolve("owner", "name", 5, "ccccccc", ActionReview)
 	if !found || !stale || got.SHA != "bbbbbbb" {
 		t.Fatalf("stale resolve = %+v stale %v found %v", got, stale, found)
 	}
-	got, stale, found = store.Resolve("owner", "name", 5, "", "review")
+	got, stale, found = store.Resolve("owner", "name", 5, "", ActionReview)
 	if !found || stale || got.SHA != "bbbbbbb" {
 		t.Fatalf("unknown-head resolve = %+v stale %v found %v", got, stale, found)
 	}
@@ -144,7 +144,7 @@ func TestArtifactStoreClear(t *testing.T) {
 	if err := store.Put("owner", "name", 5, sampleArtifact()); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Put("owner", "name", 5, Artifact{ActionID: "explain", SHA: "bbbbbbb", CreatedAt: time.Now().UTC()}); err != nil {
+	if err := store.Put("owner", "name", 5, Artifact{ActionID: ActionExplain, SHA: "bbbbbbb", CreatedAt: time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
 	cleared, err := store.Clear()
@@ -177,7 +177,7 @@ func TestArtifactStoreUpdate(t *testing.T) {
 	if err := store.Put("owner", "name", 5, artifact); err != nil {
 		t.Fatal(err)
 	}
-	updated, err := store.Update("owner", "name", 5, "aaaaaaa", "review", func(candidate *Artifact) error {
+	updated, err := store.Update("owner", "name", 5, "aaaaaaa", ActionReview, func(candidate *Artifact) error {
 		candidate.Markdown = "changed"
 		return nil
 	})
@@ -187,10 +187,10 @@ func TestArtifactStoreUpdate(t *testing.T) {
 	if updated.Markdown != "changed" {
 		t.Fatalf("markdown = %q", updated.Markdown)
 	}
-	if _, err := store.Update("owner", "name", 5, "bbbbbbb", "review", func(*Artifact) error { return nil }); !errors.Is(err, ErrNotFound) {
+	if _, err := store.Update("owner", "name", 5, "bbbbbbb", ActionReview, func(*Artifact) error { return nil }); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing artifact err = %v, want ErrNotFound", err)
 	}
-	if _, err := store.Update("owner", "name", 5, "aaaaaaa", "review", func(*Artifact) error { return errors.New("no") }); err == nil {
+	if _, err := store.Update("owner", "name", 5, "aaaaaaa", ActionReview, func(*Artifact) error { return errors.New("no") }); err == nil {
 		t.Fatal("mutate error was swallowed")
 	}
 }
@@ -211,7 +211,7 @@ func TestArtifactStoreNormalizesLegacyRiskCategoryOnRead(t *testing.T) {
 	if err := os.WriteFile(path, []byte(legacy), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, ok := store.Get("owner", "name", 5, "aaaaaaa", "review")
+	got, ok := store.Get("owner", "name", 5, "aaaaaaa", ActionReview)
 	if !ok || got.Review == nil || len(got.Review.Findings) != 1 {
 		t.Fatalf("got = %+v ok = %v", got, ok)
 	}

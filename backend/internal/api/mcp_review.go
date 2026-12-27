@@ -446,7 +446,7 @@ func (s *Server) mcpSaveReview(ctx context.Context, raw json.RawMessage) (any, e
 	if s.artifacts == nil {
 		return nil, mcp.Errorf("internal_error", "artifact store is not configured")
 	}
-	previous, exists := s.artifacts.Get(tracked.Owner, tracked.Name, number, pr.HeadSHA, "review")
+	previous, exists := s.artifacts.Get(tracked.Owner, tracked.Name, number, pr.HeadSHA, actions.ActionReview)
 	if exists && !args.Replace {
 		return nil, mcp.Errorf("review_exists", "a review already exists for head %s; pass replace: true to overwrite it or run the next cycle on a new head", pr.HeadSHA)
 	}
@@ -473,7 +473,7 @@ func (s *Server) mcpSaveReview(ctx context.Context, raw json.RawMessage) (any, e
 		preserveFindingIDs(sanitized.Findings, previous.Review.Findings)
 	}
 	artifact := actions.Artifact{
-		ActionID:  "review",
+		ActionID:  actions.ActionReview,
 		SHA:       pr.HeadSHA,
 		CreatedAt: time.Now().UTC(),
 		Review:    &sanitized,
@@ -549,11 +549,11 @@ func (s *Server) mcpDeleteFinding(_ context.Context, raw json.RawMessage) (any, 
 	if s.artifacts == nil {
 		return nil, mcp.Errorf("internal_error", "artifact store is not configured")
 	}
-	latest, ok := s.artifacts.Latest(tracked.Owner, tracked.Name, number, "review")
+	latest, ok := s.artifacts.Latest(tracked.Owner, tracked.Name, number, actions.ActionReview)
 	if !ok {
 		return nil, mcp.Errorf("not_found", "no review artifact for this pull request")
 	}
-	updated, err := s.artifacts.Update(tracked.Owner, tracked.Name, number, latest.SHA, "review", func(artifact *actions.Artifact) error {
+	updated, err := s.artifacts.Update(tracked.Owner, tracked.Name, number, latest.SHA, actions.ActionReview, func(artifact *actions.Artifact) error {
 		if artifact.Review == nil {
 			return mcp.Errorf("not_found", "review artifact has no findings")
 		}
@@ -613,7 +613,7 @@ func (s *Server) mcpClearReview(ctx context.Context, raw json.RawMessage) (any, 
 	if s.artifacts == nil {
 		return nil, mcp.Errorf("internal_error", "artifact store is not configured")
 	}
-	cleared, err := s.artifacts.DeleteAction(tracked.Owner, tracked.Name, number, "review")
+	cleared, err := s.artifacts.DeleteAction(tracked.Owner, tracked.Name, number, actions.ActionReview)
 	if err != nil {
 		return nil, mcp.Errorf("internal_error", "failed to clear reviews: %v", err)
 	}
@@ -680,7 +680,7 @@ func (s *Server) mcpWriteExplain(ctx context.Context, raw json.RawMessage) (any,
 		return nil, headMovedError(pr.HeadSHA)
 	}
 	artifact := actions.Artifact{
-		ActionID:  "explain",
+		ActionID:  actions.ActionExplain,
 		SHA:       pr.HeadSHA,
 		CreatedAt: time.Now().UTC(),
 		Markdown:  args.Markdown,
