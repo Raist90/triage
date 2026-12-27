@@ -58,7 +58,7 @@ export function Rail({
               title={tab.label}
               onClick={() => onSelectTab(tab.id)}
               className={cx(
-                "relative flex size-8 items-center justify-center rounded-[7px] transition-colors",
+                "relative flex size-8 items-center justify-center rounded-sm transition-colors",
                 active
                   ? "bg-accent/10 text-accent"
                   : "text-fg-faint hover:text-fg",

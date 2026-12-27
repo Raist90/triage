@@ -39,7 +39,7 @@ export function Overview({
             {entries.map((entry) => (
               <article
                 key={entry.id}
-                className="rounded-[11px] border border-line/75 bg-surface"
+                className="border border-line/75 bg-surface"
               >
                 <div className="flex items-center gap-2 px-4 py-2.75 max-[541px]:p-3">
                   <span className="flex shrink-0 items-center gap-2 text-meta font-medium text-fg-muted">
@@ -86,7 +86,7 @@ export function Overview({
             ))}
           </div>
         ) : description.trim() ? (
-          <article className="rounded-[11px] border border-line/75 bg-surface px-4.5 py-4 max-[541px]:p-3">
+          <article className="border border-line/75 bg-surface px-4.5 py-4 max-[541px]:p-3">
             <Markdown>{description}</Markdown>
           </article>
         ) : (

@@ -82,7 +82,7 @@ export function PRRepoList({
                   setCursor(entries[next].label);
                 }}
                 onClick={() => open(scope)}
-                className="flex h-10 w-full shrink-0 items-center gap-2.5 rounded-[7px] px-2.5 text-left text-ui font-medium text-fg-body hover:bg-raised hover:text-fg"
+                className="flex h-10 w-full shrink-0 items-center gap-2.5 rounded-sm px-2.5 text-left text-ui font-medium text-fg-body hover:bg-raised hover:text-fg"
               >
                 <span className="min-w-0 flex-1 truncate">{label}</span>
                 {loading ? (

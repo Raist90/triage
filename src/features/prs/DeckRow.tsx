@@ -28,7 +28,7 @@ export function DeckRow({
         aria-selected={selected}
         onClick={onClick}
         className={cx(
-          "mx-2 flex h-10 cursor-pointer items-center gap-2.5 rounded-[7px] px-2.5 text-left text-ui font-medium text-fg-body hover:text-fg",
+          "mx-2 flex h-10 cursor-pointer items-center gap-2.5 rounded-sm px-2.5 text-left text-ui font-medium text-fg-body hover:text-fg",
           selected ? "bg-accent/10" : "hover:bg-raised",
           cursor &&
             "group-focus-visible/grid:outline group-focus-visible/grid:-outline-offset-1 group-focus-visible/grid:outline-accent/45",

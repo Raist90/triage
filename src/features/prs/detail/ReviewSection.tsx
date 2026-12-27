@@ -175,7 +175,7 @@ function PreviousReview({ artifact }: { artifact: ActionArtifact }) {
       {review.findings.map((finding) => (
         <div
           key={finding.id}
-          className="mt-2 rounded-lg bg-surface px-3 py-2.5 wrap-anywhere"
+          className="mt-2 rounded-sm bg-surface px-3 py-2.5 wrap-anywhere"
         >
           <div className="font-mono text-meta text-fg-faint">
             {finding.file}:{finding.line}

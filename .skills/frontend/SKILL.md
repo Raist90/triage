@@ -48,7 +48,11 @@ stay side by side; reviewing is the only flow that matters.
   controls and 600 for the title, emphasis and primary action. Top bands are
   46px, section headings 40px, queue rows 40px, controls 28px and chips 24px.
   Use 16px actions, 14px field glyphs and 12px disclosure chevrons.
-- **Radii:** `rounded-sm` controls (4px), `rounded-md` dialog (6px). Both are
+- **Radii:** three tiers. Surfaces are square: detail pane, reading cards
+  (Description, Explain, PR summary), diff file header and body, Review bar,
+  Markdown blocks. Controls, rows, tabs, chips and text fields use `rounded-sm`
+  (4px). Floating layers (dialog, popovers, menus, `elevated`) use 6px. Identity
+  and status stay `rounded-full` (avatars, dots, checkboxes). Both tokens are
   declared in px in `@theme` so ESLint maps a `rounded-[4px]` back to the token.
   One focus ring (`accent` at 45%) from
   `index.css`; do not re-style focus per component.

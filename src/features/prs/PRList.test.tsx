@@ -984,7 +984,7 @@ describe("PRList linked targets", () => {
     renderMine();
     const row = await screen.findByRole("gridcell");
     expect(row.classList).toContain("h-10");
-    expect(row.classList).toContain("rounded-[7px]");
+    expect(row.classList).toContain("rounded-sm");
     expect(within(row).getByText("#140").nextElementSibling?.textContent).toBe(
       "Failing row",
     );

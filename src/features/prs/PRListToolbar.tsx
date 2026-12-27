@@ -141,7 +141,7 @@ export function PRListToolbar({
           {mode !== "repos" && (
             <IconButton
               label="Back to repositories"
-              className="-ml-1.5 w-6.5 shrink-0 rounded-md! text-fg-muted! hover:bg-raised! hover:text-fg!"
+              className="-ml-1.5 w-6.5 shrink-0 rounded-sm! text-fg-muted! hover:bg-raised! hover:text-fg!"
               onClick={onBack}
             >
               <ArrowLeft className="size-4" aria-hidden />
