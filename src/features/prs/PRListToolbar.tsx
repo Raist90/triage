@@ -1,10 +1,10 @@
 import { ArrowLeft, ListFilter, RefreshCw, Search, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { IconButton } from "../../components/ui";
-import type { PR, PRListResponse } from "../../lib/types";
+import type { PRListResponse } from "../../lib/types";
 import type { PRScope, PRFilterSection, PRFilters } from "../../stores/ui";
 import { PRFilterPopover } from "./PRFilterPopover";
-import { hasFacetFilters } from "./prFilters";
+import { hasFacetFilters, type FilterPR } from "./prFilters";
 
 /** The 46px list band: identity, repo scope, search, facets and refresh. */
 export function PRListToolbar({
@@ -41,7 +41,7 @@ export function PRListToolbar({
   isFiltered: boolean;
   shown: number;
   total: number;
-  prs: PR[];
+  prs: FilterPR[];
   filters: PRFilters;
   searchOpen: boolean;
   filtersOpen: boolean;

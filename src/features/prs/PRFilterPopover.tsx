@@ -2,10 +2,10 @@ import { Check, Minus, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { Button, IconButton, MicroLabel } from "../../components/ui";
 import { cx } from "../../lib/cx";
-import type { CheckState, PR, ReviewState } from "../../lib/types";
+import type { ArtifactStatus, CheckState, ReviewState } from "../../lib/types";
 import { useOverlaySide } from "../../lib/useOverlaySide";
 import type { PRFilterSection, PRFilters } from "../../stores/ui";
-import { facetCounts, type FacetOption } from "./prFilters";
+import { facetCounts, type FacetOption, type FilterPR } from "./prFilters";
 
 /**
  * Floating facet panel for the PR list. Filtering is live: every toggle edits
@@ -27,7 +27,7 @@ export function PRFilterPopover({
   /** The toolbar control the panel hangs from. */
   anchorRef: RefObject<HTMLElement | null>;
   /** The unfiltered list, used for facet counts. */
-  prs: PR[];
+  prs: FilterPR[];
   filters: PRFilters;
   /** The repo facet is redundant while a single repo is in scope. */
   showRepos: boolean;
@@ -92,6 +92,40 @@ export function PRFilterPopover({
               option={option}
               checked={filters.review.includes(option.value as ReviewState)}
               onToggle={() => onToggleFacet("review", option.value)}
+            />
+          ))}
+        </Section>
+
+        <Section
+          label="Triage review"
+          options={counts.triageReview}
+          selected={filters.triageReview}
+          onSelectAll={(values) => onSetFacet("triageReview", values)}
+        >
+          {counts.triageReview.map((option) => (
+            <FacetRow
+              key={option.value}
+              option={option}
+              checked={filters.triageReview.includes(
+                option.value as ArtifactStatus,
+              )}
+              onToggle={() => onToggleFacet("triageReview", option.value)}
+            />
+          ))}
+        </Section>
+
+        <Section
+          label="Explain"
+          options={counts.explain}
+          selected={filters.explain}
+          onSelectAll={(values) => onSetFacet("explain", values)}
+        >
+          {counts.explain.map((option) => (
+            <FacetRow
+              key={option.value}
+              option={option}
+              checked={filters.explain.includes(option.value as ArtifactStatus)}
+              onToggle={() => onToggleFacet("explain", option.value)}
             />
           ))}
         </Section>

@@ -222,3 +222,44 @@ func TestOwnerSummaryOnlyUsesCurrentHeadReview(t *testing.T) {
 		}
 	}
 }
+
+func TestTriageArtifactsState(t *testing.T) {
+	cfg := config.Default()
+	cfg.Repos = []config.Repo{{Owner: "Acme", Name: "Web"}}
+	artifacts := actions.NewStore(t.TempDir())
+	server := NewServer(cfg, nil, nil, artifacts, nil, checkpoint.New(t.TempDir()), nil, nil, "token", nil)
+	result := github.ListResult{
+		PRs: []github.PR{
+			{Repo: "acme/web", Number: 1, HeadSHA: testHeadSHA},
+			{Repo: "acme/web", Number: 2, HeadSHA: testHeadSHA},
+			{Repo: "acme/web", Number: 3, HeadSHA: testHeadSHA},
+			{Repo: "other/repo", Number: 4, HeadSHA: testHeadSHA},
+		},
+	}
+	put := func(number int, sha, action string, document *review.Review) {
+		t.Helper()
+		if err := artifacts.Put("Acme", "Web", number, actions.Artifact{ActionID: action, SHA: sha, Review: document}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	document := &review.Review{}
+	put(1, testHeadSHA, "review", document)
+	put(1, testBaseSHA, "review", document)
+	put(1, testBaseSHA, "explain", nil)
+	put(2, testBaseSHA, "review", document)
+	put(3, testHeadSHA, "review", nil)
+
+	states := server.triageArtifacts(result)
+	if got := states["acme/web#1"]; got.Review != "current" || got.Explain != "stale" {
+		t.Fatalf("PR 1 = %+v, want current review and stale explain", got)
+	}
+	if got := states["acme/web#2"]; got.Review != "stale" || got.Explain != "none" {
+		t.Fatalf("PR 2 = %+v, want stale review and no explain", got)
+	}
+	if got := states["acme/web#3"]; got.Review != "none" || got.Explain != "none" {
+		t.Fatalf("PR 3 = %+v, want no artifacts", got)
+	}
+	if _, ok := states["other/repo#4"]; ok {
+		t.Fatalf("untracked repo present: %+v", states)
+	}
+}

@@ -66,7 +66,7 @@ func (s *Server) getPRs(ctx context.Context, in *prListInput) (*prListOutput, er
 		}
 		return nil, s.providerError(err)
 	}
-	body := prListResponse{ListResult: result}
+	body := prListResponse{ListResult: result, TriageArtifacts: s.triageArtifacts(result)}
 	if in.Tab == github.TabMine {
 		body.OwnerSummaries = s.ownerSummaries(result)
 	}

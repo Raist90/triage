@@ -54,9 +54,18 @@ type currentReviewSummary struct {
 	Blocking    int  `json:"blocking"`
 }
 
+// triageArtifactState reports where a Triage artifact stands against the PR
+// head: "current" matches it, "stale" only exists for an older commit, and
+// "none" means no artifact is stored.
+type triageArtifactState struct {
+	Review  string `json:"review" enum:"current,stale,none" doc:"Triage Review artifact against the PR head"`
+	Explain string `json:"explain" enum:"current,stale,none" doc:"Explain artifact against the PR head"`
+}
+
 type prListResponse struct {
 	github.ListResult
-	OwnerSummaries map[string]ownerSummary `json:"ownerSummaries,omitempty"`
+	OwnerSummaries  map[string]ownerSummary        `json:"ownerSummaries,omitempty"`
+	TriageArtifacts map[string]triageArtifactState `json:"triageArtifacts,omitempty" doc:"Per-PR Triage artifact state, keyed by owner/repo#number"`
 }
 
 func revisionFor(pr github.PR) checkpoint.Revision {
@@ -104,6 +113,36 @@ func (s *Server) ownerSummaries(result github.ListResult) map[string]ownerSummar
 		summaries[strings.ToLower(pr.Repo)+"#"+strconv.Itoa(pr.Number)] = summary
 	}
 	return summaries
+}
+
+func (s *Server) triageArtifacts(result github.ListResult) map[string]triageArtifactState {
+	states := make(map[string]triageArtifactState, len(result.PRs))
+	for _, pr := range result.PRs {
+		owner, name, _ := strings.Cut(pr.Repo, "/")
+		repo, ok := s.findRepo(owner, name)
+		if !ok {
+			continue
+		}
+		states[strings.ToLower(pr.Repo)+"#"+strconv.Itoa(pr.Number)] = triageArtifactState{
+			Review:  s.artifactState(repo, pr, "review"),
+			Explain: s.artifactState(repo, pr, "explain"),
+		}
+	}
+	return states
+}
+
+func (s *Server) artifactState(repo config.Repo, pr github.PR, actionID string) string {
+	if s.artifacts == nil || !checkpoint.ValidSHA(pr.HeadSHA) {
+		return "none"
+	}
+	artifact, stale, found := s.artifacts.Resolve(repo.Owner, repo.Name, pr.Number, pr.HeadSHA, actionID)
+	if !found || (actionID == "review" && artifact.Review == nil) {
+		return "none"
+	}
+	if stale {
+		return "stale"
+	}
+	return "current"
 }
 
 func (s *Server) saveCheckpoint(ctx context.Context, in *checkpointInput) (*checkpointOutput, error) {

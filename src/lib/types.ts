@@ -6,7 +6,7 @@
 // Never hand-write a response shape here. Change the Go type, then run
 // `make api`.
 
-import type { Finding, Pr, TabConfig } from "./generated";
+import type { Finding, Pr, TabConfig, TriageArtifactState } from "./generated";
 
 export type {
   Artifact as ActionArtifact,
@@ -35,6 +35,7 @@ export type {
   ReviewDelta,
   Span as DiffSpan,
   TabConfig as Tab,
+  TriageArtifactState,
   Walkthrough,
   WalkthroughStep,
 } from "./generated";
@@ -56,6 +57,8 @@ export type Repo = {
 export type CheckState = Pr["checkStatus"];
 
 export type ReviewState = Pr["reviewState"];
+
+export type ArtifactStatus = TriageArtifactState["review"];
 
 /** File categories classified by the Go side and used by the diff filters. */
 export type DiffFileKind = "test" | "docs" | "generated";
