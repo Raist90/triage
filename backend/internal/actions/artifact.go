@@ -19,6 +19,12 @@ import (
 	"github.com/Raist90/triage/backend/internal/storepath"
 )
 
+// Action IDs stored in Artifact.ActionID.
+const (
+	ActionReview  = "review"
+	ActionExplain = "explain"
+)
+
 var actionIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 // ValidActionID reports whether id is safe to use as a path segment.

@@ -229,7 +229,7 @@ func TestMCPListPRsReadsReviewStatusWithTrackedRepoCasing(t *testing.T) {
 	// different casing. Review status must read the artifact under the tracked
 	// key, matching get_pr and save_review.
 	api.server.cfg.Repos = []config.Repo{{Owner: "Acme", Name: "Web", Path: api.work}}
-	if err := api.store.Put("Acme", "Web", 1, actions.Artifact{ActionID: "review", SHA: api.head, CreatedAt: time.Now().UTC(), Review: &review.Review{Findings: []review.Finding{}}}); err != nil {
+	if err := api.store.Put("Acme", "Web", 1, actions.Artifact{ActionID: actions.ActionReview, SHA: api.head, CreatedAt: time.Now().UTC(), Review: &review.Review{Findings: []review.Finding{}}}); err != nil {
 		t.Fatal(err)
 	}
 	out, isErr := callTool(t, api.server.mcp, "list_prs", map[string]any{"repo": "acme/web"})
@@ -267,7 +267,7 @@ func TestMCPListPRsAndGetPRCacheAndContext(t *testing.T) {
 	}
 
 	// Current review status.
-	if err := api.store.Put("acme", "web", 1, actions.Artifact{ActionID: "review", SHA: api.head, CreatedAt: time.Now().UTC(), Review: &review.Review{Findings: []review.Finding{}}}); err != nil {
+	if err := api.store.Put("acme", "web", 1, actions.Artifact{ActionID: actions.ActionReview, SHA: api.head, CreatedAt: time.Now().UTC(), Review: &review.Review{Findings: []review.Finding{}}}); err != nil {
 		t.Fatal(err)
 	}
 	out, _ := callTool(t, api.server.mcp, "list_prs", map[string]any{"repo": "acme/web"})
@@ -276,11 +276,11 @@ func TestMCPListPRsAndGetPRCacheAndContext(t *testing.T) {
 		t.Fatalf("status = %v, want current", pr["triageReviewStatus"])
 	}
 	// Stale review status is computed per call from the stored artifact.
-	if err := api.store.Put("acme", "web", 1, actions.Artifact{ActionID: "review", SHA: "oldsha", CreatedAt: time.Now().UTC().Add(time.Hour), Review: &review.Review{}}); err != nil {
+	if err := api.store.Put("acme", "web", 1, actions.Artifact{ActionID: actions.ActionReview, SHA: "oldsha", CreatedAt: time.Now().UTC().Add(time.Hour), Review: &review.Review{}}); err != nil {
 		t.Fatal(err)
 	}
 	// Remove current artifact so latest is stale.
-	_ = api.store.Delete("acme", "web", 1, api.head, "review")
+	_ = api.store.Delete("acme", "web", 1, api.head, actions.ActionReview)
 	out, _ = callTool(t, api.server.mcp, "list_prs", map[string]any{"repo": "acme/web"})
 	pr = out["prs"].([]any)[0].(map[string]any)
 	if pr["triageReviewStatus"] != "stale" {
@@ -313,7 +313,7 @@ func TestMCPListPRsAndGetPRCacheAndContext(t *testing.T) {
 	if _, err := api.context.Add("acme", "web", 1, contextstore.Input{Source: "note", Title: "Context two", Body: "Second"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := api.store.Put("acme", "web", 1, actions.Artifact{ActionID: "explain", SHA: api.head, CreatedAt: time.Now().UTC(), Markdown: "answer"}); err != nil {
+	if err := api.store.Put("acme", "web", 1, actions.Artifact{ActionID: actions.ActionExplain, SHA: api.head, CreatedAt: time.Now().UTC(), Markdown: "answer"}); err != nil {
 		t.Fatal(err)
 	}
 	out, _ = callTool(t, api.server.mcp, "get_pr", map[string]any{"repo": "acme/web", "number": 1})
@@ -333,7 +333,7 @@ func TestMCPListPRsAndGetPRCacheAndContext(t *testing.T) {
 func TestMCPGetPRReviewSummaryCurrentAndStale(t *testing.T) {
 	api := newTestAPI(t)
 	current := actions.Artifact{
-		ActionID:  "review",
+		ActionID:  actions.ActionReview,
 		SHA:       api.head,
 		CreatedAt: time.Now().UTC(),
 		Origin:    "mcp",
@@ -369,7 +369,7 @@ func TestMCPGetPRReviewSummaryCurrentAndStale(t *testing.T) {
 	}
 
 	older := actions.Artifact{
-		ActionID:  "review",
+		ActionID:  actions.ActionReview,
 		SHA:       "oldsha",
 		CreatedAt: time.Now().UTC().Add(time.Hour),
 		Origin:    "mcp",
@@ -383,7 +383,7 @@ func TestMCPGetPRReviewSummaryCurrentAndStale(t *testing.T) {
 	if err := api.store.Put("acme", "web", 1, older); err != nil {
 		t.Fatal(err)
 	}
-	if err := api.store.Delete("acme", "web", 1, api.head, "review"); err != nil {
+	if err := api.store.Delete("acme", "web", 1, api.head, actions.ActionReview); err != nil {
 		t.Fatal(err)
 	}
 	out, isErr = callTool(t, api.server.mcp, "get_pr", map[string]any{"repo": "acme/web", "number": 1})
@@ -402,7 +402,7 @@ func TestMCPGetPRReviewSummaryCurrentAndStale(t *testing.T) {
 func TestMCPEmptyHeadSHANeverReportsOlderReviewAsCurrent(t *testing.T) {
 	api := newTestAPI(t)
 	if err := api.store.Put("acme", "web", 1, actions.Artifact{
-		ActionID:  "review",
+		ActionID:  actions.ActionReview,
 		SHA:       api.head,
 		CreatedAt: time.Now().UTC(),
 		Origin:    "mcp",
@@ -652,7 +652,7 @@ func TestMCPStartReviewSaveReviewAndWorktreeLifecycle(t *testing.T) {
 	if reasonSet["cap"] {
 		t.Fatalf("droppedReasons = %v, must not cap findings", droppedReasons)
 	}
-	stored, ok := api.store.Get("acme", "web", 1, api.head, "review")
+	stored, ok := api.store.Get("acme", "web", 1, api.head, actions.ActionReview)
 	if !ok || stored.Origin != "mcp" || len([]rune(stored.Signature)) != 80 {
 		t.Fatalf("stored artifact = %+v, ok=%v", stored, ok)
 	}
@@ -726,7 +726,7 @@ func TestMCPSaveReviewInvalidInputKeepsBriefAndWorktree(t *testing.T) {
 	if _, err := os.Stat(briefDir); err != nil {
 		t.Fatalf("brief removed on invalid save: %v", err)
 	}
-	if _, ok := api.store.Get("acme", "web", 1, api.head, "review"); ok {
+	if _, ok := api.store.Get("acme", "web", 1, api.head, actions.ActionReview); ok {
 		t.Fatal("invalid save stored a review artifact")
 	}
 
@@ -778,7 +778,7 @@ func TestMCPSaveReviewKeepsAllValidatedFindings(t *testing.T) {
 	if saved := out["findings"].([]any); len(saved) != 50 {
 		t.Fatalf("saved findings = %d, want 50", len(saved))
 	}
-	stored, ok := api.store.Get("acme", "web", 1, api.head, "review")
+	stored, ok := api.store.Get("acme", "web", 1, api.head, actions.ActionReview)
 	if !ok || stored.Review == nil || len(stored.Review.Findings) != 50 || stored.Review.Omitted != 0 {
 		t.Fatalf("stored review = %+v ok=%v", stored, ok)
 	}
@@ -802,7 +802,7 @@ func TestMCPDeleteFindingAndClearReview(t *testing.T) {
 			{ID: "F2", Severity: review.SeverityWarning, Category: review.CategoryCorrectness, Title: "Two", Claim: "c", File: "README.md", Line: 1, Anchored: true},
 		},
 	}
-	if err := api.store.Put("acme", "web", 1, actions.Artifact{ActionID: "review", SHA: api.head, CreatedAt: time.Now().UTC(), Review: &reviewDoc}); err != nil {
+	if err := api.store.Put("acme", "web", 1, actions.Artifact{ActionID: actions.ActionReview, SHA: api.head, CreatedAt: time.Now().UTC(), Review: &reviewDoc}); err != nil {
 		t.Fatal(err)
 	}
 	out, isErr := callTool(t, api.server.mcp, "delete_finding", map[string]any{"repo": "acme/web", "number": 1, "findingID": "F1"})
@@ -815,7 +815,7 @@ func TestMCPDeleteFindingAndClearReview(t *testing.T) {
 	if out["removed"] != "F1" || int(out["kept"].(float64)) != 1 {
 		t.Fatalf("delete result = %v", out)
 	}
-	stored, _ := api.store.Get("acme", "web", 1, api.head, "review")
+	stored, _ := api.store.Get("acme", "web", 1, api.head, actions.ActionReview)
 	if stored == nil || stored.Review == nil || len(stored.Review.Findings) != 1 || stored.Review.Findings[0].ID != "F2" {
 		t.Fatalf("remaining findings = %+v", stored)
 	}
@@ -832,10 +832,10 @@ func TestMCPDeleteFindingAndClearReview(t *testing.T) {
 	}
 
 	// Add artifact on another SHA, start a worktree, then clear all review artifacts and worktree.
-	if err := api.store.Put("acme", "web", 1, actions.Artifact{ActionID: "review", SHA: "oldsha", CreatedAt: time.Now().UTC().Add(-time.Hour), Review: &reviewDoc}); err != nil {
+	if err := api.store.Put("acme", "web", 1, actions.Artifact{ActionID: actions.ActionReview, SHA: "oldsha", CreatedAt: time.Now().UTC().Add(-time.Hour), Review: &reviewDoc}); err != nil {
 		t.Fatal(err)
 	}
-	if err := api.store.Put("acme", "web", 1, actions.Artifact{ActionID: "explain", SHA: api.head, CreatedAt: time.Now().UTC(), Markdown: "keep me"}); err != nil {
+	if err := api.store.Put("acme", "web", 1, actions.Artifact{ActionID: actions.ActionExplain, SHA: api.head, CreatedAt: time.Now().UTC(), Markdown: "keep me"}); err != nil {
 		t.Fatal(err)
 	}
 	brief, isErr := callTool(t, api.server.mcp, "start_review", map[string]any{"repo": "acme/web", "number": 1})
@@ -851,10 +851,10 @@ func TestMCPDeleteFindingAndClearReview(t *testing.T) {
 	if int(clearOut["cleared"].(float64)) != 2 {
 		t.Fatalf("cleared = %v, want 2 review artifacts", clearOut["cleared"])
 	}
-	if _, ok := api.store.Latest("acme", "web", 1, "review"); ok {
+	if _, ok := api.store.Latest("acme", "web", 1, actions.ActionReview); ok {
 		t.Fatal("review artifact survived clear_review")
 	}
-	if _, ok := api.store.Latest("acme", "web", 1, "explain"); !ok {
+	if _, ok := api.store.Latest("acme", "web", 1, actions.ActionExplain); !ok {
 		t.Fatal("clear_review removed explain artifact")
 	}
 	if _, err := os.Stat(work); !os.IsNotExist(err) {
@@ -1217,7 +1217,7 @@ func TestMCPConventionsFindingFromSkillsDoc(t *testing.T) {
 	if isErr {
 		t.Fatalf("save_review error = %v", out)
 	}
-	stored, ok := api.store.Get("acme", "web", 1, api.head, "review")
+	stored, ok := api.store.Get("acme", "web", 1, api.head, actions.ActionReview)
 	if !ok || stored.Review == nil || len(stored.Review.Findings) != 1 {
 		t.Fatalf("stored review = %+v ok=%v", stored, ok)
 	}
@@ -1419,7 +1419,7 @@ func TestReviewArtifactHistory(t *testing.T) {
 	newer := strings.Repeat("b", 40)
 	for index, sha := range []string{older, api.head, newer} {
 		err := api.server.artifacts.Put("acme", "web", 1, actions.Artifact{
-			ActionID: "review", SHA: sha, CreatedAt: time.Unix(int64(index), 0),
+			ActionID: actions.ActionReview, SHA: sha, CreatedAt: time.Unix(int64(index), 0),
 			Review: &review.Review{Verdict: review.Verdict{Summary: sha}},
 		})
 		if err != nil {
@@ -1549,7 +1549,7 @@ func TestPreserveFindingIDsGivesFreshIDWhenEvidenceChanges(t *testing.T) {
 func TestGetArtifactPropagatesProviderFailure(t *testing.T) {
 	api := newTestAPI(t)
 	if err := api.store.Put("acme", "web", 1, actions.Artifact{
-		ActionID: "explain", SHA: "oldsha", CreatedAt: time.Now().UTC(), Markdown: "old",
+		ActionID: actions.ActionExplain, SHA: "oldsha", CreatedAt: time.Now().UTC(), Markdown: "old",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -1570,7 +1570,7 @@ func TestGetArtifactPropagatesProviderFailure(t *testing.T) {
 func TestGetArtifactRejectsMissingHeadSHA(t *testing.T) {
 	api := newTestAPI(t)
 	if err := api.store.Put("acme", "web", 1, actions.Artifact{
-		ActionID: "explain", SHA: "oldsha", CreatedAt: time.Now().UTC(), Markdown: "old",
+		ActionID: actions.ActionExplain, SHA: "oldsha", CreatedAt: time.Now().UTC(), Markdown: "old",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -1680,7 +1680,7 @@ func TestMCPGuidelineReadFailureFailsReviewTools(t *testing.T) {
 	if !isErr || toolErrorCode(t, saveOut) != "internal_error" {
 		t.Fatalf("save_review with unreadable guidelines = %v isErr=%v, want internal_error", saveOut, isErr)
 	}
-	if _, ok := api.store.Get("acme", "web", 1, api.head, "review"); ok {
+	if _, ok := api.store.Get("acme", "web", 1, api.head, actions.ActionReview); ok {
 		t.Fatal("review artifact stored despite guideline read failure")
 	}
 }
@@ -1800,7 +1800,7 @@ func TestMCPGuidelineFileReadFailureFailsReviewTools(t *testing.T) {
 			if !isErr || toolErrorCode(t, saveOut) != "internal_error" {
 				t.Fatalf("save_review with unreadable %s = %v isErr=%v, want internal_error", rel, saveOut, isErr)
 			}
-			if _, ok := api.store.Get("acme", "web", 1, api.head, "review"); ok {
+			if _, ok := api.store.Get("acme", "web", 1, api.head, actions.ActionReview); ok {
 				t.Fatalf("review artifact stored despite unreadable %s", rel)
 			}
 		})
@@ -1914,7 +1914,7 @@ func TestMCPSaveReviewNormalizesLegacyRiskCategory(t *testing.T) {
 	if int(out["kept"].(float64)) != 1 || int(out["dropped"].(float64)) != 0 {
 		t.Fatalf("save_review counts = %v", out)
 	}
-	stored, ok := api.store.Get("acme", "web", 1, api.head, "review")
+	stored, ok := api.store.Get("acme", "web", 1, api.head, actions.ActionReview)
 	if !ok || stored.Review == nil || len(stored.Review.Findings) != 1 {
 		t.Fatalf("stored = %+v ok = %v", stored, ok)
 	}

@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"net/http"
+
+	"github.com/Raist90/triage/backend/internal/actions"
 )
 
 type artifactInput struct {
@@ -33,7 +35,7 @@ func (s *Server) getArtifact(ctx context.Context, in *artifactInput) (*artifactO
 		}
 		sha = pr.HeadSHA
 	}
-	if in.Kind == "review" {
+	if in.Kind == actions.ActionReview {
 		history := s.artifacts.History(tracked.Owner, tracked.Name, in.Number, in.Kind)
 		if len(history) == 0 {
 			return &artifactOutput{}, nil
