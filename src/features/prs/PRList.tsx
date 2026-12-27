@@ -117,12 +117,14 @@ export function PRList({
   const chips = useMemo(() => filterChips(prs, filters), [prs, filters]);
   const orderedPRs = useMemo(
     () =>
-      deckOrder(
-        withOwnerSummaries(prs, query.data?.ownerSummaries),
-        tabID,
-        viewer,
-      ),
-    [prs, query.data?.ownerSummaries, tabID, viewer],
+      query.isPlaceholderData
+        ? []
+        : deckOrder(
+            withOwnerSummaries(prs, query.data?.ownerSummaries),
+            tabID,
+            viewer,
+          ),
+    [query.isPlaceholderData, prs, query.data?.ownerSummaries, tabID, viewer],
   );
 
   // Placeholder rows from the previous query key are not fresh for this tab.
