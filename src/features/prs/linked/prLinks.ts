@@ -1,4 +1,5 @@
-import { prKey, type DeckPR } from "../deck";
+import type { PR, PRListResponse, PRTabID } from "../../../lib/types";
+import { deckOrder, prKey, withOwnerSummaries, type DeckPR } from "../deck";
 
 function branchKey(repo: string, branch: string): string {
   return `${repo.toLowerCase()}\u0000${branch}`;
@@ -27,6 +28,18 @@ export function linkedTargets(ordered: DeckPR[]): Map<string, DeckPR[]> {
     if (parents?.length) targets.set(key, parents);
   }
   return targets;
+}
+
+/** Linked targets follow the live order; placeholder rows are stale for the tab. */
+export function linkedOrder(
+  prs: PR[],
+  ownerSummaries: PRListResponse["ownerSummaries"],
+  tabID: PRTabID,
+  viewer: string,
+  isPlaceholderData: boolean,
+): DeckPR[] {
+  if (isPlaceholderData) return [];
+  return deckOrder(withOwnerSummaries(prs, ownerSummaries), tabID, viewer);
 }
 
 // Only a unique path from a known default branch has an unambiguous order.

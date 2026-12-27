@@ -38,6 +38,7 @@ mock.module("../../lib/api", () => ({
 }));
 
 const { PRList } = await import("./PRList");
+const { linkedOrder } = await import("./linked/prLinks");
 
 const initialUIState = useUIStore.getState();
 
@@ -841,6 +842,93 @@ describe("PRList linked targets", () => {
     return renderWithQuery(<PRList tabID="mine" tabLabel="My PRs" />);
   }
 
+  function mockPreviewLayout(
+    width: number,
+    height: number,
+    previewScrollHeight: number,
+  ) {
+    const originalHeight = Object.getOwnPropertyDescriptor(
+      window,
+      "innerHeight",
+    );
+    const originalWidth = Object.getOwnPropertyDescriptor(window, "innerWidth");
+    const originalScrollHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "scrollHeight",
+    );
+    const setViewport = (nextWidth: number, nextHeight: number) => {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: nextWidth,
+      });
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        value: nextHeight,
+      });
+    };
+    setViewport(width, height);
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+      configurable: true,
+      get() {
+        return this.hasAttribute("data-stack-preview")
+          ? previewScrollHeight
+          : 0;
+      },
+    });
+    return {
+      setViewport,
+      restore() {
+        if (originalHeight)
+          Object.defineProperty(window, "innerHeight", originalHeight);
+        if (originalWidth)
+          Object.defineProperty(window, "innerWidth", originalWidth);
+        if (originalScrollHeight)
+          Object.defineProperty(
+            HTMLElement.prototype,
+            "scrollHeight",
+            originalScrollHeight,
+          );
+        else
+          delete (HTMLElement.prototype as { scrollHeight?: number })
+            .scrollHeight;
+      },
+    };
+  }
+
+  test("placeholder data suppresses linked ordering", () => {
+    const response = linkedResponse();
+    const prs = response.prs;
+    const summaries = response.ownerSummaries;
+    expect(linkedOrder(prs, summaries, "mine", "viewer", true)).toEqual([]);
+    expect(
+      linkedOrder(prs, summaries, "mine", "viewer", false).map(
+        (pr) => pr.title,
+      ),
+    ).toEqual([base.title, tip.title, middle.title]);
+  });
+
+  test("placeholder load withholds linked stacks and targets", async () => {
+    const client = createTestQueryClient();
+    client.setQueryData(["prs", null, "all"], linkedResponse());
+    getPRs.mockImplementation(() => new Promise<PRListResponse>(() => {}));
+    useUIStore.getState().openPRScope({ kind: "all" });
+    const { rerender } = renderWithQuery(
+      <PRList tabID="all" tabLabel="All open" />,
+      { client },
+    );
+    const grid = await screen.findByRole("grid");
+    expect(within(grid).getAllByLabelText(/Stack in this tab/)).toHaveLength(3);
+
+    rerender(<PRList tabID="mine" tabLabel="My PRs" />);
+    await screen.findAllByText("Loading…");
+    expect(
+      screen.queryAllByLabelText(/Stack in this tab|Based on/),
+    ).toHaveLength(0);
+    expect(
+      screen.queryByRole("group", { name: "Stack in this tab" }),
+    ).toBeNull();
+  });
+
   test("fork children show their visible targets for ready and draft PRs", async () => {
     const draft = makePR({
       ...tip,
@@ -1384,33 +1472,8 @@ describe("PRList linked targets", () => {
   });
 
   test("resizing the window re-anchors and clamps the preview", async () => {
-    const originalHeight = Object.getOwnPropertyDescriptor(
-      window,
-      "innerHeight",
-    );
-    const originalWidth = Object.getOwnPropertyDescriptor(window, "innerWidth");
-    const originalScrollHeight = Object.getOwnPropertyDescriptor(
-      HTMLElement.prototype,
-      "scrollHeight",
-    );
-    const setViewport = (width: number, height: number) => {
-      Object.defineProperty(window, "innerWidth", {
-        configurable: true,
-        value: width,
-      });
-      Object.defineProperty(window, "innerHeight", {
-        configurable: true,
-        value: height,
-      });
-    };
+    const layout = mockPreviewLayout(400, 800, 200);
     try {
-      setViewport(400, 800);
-      Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
-        configurable: true,
-        get() {
-          return this.hasAttribute("data-stack-preview") ? 200 : 0;
-        },
-      });
       mockList(linkedResponse());
       renderMine();
       const grid = await screen.findByRole("grid");
@@ -1444,7 +1507,7 @@ describe("PRList linked targets", () => {
         right: 560,
         bottom: 470,
       };
-      setViewport(400, 500);
+      layout.setViewport(400, 500);
       act(() => {
         window.dispatchEvent(new Event("resize"));
       });
@@ -1455,47 +1518,13 @@ describe("PRList linked targets", () => {
       expect(preview.style.left).toBe("108px");
       expect(body.style.maxHeight).toBe("225px");
     } finally {
-      if (originalHeight)
-        Object.defineProperty(window, "innerHeight", originalHeight);
-      if (originalWidth)
-        Object.defineProperty(window, "innerWidth", originalWidth);
-      if (originalScrollHeight)
-        Object.defineProperty(
-          HTMLElement.prototype,
-          "scrollHeight",
-          originalScrollHeight,
-        );
-      else
-        delete (HTMLElement.prototype as { scrollHeight?: number })
-          .scrollHeight;
+      layout.restore();
     }
   });
 
   test("preview flips above a trigger near the bottom edge", async () => {
-    const originalHeight = Object.getOwnPropertyDescriptor(
-      window,
-      "innerHeight",
-    );
-    const originalWidth = Object.getOwnPropertyDescriptor(window, "innerWidth");
-    const originalScrollHeight = Object.getOwnPropertyDescriptor(
-      HTMLElement.prototype,
-      "scrollHeight",
-    );
+    const layout = mockPreviewLayout(800, 500, 400);
     try {
-      Object.defineProperty(window, "innerWidth", {
-        configurable: true,
-        value: 800,
-      });
-      Object.defineProperty(window, "innerHeight", {
-        configurable: true,
-        value: 500,
-      });
-      Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
-        configurable: true,
-        get() {
-          return this.hasAttribute("data-stack-preview") ? 400 : 0;
-        },
-      });
       mockList(linkedResponse());
       renderMine();
       const grid = await screen.findByRole("grid");
@@ -1521,19 +1550,7 @@ describe("PRList linked targets", () => {
       expect(preview.style.bottom).toBe("60px");
       expect(body.style.maxHeight).toBe("225px");
     } finally {
-      if (originalHeight)
-        Object.defineProperty(window, "innerHeight", originalHeight);
-      if (originalWidth)
-        Object.defineProperty(window, "innerWidth", originalWidth);
-      if (originalScrollHeight)
-        Object.defineProperty(
-          HTMLElement.prototype,
-          "scrollHeight",
-          originalScrollHeight,
-        );
-      else
-        delete (HTMLElement.prototype as { scrollHeight?: number })
-          .scrollHeight;
+      layout.restore();
     }
   });
 
