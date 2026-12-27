@@ -1289,6 +1289,254 @@ describe("PRList linked targets", () => {
     expect(within(preview).getByText("Review required")).toBeDefined();
   });
 
+  test("stale preview clears when the scoped repo turns incomplete", async () => {
+    mockList(linkedResponse());
+    const { client } = renderMine();
+    const grid = await screen.findByRole("grid");
+    fireEvent.mouseEnter(
+      within(grid).getAllByLabelText(/Stack in this tab/)[0],
+    );
+    expect(
+      screen.getByRole("group", { name: "Stack in this tab" }),
+    ).toBeDefined();
+    expect(grid.querySelectorAll('[role="gridcell"].bg-raised')).toHaveLength(
+      3,
+    );
+
+    act(() => {
+      client.setQueryData(["prs", null, "mine"], {
+        ...linkedResponse(),
+        incompleteRepos: [{ repo: base.repo, status: "capped" }],
+      });
+    });
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("group", { name: "Stack in this tab" }),
+      ).toBeNull(),
+    );
+    expect(grid.querySelectorAll('[role="gridcell"].bg-raised')).toHaveLength(
+      0,
+    );
+
+    // Restoring a valid stack must not reopen the cleared preview.
+    act(() => {
+      client.setQueryData(["prs", null, "mine"], linkedResponse());
+    });
+    await within(grid).findByLabelText("Stack in this tab, 1 of 3");
+    expect(
+      screen.queryByRole("group", { name: "Stack in this tab" }),
+    ).toBeNull();
+  });
+
+  test("stale preview clears when a response drops the stack", async () => {
+    mockList(linkedResponse());
+    const { client } = renderMine();
+    const grid = await screen.findByRole("grid");
+    fireEvent.mouseEnter(
+      within(grid).getByLabelText("Stack in this tab, 1 of 3"),
+    );
+    expect(
+      screen.getByRole("group", { name: "Stack in this tab" }),
+    ).toBeDefined();
+
+    act(() => {
+      client.setQueryData(["prs", null, "mine"], linkedResponse([tip, middle]));
+    });
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("group", { name: "Stack in this tab" }),
+      ).toBeNull(),
+    );
+    expect(grid.querySelectorAll('[role="gridcell"].bg-raised')).toHaveLength(
+      0,
+    );
+  });
+
+  test("stale preview clears when a filter hides the previewed row", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    const grid = await screen.findByRole("grid");
+    fireEvent.mouseEnter(
+      within(grid).getByLabelText("Stack in this tab, 3 of 3"),
+    );
+    expect(
+      screen.getByRole("group", { name: "Stack in this tab" }),
+    ).toBeDefined();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Search pull requests" }),
+    );
+    fireEvent.change(screen.getByLabelText("Search pull requests"), {
+      target: { value: "Stack base" },
+    });
+
+    await waitFor(() =>
+      expect(within(grid).getAllByRole("gridcell")).toHaveLength(1),
+    );
+    expect(
+      screen.queryByRole("group", { name: "Stack in this tab" }),
+    ).toBeNull();
+    expect(grid.querySelectorAll('[role="gridcell"].bg-raised')).toHaveLength(
+      0,
+    );
+  });
+
+  test("resizing the window re-anchors and clamps the preview", async () => {
+    const originalHeight = Object.getOwnPropertyDescriptor(
+      window,
+      "innerHeight",
+    );
+    const originalWidth = Object.getOwnPropertyDescriptor(window, "innerWidth");
+    const originalScrollHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "scrollHeight",
+    );
+    const setViewport = (width: number, height: number) => {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: width,
+      });
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        value: height,
+      });
+    };
+    try {
+      setViewport(400, 800);
+      Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+        configurable: true,
+        get() {
+          return this.hasAttribute("data-stack-preview") ? 200 : 0;
+        },
+      });
+      mockList(linkedResponse());
+      renderMine();
+      const grid = await screen.findByRole("grid");
+      const trigger = within(grid).getAllByLabelText(/Stack in this tab/)[0];
+      let rect = {
+        x: 0,
+        y: 100,
+        top: 100,
+        left: 0,
+        right: 20,
+        bottom: 120,
+        width: 20,
+        height: 20,
+      };
+      trigger.getBoundingClientRect = () => ({ ...rect }) as DOMRect;
+      fireEvent.mouseEnter(trigger);
+
+      const preview = screen.getByRole("group", {
+        name: "Stack in this tab",
+      });
+      const body = preview.firstElementChild as HTMLElement;
+      expect(preview.style.top).toBe("120px");
+      expect(preview.style.left).toBe("4px");
+      expect(body.style.maxHeight).toBe("360px");
+
+      rect = {
+        ...rect,
+        y: 450,
+        top: 450,
+        left: 520,
+        right: 560,
+        bottom: 470,
+      };
+      setViewport(400, 500);
+      act(() => {
+        window.dispatchEvent(new Event("resize"));
+      });
+
+      expect(preview.isConnected).toBe(true);
+      expect(preview.style.top).toBe("");
+      expect(preview.style.bottom).toBe("50px");
+      expect(preview.style.left).toBe("108px");
+      expect(body.style.maxHeight).toBe("225px");
+    } finally {
+      if (originalHeight)
+        Object.defineProperty(window, "innerHeight", originalHeight);
+      if (originalWidth)
+        Object.defineProperty(window, "innerWidth", originalWidth);
+      if (originalScrollHeight)
+        Object.defineProperty(
+          HTMLElement.prototype,
+          "scrollHeight",
+          originalScrollHeight,
+        );
+      else
+        delete (HTMLElement.prototype as { scrollHeight?: number })
+          .scrollHeight;
+    }
+  });
+
+  test("preview flips above a trigger near the bottom edge", async () => {
+    const originalHeight = Object.getOwnPropertyDescriptor(
+      window,
+      "innerHeight",
+    );
+    const originalWidth = Object.getOwnPropertyDescriptor(window, "innerWidth");
+    const originalScrollHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "scrollHeight",
+    );
+    try {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: 800,
+      });
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        value: 500,
+      });
+      Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+        configurable: true,
+        get() {
+          return this.hasAttribute("data-stack-preview") ? 400 : 0;
+        },
+      });
+      mockList(linkedResponse());
+      renderMine();
+      const grid = await screen.findByRole("grid");
+      const trigger = within(grid).getAllByLabelText(/Stack in this tab/)[0];
+      trigger.getBoundingClientRect = () =>
+        ({
+          x: 160,
+          y: 440,
+          top: 440,
+          left: 160,
+          right: 200,
+          bottom: 460,
+          width: 40,
+          height: 20,
+        }) as DOMRect;
+      fireEvent.mouseEnter(trigger);
+
+      const preview = screen.getByRole("group", {
+        name: "Stack in this tab",
+      });
+      const body = preview.firstElementChild as HTMLElement;
+      expect(preview.style.top).toBe("");
+      expect(preview.style.bottom).toBe("60px");
+      expect(body.style.maxHeight).toBe("225px");
+    } finally {
+      if (originalHeight)
+        Object.defineProperty(window, "innerHeight", originalHeight);
+      if (originalWidth)
+        Object.defineProperty(window, "innerWidth", originalWidth);
+      if (originalScrollHeight)
+        Object.defineProperty(
+          HTMLElement.prototype,
+          "scrollHeight",
+          originalScrollHeight,
+        );
+      else
+        delete (HTMLElement.prototype as { scrollHeight?: number })
+          .scrollHeight;
+    }
+  });
+
   test("stacks of five members show dots instead of a count", async () => {
     const chain = Array.from({ length: 5 }, (_, i) => ({
       ...base,
