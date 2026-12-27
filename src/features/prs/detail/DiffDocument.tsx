@@ -3,6 +3,7 @@ import { DiffFacts } from "../diff/DiffFacts";
 import type { ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
+import { Skeleton } from "../../../components/Skeleton";
 import { Button } from "../../../components/ui";
 import { describeError } from "../../../lib/api";
 import type { PR, PRDiffResponse, ReviewDelta } from "../../../lib/types";
@@ -82,7 +83,7 @@ export function DiffDocument({
               key={index}
               className="border-b border-line p-3 last:border-b-0"
             >
-              <div className="h-3 w-1/2 rounded-sm bg-surface" />
+              <Skeleton className="h-3 w-1/2" />
             </div>
           ))}
         </div>
