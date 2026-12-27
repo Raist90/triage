@@ -22,7 +22,6 @@ export function DiffFilesPopover({
   matched,
   selection,
   filter,
-  filterInputRef,
   activeKey,
   focusMode,
   hasPath,
@@ -46,7 +45,6 @@ export function DiffFilesPopover({
   matched: DiffFileEntry[];
   selection: DiffSelection;
   filter: string;
-  filterInputRef: RefObject<HTMLInputElement | null>;
   activeKey: string | null;
   focusMode: boolean;
   hasPath: boolean;
@@ -108,7 +106,6 @@ export function DiffFilesPopover({
       <div className="flex items-center gap-2 border-b border-line p-2">
         <Search className="size-3.5 shrink-0 text-fg-faint" aria-hidden />
         <input
-          ref={filterInputRef}
           type="text"
           value={filter}
           onChange={(event) => onFilterChange(event.target.value)}

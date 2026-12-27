@@ -43,24 +43,14 @@ type UseDiffNavigationOptions = {
   focusModeApplies: boolean;
   /** The strip/popover owns this; the hook only honours it. */
   focusMode: boolean;
-  /** Open the Files popover so `/` can focus its search input. */
-  openFilter: () => void;
-  /** Present in the grouped path view: `j`/`k` move between steps, not files. */
-  stepNavigation?: {
-    ids: string[];
-    activeID: string | null;
-    onSelect: (id: string) => void;
-  };
   focusTarget?: DiffTarget;
 };
 
 /**
- * Selection, expansion, scrolling and keyboard navigation for the diff pane.
+ * Selection, expansion and scrolling for the diff pane.
  *
- * The window key handler and the scroll handler are registered once, so every
- * value they read goes through a ref synced in an effect. Splitting these back
- * into a component render closure is what caused the stale-selection bugs this
- * hook exists to avoid.
+ * The stable scroll handler reads current values from refs synced in an
+ * effect to avoid using stale selection state.
  */
 export function useDiffNavigation({
   active = true,
@@ -69,8 +59,6 @@ export function useDiffNavigation({
   firstVisibleKey,
   focusModeApplies,
   focusMode,
-  openFilter,
-  stepNavigation,
   focusTarget,
 }: UseDiffNavigationOptions) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -80,7 +68,6 @@ export function useDiffNavigation({
   const initialized = useRef(false);
 
   const paneRef = useRef<HTMLDivElement | null>(null);
-  const filterInputRef = useRef<HTMLInputElement | null>(null);
   const sectionRefs = useRef(new Map<string, HTMLElement>());
   const scrollFrame = useRef<number | null>(null);
   // Reused scratch buffer: the scroll handler runs once per frame over every
@@ -90,21 +77,15 @@ export function useDiffNavigation({
   // the jump's own scroll event, then resumes. User input clears it early.
   const programmaticScroll = useRef(false);
 
-  // Keep the latest values reachable from the stable window key handler.
   const visibleRef = useRef(visible);
   const activeKeyRef = useRef(activeKey);
   const singleFileRef = useRef(focusMode && focusModeApplies);
-  const stepNavigationRef = useRef(stepNavigation);
   const expandedRef = useRef(expanded);
-  const selectRef = useRef<(key: string) => void>(() => {});
 
-  // Refs are synced in effects, never during render, so the stable window key
-  // handler always sees the latest list and selection.
   useEffect(() => {
     visibleRef.current = visible;
     activeKeyRef.current = activeKey;
     singleFileRef.current = focusMode && focusModeApplies;
-    stepNavigationRef.current = stepNavigation;
     expandedRef.current = expanded;
   });
 
@@ -291,66 +272,6 @@ export function useDiffNavigation({
     };
   }, [active]);
 
-  // Keyboard navigation lives on the window because focus can sit on the tab
-  // strip or the file sidebar when the diff opens.
-  useEffect(() => {
-    if (!active) return;
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.defaultPrevented) return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      const target = event.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
-
-      if (event.key === "/") {
-        event.preventDefault();
-        openFilter();
-        filterInputRef.current?.focus();
-        filterInputRef.current?.select();
-        return;
-      }
-      if (event.key !== "j" && event.key !== "k") return;
-
-      // The grouped path view's unit is the step: the rail lists steps, so the
-      // keyboard moves between them instead of the files inside one.
-      const steps = stepNavigationRef.current;
-      if (steps && steps.ids.length > 0) {
-        const current = steps.activeID ? steps.ids.indexOf(steps.activeID) : -1;
-        const base = current === -1 ? (event.key === "j" ? -1 : 0) : current;
-        const delta = event.key === "j" ? 1 : -1;
-        const nextIndex = Math.min(
-          Math.max(base + delta, 0),
-          steps.ids.length - 1,
-        );
-        const next = steps.ids[nextIndex];
-        if (next === undefined) return;
-        event.preventDefault();
-        steps.onSelect(next);
-        return;
-      }
-
-      const keys = visibleRef.current.map((entry) => entry.key);
-      if (keys.length === 0) return;
-      event.preventDefault();
-      const current = activeKeyRef.current;
-      const index = current ? keys.indexOf(current) : -1;
-      const base = index === -1 ? (event.key === "j" ? -1 : 0) : index;
-      const step = event.key === "j" ? 1 : -1;
-      const nextIndex = Math.min(Math.max(base + step, 0), keys.length - 1);
-      selectRef.current(keys[nextIndex]);
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [active, openFilter]);
-
   // Stable so a memoized file section never re-renders because the parent
   // render handed it a fresh closure. They read mutable state through refs.
   const requestJump = useCallback((key: string, hunkIndex?: number) => {
@@ -464,16 +385,11 @@ export function useDiffNavigation({
     });
   }, []);
 
-  useEffect(() => {
-    selectRef.current = selectFile;
-  });
-
   return {
     activeKey,
     expanded,
     flash,
     paneRef,
-    filterInputRef,
     sectionRefs,
     selectFile,
     toggleFile,

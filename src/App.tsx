@@ -182,8 +182,8 @@ function DetailPlaceholder() {
       title="Pick a pull request"
       description="Read the conversation, scan the diff, or run a review."
       hints={[
-        { keys: ["j", "k"], label: "move · open" },
-        { keys: ["/"], label: "search" },
+        { keys: ["↑", "↓"], label: "move" },
+        { keys: ["Enter"], label: "open" },
       ]}
     />
   );

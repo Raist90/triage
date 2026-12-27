@@ -45,8 +45,8 @@ export type DiffSelection = {
 };
 
 /**
- * Case-insensitive path search over a prepared rail list. Search is a rail and
- * keyboard concern, not a pane filter: the pane keeps rendering the filtered
+ * Case-insensitive path search over a prepared rail list. The pane keeps rendering the
+ * filtered
  * files so typing does not close the patch being reviewed.
  */
 export function filterDiffEntries(

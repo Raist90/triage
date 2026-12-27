@@ -28,7 +28,7 @@ stay side by side; reviewing is the only flow that matters.
 - **Color roles, not shades.** Use `canvas`, `surface`, `raised`, `line`,
   `line-strong`, `fg`, `fg-body`, `fg-muted`, `fg-faint` from `@theme`. Never
   hardcode `zinc-*` in components, never use opacity variants on text.
-- **Accent: one green** (`accent`) for active rail, selected PR numbers and tabs, dots,
+- **Accent: one green** (`accent`) for active rail, selected tabs, dots,
   primary action, focus. **Danger red** is semantic only: failing checks and
   deletions. No other hues in chrome. Status color marks exceptions and
   decisions, not defaults: passing checks use a 6px accent dot in detail and pending states stay neutral,
@@ -38,15 +38,15 @@ stay side by side; reviewing is the only flow that matters.
   dotted plane behind the empty detail placeholder. Use solid color roles and 1px
   `line` borders. `elevated` is one flat `raised` fill, a 1px `line-strong`
   border and one soft shadow on dialogs and popovers. Active rail tabs,
-  selected list rows and selected repo options use a rounded `bg-accent/10`
-  fill with normal foreground text. Cursor and hover
-  rows are `surface/60`. Loading skeletons are flat `surface` bars; the
-  connected dot is static. Keep only `surface-in`, `fade-*`, `row-fill` and
+  selected PR rows use a rounded `bg-accent/10`
+  fill with normal foreground text. Repository and PR rows share a raised hover fill, foreground hover text,
+  and a focus-visible outline. Only selected PRs keep a green fill on hover. Loading skeletons are flat `surface` bars; the
+  connected dot is static. Keep only `surface-in`, `fade-*`, and
   `dot-grid`.
 - **Cockpit scale.** Use 11px mono metadata, 12px rows, 13px UI and review
   summary, 14px/22px reading text and a 22px/28px PR title. Use 500 for
   controls and 600 for the title, emphasis and primary action. Top bands are
-  46px, section headings 40px, queue rows 38px, controls 28px and chips 24px.
+  46px, section headings 40px, queue rows 40px, controls 28px and chips 24px.
   Use 16px actions, 14px field glyphs and 12px disclosure chevrons.
 - **Radii:** `rounded-sm` controls (4px), `rounded-md` dialog (6px). Both are
   declared in px in `@theme` so ESLint maps a `rounded-[4px]` back to the token.
@@ -72,11 +72,11 @@ stay side by side; reviewing is the only flow that matters.
   and the Review bar and file headers use raised. Use 1px line/75 between
   queue and detail and around description articles, Explain,
   diff files (11px radii) and the Review bar (12px). Use spacing within the
-  bar. Selection uses accent/10, pressed utilities and cursor use neutral fills.
+  bar. Selection uses accent/10, pressed utilities use neutral fills.
 - **PR rows:** single-line rows show the PR number, title, optional linked
   target and timestamp. Ready and Drafts use the same label and count. The
   deck keeps its priority order within each section. The toolbar shows the
-  active scope, count, Back and three icon controls, and gives search the entire band
+  active scope, count, Back and three icon controls, and keeps the filter button beside search
   while it is open.
 - **States:** one `StateView` renders every empty, error and placeholder pane:
   icon, 16px title, 13px description, optional mono footnote, action and key
@@ -143,9 +143,12 @@ stay side by side; reviewing is the only flow that matters.
   [Base UI](https://base-ui.com) is the only exception and only for accessible
   widgets (dialog, popover, menu, tooltip) when hand-rolling one is genuinely
   risky — always headless and styled by us.
-- Keyboard-first where cheap: `j`/`k` move the list cursor and open that pull
-  request, `Esc` closes. Do not build a command palette until the core flow
-  works.
+- Give repository and PR rows one Tab stop per list. Up and Down move focus,
+  Home and End reach the first and last rows, and Enter opens the focused item.
+  Escape dismisses the selection before returning to Repositories. Restore
+  focus to the previous repository entry on return.
+  Keep single-key Vim shortcuts disabled. Do not build a command palette until
+  the core flow works.
 
 ## Frontend conventions
 

@@ -212,36 +212,19 @@ describe("DiffView", () => {
     expect(screen.queryByText("beta added")).toBeNull();
   });
 
-  test("j moves the keyboard selection to the next file header", () => {
+  test("single keys leave files and search alone", () => {
     renderDiff();
-    fireEvent.keyDown(window, { key: "j" });
-
-    expect(screen.getByText("beta added")).toBeDefined();
-    expect(screen.queryByText("alpha added")).toBeNull();
+    for (const key of ["j", "k", "/"]) {
+      expect(fireEvent.keyDown(window, { key })).toBe(true);
+      expect(screen.getByText("alpha added")).toBeDefined();
+      expect(screen.queryByText("beta added")).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+    }
   });
 
-  test("k moves back, and the first file does not wrap", () => {
+  test("Files opens the popover and focuses its filter", async () => {
     renderDiff();
-
-    fireEvent.keyDown(window, { key: "j" });
-    expect(screen.getByText("beta added")).toBeDefined();
-
-    fireEvent.keyDown(window, { key: "k" });
-    expect(screen.getByText("alpha added")).toBeDefined();
-
-    fireEvent.keyDown(window, { key: "k" });
-    expect(screen.getByText("alpha added")).toBeDefined();
-    expect(screen.queryByText("beta added")).toBeNull();
-  });
-
-  test("slash opens the Files popover and focuses its filter", async () => {
-    renderDiff();
-
-    fireEvent.keyDown(window, { key: "/" });
-
-    const dialog = screen.getByRole("dialog", {
-      name: "Diff options and files",
-    });
+    const dialog = openFiles();
     await waitFor(() =>
       expect(document.activeElement).toBe(
         within(dialog).getByLabelText("Filter files"),
@@ -1209,7 +1192,7 @@ describe("DiffView", () => {
   });
 });
 
-test("hidden diff suspends shortcuts and only consumes fresh jump tokens when visible", () => {
+test("hidden diff only consumes fresh jump tokens when visible", () => {
   const files = [fileA(), fileB()];
   const view = (active: boolean, token: number) => (
     <DiffView

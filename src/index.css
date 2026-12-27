@@ -192,15 +192,6 @@
   );
 }
 
-/* Row fill layer: one flat hover, cursor and selected surface. Row content
-   sits at z-index 1. */
-@utility row-fill {
-  position: absolute;
-  z-index: 0;
-  pointer-events: none;
-  transition: background-color 120ms;
-}
-
 @utility bg-warning-card {
   background-color: color-mix(
     in srgb,

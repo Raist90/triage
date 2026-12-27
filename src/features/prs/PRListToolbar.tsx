@@ -1,7 +1,6 @@
 import { ArrowLeft, ListFilter, RefreshCw, Search, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { IconButton } from "../../components/ui";
-import { cx } from "../../lib/cx";
 import type { PR, PRListResponse } from "../../lib/types";
 import type { PRScope, PRFilterSection, PRFilters } from "../../stores/ui";
 import { PRFilterPopover } from "./PRFilterPopover";
@@ -157,28 +156,21 @@ export function PRListToolbar({
         </div>
       )}
       {mode !== "repos" && (
-        <div
-          className={cx(
-            "flex shrink-0 items-center",
-            searchOpen && "absolute right-1",
-          )}
-        >
+        <div className="flex shrink-0 items-center">
           {!searchOpen && (
-            <IconButton label="Search pull requests (/)" onClick={onOpenSearch}>
+            <IconButton label="Search pull requests" onClick={onOpenSearch}>
               <Search className="size-4" aria-hidden />
             </IconButton>
           )}
           <div ref={filterRef} className="relative h-7">
-            {!searchOpen && (
-              <IconButton
-                label="Filter pull requests (f)"
-                aria-pressed={filtersOpen || hasFacetFilters(filters)}
-                className="aria-pressed:bg-line aria-pressed:text-fg"
-                onClick={onToggleFilters}
-              >
-                <ListFilter className="size-4" aria-hidden />
-              </IconButton>
-            )}
+            <IconButton
+              label="Filter pull requests"
+              aria-pressed={filtersOpen || hasFacetFilters(filters)}
+              className="aria-pressed:bg-line aria-pressed:text-fg"
+              onClick={onToggleFilters}
+            >
+              <ListFilter className="size-4" aria-hidden />
+            </IconButton>
             {filtersOpen ? (
               <PRFilterPopover
                 anchorRef={filterRef}

@@ -85,12 +85,6 @@ export function DiffView({
   const nearSections = useRef<ReadonlySet<string>>(new Set<string>());
   const [filter, setFilter] = useState("");
   const [focusMode, setFocusMode] = useState(true);
-  const [openFilesRequest, setOpenFilesRequest] = useState(0);
-  const openFiles = useCallback(
-    () => setOpenFilesRequest((current) => current + 1),
-    [],
-  );
-
   const hiddenKinds = useUIStore((state) => state.hiddenFileKinds);
   const clearFileKinds = useUIStore((state) => state.clearFileKinds);
   const diffSort = useUIStore((state) => state.diffSort);
@@ -137,7 +131,7 @@ export function DiffView({
   );
   const { visible } = selection;
 
-  // Search narrows the popover list and the keyboard walk, never the pane:
+  // Search narrows the popover list, never the pane:
   // typing must not close the patch being reviewed.
   const matched = useMemo(
     () => filterDiffEntries(visible, filter),
@@ -164,13 +158,6 @@ export function DiffView({
     ? `${activeStep?.id ?? ""}\u0000${pathFiles.map((entry) => entry.key).join("\u0000")}`
     : matched.map((entry) => entry.key).join("\u0000");
   const navFirstKey = navEntries[0]?.key ?? null;
-  const stepNavigation = pathMode
-    ? {
-        ids: walkthrough?.steps.map((step) => step.id) ?? [],
-        activeID: activeStep?.id ?? null,
-        onSelect: setActiveStepID,
-      }
-    : undefined;
   const stepIndex = activeStep
     ? (walkthrough?.steps.indexOf(activeStep) ?? -1)
     : -1;
@@ -184,7 +171,6 @@ export function DiffView({
     expanded,
     flash,
     paneRef,
-    filterInputRef,
     sectionRefs,
     selectFile,
     toggleFile,
@@ -198,8 +184,6 @@ export function DiffView({
     firstVisibleKey: navFirstKey,
     focusModeApplies: !pathMode,
     focusMode,
-    openFilter: openFiles,
-    stepNavigation,
     focusTarget,
   });
 
@@ -374,7 +358,6 @@ export function DiffView({
       refreshing={refreshing}
       pr={pr}
       selection={selection}
-      openRequest={openFilesRequest}
       stepPager={
         pathMode && activeStep && stepIndex >= 0
           ? {
@@ -392,7 +375,6 @@ export function DiffView({
           matched={matched}
           selection={selection}
           filter={filter}
-          filterInputRef={filterInputRef}
           activeKey={activeKey}
           focusMode={focusMode}
           hasPath={hasPath}

@@ -14,7 +14,6 @@ export function DiffStrip({
   scope,
   refreshing,
   selection,
-  openRequest,
   stepPager,
   renderFilesPopover,
 }: {
@@ -22,8 +21,6 @@ export function DiffStrip({
   refreshing?: ReactNode;
   pr: PR;
   selection: DiffSelection;
-  /** Bumped by `/`; opens the popover without owning its state here. */
-  openRequest: number;
   /** Present in Steps mode: the current step and its neighbours. */
   stepPager?: {
     /** Zero-based index of the active step. */
@@ -37,15 +34,8 @@ export function DiffStrip({
   renderFilesPopover: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const lastOpenRequest = useRef(openRequest);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    if (openRequest === lastOpenRequest.current) return;
-    lastOpenRequest.current = openRequest;
-    setOpen(true);
-  }, [openRequest]);
 
   useEffect(() => {
     if (!open) return;
@@ -96,7 +86,7 @@ export function DiffStrip({
           className="order-last flex basis-full items-center justify-end gap-1 @min-[420px]:order-0 @min-[420px]:basis-auto"
         >
           <IconButton
-            label="Previous step (k)"
+            label="Previous step"
             disabled={stepPager.index === 0}
             onClick={stepPager.onPrevious}
           >
@@ -117,7 +107,7 @@ export function DiffStrip({
             </span>
           </Button>
           <IconButton
-            label="Next step (j)"
+            label="Next step"
             disabled={stepPager.index === stepPager.count - 1}
             onClick={stepPager.onNext}
           >

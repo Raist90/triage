@@ -90,6 +90,55 @@ async function renderList() {
 }
 
 describe("PRList", () => {
+  test("repository navigation has one Tab stop and restores it on Escape", async () => {
+    getPRs.mockImplementation(async () => listResponse());
+    renderWithQuery(
+      <PRList
+        tabID="all"
+        tabLabel="All open"
+        repos={[
+          { owner: "acme", name: "api" },
+          { owner: "acme", name: "web" },
+        ]}
+      />,
+    );
+    const toolbar = screen.getByRole("toolbar", { name: "Repository scope" });
+    await within(toolbar).findByRole("button", { name: "acme/web 3" });
+    const buttons = within(toolbar).getAllByRole("button");
+    const checkFocus = (index: number) => {
+      expect(document.activeElement).toBe(buttons[index]);
+      expect(buttons.map((button) => button.tabIndex)).toEqual(
+        buttons.map((_, i) => (i === index ? 0 : -1)),
+      );
+      expect(useUIStore.getState().prScope.kind).toBe("repos");
+    };
+    checkFocus(0);
+    for (const [key, index] of [
+      ["ArrowUp", 0],
+      ["ArrowDown", 1],
+      ["End", 2],
+      ["ArrowDown", 2],
+      ["ArrowUp", 1],
+      ["Home", 0],
+      ["End", 2],
+    ] as const) {
+      fireEvent.keyDown(document.activeElement!, { key });
+      checkFocus(index);
+    }
+    expect(fireEvent.keyDown(buttons[2], { key: "Tab" })).toBe(true);
+    expect(fireEvent.keyDown(buttons[2], { key: "Tab", shiftKey: true })).toBe(
+      true,
+    );
+    // Native buttons activate through a click on Enter or Space.
+    fireEvent.click(buttons[2]);
+    const grid = await screen.findByRole("grid");
+    expect(document.activeElement).toBe(grid);
+    fireEvent.keyDown(grid, { key: "Escape" });
+    const restored = screen.getByRole("button", { name: "acme/web 3" });
+    expect(document.activeElement).toBe(restored);
+    expect(restored.tabIndex).toBe(0);
+  });
+
   test("keeps a draft with blockers in Drafts", async () => {
     const draft = { ...oldest, mergeable: "conflicting" as const };
     getPRs.mockImplementation(async () => listResponse([draft]));
@@ -165,7 +214,9 @@ describe("PRList", () => {
       fireEvent.click(group);
       expect(group.getAttribute("aria-expanded")).toBe("false");
       expect(within(grid).getAllByRole("gridcell")).toHaveLength(1);
-      fireEvent.keyDown(grid, { key: "/" });
+      fireEvent.click(
+        screen.getByRole("button", { name: "Search pull requests" }),
+      );
       fireEvent.change(screen.getByLabelText("Search pull requests"), {
         target: { value: oldest.title },
       });
@@ -298,12 +349,31 @@ describe("All open deck", () => {
     expect(rows[0].textContent).not.toContain("Needs you");
   });
 
-  test("j moves the cursor without opening; Enter opens", async () => {
+  test("Home and End move the PR cursor independently of selection", async () => {
+    getPRs.mockImplementation(async () => listResponse());
+    await renderList();
+    const grid = screen.getByRole("grid");
+    const rows = within(grid).getAllByRole("gridcell");
+    fireEvent.keyDown(grid, { key: "End" });
+    expect(grid.getAttribute("aria-activedescendant")).toBe(rows[2].id);
+    expect(useUIStore.getState().selectedPR).toBeNull();
+    fireEvent.keyDown(grid, { key: "Enter" });
+    fireEvent.keyDown(grid, { key: "Home" });
+    expect(grid.getAttribute("aria-activedescendant")).toBe(rows[0].id);
+    expect(rows[2].getAttribute("aria-selected")).toBe("true");
+    expect(fireEvent.keyDown(grid, { key: "Tab" })).toBe(true);
+    expect(fireEvent.keyDown(grid, { key: "Tab", shiftKey: true })).toBe(true);
+    fireEvent.keyDown(grid, { key: "Escape" });
+    expect(useUIStore.getState().selectedPR).toBeNull();
+    expect(document.activeElement).toBe(grid);
+  });
+
+  test("ArrowDown moves the cursor without opening; Enter opens", async () => {
     getPRs.mockImplementation(async () => listResponse());
     await renderList();
 
     const listbox = screen.getByRole("grid");
-    fireEvent.keyDown(listbox, { key: "j" });
+    fireEvent.keyDown(listbox, { key: "ArrowDown" });
 
     const rows = screen.getAllByRole("gridcell");
     expect(listbox.getAttribute("aria-activedescendant")).toBe(rows[1].id);
@@ -325,12 +395,12 @@ describe("All open deck", () => {
     expect(useUIStore.getState().selectedPR).toBe("acme/web#1");
   });
 
-  test("k stops at the first row instead of wrapping", async () => {
+  test("ArrowUp stops at the first row instead of wrapping", async () => {
     getPRs.mockImplementation(async () => listResponse());
     await renderList();
 
     const listbox = screen.getByRole("grid");
-    fireEvent.keyDown(listbox, { key: "k" });
+    fireEvent.keyDown(listbox, { key: "ArrowUp" });
 
     const rows = screen.getAllByRole("gridcell");
     expect(listbox.getAttribute("aria-activedescendant")).toBe(rows[0].id);
@@ -341,12 +411,14 @@ describe("All open deck", () => {
     expect(getPR).not.toHaveBeenCalled();
   });
 
-  test("/ opens search and narrows the list without a new request", async () => {
+  test("search narrows the list without a new request", async () => {
     getPRs.mockImplementation(async () => listResponse());
     await renderList();
     const callCount = getPRs.mock.calls.length;
 
-    fireEvent.keyDown(screen.getByRole("grid"), { key: "/" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Search pull requests" }),
+    );
     const search = screen.getByLabelText("Search pull requests");
     fireEvent.change(search, { target: { value: "middle" } });
 
@@ -361,7 +433,7 @@ describe("All open deck", () => {
     getPRs.mockImplementation(async () => listResponse());
     await renderList();
     fireEvent.click(
-      screen.getByRole("button", { name: "Search pull requests (/)" }),
+      screen.getByRole("button", { name: "Search pull requests" }),
     );
     const search = screen.getByRole("textbox", {
       name: "Search pull requests",
@@ -385,19 +457,23 @@ describe("All open deck", () => {
     expect(document.activeElement).toBe(screen.getByRole("grid"));
   });
 
-  test("f still opens filters when the search empties the list", async () => {
+  test("filters remain available when the search empties the list", async () => {
     getPRs.mockImplementation(async () => listResponse());
     await renderList();
 
-    fireEvent.keyDown(screen.getByRole("grid"), { key: "/" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Search pull requests" }),
+    );
     fireEvent.change(screen.getByLabelText("Search pull requests"), {
       target: { value: "no-such-pr" },
     });
 
-    const empty = await screen.findByRole("group", {
+    await screen.findByRole("group", {
       name: "All open PRs pull requests",
     });
-    fireEvent.keyDown(empty, { key: "f" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Filter pull requests" }),
+    );
 
     expect(
       await screen.findByRole("checkbox", { name: "Hide drafts" }),
@@ -446,7 +522,7 @@ describe("All open deck", () => {
     expect(surface.getAttribute("aria-activedescendant")).toBeNull();
 
     act(() => useUIStore.setState({ selectedPR: null }));
-    fireEvent.keyDown(surface, { key: "j" });
+    fireEvent.keyDown(surface, { key: "ArrowDown" });
     expect(useUIStore.getState().selectedPR).toBeNull();
   });
 
@@ -471,7 +547,7 @@ describe("All open deck", () => {
     expect(surface.getAttribute("aria-activedescendant")).toBeNull();
 
     act(() => useUIStore.setState({ selectedPR: null }));
-    fireEvent.keyDown(surface, { key: "j" });
+    fireEvent.keyDown(surface, { key: "ArrowDown" });
     expect(useUIStore.getState().selectedPR).toBeNull();
   });
 
@@ -555,7 +631,7 @@ describe("All open deck", () => {
     );
   });
 
-  test("j stops at the last row and Enter opens it once", async () => {
+  test("ArrowDown stops at the last row and Enter opens it once", async () => {
     getPRs.mockImplementation(async () => listResponse());
     const { client } = await renderList();
     // A stale detail under the last row is re-read once, when Enter opens it.
@@ -565,9 +641,9 @@ describe("All open deck", () => {
 
     const listbox = screen.getByRole("grid");
     const options = screen.getAllByRole("gridcell");
-    fireEvent.keyDown(listbox, { key: "j" });
+    fireEvent.keyDown(listbox, { key: "ArrowDown" });
     expect(listbox.getAttribute("aria-activedescendant")).toBe(options[1].id);
-    fireEvent.keyDown(listbox, { key: "j" });
+    fireEvent.keyDown(listbox, { key: "ArrowDown" });
     expect(listbox.getAttribute("aria-activedescendant")).toBe(options[2].id);
     expect(useUIStore.getState().selectedPR).toBeNull();
 
@@ -577,7 +653,7 @@ describe("All open deck", () => {
     );
     await waitFor(() => expect(getPR).toHaveBeenCalledTimes(1));
 
-    fireEvent.keyDown(listbox, { key: "j" });
+    fireEvent.keyDown(listbox, { key: "ArrowDown" });
     expect(listbox.getAttribute("aria-activedescendant")).toBe(options[2].id);
   });
 
@@ -603,7 +679,9 @@ describe("All open deck", () => {
     getPRs.mockImplementation(async () => listResponse());
     await renderList();
 
-    fireEvent.keyDown(screen.getByRole("grid"), { key: "f" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Filter pull requests" }),
+    );
     fireEvent.click(screen.getByRole("checkbox", { name: "Hide drafts" }));
 
     await waitFor(() => expect(screen.queryByText("Oldest draft")).toBeNull());
@@ -656,7 +734,9 @@ describe("All open deck", () => {
   test("filter chips use the shared chip and Clear clears filters", async () => {
     getPRs.mockImplementation(async () => listResponse());
     await renderList();
-    fireEvent.keyDown(screen.getByRole("grid"), { key: "f" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Filter pull requests" }),
+    );
     fireEvent.click(screen.getByRole("checkbox", { name: "Hide drafts" }));
 
     const chip = await screen.findByRole("button", {
@@ -817,7 +897,9 @@ describe("PRList linked targets", () => {
     const grid = await screen.findByRole("grid");
     expect(within(grid).getByLabelText("Based on acme/api#129")).toBeDefined();
 
-    fireEvent.keyDown(grid, { key: "/" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Search pull requests" }),
+    );
     fireEvent.change(screen.getByLabelText("Search pull requests"), {
       target: { value: "Tip change" },
     });
@@ -833,7 +915,7 @@ describe("PRList linked targets", () => {
     renderMine();
     const grid = await screen.findByRole("grid");
     const start = grid.getAttribute("aria-activedescendant");
-    fireEvent.keyDown(grid, { key: "j" });
+    fireEvent.keyDown(grid, { key: "ArrowDown" });
     const next = grid.getAttribute("aria-activedescendant");
     expect(next).not.toBe(start);
 
@@ -844,7 +926,7 @@ describe("PRList linked targets", () => {
       expect(within(grid).getAllByRole("gridcell")).toHaveLength(3);
     }
 
-    fireEvent.keyDown(grid, { key: "k" });
+    fireEvent.keyDown(grid, { key: "ArrowUp" });
     expect(grid.getAttribute("aria-activedescendant")).toBe(start);
     fireEvent.keyDown(grid, { key: "Enter" });
     expect(document.getElementById(start!)?.getAttribute("aria-selected")).toBe(
@@ -901,10 +983,8 @@ describe("PRList linked targets", () => {
     });
     renderMine();
     const row = await screen.findByRole("gridcell");
-    expect(row.classList.contains("h-9.5")).toBe(true);
-    expect(row.querySelector(".row-fill.rounded-md")?.classList).toContain(
-      "inset-px",
-    );
+    expect(row.classList).toContain("h-10");
+    expect(row.classList).toContain("rounded-[7px]");
     expect(within(row).getByText("#140").nextElementSibling?.textContent).toBe(
       "Failing row",
     );
@@ -913,76 +993,41 @@ describe("PRList linked targets", () => {
     expect(row.querySelector("svg")).toBeNull();
   });
 
-  test("pointer and keyboard input each own one neutral row", async () => {
+  test("single keys leave the cursor and toolbar alone", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    const grid = await screen.findByRole("grid");
+    fireEvent.keyDown(grid, { key: "ArrowDown" });
+    const current = grid.getAttribute("aria-activedescendant");
+    for (const key of ["j", "k", "/", "f"]) {
+      expect(fireEvent.keyDown(grid, { key })).toBe(true);
+      expect(grid.getAttribute("aria-activedescendant")).toBe(current);
+      expect(screen.queryByRole("textbox")).toBeNull();
+      expect(screen.queryByRole("checkbox")).toBeNull();
+    }
+  });
+
+  test("PR rows keep repository hover styles until selected", async () => {
     mockList(linkedResponse());
     renderMine();
     const grid = await screen.findByRole("grid");
     const rows = within(grid).getAllByRole("gridcell");
-    const fills = () =>
-      rows.map((row) => row.querySelector(".row-fill")?.className ?? "");
-
-    expect(
-      fills().filter(
-        (name) => name.includes("bg-line") && !name.includes("group-hover"),
-      ),
-    ).toHaveLength(1);
-
-    fireEvent.pointerMove(rows[2]);
-    expect(
-      fills().filter(
-        (name) => name.includes("bg-line") && !name.includes("group-hover"),
-      ),
-    ).toHaveLength(0);
-    expect(fills().every((name) => name.includes("group-hover:bg-line"))).toBe(
-      true,
-    );
-
-    fireEvent.keyDown(grid, { key: "j" });
-    expect(
-      fills().filter(
-        (name) => name.includes("bg-line") && !name.includes("group-hover"),
-      ),
-    ).toHaveLength(1);
-    expect(fills().every((name) => !name.includes("group-hover"))).toBe(true);
-  });
-
-  test("selected and focused rows use distinct rounded fills", async () => {
-    mockList(linkedResponse());
-    renderMine();
-    await screen.findByRole("grid");
-    const listbox = screen.getByRole("grid");
-    fireEvent.keyDown(listbox, { key: "j" });
-    const cursorRow = screen
-      .getAllByRole("gridcell")
-      .find((row) => row.id === listbox.getAttribute("aria-activedescendant"));
-    expect(cursorRow?.querySelector(".row-fill")?.className).toContain(
-      "bg-line",
-    );
-
-    const selected = screen
+    for (const row of rows) {
+      expect(row.classList).toContain("hover:bg-raised");
+      expect(row.classList).toContain("hover:text-fg");
+    }
+    const selected = within(grid)
       .getByText("Tip change")
       .closest<HTMLElement>('[role="gridcell"]')!;
     fireEvent.click(selected);
     expect(selected.getAttribute("aria-selected")).toBe("true");
-    expect(listbox.getAttribute("aria-activedescendant")).toBe(selected.id);
-    expect(cursorRow?.querySelector(".row-fill")?.className).not.toContain(
-      "bg-line",
-    );
-    expect(selected.className).not.toContain("row-selected");
-    expect(selected.querySelector(".row-fill")?.className).toContain(
-      "bg-accent/10",
-    );
-    expect(selected.querySelector(".bg-accent")).toBeNull();
-    const title = within(selected).getByText("Tip change");
-    expect(title.className).toContain("text-fg");
-    expect(title.className).not.toContain("text-accent");
-    const parent = screen
-      .getByText("Child change")
-      .closest('[role="gridcell"]');
-    fireEvent.mouseOver(selected);
+    expect(grid.getAttribute("aria-activedescendant")).toBe(selected.id);
+    expect(selected.classList).toContain("bg-accent/10");
+    expect(selected.classList).not.toContain("hover:bg-raised");
+    expect(selected.classList).toContain("hover:text-fg");
     expect(
-      parent?.querySelector(".row-fill")?.classList.contains("bg-surface"),
-    ).toBe(false);
+      rows.filter((row) => row.classList.contains("bg-accent/10")),
+    ).toHaveLength(1);
     expect(
       within(selected).getByLabelText("Based on acme/api#129").className,
     ).toContain("text-fg-faint");

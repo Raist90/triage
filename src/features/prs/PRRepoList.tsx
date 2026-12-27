@@ -1,5 +1,6 @@
 import { ChevronRight } from "lucide-react";
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { listNavigationIndex } from "./listNavigation";
 import { MicroLabel } from "../../components/ui";
 import type { PR, Repo } from "../../lib/types";
 import { useUIStore } from "../../stores/ui";
@@ -35,8 +36,10 @@ export function PRRepoList({
     }),
   ];
   const previousRepo = previous?.kind === "repo" ? previous.repo : null;
-  const focusLabel =
-    entries.find(({ label }) => label === previousRepo)?.label ?? allLabel;
+  const [cursor, setCursor] = useState(previousRepo ?? allLabel);
+  const focusLabel = entries.some(({ label }) => label === cursor)
+    ? cursor
+    : allLabel;
 
   useEffect(() => {
     focusRef.current?.focus();
@@ -47,47 +50,57 @@ export function PRRepoList({
       aria-label="Repositories"
       className="min-h-0 flex-1 overflow-y-auto p-2"
     >
-      {entries.map(({ label, count, scope }, index) => {
-        return (
-          <Fragment key={label}>
-            {index === 1 && (
-              <h2 className="px-2 pt-4 pb-2">
-                <MicroLabel className="block font-semibold! text-fg-muted!">
-                  Repositories
-                </MicroLabel>
-              </h2>
-            )}
-            <button
-              type="button"
-              ref={label === focusLabel ? focusRef : undefined}
-              onClick={() => open(scope)}
-              className="group relative isolate flex h-10 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-ui font-medium text-fg-body focus-visible:outline-none"
-            >
-              <span
-                aria-hidden="true"
-                className="row-fill inset-px rounded-md group-hover:bg-line group-focus:bg-line"
-              />
-              <span className="relative z-1 min-w-0 flex-1 truncate">
-                {label}
-              </span>
-              {loading ? (
-                <span
-                  className="relative z-1 h-2 w-4 rounded-sm bg-line"
+      <div
+        role="toolbar"
+        aria-label="Repository scope"
+        aria-orientation="vertical"
+        className="flex flex-col gap-1"
+      >
+        {entries.map(({ label, count, scope }, index) => {
+          return (
+            <Fragment key={label}>
+              {index === 1 && (
+                <h2 className="px-2 pt-4 pb-2">
+                  <MicroLabel className="block font-semibold! text-fg-muted!">
+                    Repositories
+                  </MicroLabel>
+                </h2>
+              )}
+              <button
+                type="button"
+                ref={label === focusLabel ? focusRef : undefined}
+                tabIndex={label === focusLabel ? 0 : -1}
+                onFocus={() => setCursor(label)}
+                onKeyDown={(event) => {
+                  const next = listNavigationIndex(
+                    event.key,
+                    index,
+                    entries.length,
+                  );
+                  if (next === null) return;
+                  event.preventDefault();
+                  setCursor(entries[next].label);
+                }}
+                onClick={() => open(scope)}
+                className="flex h-10 w-full shrink-0 items-center gap-2.5 rounded-[7px] px-2.5 text-left text-ui font-medium text-fg-body hover:bg-raised hover:text-fg"
+              >
+                <span className="min-w-0 flex-1 truncate">{label}</span>
+                {loading ? (
+                  <span className="h-2 w-4 rounded-sm bg-line" aria-hidden />
+                ) : (
+                  <span className="font-mono text-micro text-fg-muted tabular-nums">
+                    {count}
+                  </span>
+                )}
+                <ChevronRight
+                  className="size-3 shrink-0 text-fg-faint"
                   aria-hidden
                 />
-              ) : (
-                <span className="relative z-1 font-mono text-micro text-fg-muted tabular-nums">
-                  {count}
-                </span>
-              )}
-              <ChevronRight
-                className="relative z-1 size-3 shrink-0 text-fg-faint"
-                aria-hidden
-              />
-            </button>
-          </Fragment>
-        );
-      })}
+              </button>
+            </Fragment>
+          );
+        })}
+      </div>
     </nav>
   );
 }

@@ -41,10 +41,7 @@ export function PRListBody({
   onPick,
   onRetry,
   onClearFilters,
-  onOpenSearch,
-  onToggleFilters,
-  onCloseFilters,
-  onClearSelection,
+  onDismiss,
 }: {
   grouped: boolean;
   query: UseQueryResult<PRListResponse, Error>;
@@ -62,10 +59,7 @@ export function PRListBody({
   onPick: (pr: PR) => void;
   onRetry: () => void;
   onClearFilters: () => void;
-  onOpenSearch: () => void;
-  onToggleFilters: () => void;
-  onCloseFilters: () => void;
-  onClearSelection: () => void;
+  onDismiss: () => void;
 }) {
   const scrollEdges = useScrollEdges(listRef);
   const live = !isLoading && !query.isError && visibleCount > 0;
@@ -112,22 +106,15 @@ export function PRListBody({
   const isGrid = live;
   const byKey = new Map(rows.map((pr) => [prKey(pr), pr]));
 
-  const [keyboard, setKeyboard] = useState(true);
   const { cursorKey, handleKeyDown, moveTo } = usePRListCursor({
     keys,
     selectedKey: selectedPR,
-    scrollRef: listRef,
     optionID,
     onOpen: (key) => {
       const pr = byKey.get(key);
       if (pr) onPick(pr);
     },
-    onSearch: onOpenSearch,
-    onToggleFilters,
-    onDismiss: () => {
-      onCloseFilters();
-      onClearSelection();
-    },
+    onDismiss,
   });
 
   // Returning from the detail panel restores keyboard focus to the list, so
@@ -150,7 +137,6 @@ export function PRListBody({
         optionId={optionID(key)}
         cursor={cursorKey === key}
         selected={selectedPR === key}
-        keyboard={keyboard}
         targets={targets?.get(key)}
         showDraftLabel={grouped}
         onClick={() => {
@@ -170,14 +156,11 @@ export function PRListBody({
         isGrid && cursorKey ? optionID(cursorKey) : undefined
       }
       tabIndex={0}
-      onKeyDown={(event) => {
-        setKeyboard(true);
-        handleKeyDown(event);
-      }}
-      onPointerMove={() => setKeyboard(false)}
-      onPointerDown={() => setKeyboard(false)}
+      onKeyDown={handleKeyDown}
       className={cx(
-        "min-h-0 flex-1 overflow-y-auto outline-none",
+        "group/grid min-h-0 flex-1 overflow-y-auto",
+        cursorKey && "outline-none",
+        grouped && "scroll-pt-10",
         scrollEdgeClass(scrollEdges),
       )}
     >
@@ -204,7 +187,6 @@ export function PRListBody({
               ? `Nothing matches “${filters.query}” in ${repo ?? "All repos"}.`
               : `No open pull requests match the current filters in ${repo ?? "All repos"}.`
           }
-          footnote="Press / to search, f to change filters."
           action={
             <Button variant="outline" onClick={onClearFilters} className="mt-1">
               Clear filters
@@ -215,7 +197,11 @@ export function PRListBody({
         <div className="flex flex-col gap-1 py-2" role="presentation">
           {grouped
             ? [...groups].map(([repo, items]) => (
-                <section key={repo} role="rowgroup">
+                <section
+                  key={repo}
+                  role="rowgroup"
+                  className="flex flex-col gap-1"
+                >
                   <div role="row" className="sticky top-0 z-10 bg-surface px-2">
                     <div role="columnheader">
                       <button
@@ -271,7 +257,7 @@ function PRListSection({
   renderRow: (pr: DeckPR) => ReactNode;
 }) {
   return (
-    <section role="rowgroup">
+    <section role="rowgroup" className="flex flex-col gap-1">
       <div role="row">
         <div role="columnheader" className="flex h-10 items-center gap-2 px-4">
           <MicroLabel className="font-semibold! text-fg-muted!">
@@ -282,7 +268,7 @@ function PRListSection({
           </span>
         </div>
       </div>
-      <div className="flex flex-col gap-0.5" role="presentation">
+      <div className="flex flex-col gap-1" role="presentation">
         {items.map(renderRow)}
       </div>
     </section>

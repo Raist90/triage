@@ -284,10 +284,11 @@ export function PRList({
             onPick={pickPR}
             onRetry={() => void query.refetch()}
             onClearFilters={clearAllFilters}
-            onOpenSearch={openSearch}
-            onToggleFilters={toggleFilters}
-            onCloseFilters={closeFilters}
-            onClearSelection={() => selectPR(null)}
+            onDismiss={() => {
+              if (filtersOpen) closeFilters();
+              else if (selectedPR) selectPR(null);
+              else openPRScope({ kind: "repos" });
+            }}
             showLinkedTargets={tabID === "mine" && linkedPRs}
           />
         </>
