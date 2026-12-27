@@ -207,7 +207,7 @@ func TestOwnerSummaryOnlyUsesCurrentHeadReview(t *testing.T) {
 		PRs:    []github.PR{{Repo: "acme/web", Number: 1, Author: "Viewer", HeadSHA: testHeadSHA}},
 	}
 	for _, sha := range []string{testBaseSHA, testHeadSHA} {
-		if err := artifacts.Put("Acme", "Web", 1, actions.Artifact{ActionID: "review", SHA: sha, Review: document}); err != nil {
+		if err := artifacts.Put("Acme", "Web", 1, actions.Artifact{ActionID: actions.ActionReview, SHA: sha, Review: document}); err != nil {
 			t.Fatal(err)
 		}
 		summary := server.ownerSummaries(result)["acme/web#1"]
@@ -243,11 +243,11 @@ func TestTriageArtifactsState(t *testing.T) {
 		}
 	}
 	document := &review.Review{}
-	put(1, testHeadSHA, "review", document)
-	put(1, testBaseSHA, "review", document)
-	put(1, testBaseSHA, "explain", nil)
-	put(2, testBaseSHA, "review", document)
-	put(3, testHeadSHA, "review", nil)
+	put(1, testHeadSHA, actions.ActionReview, document)
+	put(1, testBaseSHA, actions.ActionReview, document)
+	put(1, testBaseSHA, actions.ActionExplain, nil)
+	put(2, testBaseSHA, actions.ActionReview, document)
+	put(3, testHeadSHA, actions.ActionReview, nil)
 
 	states := server.triageArtifacts(result)
 	if got := states["acme/web#1"]; got.Review != "current" || got.Explain != "stale" {
