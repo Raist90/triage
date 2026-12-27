@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Raist90/triage/backend/internal/actions"
 	"github.com/Raist90/triage/backend/internal/cache"
 	"github.com/Raist90/triage/backend/internal/checkpoint"
 	"github.com/Raist90/triage/backend/internal/config"
@@ -54,9 +55,27 @@ type currentReviewSummary struct {
 	Blocking    int  `json:"blocking"`
 }
 
+// artifactState reports where a Triage artifact stands against the PR head.
+type artifactState string
+
+const (
+	artifactCurrent artifactState = "current"
+	artifactStale   artifactState = "stale"
+	artifactNone    artifactState = "none"
+)
+
+// triageArtifactState reports where a Triage artifact stands against the PR
+// head: "current" matches it, "stale" only exists for an older commit, and
+// "none" means no artifact is stored.
+type triageArtifactState struct {
+	Review  string `json:"review" enum:"current,stale,none" doc:"Triage Review artifact against the PR head"`
+	Explain string `json:"explain" enum:"current,stale,none" doc:"Explain artifact against the PR head"`
+}
+
 type prListResponse struct {
 	github.ListResult
-	OwnerSummaries map[string]ownerSummary `json:"ownerSummaries,omitempty"`
+	OwnerSummaries  map[string]ownerSummary        `json:"ownerSummaries,omitempty"`
+	TriageArtifacts map[string]triageArtifactState `json:"triageArtifacts,omitempty" doc:"Per-PR Triage artifact state, keyed by owner/repo#number"`
 }
 
 func revisionFor(pr github.PR) checkpoint.Revision {
@@ -90,20 +109,53 @@ func (s *Server) ownerSummaries(result github.ListResult) map[string]ownerSummar
 			continue
 		}
 		summary := ownerSummary{Progress: s.checkpointStatus(keyFor(repo, pr.Number, result.Viewer.Login), pr)}
-		if s.artifacts != nil && checkpoint.ValidSHA(pr.HeadSHA) {
-			artifact, found := s.artifacts.Get(repo.Owner, repo.Name, pr.Number, pr.HeadSHA, "review")
-			if found && artifact.SHA == pr.HeadSHA && artifact.Review != nil {
-				summary.CurrentReview = &currentReviewSummary{SafeToMerge: artifact.Review.Verdict.SafeToMerge}
-				for _, finding := range artifact.Review.Findings {
-					if finding.Severity == review.SeverityBlocking {
-						summary.CurrentReview.Blocking++
-					}
+		if artifact, state := s.resolveArtifact(repo.Owner, repo.Name, pr.Number, pr.HeadSHA, actions.ActionReview); state == artifactCurrent {
+			summary.CurrentReview = &currentReviewSummary{SafeToMerge: artifact.Review.Verdict.SafeToMerge}
+			for _, finding := range artifact.Review.Findings {
+				if finding.Severity == review.SeverityBlocking {
+					summary.CurrentReview.Blocking++
 				}
 			}
 		}
 		summaries[strings.ToLower(pr.Repo)+"#"+strconv.Itoa(pr.Number)] = summary
 	}
 	return summaries
+}
+
+func (s *Server) triageArtifacts(result github.ListResult) map[string]triageArtifactState {
+	states := make(map[string]triageArtifactState, len(result.PRs))
+	for _, pr := range result.PRs {
+		owner, name, _ := strings.Cut(pr.Repo, "/")
+		repo, ok := s.findRepo(owner, name)
+		if !ok {
+			continue
+		}
+		_, reviewState := s.resolveArtifact(repo.Owner, repo.Name, pr.Number, pr.HeadSHA, actions.ActionReview)
+		_, explainState := s.resolveArtifact(repo.Owner, repo.Name, pr.Number, pr.HeadSHA, actions.ActionExplain)
+		states[strings.ToLower(pr.Repo)+"#"+strconv.Itoa(pr.Number)] = triageArtifactState{
+			Review:  string(reviewState),
+			Explain: string(explainState),
+		}
+	}
+	return states
+}
+
+// resolveArtifact reports where a stored artifact stands against the PR head:
+// "current" matches it, "stale" only exists for an older commit, and "none"
+// means no usable artifact is stored. A review artifact without a Review body
+// counts as absent.
+func (s *Server) resolveArtifact(owner, repo string, number int, headSHA, actionID string) (*actions.Artifact, artifactState) {
+	if s.artifacts == nil || !checkpoint.ValidSHA(headSHA) {
+		return nil, artifactNone
+	}
+	artifact, stale, found := s.artifacts.Resolve(owner, repo, number, headSHA, actionID)
+	if !found || (actionID == actions.ActionReview && artifact.Review == nil) {
+		return nil, artifactNone
+	}
+	if stale {
+		return artifact, artifactStale
+	}
+	return artifact, artifactCurrent
 }
 
 func (s *Server) saveCheckpoint(ctx context.Context, in *checkpointInput) (*checkpointOutput, error) {

@@ -712,6 +712,38 @@ describe("All open deck", () => {
     expect(useUIStore.getState().prFilters.hideDrafts).toBe(true);
   });
 
+  test("filters rows by Triage review and Explain artifact state", async () => {
+    const reviewed = makePR({ number: 31, title: "Reviewed change" });
+    const stale = makePR({ number: 32, title: "Stale change" });
+    const fresh = makePR({ number: 33, title: "Unreviewed change" });
+    getPRs.mockImplementation(async () => ({
+      prs: [reviewed, stale, fresh],
+      viewer: { login: "viewer", name: "Viewer" },
+      triageArtifacts: {
+        "acme/web#31": { review: "current", explain: "none" },
+        "acme/web#32": { review: "stale", explain: "current" },
+      },
+    }));
+    await renderList();
+    expect(screen.getByText("Reviewed change")).toBeDefined();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Filter pull requests" }),
+    );
+    fireEvent.click(screen.getByRole("checkbox", { name: /Stale review/ }));
+
+    await waitFor(() =>
+      expect(screen.queryByText("Reviewed change")).toBeNull(),
+    );
+    expect(screen.getByText("Stale change")).toBeDefined();
+    expect(screen.queryByText("Unreviewed change")).toBeNull();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /Explained/ }));
+    expect(screen.getByText("Stale change")).toBeDefined();
+    expect(useUIStore.getState().prFilters.triageReview).toEqual(["stale"]);
+    expect(useUIStore.getState().prFilters.explain).toEqual(["current"]);
+  });
+
   test("fullscreen stops the list's live refresh", async () => {
     getPRs.mockImplementation(async () => listResponse());
     const originalHasFocus = document.hasFocus.bind(document);

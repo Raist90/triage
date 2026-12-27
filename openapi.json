@@ -1018,6 +1018,13 @@
             },
             "type": "array"
           },
+          "triageArtifacts": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TriageArtifactState"
+            },
+            "description": "Per-PR Triage artifact state, keyed by owner/repo#number",
+            "type": "object"
+          },
           "viewer": {
             "$ref": "#/components/schemas/Viewer"
           }
@@ -1281,6 +1288,34 @@
         "required": [
           "id",
           "label"
+        ],
+        "type": "object"
+      },
+      "TriageArtifactState": {
+        "additionalProperties": false,
+        "properties": {
+          "explain": {
+            "description": "Explain artifact against the PR head",
+            "enum": [
+              "current",
+              "stale",
+              "none"
+            ],
+            "type": "string"
+          },
+          "review": {
+            "description": "Triage Review artifact against the PR head",
+            "enum": [
+              "current",
+              "stale",
+              "none"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "review",
+          "explain"
         ],
         "type": "object"
       },

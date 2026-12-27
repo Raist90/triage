@@ -6,6 +6,7 @@ import {
   filterChips,
   filterPRs,
   hasFacetFilters,
+  withTriageArtifacts,
 } from "./prFilters";
 
 const prs = [
@@ -164,5 +165,80 @@ describe("hasFacetFilters", () => {
     expect(hasFacetFilters({ ...EMPTY_PR_FILTERS, checks: ["failure"] })).toBe(
       true,
     );
+  });
+});
+
+describe("triage artifact filters", () => {
+  const tracked = [
+    {
+      ...makePR({ number: 1, repo: "acme/web" }),
+      triage: { review: "current" as const, explain: "none" as const },
+    },
+    {
+      ...makePR({ number: 2, repo: "acme/web" }),
+      triage: { review: "stale" as const, explain: "current" as const },
+    },
+    {
+      ...makePR({ number: 3, repo: "acme/web" }),
+      triage: { review: "none" as const, explain: "stale" as const },
+    },
+  ];
+
+  test("attaches artifact state by lowercased repo and number", () => {
+    const prs = withTriageArtifacts([makePR({ number: 1, repo: "Acme/Web" })], {
+      "acme/web#1": { review: "current", explain: "stale" },
+    });
+    expect(prs[0]?.triage).toEqual({ review: "current", explain: "stale" });
+  });
+
+  test("filters by Triage review and Explain state, defaulting missing to none", () => {
+    expect(
+      filterPRs([...tracked, makePR({ number: 4, repo: "acme/web" })], {
+        ...EMPTY_PR_FILTERS,
+        triageReview: ["current", "stale"],
+      }).map((pr) => pr.number),
+    ).toEqual([1, 2]);
+    expect(
+      filterPRs(tracked, {
+        ...EMPTY_PR_FILTERS,
+        explain: ["current"],
+      }).map((pr) => pr.number),
+    ).toEqual([2]);
+    expect(
+      filterPRs(tracked, {
+        ...EMPTY_PR_FILTERS,
+        triageReview: ["none"],
+        explain: ["none"],
+      }).map((pr) => pr.number),
+    ).toEqual([]);
+  });
+
+  test("counts artifact facets and labels selected rows", () => {
+    const counts = facetCounts(tracked, EMPTY_PR_FILTERS);
+    expect(
+      counts.triageReview.map((option) => [option.label, option.count]),
+    ).toEqual([
+      ["Reviewed", 1],
+      ["Stale review", 1],
+      ["Not reviewed", 1],
+    ]);
+    expect(
+      counts.explain.map((option) => [option.label, option.count]),
+    ).toEqual([
+      ["Explained", 1],
+      ["Stale explain", 1],
+      ["Not explained", 1],
+    ]);
+    expect(
+      filterChips(tracked, { ...EMPTY_PR_FILTERS, explain: ["current"] }).map(
+        (chip) => chip.label,
+      ),
+    ).toEqual(["Except Stale explain, Not explained"]);
+    expect(hasFacetFilters({ ...EMPTY_PR_FILTERS, explain: ["stale"] })).toBe(
+      true,
+    );
+    expect(
+      hasFacetFilters({ ...EMPTY_PR_FILTERS, triageReview: ["current"] }),
+    ).toBe(true);
   });
 });

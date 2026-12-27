@@ -1,4 +1,11 @@
-import type { CheckState, PR, ReviewState } from "../../lib/types";
+import type {
+  ArtifactStatus,
+  CheckState,
+  PR,
+  PRListResponse,
+  ReviewState,
+  TriageArtifactState,
+} from "../../lib/types";
 import type { PRFilterSection, PRFilters } from "../../stores/ui";
 
 const REVIEW_LABEL: Record<ReviewState, string> = {
@@ -6,6 +13,18 @@ const REVIEW_LABEL: Record<ReviewState, string> = {
   changes_requested: "Changes requested",
   review_required: "Review required",
   none: "No review",
+};
+
+const TRIAGE_REVIEW_LABEL: Record<ArtifactStatus, string> = {
+  current: "Reviewed",
+  stale: "Stale review",
+  none: "Not reviewed",
+};
+
+const EXPLAIN_LABEL: Record<ArtifactStatus, string> = {
+  current: "Explained",
+  stale: "Stale explain",
+  none: "Not explained",
 };
 
 const CHECK_LABEL: Record<CheckState, string> = {
@@ -25,6 +44,7 @@ const REVIEW_ORDER: ReviewState[] = [
   "review_required",
   "none",
 ];
+const ARTIFACT_ORDER: ArtifactStatus[] = ["current", "stale", "none"];
 const CHECK_ORDER: CheckState[] = [
   "success",
   "failure",
@@ -51,10 +71,26 @@ export type FilterChip = {
 
 const SECTION_CHIP_LABEL: Record<PRFilterSection, string> = {
   review: "Review",
+  triageReview: "Triage review",
+  explain: "Explain",
   checks: "Checks",
   authors: "Authors",
   repos: "Repos",
 };
+
+/** A PR plus its Triage artifact state, keyed by owner/repo#number. */
+export type FilterPR = PR & { triage?: TriageArtifactState };
+
+export function withTriageArtifacts(
+  prs: PR[],
+  states: PRListResponse["triageArtifacts"],
+): FilterPR[] {
+  if (!states) return prs;
+  return prs.map((pr) => ({
+    ...pr,
+    triage: states[`${pr.repo.toLowerCase()}#${pr.number}`],
+  }));
+}
 
 function matchesQuery(pr: PR, query: string): boolean {
   return (
@@ -67,11 +103,21 @@ function matchesQuery(pr: PR, query: string): boolean {
 }
 
 /** Within a section values are ORed; across sections they are ANDed. */
-export function filterPRs(prs: PR[], filters: PRFilters): PR[] {
+export function filterPRs(prs: FilterPR[], filters: PRFilters): FilterPR[] {
   const query = filters.query.trim().toLowerCase();
   return prs.filter((pr) => {
     if (filters.hideDrafts && pr.isDraft) return false;
     if (filters.review.length > 0 && !filters.review.includes(pr.reviewState))
+      return false;
+    if (
+      filters.triageReview.length > 0 &&
+      !filters.triageReview.includes(pr.triage?.review ?? "none")
+    )
+      return false;
+    if (
+      filters.explain.length > 0 &&
+      !filters.explain.includes(pr.triage?.explain ?? "none")
+    )
       return false;
     if (filters.checks.length > 0 && !filters.checks.includes(pr.checkStatus))
       return false;
@@ -87,6 +133,8 @@ export function filterPRs(prs: PR[], filters: PRFilters): PR[] {
 export function hasFacetFilters(filters: PRFilters): boolean {
   return (
     filters.review.length > 0 ||
+    filters.triageReview.length > 0 ||
+    filters.explain.length > 0 ||
     filters.checks.length > 0 ||
     filters.authors.length > 0 ||
     filters.repos.length > 0 ||
@@ -99,7 +147,7 @@ export function hasFacetFilters(filters: PRFilters): boolean {
  * every option, or all but one or two, collapses to a single summary chip so a
  * "select all, then hide one author" filter does not flood the strip.
  */
-export function filterChips(prs: PR[], filters: PRFilters): FilterChip[] {
+export function filterChips(prs: FilterPR[], filters: PRFilters): FilterChip[] {
   const chips: FilterChip[] = [];
   const counts = facetCounts(prs, filters);
 
@@ -109,6 +157,12 @@ export function filterChips(prs: PR[], filters: PRFilters): FilterChip[] {
     options: FacetOption[];
   }> = [
     { section: "review", values: filters.review, options: counts.review },
+    {
+      section: "triageReview",
+      values: filters.triageReview,
+      options: counts.triageReview,
+    },
+    { section: "explain", values: filters.explain, options: counts.explain },
     { section: "checks", values: filters.checks, options: counts.checks },
     { section: "authors", values: filters.authors, options: counts.authors },
     { section: "repos", values: filters.repos, options: counts.repos },
@@ -178,11 +232,13 @@ type FacetCounts = Record<PRFilterSection, FacetOption[]>;
  * Counts per facet. Each section is counted with every *other* dimension
  * applied, so numbers stay truthful as the user toggles siblings.
  */
-export function facetCounts(prs: PR[], filters: PRFilters): FacetCounts {
-  function scoped(section: PRFilterSection): PR[] {
+export function facetCounts(prs: FilterPR[], filters: PRFilters): FacetCounts {
+  function scoped(section: PRFilterSection): FilterPR[] {
     return filterPRs(prs, {
       ...filters,
       review: section === "review" ? [] : filters.review,
+      triageReview: section === "triageReview" ? [] : filters.triageReview,
+      explain: section === "explain" ? [] : filters.explain,
       checks: section === "checks" ? [] : filters.checks,
       authors: section === "authors" ? [] : filters.authors,
       repos: section === "repos" ? [] : filters.repos,
@@ -190,6 +246,8 @@ export function facetCounts(prs: PR[], filters: PRFilters): FacetCounts {
   }
 
   const reviewRows = scoped("review");
+  const triageReviewRows = scoped("triageReview");
+  const explainRows = scoped("explain");
   const checkRows = scoped("checks");
   const authorRows = scoped("authors");
   const repoRows = scoped("repos");
@@ -203,6 +261,29 @@ export function facetCounts(prs: PR[], filters: PRFilters): FacetCounts {
       option.count > 0 || filters.review.includes(option.value as ReviewState),
   );
 
+  const triageReview = ARTIFACT_ORDER.map((value) => ({
+    value,
+    label: TRIAGE_REVIEW_LABEL[value],
+    count: triageReviewRows.filter(
+      (pr) => (pr.triage?.review ?? "none") === value,
+    ).length,
+  })).filter(
+    (option) =>
+      option.count > 0 ||
+      filters.triageReview.includes(option.value as ArtifactStatus),
+  );
+
+  const explain = ARTIFACT_ORDER.map((value) => ({
+    value,
+    label: EXPLAIN_LABEL[value],
+    count: explainRows.filter((pr) => (pr.triage?.explain ?? "none") === value)
+      .length,
+  })).filter(
+    (option) =>
+      option.count > 0 ||
+      filters.explain.includes(option.value as ArtifactStatus),
+  );
+
   const checks = CHECK_ORDER.map((value) => ({
     value,
     label: CHECK_LABEL[value],
@@ -214,6 +295,8 @@ export function facetCounts(prs: PR[], filters: PRFilters): FacetCounts {
 
   return {
     review,
+    triageReview,
+    explain,
     checks,
     authors: groupCounts(
       authorRows.map((pr) => pr.author),

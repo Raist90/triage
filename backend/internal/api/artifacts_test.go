@@ -12,14 +12,14 @@ import (
 func TestClearArtifactsRoute(t *testing.T) {
 	store := actions.NewStore(t.TempDir())
 	if err := store.Put("acme", "web", 1, actions.Artifact{
-		ActionID:  "review",
+		ActionID:  actions.ActionReview,
 		SHA:       "aaaaaaa",
 		CreatedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Put("acme", "web", 1, actions.Artifact{
-		ActionID:  "explain",
+		ActionID:  actions.ActionExplain,
 		SHA:       "aaaaaaa",
 		CreatedAt: time.Now().UTC(),
 	}); err != nil {
@@ -40,10 +40,10 @@ func TestClearArtifactsRoute(t *testing.T) {
 	if body.Cleared != 2 {
 		t.Fatalf("cleared = %d, want 2", body.Cleared)
 	}
-	if _, ok := store.Latest("acme", "web", 1, "review"); ok {
+	if _, ok := store.Latest("acme", "web", 1, actions.ActionReview); ok {
 		t.Fatal("review artifact survived clear route")
 	}
-	if _, ok := store.Latest("acme", "web", 1, "explain"); ok {
+	if _, ok := store.Latest("acme", "web", 1, actions.ActionExplain); ok {
 		t.Fatal("explain artifact survived clear route")
 	}
 }

@@ -398,6 +398,12 @@ export type PrListResponse = {
     [key: string]: OwnerSummary;
   };
   prs: Array<Pr>;
+  /**
+   * Per-PR Triage artifact state, keyed by owner/repo#number
+   */
+  triageArtifacts?: {
+    [key: string]: TriageArtifactState;
+  };
   viewer: Viewer;
 };
 
@@ -497,6 +503,17 @@ export type Span = {
 export type TabConfig = {
   id: "mine" | "review" | "all";
   label: string;
+};
+
+export type TriageArtifactState = {
+  /**
+   * Explain artifact against the PR head
+   */
+  explain: "current" | "stale" | "none";
+  /**
+   * Triage Review artifact against the PR head
+   */
+  review: "current" | "stale" | "none";
 };
 
 export type Usage = {

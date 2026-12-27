@@ -18,6 +18,7 @@ import {
   filterChips,
   filterPRs,
   hasFacetFilters,
+  withTriageArtifacts,
   type FilterChip,
 } from "./prFilters";
 import { buildDeck, prKey, withOwnerSummaries } from "./deck";
@@ -99,7 +100,14 @@ export function PRList({
   const toggleHideDrafts = useUIStore((state) => state.toggleHideDrafts);
   const clearPRFilters = useUIStore((state) => state.clearPRFilters);
 
-  const visible = useMemo(() => filterPRs(prs, filters), [prs, filters]);
+  const triagePRs = useMemo(
+    () => withTriageArtifacts(prs, query.data?.triageArtifacts),
+    [prs, query.data?.triageArtifacts],
+  );
+  const visible = useMemo(
+    () => filterPRs(triagePRs, filters),
+    [triagePRs, filters],
+  );
   // The key resets the body's cursor on a scope change.
   const scopeKey = `${tabID}:${scope.kind}:${scopedRepo ?? ""}`;
   const visibleDeckPRs = useMemo(
@@ -110,7 +118,10 @@ export function PRList({
     () => buildDeck(visibleDeckPRs, tabID, viewer),
     [visibleDeckPRs, tabID, viewer],
   );
-  const chips = useMemo(() => filterChips(prs, filters), [prs, filters]);
+  const chips = useMemo(
+    () => filterChips(triagePRs, filters),
+    [triagePRs, filters],
+  );
 
   // Placeholder rows from the previous query key are not fresh for this tab.
   const isLoading = query.isPending || query.isPlaceholderData;
@@ -217,7 +228,7 @@ export function PRList({
         isFiltered={!root && isFiltered}
         shown={visible.length}
         total={prs.length}
-        prs={prs}
+        prs={triagePRs}
         filters={filters}
         searchOpen={searchOpen}
         filtersOpen={filtersOpen}

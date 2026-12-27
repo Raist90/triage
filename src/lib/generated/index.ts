@@ -147,6 +147,7 @@ export type {
   SubmitReviewResponse,
   SubmitReviewResponses,
   TabConfig,
+  TriageArtifactState,
   Usage,
   UserConfig,
   Verdict,

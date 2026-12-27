@@ -1,6 +1,7 @@
 import { parsePRKey } from "../lib/pr";
 import { create } from "zustand";
 import type {
+  ArtifactStatus,
   CheckState,
   DiffFileKind,
   PRTabID,
@@ -12,7 +13,8 @@ import type {
  *
  * `selectedPR` is `owner/name#number`, or null when nothing is open.
  */
-export type PRFilterSection = "review" | "checks" | "authors" | "repos";
+export type PRFilterSection =
+  "review" | "triageReview" | "explain" | "checks" | "authors" | "repos";
 
 /** Ordering for the diff file list. */
 export type DiffSort = "priority" | "path";
@@ -37,6 +39,8 @@ type DetailIntent = {
 export type PRFilters = {
   query: string;
   review: ReviewState[];
+  triageReview: ArtifactStatus[];
+  explain: ArtifactStatus[];
   checks: CheckState[];
   authors: string[];
   /** `owner/name`; only meaningful while the repo scope includes all repositories. */
@@ -47,6 +51,8 @@ export type PRFilters = {
 export const EMPTY_PR_FILTERS: PRFilters = {
   query: "",
   review: [],
+  triageReview: [],
+  explain: [],
   checks: [],
   authors: [],
   repos: [],
@@ -253,6 +259,17 @@ export const useUIStore = create<UIState>((set) => ({
           const review = toggle(filters.review, value as ReviewState);
           return { prFilters: { ...filters, review } };
         }
+        case "triageReview": {
+          const triageReview = toggle(
+            filters.triageReview,
+            value as ArtifactStatus,
+          );
+          return { prFilters: { ...filters, triageReview } };
+        }
+        case "explain": {
+          const explain = toggle(filters.explain, value as ArtifactStatus);
+          return { prFilters: { ...filters, explain } };
+        }
         case "checks": {
           const checks = toggle(filters.checks, value as CheckState);
           return { prFilters: { ...filters, checks } };
@@ -280,6 +297,17 @@ export const useUIStore = create<UIState>((set) => ({
       switch (section) {
         case "review":
           return { prFilters: { ...filters, review: values as ReviewState[] } };
+        case "triageReview":
+          return {
+            prFilters: {
+              ...filters,
+              triageReview: values as ArtifactStatus[],
+            },
+          };
+        case "explain":
+          return {
+            prFilters: { ...filters, explain: values as ArtifactStatus[] },
+          };
         case "checks":
           return { prFilters: { ...filters, checks: values as CheckState[] } };
         case "authors":
