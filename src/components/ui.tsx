@@ -63,6 +63,50 @@ export function IconButton({
   );
 }
 
+type DenseButtonProps = ComponentProps<"button">;
+
+/** 16px dense row control for inline metadata indicators. */
+export function DenseButton({
+  className,
+  type = "button",
+  ...props
+}: DenseButtonProps) {
+  return (
+    <button
+      type={type}
+      className={cx(
+        "inline-flex h-4 shrink-0 cursor-pointer items-center gap-1 rounded-sm text-micro text-fg-muted transition-colors hover:text-fg disabled:cursor-not-allowed disabled:opacity-50",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+type RowButtonProps = ComponentProps<"button"> & {
+  selected?: boolean;
+};
+
+/** Full-width row button for popover lists and menus. */
+export function RowButton({
+  selected = false,
+  className,
+  type = "button",
+  ...props
+}: RowButtonProps) {
+  return (
+    <button
+      type={type}
+      className={cx(
+        "flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-left text-ui transition-colors",
+        selected ? "bg-accent/10 text-accent" : "text-fg-body hover:bg-surface",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 export function MicroLabel({
   children,
   className,

@@ -1,8 +1,19 @@
 import { Layers } from "lucide-react";
-import { useRef, useState } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
 import { createPortal } from "react-dom";
+import { checkStatusLabel, reviewStatusLabel } from "../../components/status";
+import { DenseButton, MicroLabel, RowButton } from "../../components/ui";
 import { cx } from "../../lib/cx";
+import { useOverlaySide } from "../../lib/useOverlaySide";
 import { prKey, type DeckPR } from "./deck";
+
+const PREVIEW_WIDTH = 288;
 
 export function StackIndicator({
   stack,
@@ -20,29 +31,65 @@ export function StackIndicator({
   onPick: (pr: DeckPR) => void;
 }) {
   const index = stack.findIndex((p) => prKey(p) === prKey(current));
+  const panelID = useId();
+  const wrap = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const pendingFocus = useRef<number | null>(null);
   const [anchor, setAnchor] = useState<DOMRect>();
+  const placement = useOverlaySide({
+    anchorRef: trigger,
+    panelRef: panel,
+    open: open && !!anchor,
+    maxHeight: window.innerHeight * 0.45,
+    gap: 0,
+    margin: 4,
+  });
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    function measure() {
+      setAnchor(trigger.current?.getBoundingClientRect());
+    }
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open || !anchor || pendingFocus.current === null) return;
+    focusMember(pendingFocus.current);
+    pendingFocus.current = null;
+  }, [open, anchor]);
+
   function show() {
     setAnchor(trigger.current?.getBoundingClientRect());
     onOpen();
   }
+  function focusGrid() {
+    trigger.current?.closest<HTMLElement>('[role="grid"]')?.focus();
+  }
   function focusMember(i: number) {
     panel.current?.querySelectorAll("button")[i]?.focus();
   }
-  const above = anchor && anchor.top > window.innerHeight / 2;
+  function leave(event: MouseEvent) {
+    const next = event.relatedTarget as Node | null;
+    const active = document.activeElement;
+    if (
+      wrap.current?.contains(next) ||
+      panel.current?.contains(next) ||
+      wrap.current?.contains(active) ||
+      panel.current?.contains(active)
+    )
+      return;
+    onClose();
+  }
   return (
     <span
+      ref={wrap}
       className="ml-auto shrink-0"
       onClick={(e) => e.stopPropagation()}
       onMouseEnter={show}
-      onMouseLeave={(e) => {
-        if (
-          !e.currentTarget.contains(document.activeElement) &&
-          !panel.current?.contains(document.activeElement)
-        )
-          onClose();
-      }}
+      onMouseLeave={leave}
       onBlur={(e) => {
         if (
           e.relatedTarget !== trigger.current &&
@@ -56,8 +103,11 @@ export function StackIndicator({
         );
         const i = buttons.indexOf(e.target as HTMLButtonElement);
         if (e.key === "Escape" || e.key === "ArrowLeft") {
-          trigger.current?.closest<HTMLElement>('[role="grid"]')?.focus();
+          focusGrid();
           onClose();
+        } else if (e.key === "Tab" && open) {
+          onClose();
+          focusGrid();
         } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
           focusMember(
             i < 0
@@ -70,24 +120,24 @@ export function StackIndicator({
         e.stopPropagation();
       }}
     >
-      <button
-        type="button"
+      <DenseButton
         ref={trigger}
         tabIndex={-1}
         data-stack-trigger=""
         aria-label={`Stack in this tab, ${index + 1} of ${stack.length}`}
         aria-expanded={open}
+        aria-controls={open ? panelID : undefined}
         aria-keyshortcuts="ArrowRight"
         onFocus={show}
         onClick={() => {
+          pendingFocus.current = index;
           show();
-          focusMember(index);
         }}
-        className="flex h-4 cursor-pointer items-center gap-1 font-mono text-micro text-fg-muted hover:text-fg"
+        className="font-mono tabular-nums"
       >
         {stack.length > 5 ? (
           <>
-            <Layers size={12} />
+            <Layers className="size-3" aria-hidden />
             {index + 1}/{stack.length}
           </>
         ) : (
@@ -105,56 +155,58 @@ export function StackIndicator({
             ))}
           </span>
         )}
-      </button>
+      </DenseButton>
       {open &&
         anchor &&
         createPortal(
           <div
             ref={panel}
+            id={panelID}
             data-stack-preview=""
             role="group"
             aria-label="Stack in this tab"
-            className="fixed z-50 w-72 max-w-[95vw] py-1"
+            onMouseLeave={leave}
+            className="fixed z-50 py-1"
             style={{
-              left: Math.max(4, anchor.right - 288),
-              ...(above
+              width: PREVIEW_WIDTH,
+              maxWidth: "95vw",
+              left: Math.min(
+                Math.max(4, anchor.right - PREVIEW_WIDTH),
+                Math.max(4, window.innerWidth - PREVIEW_WIDTH - 4),
+              ),
+              ...(placement.side === "up"
                 ? { bottom: window.innerHeight - anchor.top }
                 : { top: anchor.bottom }),
             }}
           >
-            <div className="max-h-[45vh] overflow-y-auto elevated p-1">
-              <div className="px-2 py-1 text-micro text-fg-muted">
-                Stack in this tab · base first
-              </div>
+            <div
+              className="overflow-y-auto elevated p-1"
+              style={{ maxHeight: placement.maxHeight }}
+            >
+              <MicroLabel>Stack in this tab · base first</MicroLabel>
               {stack.map((p, i) => {
                 const failing =
                   p.checkStatus === "failure" || p.checkStatus === "error";
                 const status = failing
-                  ? "Checks failing"
+                  ? checkStatusLabel(p.checkStatus)
                   : p.reviewState === "changes_requested"
-                    ? "Changes requested"
+                    ? reviewStatusLabel(p.reviewState)
                     : p.isDraft
                       ? "Draft"
-                      : p.reviewState === "approved"
-                        ? "Approved"
-                        : "";
+                      : reviewStatusLabel(p.reviewState);
                 return (
-                  <button
+                  <RowButton
                     key={prKey(p)}
-                    type="button"
                     tabIndex={-1}
+                    selected={i === index}
                     aria-current={i === index ? "true" : undefined}
-                    className={cx(
-                      "flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-left text-ui hover:bg-surface",
-                      i === index ? "bg-accent/10 text-accent" : "text-fg-body",
-                    )}
                     title={p.title}
                     onClick={() => {
                       onClose();
                       onPick(p);
                     }}
                   >
-                    <span className="font-mono text-micro">
+                    <span className="font-mono text-micro tabular-nums">
                       {p.repo === current.repo ? "#" + p.number : prKey(p)}
                     </span>
                     <span className="min-w-0 truncate">{p.title}</span>
@@ -168,7 +220,7 @@ export function StackIndicator({
                         {status}
                       </span>
                     )}
-                  </button>
+                  </RowButton>
                 );
               })}
             </div>

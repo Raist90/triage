@@ -1117,6 +1117,180 @@ describe("PRList linked targets", () => {
     }
   });
 
+  test("a repo scope ignores incomplete repos outside the scope", async () => {
+    mockList({
+      ...linkedResponse(),
+      incompleteRepos: [{ repo: "acme/web", status: "capped" }],
+    });
+    renderMine();
+    const grid = await screen.findByRole("grid");
+    expect(
+      within(grid).getByLabelText("Stack in this tab, 3 of 3"),
+    ).toBeDefined();
+  });
+
+  test("a repo scope excludes cross-repo stack members outside it", async () => {
+    const forkRoot = makePR({
+      ...base,
+      repo: "acme/api",
+      headRepo: "contributor/api",
+      number: 150,
+      title: "Fork root",
+      branch: "fork-base",
+      baseBranch: "main",
+      ...mergeable,
+    });
+    const forkChild = makePR({
+      ...middle,
+      repo: "contributor/api",
+      headRepo: "contributor/api",
+      number: 151,
+      title: "Fork child",
+      branch: "fork-child",
+      baseBranch: "fork-base",
+      ...mergeable,
+    });
+    mockList(linkedResponse([forkRoot, forkChild]));
+    renderMine();
+    const grid = await screen.findByRole("grid");
+    expect(within(grid).getByText("Fork root")).toBeDefined();
+    expect(screen.queryByText("Fork child")).toBeNull();
+    expect(within(grid).queryByLabelText(/Stack in this tab/)).toBeNull();
+  });
+
+  test("direct targets follow the deck order instead of raw response order", async () => {
+    const olderParent = {
+      ...base,
+      number: 110,
+      title: "Older parent",
+      branch: "shared-base",
+      baseBranch: "main",
+      updatedAt: "2026-06-15T09:00:00Z",
+      ...mergeable,
+    };
+    const newerParent = {
+      ...base,
+      number: 111,
+      title: "Newer parent",
+      branch: "shared-base",
+      baseBranch: "main",
+      updatedAt: "2026-06-15T14:00:00Z",
+      ...mergeable,
+    };
+    const branchChild = {
+      ...middle,
+      number: 112,
+      title: "Branch child",
+      branch: "shared-child",
+      baseBranch: "shared-base",
+      updatedAt: "2026-06-15T15:00:00Z",
+      ...mergeable,
+    };
+    mockList(linkedResponse([olderParent, branchChild, newerParent]));
+    renderMine(true);
+    const grid = await screen.findByRole("grid");
+    const label = await within(grid).findByLabelText(
+      "Based on acme/api#111, acme/api#110",
+    );
+    expect(label.textContent).toBe("→ #111, #110");
+  });
+
+  test("moving the pointer into the preview keeps it open and a member click works", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    const grid = await screen.findByRole("grid");
+    const trigger = within(grid).getAllByLabelText(/Stack in this tab/)[0];
+    fireEvent.mouseEnter(trigger);
+    const preview = screen.getByRole("group", { name: "Stack in this tab" });
+    const buttons = within(preview).getAllByRole("button");
+    fireEvent.mouseLeave(trigger, { relatedTarget: buttons[0] });
+    expect(preview.isConnected).toBe(true);
+    fireEvent.mouseLeave(preview, { relatedTarget: buttons[0] });
+    expect(preview.isConnected).toBe(true);
+    fireEvent.click(buttons[0]);
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#127");
+    expect(preview.isConnected).toBe(false);
+  });
+
+  test("scrolling closes the preview and restores grid focus", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    const grid = await screen.findByRole("grid");
+    const trigger = within(grid).getAllByLabelText(/Stack in this tab/)[0];
+    fireEvent.focus(trigger);
+    expect(
+      screen.getByRole("group", { name: "Stack in this tab" }),
+    ).toBeDefined();
+    fireEvent.scroll(grid);
+    expect(
+      screen.queryByRole("group", { name: "Stack in this tab" }),
+    ).toBeNull();
+    expect(document.activeElement).toBe(grid);
+  });
+
+  test("blur closes the preview and Tab returns focus to the grid", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    const grid = await screen.findByRole("grid");
+    const trigger = within(grid).getAllByLabelText(/Stack in this tab/)[0];
+    fireEvent.focus(trigger);
+    fireEvent.blur(trigger, { relatedTarget: document.body });
+    expect(
+      screen.queryByRole("group", { name: "Stack in this tab" }),
+    ).toBeNull();
+
+    fireEvent.click(trigger);
+    const preview = screen.getByRole("group", { name: "Stack in this tab" });
+    expect(trigger.getAttribute("aria-controls")).toBe(preview.id);
+    const buttons = within(preview).getAllByRole("button");
+    expect(document.activeElement).toBe(buttons[0]);
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(buttons[2]);
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(buttons[0]);
+    fireEvent.keyDown(document.activeElement!, { key: "Tab" });
+    expect(
+      screen.queryByRole("group", { name: "Stack in this tab" }),
+    ).toBeNull();
+    expect(document.activeElement).toBe(grid);
+  });
+
+  test("preview uses the shared status labels", async () => {
+    const errored = { ...middle, checkStatus: "error" as const };
+    const needsReview = {
+      ...tip,
+      reviewState: "review_required" as const,
+    };
+    mockList(linkedResponse([errored, needsReview, base]));
+    renderMine();
+    const grid = await screen.findByRole("grid");
+    const trigger = within(grid).getAllByLabelText(/Stack in this tab/)[0];
+    fireEvent.mouseEnter(trigger);
+    const preview = screen.getByRole("group", { name: "Stack in this tab" });
+    expect(within(preview).getByText("Checks error").className).toContain(
+      "text-danger",
+    );
+    expect(within(preview).getByText("Review required")).toBeDefined();
+  });
+
+  test("stacks of five members show dots instead of a count", async () => {
+    const chain = Array.from({ length: 5 }, (_, i) => ({
+      ...base,
+      number: 200 + i,
+      branch: "dot-" + i,
+      baseBranch: i === 0 ? "main" : "dot-" + (i - 1),
+    }));
+    mockList(linkedResponse(chain));
+    renderMine();
+    const grid = await screen.findByRole("grid");
+    const triggers = within(grid).getAllByLabelText(/Stack in this tab/);
+    expect(triggers).toHaveLength(5);
+    for (const trigger of triggers) {
+      expect(trigger.textContent).toBe("");
+      expect(trigger.querySelector("svg")).toBeNull();
+    }
+  });
+
   test("PR rows keep repository hover styles until selected", async () => {
     mockList(linkedResponse());
     renderMine();

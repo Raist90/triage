@@ -13,6 +13,7 @@ import { DeckRow } from "./DeckRow";
 import { prKey, type Deck, type DeckPR } from "./deck";
 import { optionID } from "./deckPresentation";
 import { StackIndicator } from "./StackIndicator";
+import { TargetLabel } from "./TargetLabel";
 import { linearStacks, linkedTargets } from "./linked/prLinks";
 import { usePRListCursor } from "./usePRListCursor";
 
@@ -25,6 +26,8 @@ export function PRListBody({
   grouped,
   listRef,
   deck,
+  linkedPRs,
+  incompleteRepos,
   prsCount,
   visibleCount,
   filters,
@@ -43,6 +46,8 @@ export function PRListBody({
   /** Focus and scroll container; also the grid while rows exist. */
   listRef: RefObject<HTMLDivElement | null>;
   deck: Deck;
+  linkedPRs: DeckPR[];
+  incompleteRepos: PRListResponse["incompleteRepos"];
   prsCount: number;
   visibleCount: number;
   filters: PRFilters;
@@ -65,13 +70,13 @@ export function PRListBody({
   );
   const [preview, setPreview] = useState<string | null>(null);
   const links = useMemo(() => {
-    if (!showLinkedTargets || !query.data) return;
-    const targets = linkedTargets(query.data.prs);
-    const stacks = query.data.incompleteRepos?.length
+    if (!showLinkedTargets) return;
+    const targets = linkedTargets(linkedPRs);
+    const stacks = incompleteRepos?.length
       ? undefined
-      : linearStacks(query.data.prs, targets);
+      : linearStacks(linkedPRs, targets);
     return { targets, stacks };
-  }, [showLinkedTargets, query.data]);
+  }, [showLinkedTargets, linkedPRs, incompleteRepos]);
   const groups = new Map<string, DeckPR[]>();
   if (grouped) {
     for (const pr of ordered) {
@@ -122,11 +127,17 @@ export function PRListBody({
     listRef.current?.focus();
   }, [listRef]);
 
+  const previewValid =
+    preview !== null &&
+    byKey.has(preview) &&
+    links?.stacks?.has(preview) === true;
+  if (preview && !previewValid) setPreview(null);
   const activeStack =
-    preview && byKey.has(preview) ? links?.stacks?.get(preview) : undefined;
+    preview && previewValid ? links?.stacks?.get(preview) : undefined;
   function renderRow(pr: DeckPR) {
     const key = prKey(pr);
     const stack = links?.stacks?.get(key);
+    const targets = links?.targets.get(key) ?? [];
     return (
       <DeckRow
         key={key}
@@ -134,14 +145,13 @@ export function PRListBody({
         optionId={optionID(key)}
         cursor={cursorKey === key}
         selected={selectedPR === key}
-        targets={links ? (links.targets.get(key) ?? []) : undefined}
         highlighted={!!stack && activeStack === stack}
-        indicator={
-          stack && (
+        trailing={
+          stack ? (
             <StackIndicator
               stack={stack}
               current={pr}
-              open={preview === key}
+              open={previewValid && preview === key}
               onOpen={() => setPreview(key)}
               onClose={() => setPreview((old) => (old === key ? null : old))}
               onPick={(member) => {
@@ -149,7 +159,9 @@ export function PRListBody({
                 onPick(member);
               }}
             />
-          )
+          ) : links ? (
+            <TargetLabel pr={pr} targets={targets} />
+          ) : undefined
         }
         onClick={() => {
           moveTo(key);
