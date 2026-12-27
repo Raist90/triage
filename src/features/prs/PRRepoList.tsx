@@ -1,4 +1,4 @@
-import { ChevronRight, FolderGit } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { Fragment, useEffect, useRef } from "react";
 import { MicroLabel } from "../../components/ui";
 import type { PR, Repo } from "../../lib/types";
@@ -48,7 +48,6 @@ export function PRRepoList({
       className="min-h-0 flex-1 overflow-y-auto p-2"
     >
       {entries.map(({ label, count, scope }, index) => {
-        const all = scope.kind === "all";
         return (
           <Fragment key={label}>
             {index === 1 && (
@@ -68,26 +67,6 @@ export function PRRepoList({
                 aria-hidden="true"
                 className="row-fill inset-px rounded-md group-hover:bg-line group-focus:bg-line"
               />
-              {all ? (
-                <svg
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={1.5}
-                  className="relative z-1 size-3.5 shrink-0"
-                  aria-hidden
-                >
-                  <circle cx="4" cy="3" r="2" />
-                  <circle cx="4" cy="13" r="2" />
-                  <circle cx="12" cy="13" r="2" />
-                  <path d="M4 5v6m8 0V6q0-3-3-3H8" />
-                </svg>
-              ) : (
-                <FolderGit
-                  className="relative z-1 size-3.5 shrink-0"
-                  aria-hidden
-                />
-              )}
               <span className="relative z-1 min-w-0 flex-1 truncate">
                 {label}
               </span>
