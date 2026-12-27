@@ -150,9 +150,11 @@ export function PRListToolbar({
           <span className="truncate text-ui font-medium text-fg">
             {tabLabel}
           </span>
-          <span className="shrink-0 font-mono text-micro text-fg-faint tabular-nums">
-            {countLabel}
-          </span>
+          {mode !== "repos" && (
+            <span className="shrink-0 font-mono text-micro text-fg-faint tabular-nums">
+              {countLabel}
+            </span>
+          )}
         </div>
       )}
       {mode !== "repos" && (

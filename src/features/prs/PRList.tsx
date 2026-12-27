@@ -249,6 +249,7 @@ export function PRList({
             repos={repos}
             prs={prs}
             loading={isLoading}
+            partial={incompleteRepos.length > 0}
           />
         )
       ) : (

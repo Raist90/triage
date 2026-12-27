@@ -59,7 +59,8 @@ stay side by side; reviewing is the only flow that matters.
 - **Shell:** 48px rail holds the static brand mark, the config-driven tabs
   (icon + tooltip, fallback icon for unknown IDs) and Settings at the bottom.
   Every PR tab opens on Repositories and derives counts and scopes from one
-  aggregate query per tab. Group the combined deck by repository and show
+  aggregate query per tab. On Repositories, show the total only on the combined
+  row. Group the combined deck by repository and show
   the repository filter there. A single repository has no section headings.
   Back restores focus to the previous entry. Changing tabs resets the scope and filters.
   The rail is 48px and the queue clamps 23vw to 264–344px. Below 801px

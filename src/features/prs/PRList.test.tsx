@@ -194,6 +194,7 @@ describe("PRList", () => {
       );
       const root = screen.getByRole("navigation", { name: "Repositories" });
       await within(root).findByRole("button", { name: "ACME/api 2" });
+      expect(screen.getAllByText("3")).toHaveLength(1);
       expect(
         within(root)
           .getAllByRole("button")

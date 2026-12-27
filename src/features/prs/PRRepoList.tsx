@@ -1,7 +1,8 @@
-import { ChevronRight } from "lucide-react";
+import { BookMarked, ChevronRight, Layers } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { listNavigationIndex } from "./listNavigation";
 import { MicroLabel } from "../../components/ui";
+import { cx } from "../../lib/cx";
 import type { PR, Repo } from "../../lib/types";
 import { useUIStore } from "../../stores/ui";
 
@@ -10,11 +11,13 @@ export function PRRepoList({
   repos,
   prs,
   loading,
+  partial,
 }: {
   allLabel: string;
   repos: Repo[];
   prs: PR[];
   loading: boolean;
+  partial: boolean;
 }) {
   const previous = useUIStore((state) => state.lastDeckScope);
   const open = useUIStore((state) => state.openPRScope);
@@ -57,10 +60,13 @@ export function PRRepoList({
         className="flex flex-col gap-1"
       >
         {entries.map(({ label, count, scope }, index) => {
+          const combined = scope.kind === "all";
+          const Icon = combined ? Layers : BookMarked;
+          const empty = !loading && count === 0;
           return (
             <Fragment key={label}>
               {index === 1 && (
-                <h2 className="px-2 pt-4 pb-2">
+                <h2 className="mt-1 border-t border-line px-2.5 pt-3 pb-1">
                   <MicroLabel className="block font-semibold! text-fg-muted!">
                     Repositories
                   </MicroLabel>
@@ -82,18 +88,41 @@ export function PRRepoList({
                   setCursor(entries[next].label);
                 }}
                 onClick={() => open(scope)}
-                className="flex h-10 w-full shrink-0 items-center gap-2.5 rounded-sm px-2.5 text-left text-ui font-medium text-fg-body hover:bg-raised hover:text-fg"
+                className={cx(
+                  "group flex h-10 w-full shrink-0 items-center gap-2.5 rounded-sm px-2.5 text-left font-medium hover:bg-raised hover:text-fg",
+                  combined
+                    ? "text-ui text-fg"
+                    : "font-mono text-meta tabular-nums",
+                  !combined && (empty ? "text-fg-muted" : "text-fg-body"),
+                )}
+                title={label}
               >
+                <Icon
+                  aria-hidden
+                  className={cx(
+                    "size-4 shrink-0",
+                    combined
+                      ? "text-accent"
+                      : empty
+                        ? "text-fg-faint"
+                        : "text-fg-muted",
+                  )}
+                />
                 <span className="min-w-0 flex-1 truncate">{label}</span>
                 {loading ? (
                   <span className="h-2 w-4 rounded-sm bg-line" aria-hidden />
                 ) : (
-                  <span className="font-mono text-micro text-fg-muted tabular-nums">
-                    {count}
+                  <span
+                    className={cx(
+                      "shrink-0 font-mono text-meta tabular-nums group-hover:text-fg",
+                      empty ? "text-fg-faint" : "text-fg",
+                    )}
+                  >
+                    {combined && partial ? `${count} loaded` : count}
                   </span>
                 )}
                 <ChevronRight
-                  className="size-3 shrink-0 text-fg-faint"
+                  className="size-3 shrink-0 text-fg-faint group-hover:text-fg group-focus-visible:text-fg"
                   aria-hidden
                 />
               </button>
