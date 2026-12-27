@@ -177,6 +177,7 @@ mock.module("../../lib/api", () => ({
 
 // `mock.module` must run before the component module is evaluated, and static
 // imports hoist above it; this test intentionally exercises that boundary.
+const { SettingsDialog } = await import("../../components/SettingsDialog");
 const { PRDetail } = await import("./PRDetail");
 
 const initialUIState = useUIStore.getState();
@@ -451,6 +452,29 @@ describe("PRDetail document", () => {
     expect(
       (screen.getByLabelText("Draft review") as HTMLTextAreaElement).value,
     ).toBe("Keep this draft");
+  });
+
+  test("Escape closes Settings and keeps the selected PR open", async () => {
+    await renderDetail();
+    const onClose = mock(() => {});
+    const settings = renderWithQuery(
+      <SettingsDialog
+        open
+        config={makeConfig()}
+        connection="connected"
+        configStatus="ready"
+        onRetryConfig={() => {}}
+        onClose={onClose}
+      />,
+    );
+
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(useUIStore.getState().detailOpen).toBe(true);
+
+    settings.unmount();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(useUIStore.getState().detailOpen).toBe(false);
   });
 
   test("Escape restores the dock before closing detail", async () => {
