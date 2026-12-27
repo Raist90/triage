@@ -108,6 +108,9 @@ export function StackIndicator({
         } else if (e.key === "Tab" && open) {
           onClose();
           focusGrid();
+        } else if (e.key === "Enter" && i >= 0) {
+          onClose();
+          onPick(stack[i]);
         } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
           focusMember(
             i < 0

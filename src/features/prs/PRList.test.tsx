@@ -1255,6 +1255,22 @@ describe("PRList linked targets", () => {
     expect(document.activeElement).toBe(grid);
   });
 
+  test("Enter activates the focused preview member", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    const grid = await screen.findByRole("grid");
+    const trigger = within(grid).getAllByLabelText(/Stack in this tab/)[0];
+    fireEvent.click(trigger);
+    const preview = screen.getByRole("group", { name: "Stack in this tab" });
+    const buttons = within(preview).getAllByRole("button");
+    expect(document.activeElement).toBe(buttons[0]);
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#127");
+    expect(
+      screen.queryByRole("group", { name: "Stack in this tab" }),
+    ).toBeNull();
+  });
+
   test("preview uses the shared status labels", async () => {
     const errored = { ...middle, checkStatus: "error" as const };
     const needsReview = {
