@@ -5,6 +5,7 @@ package github
 const listFields = `        number
         title
         url
+        createdAt
         updatedAt
         isDraft
         state
@@ -21,7 +22,7 @@ const listFields = `        number
         deletions
         changedFiles
         author { login }
-        repository { nameWithOwner squashMergeAllowed }
+        repository { nameWithOwner squashMergeAllowed defaultBranchRef { name } }
         commits(last: 1) {
           totalCount
           nodes { commit { statusCheckRollup { state } } }

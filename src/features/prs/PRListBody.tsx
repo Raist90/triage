@@ -1,15 +1,9 @@
 import { ChevronRight } from "lucide-react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import {
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { useEffect, useMemo, useState, type RefObject } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
-import { Button, MicroLabel } from "../../components/ui";
+import { Button } from "../../components/ui";
 import { describeError } from "../../lib/api";
 import { cx } from "../../lib/cx";
 import type { PR, PRListResponse } from "../../lib/types";
@@ -72,18 +66,12 @@ export function PRListBody({
     () => (showLinkedTargets ? linkedTargets(ordered) : undefined),
     [ordered, showLinkedTargets],
   );
-  const sections = [
-    { label: "Ready", items: ordered.filter((pr) => !pr.isDraft) },
-    { label: "Drafts", items: ordered.filter((pr) => pr.isDraft) },
-  ];
   const groups = new Map<string, DeckPR[]>();
   if (grouped) {
-    for (const { items } of sections) {
-      for (const pr of items) {
-        const group = groups.get(pr.repo);
-        if (group) group.push(pr);
-        else groups.set(pr.repo, [pr]);
-      }
+    for (const pr of ordered) {
+      const group = groups.get(pr.repo);
+      if (group) group.push(pr);
+      else groups.set(pr.repo, [pr]);
     }
   }
   const [collapsed, setCollapsed] = useState(new Set<string>());
@@ -100,7 +88,7 @@ export function PRListBody({
       ? [...groups].flatMap(([repo, items]) =>
           collapsed.has(repo) ? [] : items,
         )
-      : sections.flatMap((section) => section.items);
+      : ordered;
 
   const keys = rows.map(prKey);
   const isGrid = live;
@@ -137,8 +125,7 @@ export function PRListBody({
         optionId={optionID(key)}
         cursor={cursorKey === key}
         selected={selectedPR === key}
-        targets={targets?.get(key)}
-        showDraftLabel={grouped}
+        targets={targets ? (targets.get(key) ?? []) : undefined}
         onClick={() => {
           moveTo(key);
           onPick(pr);
@@ -231,47 +218,10 @@ export function PRListBody({
                   {!collapsed.has(repo) && items.map(renderRow)}
                 </section>
               ))
-            : sections
-                .filter(({ items }) => items.length > 0)
-                .map(({ label, items }) => (
-                  <PRListSection
-                    key={label}
-                    label={label}
-                    items={items}
-                    renderRow={renderRow}
-                  />
-                ))}
+            : ordered.map(renderRow)}
         </div>
       )}
     </div>
-  );
-}
-
-function PRListSection({
-  label,
-  items,
-  renderRow,
-}: {
-  label: string;
-  items: DeckPR[];
-  renderRow: (pr: DeckPR) => ReactNode;
-}) {
-  return (
-    <section role="rowgroup" className="flex flex-col gap-1">
-      <div role="row">
-        <div role="columnheader" className="flex h-10 items-center gap-2 px-4">
-          <MicroLabel className="font-semibold! text-fg-muted!">
-            {label}
-          </MicroLabel>
-          <span className="font-mono text-micro text-fg-faint tabular-nums">
-            {items.length}
-          </span>
-        </div>
-      </div>
-      <div className="flex flex-col gap-1" role="presentation">
-        {items.map(renderRow)}
-      </div>
-    </section>
   );
 }
 
@@ -279,9 +229,12 @@ function PRListSkeleton() {
   return (
     <div aria-hidden="true">
       {Array.from({ length: 8 }, (_, index) => (
-        <div key={index} className="flex h-10 items-center gap-2 px-4">
+        <div key={index} className="flex h-13 items-center gap-2 px-4">
           <div className="h-2.5 w-4 rounded-sm bg-line" />
-          <div className="h-3 w-2/3 rounded-sm bg-line" />
+          <div className="flex flex-1 flex-col gap-1">
+            <div className="h-3 w-2/3 rounded-sm bg-line" />
+            <div className="h-2 w-1/2 rounded-sm bg-line" />
+          </div>
         </div>
       ))}
     </div>

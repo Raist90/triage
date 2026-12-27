@@ -1,5 +1,6 @@
+import { GitPullRequest, GitPullRequestDraft } from "lucide-react";
 import { cx } from "../../lib/cx";
-import { formatRelative } from "../../lib/time";
+import { formatAgo } from "../../lib/time";
 import type { DeckPR } from "./deck";
 import { TargetLabel } from "./TargetLabel";
 
@@ -9,17 +10,18 @@ export function DeckRow({
   cursor,
   selected,
   targets,
-  showDraftLabel = false,
   onClick,
 }: {
   pr: DeckPR;
   optionId: string;
   cursor: boolean;
   selected: boolean;
-  showDraftLabel?: boolean;
   targets?: DeckPR[];
   onClick: () => void;
 }) {
+  const StatusIcon = pr.isDraft ? GitPullRequestDraft : GitPullRequest;
+  const updated = formatAgo(pr.updatedAt);
+  const opened = pr.createdAt ? new Date(pr.createdAt) : null;
   return (
     <div role="row">
       <div
@@ -28,25 +30,44 @@ export function DeckRow({
         aria-selected={selected}
         onClick={onClick}
         className={cx(
-          "mx-2 flex h-10 cursor-pointer items-center gap-2.5 rounded-sm px-2.5 text-left text-ui font-medium text-fg-body hover:text-fg",
+          "mx-2 flex cursor-pointer items-start gap-2 rounded-sm px-2.5 py-2 text-left text-ui font-medium text-fg-body hover:text-fg",
           selected ? "bg-accent/10" : "hover:bg-raised",
           cursor &&
             "group-focus-visible/grid:outline group-focus-visible/grid:-outline-offset-1 group-focus-visible/grid:outline-accent/45",
         )}
       >
-        <span className="min-w-[4ch] shrink-0 text-right font-mono text-micro font-normal text-fg-muted tabular-nums">
-          #{pr.number}
-        </span>
-        <span title={pr.title} className="min-w-0 flex-1 truncate">
-          {displayTitle(pr.title)}
-        </span>
-        {showDraftLabel && pr.isDraft && (
-          <span className="text-micro font-normal text-fg-muted">Draft</span>
-        )}
-        <span className="flex shrink-0 items-center gap-2 font-normal">
-          {targets && <TargetLabel repo={pr.repo} targets={targets} />}
-          <span className="shrink-0 font-mono text-micro text-fg-muted tabular-nums">
-            {formatRelative(pr.updatedAt)}
+        <StatusIcon
+          role="img"
+          aria-label={pr.isDraft ? "Draft" : "Ready for review"}
+          className={cx(
+            "mt-0.5 size-3.5 shrink-0",
+            pr.isDraft ? "text-fg-muted" : "text-accent",
+          )}
+        />
+        <span className="min-w-0 flex-1">
+          <span title={pr.title} className="block truncate">
+            {displayTitle(pr.title)}
+          </span>
+          <span className="mt-0.5 flex items-center gap-1.5 text-micro font-normal text-fg-muted">
+            <span className="font-mono tabular-nums">#{pr.number}</span>
+            {updated && (
+              <>
+                <span aria-hidden="true">·</span>
+                <time
+                  dateTime={pr.updatedAt}
+                  className="truncate"
+                  title={
+                    opened && !Number.isNaN(opened.getTime())
+                      ? `Opened on ${opened.toLocaleDateString("en", { dateStyle: "medium" })}`
+                      : undefined
+                  }
+                >
+                  updated{" "}
+                  <span className="font-mono tabular-nums">{updated}</span>
+                </time>
+              </>
+            )}
+            {targets && <TargetLabel pr={pr} targets={targets} />}
           </span>
         </span>
       </div>

@@ -49,7 +49,7 @@ describe("SettingsDialog", () => {
     try {
       const dialog = renderDialog();
       const checkbox = screen.getByRole("checkbox", {
-        name: "Linked PRs in My PRs",
+        name: "Linked PRs and target branches",
         checked: true,
       });
       expect(checkbox.getAttribute("aria-describedby")).toBe(
@@ -58,7 +58,7 @@ describe("SettingsDialog", () => {
       expect(
         screen
           .getByText(
-            "Shows the → #N target label in My PRs. Takes effect on the next tab or repo switch.",
+            "Shows the target PR or branch when it differs from the default branch. Takes effect on the next tab or repo switch.",
           )
           .getAttribute("id"),
       ).toBe("linked-prs-scope");
@@ -69,7 +69,7 @@ describe("SettingsDialog", () => {
       renderDialog();
       fireEvent.click(
         screen.getByRole("checkbox", {
-          name: "Linked PRs in My PRs",
+          name: "Linked PRs and target branches",
           checked: false,
         }),
       );

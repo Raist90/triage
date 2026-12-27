@@ -818,6 +818,10 @@
           "createdAt": {
             "type": "string"
           },
+          "defaultBranch": {
+            "description": "Default branch of the base repository, when available in the PR list",
+            "type": "string"
+          },
           "deletions": {
             "format": "int64",
             "type": "integer"

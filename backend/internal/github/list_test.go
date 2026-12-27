@@ -74,7 +74,7 @@ func listTestServer(
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"data":{"viewer":{"login":"viewer"},"r0":{"nodes":[{"__typename":"PullRequest","number":` +
-			strconv.Itoa(reply.number) + `,"author":{"login":"someone"},"repository":{"nameWithOwner":` +
+			strconv.Itoa(reply.number) + `,"author":{"login":"someone"},"repository":{"defaultBranchRef":{"name":"trunk"},"nameWithOwner":` +
 			strconv.Quote(name) + `},"reviewRequests":{"nodes":[` + strings.Join(reviewRequests, ",") + `]}}]}}}`))
 	}))
 	t.Cleanup(server.Close)
@@ -106,6 +106,9 @@ func TestListPRsMergesReposInConfigOrder(t *testing.T) {
 	}
 	if len(result.PRs) != 2 {
 		t.Fatalf("prs = %d, want 2", len(result.PRs))
+	}
+	if result.PRs[0].DefaultBranch != "trunk" {
+		t.Fatalf("default branch = %q, want trunk", result.PRs[0].DefaultBranch)
 	}
 	if result.PRs[0].Number != 1 || result.PRs[1].Number != 2 {
 		t.Fatalf("prs = [%d %d], want config order [1 2]", result.PRs[0].Number, result.PRs[1].Number)

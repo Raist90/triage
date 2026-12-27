@@ -88,6 +88,9 @@ type prNode struct {
 	Repository struct {
 		NameWithOwner      string `json:"nameWithOwner"`
 		SquashMergeAllowed bool   `json:"squashMergeAllowed"`
+		DefaultBranchRef   struct {
+			Name string `json:"name"`
+		} `json:"defaultBranchRef"`
 	} `json:"repository"`
 	Commits struct {
 		TotalCount int `json:"totalCount"`
@@ -201,6 +204,7 @@ func (n prNode) toPR() PR {
 		Branch:             n.HeadRefName,
 		HeadRepo:           n.HeadRepository.NameWithOwner,
 		BaseBranch:         n.BaseRefName,
+		DefaultBranch:      n.Repository.DefaultBranchRef.Name,
 		BaseSHA:            n.BaseRefOid,
 		CheckStatus:        check,
 		ReviewState:        review,

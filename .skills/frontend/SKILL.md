@@ -46,7 +46,7 @@ stay side by side; reviewing is the only flow that matters.
 - **Cockpit scale.** Use 11px mono metadata, 12px rows, 13px UI and review
   summary, 14px/22px reading text and a 22px/28px PR title. Use 500 for
   controls and 600 for the title, emphasis and primary action. Top bands are
-  46px, section headings 40px, queue rows 40px, controls 28px and chips 24px.
+  46px, section headings 40px, repository rows 40px, controls 28px and chips 24px.
   Use 16px actions, 14px field glyphs and 12px disclosure chevrons.
 - **Radii:** three tiers. Surfaces are square: detail pane, reading cards
   (Description, Explain, PR summary), diff file header and body, Review bar,
@@ -60,7 +60,7 @@ stay side by side; reviewing is the only flow that matters.
   (icon + tooltip, fallback icon for unknown IDs) and Settings at the bottom.
   Every PR tab opens on Repositories and derives counts and scopes from one
   aggregate query per tab. Group the combined deck by repository and show
-  the repository filter there. A single repository uses Ready and Drafts.
+  the repository filter there. A single repository has no section headings.
   Back restores focus to the previous entry. Changing tabs resets the scope and filters.
   The rail is 48px and the queue clamps 23vw to 264–344px. Below 801px
   show either the queue or detail. Through 540px hide the rail in detail and
@@ -77,9 +77,11 @@ stay side by side; reviewing is the only flow that matters.
   queue and detail and around description articles, Explain,
   diff files (11px radii) and the Review bar (12px). Use spacing within the
   bar. Selection uses accent/10, pressed utilities use neutral fills.
-- **PR rows:** single-line rows show the PR number, title, optional linked
-  target and timestamp. Ready and Drafts use the same label and count. The
-  deck keeps its priority order within each section. The toolbar shows the
+- **PR rows:** Show an accent PR icon for ready PRs and a muted draft icon
+  for drafts beside the title. The second line shows the PR number, last
+  update and optional linked target. Hovering the timestamp reveals the
+  opening date. Align non-default targets on the right, using the visible
+  linked PR number or the branch name. Keep the deck’s priority order. The toolbar shows the
   active scope, count, Back and three icon controls, and keeps the filter button beside search
   while it is open.
 - **States:** one `StateView` renders every empty, error and placeholder pane:

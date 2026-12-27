@@ -13,9 +13,8 @@ skill.
 - **Repositories**: the first screen in each PR tab. Choose one tracked repo
   or open **All my PRs**, **All review requests** or **All open PRs** to see
   the active tab’s deck grouped by tracked repo.
-- **Deck**: the PR list for the active tab. In a single repo, **Ready** holds
-  non-draft PRs and **Drafts** holds draft PRs. Within each section, the deck
-  keeps its tab-specific bucket order, severity and recency. My PRs orders
+- **Deck**: the PR list for the active tab. Each row marks whether the PR
+  is ready for review or a draft. The deck keeps its tab-specific bucket order, severity and recency. My PRs orders
   open PRs by the owner’s next action, including a first pass and changes
   since review.
 - **PR detail**: an open PR has a header, Overview and Diff tabs, and a
@@ -25,10 +24,11 @@ skill.
 - **Context**: stored entries shown in Description in source order. Description
   falls back to the PR body when no entries exist.
 - **Diff**: the tab for changed files, inline findings and comment threads.
-- **Linked PRs**: open PRs in My PRs linked when one PR’s base repository and
+- **Linked PRs**: open PRs linked when one PR’s base repository and
   branch match another PR’s head repository and branch. When a PR targets another visible row, its list row shows
   `→ #<number>` for a target in the same repository or `→ owner/repo#<number>`
-  for a target in another repository.
+  for a target in another repository. If no visible PR matches, the row shows
+  the target branch. Targets on the repository’s default branch stay hidden.
 
 ## Review
 

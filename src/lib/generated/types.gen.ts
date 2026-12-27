@@ -301,6 +301,10 @@ export type Pr = {
    */
   commitCount: number;
   createdAt?: string;
+  /**
+   * Default branch of the base repository, when available in the PR list
+   */
+  defaultBranch?: string;
   deletions: number;
   /**
    * Pull request body, markdown

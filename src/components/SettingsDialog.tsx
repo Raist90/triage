@@ -207,11 +207,11 @@ export function SettingsDialog({
                 }}
                 aria-describedby="linked-prs-scope"
               />
-              Linked PRs in My PRs
+              Linked PRs and target branches
             </label>
             <p id="linked-prs-scope" className="mt-2 text-meta text-fg-muted">
-              Shows the → #N target label in My PRs. Takes effect on the next
-              tab or repo switch.
+              Shows the target PR or branch when it differs from the default
+              branch. Takes effect on the next tab or repo switch.
             </p>
           </section>
 

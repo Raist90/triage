@@ -139,14 +139,14 @@ describe("PRList", () => {
     expect(restored.tabIndex).toBe(0);
   });
 
-  test("keeps a draft with blockers in Drafts", async () => {
+  test("marks a draft with blockers as a draft", async () => {
     const draft = { ...oldest, mergeable: "conflicting" as const };
     getPRs.mockImplementation(async () => listResponse([draft]));
 
     useUIStore.getState().openPRScope({ kind: "repo", repo: draft.repo });
     renderWithQuery(<PRList tabID="mine" tabLabel="My PRs" />);
     const row = await screen.findByRole("gridcell");
-    expect(row.closest("section")?.textContent).toContain("Drafts");
+    expect(within(row).getByRole("img", { name: "Draft" })).toBeDefined();
     expect(within(row).queryByText("Merge conflicts")).toBeNull();
   });
 
@@ -208,9 +208,9 @@ describe("PRList", () => {
       const grid = screen.getByRole("grid");
       expect(within(grid).getAllByRole("gridcell")).toHaveLength(3);
       const group = within(grid).getByRole("button", { name: "acme/api 2" });
-      expect(group.closest("section")?.textContent).toContain(
-        "Oldest draftDraft",
-      );
+      expect(
+        within(group.closest("section")!).getByRole("img", { name: "Draft" }),
+      ).toBeDefined();
       fireEvent.click(group);
       expect(group.getAttribute("aria-expanded")).toBe("false");
       expect(within(grid).getAllByRole("gridcell")).toHaveLength(1);
@@ -239,8 +239,8 @@ describe("PRList", () => {
       expect(allButton.className).not.toContain("bg-accent/10");
       fireEvent.click(screen.getByRole("button", { name: "ACME/api 2" }));
       expect(screen.getAllByRole("gridcell")).toHaveLength(2);
-      expect(screen.getByText("Drafts")).toBeDefined();
-      expect(screen.queryByText("Draft")).toBeNull();
+      expect(screen.queryByRole("columnheader")).toBeNull();
+      expect(screen.getByRole("img", { name: "Draft" })).toBeDefined();
       expect(getPRs.mock.calls).toHaveLength(1);
       expect(getPRs).toHaveBeenCalledWith({
         tab: tabID,
@@ -330,7 +330,7 @@ describe("All open deck", () => {
     });
   });
 
-  test("all open keeps needs-you priority within Ready", async () => {
+  test("all open keeps needs-you priority", async () => {
     useUIStore.getState().openPRScope({ kind: "repo", repo: middle.repo });
     const needsYou = makePR({
       number: 7,
@@ -345,7 +345,9 @@ describe("All open deck", () => {
 
     const rows = screen.getAllByRole("gridcell");
     expect(rows[0].textContent).toContain("Needs a look");
-    expect(rows[0].closest("section")?.textContent).toContain("Ready");
+    expect(
+      within(rows[0]).getByRole("img", { name: "Ready for review" }),
+    ).toBeDefined();
     expect(rows[0].textContent).not.toContain("Needs you");
   });
 
@@ -480,13 +482,13 @@ describe("All open deck", () => {
     ).toBeDefined();
   });
 
-  test("bucket headers are quiet labels and cannot collapse their rows", async () => {
+  test("draft-only lists omit headings and missing opening times", async () => {
     useUIStore.getState().openPRScope({ kind: "repo", repo: oldest.repo });
     getPRs.mockImplementation(async () => listResponse([oldest]));
     await renderList();
 
-    expect(screen.getByText("Drafts")).toBeDefined();
-    expect(screen.queryByRole("button", { name: /Drafts/ })).toBeNull();
+    expect(screen.queryByRole("columnheader")).toBeNull();
+    expect(screen.getByText(/^updated/).hasAttribute("title")).toBe(false);
     expect(screen.getByText(oldest.title)).toBeDefined();
   });
 
@@ -770,6 +772,7 @@ describe("PRList linked targets", () => {
     number: 130,
     title: "Tip change",
     branch: "feature-tip",
+    defaultBranch: "main",
     baseBranch: "feature-middle",
     updatedAt: "2026-06-15T12:00:00Z",
     ...mergeable,
@@ -816,7 +819,7 @@ describe("PRList linked targets", () => {
     return renderWithQuery(<PRList tabID="mine" tabLabel="My PRs" />);
   }
 
-  test("fork children show their visible targets in Ready and Drafts", async () => {
+  test("fork children show their visible targets for ready and draft PRs", async () => {
     const draft = makePR({
       ...tip,
       number: 131,
@@ -837,23 +840,26 @@ describe("PRList linked targets", () => {
     ).toBeNull();
 
     const cases = [
-      { section: "Ready", number: 129, target: 127 },
-      { section: "Drafts", number: 131, target: 127 },
-      { section: "Ready", number: 130, target: 129 },
+      { status: "Ready for review", title: middle.title, target: 127 },
+      { status: "Draft", title: draft.title, target: 127 },
+      { status: "Ready for review", title: tip.title, target: 129 },
     ];
-    for (const { section, number, target } of cases) {
+    for (const { status, title, target } of cases) {
       const row = within(grid)
-        .getByText("#" + number)
+        .getByTitle(title)
         .closest<HTMLElement>('[role="gridcell"]')!;
-      expect(row.closest("section")?.textContent).toContain(section);
+      expect(within(row).getByRole("img", { name: status })).toBeDefined();
       const targetLabel = within(row).getByLabelText(
         "Based on acme/api#" + target,
       );
       expect(targetLabel.textContent).toBe("→ #" + target);
-      expect(targetLabel.className).toContain("text-fg-faint");
+      expect(targetLabel.className).toContain("text-fg-muted");
+      expect(within(targetLabel).getByText("→").className).toContain(
+        "text-fg-faint",
+      );
     }
     const rootRow = within(grid)
-      .getByText("#127")
+      .getByTitle(base.title)
       .closest<HTMLElement>('[role="gridcell"]')!;
     expect(within(rootRow).queryByLabelText(/Based on/)).toBeNull();
   });
@@ -883,15 +889,15 @@ describe("PRList linked targets", () => {
 
     const grid = await screen.findByRole("grid");
     const b = within(grid)
-      .getByText("#129")
+      .getByTitle(middle.title)
       .closest<HTMLElement>('[role="gridcell"]')!;
     expect(b.getAttribute("aria-selected")).toBe("false");
     expect(within(b).getByLabelText("Based on acme/api#127")).toBeDefined();
-    expect(within(grid).getByText("Ready")).toBeDefined();
+    expect(within(grid).queryByText("Ready")).toBeNull();
     expect(screen.queryByRole("button", { name: /Ready/ })).toBeNull();
   });
 
-  test("filtering out the target removes its label", async () => {
+  test("filtering out a target falls back to the full branch name", async () => {
     mockList(linkedResponse());
     renderMine();
     const grid = await screen.findByRole("grid");
@@ -907,7 +913,23 @@ describe("PRList linked targets", () => {
     await waitFor(() =>
       expect(within(grid).getAllByRole("gridcell")).toHaveLength(1),
     );
-    expect(within(grid).queryByLabelText(/Based on/)).toBeNull();
+    expect(within(grid).getByTitle("Targets feature-middle").textContent).toBe(
+      "→ feature-middle",
+    );
+  });
+
+  test("uses the repository default even when it is not main", async () => {
+    mockList(
+      linkedResponse([
+        { ...tip, defaultBranch: tip.baseBranch },
+        middle,
+        { ...base, defaultBranch: "trunk" },
+      ]),
+    );
+    renderMine();
+    const grid = await screen.findByRole("grid");
+    expect(within(grid).queryByLabelText("Based on acme/api#129")).toBeNull();
+    expect(within(grid).getByTitle("Targets main").textContent).toBe("→ main");
   });
 
   test("left and right leave the cursor and selection alone", async () => {
@@ -935,14 +957,16 @@ describe("PRList linked targets", () => {
   });
 
   test.each(["all", "review"] as const)(
-    "%s shows flat rows without targets",
+    "%s shows the target branch and PR title on hover",
     async (tabID) => {
       mockList(linkedResponse());
       useUIStore.getState().openPRScope({ kind: "all" });
       renderWithQuery(<PRList tabID={tabID} tabLabel={tabID} />);
       const grid = await screen.findByRole("grid");
       expect(within(grid).getAllByRole("gridcell")).toHaveLength(3);
-      expect(within(grid).queryByLabelText(/Based on/)).toBeNull();
+      expect(within(grid).getByLabelText("Based on acme/api#129").title).toBe(
+        "Targets feature-middle\nacme/api#129 · Child change",
+      );
     },
   );
 
@@ -962,15 +986,16 @@ describe("PRList linked targets", () => {
     }
   });
 
-  test("rows fit the PR number and title on one line without status or diff stats", async () => {
+  test("rows show the last update and reveal the opening date on hover", async () => {
     const failing = makePR({
       repo: "acme/api",
       number: 140,
       title: "Failing row",
+      createdAt: "2026-06-08T12:00:00",
       additions: 18,
       deletions: 2,
       changedFiles: 2,
-      updatedAt: "2026-06-15T12:00:00Z",
+      updatedAt: new Date(Date.now() - 18 * 3600000).toISOString(),
       ...mergeable,
       checkStatus: "failure",
     });
@@ -983,14 +1008,16 @@ describe("PRList linked targets", () => {
     });
     renderMine();
     const row = await screen.findByRole("gridcell");
-    expect(row.classList).toContain("h-10");
     expect(row.classList).toContain("rounded-sm");
-    expect(within(row).getByText("#140").nextElementSibling?.textContent).toBe(
-      "Failing row",
-    );
+    expect(within(row).getByText("#140")).toBeDefined();
+    const timestamp = within(row).getByTitle("Opened on Jun 8, 2026");
+    expect(timestamp.textContent).toBe("updated 18h ago");
+    expect(timestamp.getAttribute("datetime")).toBe(failing.updatedAt);
     expect(within(row).queryByTitle("Checks failing")).toBeNull();
     expect(within(row).queryByTitle(/files changed/)).toBeNull();
-    expect(row.querySelector("svg")).toBeNull();
+    expect(
+      within(row).getByRole("img", { name: "Ready for review" }),
+    ).toBeDefined();
   });
 
   test("single keys leave the cursor and toolbar alone", async () => {
@@ -1030,7 +1057,7 @@ describe("PRList linked targets", () => {
     ).toHaveLength(1);
     expect(
       within(selected).getByLabelText("Based on acme/api#129").className,
-    ).toContain("text-fg-faint");
+    ).toContain("text-fg-muted");
     for (const row of screen.getAllByRole("gridcell")) {
       expect(row.className).not.toContain("before:bg-");
       expect(row.className).not.toContain("row-selected-rail");

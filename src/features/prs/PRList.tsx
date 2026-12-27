@@ -289,7 +289,7 @@ export function PRList({
               else if (selectedPR) selectPR(null);
               else openPRScope({ kind: "repos" });
             }}
-            showLinkedTargets={tabID === "mine" && linkedPRs}
+            showLinkedTargets={linkedPRs}
           />
         </>
       )}
