@@ -38,6 +38,7 @@ mock.module("../../lib/api", () => ({
 }));
 
 const { PRList } = await import("./PRList");
+const { linkedOrder } = await import("./linked/prLinks");
 
 const initialUIState = useUIStore.getState();
 
@@ -841,6 +842,93 @@ describe("PRList linked targets", () => {
     return renderWithQuery(<PRList tabID="mine" tabLabel="My PRs" />);
   }
 
+  function mockPreviewLayout(
+    width: number,
+    height: number,
+    previewScrollHeight: number,
+  ) {
+    const originalHeight = Object.getOwnPropertyDescriptor(
+      window,
+      "innerHeight",
+    );
+    const originalWidth = Object.getOwnPropertyDescriptor(window, "innerWidth");
+    const originalScrollHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "scrollHeight",
+    );
+    const setViewport = (nextWidth: number, nextHeight: number) => {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: nextWidth,
+      });
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        value: nextHeight,
+      });
+    };
+    setViewport(width, height);
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+      configurable: true,
+      get() {
+        return this.hasAttribute("data-stack-preview")
+          ? previewScrollHeight
+          : 0;
+      },
+    });
+    return {
+      setViewport,
+      restore() {
+        if (originalHeight)
+          Object.defineProperty(window, "innerHeight", originalHeight);
+        if (originalWidth)
+          Object.defineProperty(window, "innerWidth", originalWidth);
+        if (originalScrollHeight)
+          Object.defineProperty(
+            HTMLElement.prototype,
+            "scrollHeight",
+            originalScrollHeight,
+          );
+        else
+          delete (HTMLElement.prototype as { scrollHeight?: number })
+            .scrollHeight;
+      },
+    };
+  }
+
+  test("placeholder data suppresses linked ordering", () => {
+    const response = linkedResponse();
+    const prs = response.prs;
+    const summaries = response.ownerSummaries;
+    expect(linkedOrder(prs, summaries, "mine", "viewer", true)).toEqual([]);
+    expect(
+      linkedOrder(prs, summaries, "mine", "viewer", false).map(
+        (pr) => pr.title,
+      ),
+    ).toEqual([base.title, tip.title, middle.title]);
+  });
+
+  test("placeholder load withholds linked stacks and targets", async () => {
+    const client = createTestQueryClient();
+    client.setQueryData(["prs", null, "all"], linkedResponse());
+    getPRs.mockImplementation(() => new Promise<PRListResponse>(() => {}));
+    useUIStore.getState().openPRScope({ kind: "all" });
+    const { rerender } = renderWithQuery(
+      <PRList tabID="all" tabLabel="All open" />,
+      { client },
+    );
+    const grid = await screen.findByRole("grid");
+    expect(within(grid).getAllByLabelText(/Stack in this tab/)).toHaveLength(3);
+
+    rerender(<PRList tabID="mine" tabLabel="My PRs" />);
+    await screen.findAllByText("Loading…");
+    expect(
+      screen.queryAllByLabelText(/Stack in this tab|Based on/),
+    ).toHaveLength(0);
+    expect(
+      screen.queryByRole("group", { name: "Stack in this tab" }),
+    ).toBeNull();
+  });
+
   test("fork children show their visible targets for ready and draft PRs", async () => {
     const draft = makePR({
       ...tip,
@@ -1287,6 +1375,183 @@ describe("PRList linked targets", () => {
       "text-danger",
     );
     expect(within(preview).getByText("Review required")).toBeDefined();
+  });
+
+  test("stale preview clears when the scoped repo turns incomplete", async () => {
+    mockList(linkedResponse());
+    const { client } = renderMine();
+    const grid = await screen.findByRole("grid");
+    fireEvent.mouseEnter(
+      within(grid).getAllByLabelText(/Stack in this tab/)[0],
+    );
+    expect(
+      screen.getByRole("group", { name: "Stack in this tab" }),
+    ).toBeDefined();
+    expect(grid.querySelectorAll('[role="gridcell"].bg-raised')).toHaveLength(
+      3,
+    );
+
+    act(() => {
+      client.setQueryData(["prs", null, "mine"], {
+        ...linkedResponse(),
+        incompleteRepos: [{ repo: base.repo, status: "capped" }],
+      });
+    });
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("group", { name: "Stack in this tab" }),
+      ).toBeNull(),
+    );
+    expect(grid.querySelectorAll('[role="gridcell"].bg-raised')).toHaveLength(
+      0,
+    );
+
+    // Restoring a valid stack must not reopen the cleared preview.
+    act(() => {
+      client.setQueryData(["prs", null, "mine"], linkedResponse());
+    });
+    await within(grid).findByLabelText("Stack in this tab, 1 of 3");
+    expect(
+      screen.queryByRole("group", { name: "Stack in this tab" }),
+    ).toBeNull();
+  });
+
+  test("stale preview clears when a response drops the stack", async () => {
+    mockList(linkedResponse());
+    const { client } = renderMine();
+    const grid = await screen.findByRole("grid");
+    fireEvent.mouseEnter(
+      within(grid).getByLabelText("Stack in this tab, 1 of 3"),
+    );
+    expect(
+      screen.getByRole("group", { name: "Stack in this tab" }),
+    ).toBeDefined();
+
+    act(() => {
+      client.setQueryData(["prs", null, "mine"], linkedResponse([tip, middle]));
+    });
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("group", { name: "Stack in this tab" }),
+      ).toBeNull(),
+    );
+    expect(grid.querySelectorAll('[role="gridcell"].bg-raised')).toHaveLength(
+      0,
+    );
+  });
+
+  test("stale preview clears when a filter hides the previewed row", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    const grid = await screen.findByRole("grid");
+    fireEvent.mouseEnter(
+      within(grid).getByLabelText("Stack in this tab, 3 of 3"),
+    );
+    expect(
+      screen.getByRole("group", { name: "Stack in this tab" }),
+    ).toBeDefined();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Search pull requests" }),
+    );
+    fireEvent.change(screen.getByLabelText("Search pull requests"), {
+      target: { value: "Stack base" },
+    });
+
+    await waitFor(() =>
+      expect(within(grid).getAllByRole("gridcell")).toHaveLength(1),
+    );
+    expect(
+      screen.queryByRole("group", { name: "Stack in this tab" }),
+    ).toBeNull();
+    expect(grid.querySelectorAll('[role="gridcell"].bg-raised')).toHaveLength(
+      0,
+    );
+  });
+
+  test("resizing the window re-anchors and clamps the preview", async () => {
+    const layout = mockPreviewLayout(400, 800, 200);
+    try {
+      mockList(linkedResponse());
+      renderMine();
+      const grid = await screen.findByRole("grid");
+      const trigger = within(grid).getAllByLabelText(/Stack in this tab/)[0];
+      let rect = {
+        x: 0,
+        y: 100,
+        top: 100,
+        left: 0,
+        right: 20,
+        bottom: 120,
+        width: 20,
+        height: 20,
+      };
+      trigger.getBoundingClientRect = () => ({ ...rect }) as DOMRect;
+      fireEvent.mouseEnter(trigger);
+
+      const preview = screen.getByRole("group", {
+        name: "Stack in this tab",
+      });
+      const body = preview.firstElementChild as HTMLElement;
+      expect(preview.style.top).toBe("120px");
+      expect(preview.style.left).toBe("4px");
+      expect(body.style.maxHeight).toBe("360px");
+
+      rect = {
+        ...rect,
+        y: 450,
+        top: 450,
+        left: 520,
+        right: 560,
+        bottom: 470,
+      };
+      layout.setViewport(400, 500);
+      act(() => {
+        window.dispatchEvent(new Event("resize"));
+      });
+
+      expect(preview.isConnected).toBe(true);
+      expect(preview.style.top).toBe("");
+      expect(preview.style.bottom).toBe("50px");
+      expect(preview.style.left).toBe("108px");
+      expect(body.style.maxHeight).toBe("225px");
+    } finally {
+      layout.restore();
+    }
+  });
+
+  test("preview flips above a trigger near the bottom edge", async () => {
+    const layout = mockPreviewLayout(800, 500, 400);
+    try {
+      mockList(linkedResponse());
+      renderMine();
+      const grid = await screen.findByRole("grid");
+      const trigger = within(grid).getAllByLabelText(/Stack in this tab/)[0];
+      trigger.getBoundingClientRect = () =>
+        ({
+          x: 160,
+          y: 440,
+          top: 440,
+          left: 160,
+          right: 200,
+          bottom: 460,
+          width: 40,
+          height: 20,
+        }) as DOMRect;
+      fireEvent.mouseEnter(trigger);
+
+      const preview = screen.getByRole("group", {
+        name: "Stack in this tab",
+      });
+      const body = preview.firstElementChild as HTMLElement;
+      expect(preview.style.top).toBe("");
+      expect(preview.style.bottom).toBe("60px");
+      expect(body.style.maxHeight).toBe("225px");
+    } finally {
+      layout.restore();
+    }
   });
 
   test("stacks of five members show dots instead of a count", async () => {
