@@ -1,7 +1,12 @@
-import { GitPullRequest, GitPullRequestDraft } from "lucide-react";
+import {
+  CircleX,
+  MessageSquareWarning,
+  GitPullRequest,
+  GitPullRequestDraft,
+} from "lucide-react";
 import { cx } from "../../lib/cx";
 import { formatAgo } from "../../lib/time";
-import type { DeckPR } from "./deck";
+import { failing, type DeckPR } from "./deck";
 import { TargetLabel } from "./TargetLabel";
 
 export function DeckRow({
@@ -31,7 +36,9 @@ export function DeckRow({
         onClick={onClick}
         className={cx(
           "mx-2 flex cursor-pointer items-start gap-2 rounded-sm p-2.5 text-left hover:text-fg motion-safe:transition-colors motion-safe:duration-100",
-          selected ? "bg-accent/10 text-fg" : "text-fg-body hover:bg-raised",
+          selected
+            ? "bg-accent/10 text-fg inset-ring inset-ring-fg/10"
+            : "text-fg-body hover:bg-raised",
           cursor &&
             "group-focus-visible/grid:outline group-focus-visible/grid:-outline-offset-1 group-focus-visible/grid:outline-accent/45",
         )}
@@ -41,7 +48,11 @@ export function DeckRow({
           aria-label={pr.isDraft ? "Draft" : "Ready for review"}
           className={cx(
             "mt-0.5 size-3.5 shrink-0",
-            pr.isDraft ? "text-fg-muted" : "text-accent",
+            pr.isDraft
+              ? "text-fg-muted"
+              : selected
+                ? "text-accent"
+                : "text-ready",
           )}
         />
         <span className="min-w-0 flex-1">
@@ -61,17 +72,35 @@ export function DeckRow({
                 <span aria-hidden="true">·</span>
                 <time
                   dateTime={pr.updatedAt}
-                  className="truncate"
+                  className="truncate font-mono tabular-nums"
+                  aria-label={`Updated ${updated}`}
                   title={
                     opened && !Number.isNaN(opened.getTime())
                       ? `Opened on ${opened.toLocaleDateString("en", { dateStyle: "medium" })}`
                       : undefined
                   }
                 >
-                  updated{" "}
-                  <span className="font-mono tabular-nums">{updated}</span>
+                  {updated}
                 </time>
               </>
+            )}
+            {failing(pr) && (
+              <span title="Checks failing" className="shrink-0 text-danger">
+                <CircleX
+                  role="img"
+                  aria-label="Checks failing"
+                  className="size-3"
+                />
+              </span>
+            )}
+            {pr.reviewState === "changes_requested" && (
+              <span title="Changes requested" className="shrink-0 text-fg-body">
+                <MessageSquareWarning
+                  role="img"
+                  aria-label="Changes requested"
+                  className="size-3"
+                />
+              </span>
             )}
             {targets && <TargetLabel pr={pr} targets={targets} />}
           </span>

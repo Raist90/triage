@@ -391,6 +391,8 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
                   >
                     <Overview
                       title={detail.pr.title}
+                      author={detail.pr.author}
+                      createdAt={detail.pr.createdAt}
                       description={detail.pr.description}
                       entries={detailQuery.data?.context}
                     >

@@ -7,6 +7,8 @@ import type { PRScope, PRFilterSection, PRFilters } from "../../stores/ui";
 import { PRFilterPopover } from "./PRFilterPopover";
 import { hasFacetFilters } from "./prFilters";
 
+const toolbarAction = "text-fg-muted! hover:bg-raised! hover:text-fg!";
+
 /** The 46px list band: identity, repo scope, search, facets and refresh. */
 export function PRListToolbar({
   tabLabel,
@@ -89,6 +91,8 @@ export function PRListToolbar({
         ? `${shown} loaded`
         : `${total}`;
 
+  const [owner, name] = tabLabel.split("/");
+
   const toolbar = (
     <div
       data-tauri-drag-region
@@ -139,31 +143,44 @@ export function PRListToolbar({
           </IconButton>
         </div>
       ) : (
-        <div className="flex min-w-0 flex-1 items-center gap-1.25">
+        <div className="@container flex min-w-0 flex-1 items-center gap-1.25">
           {mode !== "repos" && (
             <IconButton
               label="Back to repositories"
-              className="-ml-1.5 w-6.5 shrink-0 rounded-sm! text-fg-muted! hover:bg-raised! hover:text-fg!"
+              className={cx(toolbarAction, "-ml-1.5 w-6.5")}
               onClick={onBack}
             >
               <ArrowLeft className="size-4" aria-hidden />
             </IconButton>
           )}
-          <span
-            title={tabLabel}
-            className={cx(
-              "truncate text-fg",
-              mode === "repo"
-                ? "font-mono text-meta font-medium"
-                : "font-display font-semibold tracking-[-0.02em]",
-              mode === "repos" && "text-lead",
-              mode === "all" && "text-prose",
-            )}
-          >
-            {tabLabel}
-          </span>
+          {mode === "repo" ? (
+            <span
+              title={tabLabel}
+              className="flex min-w-0 items-baseline font-mono text-meta"
+            >
+              {name && (
+                <span className="flex min-w-0 items-baseline @max-[180px]:sr-only">
+                  <span className="truncate text-fg-muted">{owner}</span>
+                  <span className="mx-0.5 text-fg-faint">/</span>
+                </span>
+              )}
+              <span className="max-w-full shrink-0 truncate text-ui font-semibold text-fg @min-[180px]:max-w-3/4">
+                {name ?? tabLabel}
+              </span>
+            </span>
+          ) : (
+            <span
+              title={tabLabel}
+              className={cx(
+                "truncate font-display font-semibold tracking-[-0.02em] text-fg",
+                mode === "repos" ? "text-lead" : "text-prose",
+              )}
+            >
+              {tabLabel}
+            </span>
+          )}
           {mode !== "repos" && (
-            <span className="shrink-0 font-mono text-micro text-fg-muted tabular-nums">
+            <span className="shrink-0 rounded-md bg-fg/5 px-1.5 py-0.5 font-mono text-micro text-fg-body tabular-nums">
               {countLabel}
             </span>
           )}
@@ -171,14 +188,21 @@ export function PRListToolbar({
       )}
       {mode !== "repos" && !searchOpen && (
         <div className="flex shrink-0 items-center">
-          <IconButton label="Search pull requests" onClick={onOpenSearch}>
+          <IconButton
+            label="Search pull requests"
+            className={toolbarAction}
+            onClick={onOpenSearch}
+          >
             <Search className="size-4" aria-hidden />
           </IconButton>
           <div ref={filterRef} className="relative h-7">
             <IconButton
               label="Filter pull requests"
               aria-pressed={filtersOpen || hasFacetFilters(filters)}
-              className="aria-pressed:bg-line aria-pressed:text-fg"
+              className={cx(
+                toolbarAction,
+                "aria-pressed:bg-line! aria-pressed:text-fg!",
+              )}
               onClick={onToggleFilters}
             >
               <ListFilter className="size-4" aria-hidden />
@@ -202,6 +226,7 @@ export function PRListToolbar({
 
           <IconButton
             label="Refresh from GitHub"
+            className={toolbarAction}
             onClick={onRefresh}
             disabled={refreshing}
           >

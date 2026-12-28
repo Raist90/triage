@@ -202,7 +202,7 @@ export function PRListBody({
                             return next;
                           })
                         }
-                        className="group flex w-full items-center gap-2.5 rounded-sm p-2.5 text-left font-mono text-meta font-medium text-fg-body hover:bg-raised hover:text-fg motion-safe:transition-colors motion-safe:duration-100"
+                        className="group flex w-full items-center gap-2.5 rounded-sm p-2.5 text-left font-mono text-meta font-semibold text-fg-body hover:bg-raised hover:text-fg motion-safe:transition-colors motion-safe:duration-100"
                       >
                         <ChevronRight
                           className="size-3 shrink-0 text-fg-muted group-aria-expanded:rotate-90 motion-safe:transition-transform motion-safe:duration-150"
@@ -211,7 +211,7 @@ export function PRListBody({
                         <span className="truncate" title={repo}>
                           {repo}
                         </span>
-                        <span className="ml-auto shrink-0 text-fg-muted tabular-nums">
+                        <span className="ml-auto shrink-0 rounded-md bg-fg/5 px-1.5 py-0.5 text-micro font-normal text-fg-body tabular-nums">
                           {items.length}
                         </span>
                       </button>

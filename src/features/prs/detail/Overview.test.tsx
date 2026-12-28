@@ -42,6 +42,24 @@ const entries: ContextEntry[] = [
 ];
 
 describe("Overview", () => {
+  test("keeps the byline and body without repeating a matching GitHub title", () => {
+    renderWithQuery(
+      <Overview
+        title="My PR"
+        author="alex"
+        createdAt={entries[0].createdAt}
+        description=""
+        entries={[
+          { ...entries[0], source: "github", title: "My PR", url: undefined },
+        ]}
+      />,
+    );
+    expect(screen.getAllByText("My PR")).toHaveLength(1);
+    expect(
+      screen.getByText("alex").parentElement?.querySelector("time")?.dateTime,
+    ).toBe(entries[0].createdAt);
+    expect(screen.getByText(entries[0].body)).toBeDefined();
+  });
   test("omits the article when both entries and description are empty", () => {
     const { container } = renderWithQuery(
       <Overview title="My PR" description="  " entries={[]} />,

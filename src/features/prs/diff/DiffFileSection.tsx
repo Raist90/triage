@@ -1,3 +1,4 @@
+import { ChangeBar } from "./ChangeBar";
 import { ChevronDown } from "lucide-react";
 import { memo, useCallback, useLayoutEffect, useRef } from "react";
 import type { DiffFile } from "../../../lib/types";
@@ -128,6 +129,9 @@ export const DiffFileSection = memo(function DiffFileSection({
             <span className="text-accent">+{file.additions}</span>
             <span className="px-1 text-line-strong">/</span>
             <span className="text-danger">−{file.deletions}</span>
+          </span>
+          <span className="hidden @min-[640px]:flex">
+            <ChangeBar additions={file.additions} deletions={file.deletions} />
           </span>
         </button>
       </div>

@@ -40,11 +40,11 @@ stay side by side; reviewing is the only flow that matters.
   Triage mark with branching paths over `dot-grid`. Use `elevated` on dialogs
   and popovers. Respect reduced motion for transitions and `surface-in`.
 - **Selection.** Active rail tabs and selected PR rows use a rounded
-  `bg-accent/10` fill. Selected PRs use semibold titles. Repository and PR
+  `bg-accent/10` fill. Selected PRs use semibold titles and a subtle neutral inset border. Repository and PR
   rows share a raised hover fill, foreground hover text and a focus-visible
   outline. Only selected PRs keep a green fill on hover.
 - **Cockpit scale.** Use Instrument Sans (`font-display`) for queue titles
-  (14/20, 500), PR headings (24/30, 650) and verdicts (16/24, 600).
+  (14/20, 500), PR headings (26/32, 650) and verdicts (16/24, 600).
   Use the same face for tab and combined scope labels, section labels,
   Overview headings and finding card
   and thread titles. Keep finding bodies in Geist Sans.
@@ -80,17 +80,18 @@ stay side by side; reviewing is the only flow that matters.
   queue and detail and around description articles, Explain,
   diff files (10px radii) and the Review bar (12px). Use spacing within the
   bar. Selection uses accent/10, pressed utilities use neutral fills.
-- **PR rows:** Show an accent PR icon for ready PRs and a muted draft icon
+- **PR rows:** Show a subdued green PR icon for ready PRs and a muted draft icon
   for drafts beside titles of up to two lines. The metadata line shows the PR number, last
-  update and optional linked target. Hovering the timestamp reveals the
-  opening date. Align non-default targets on the right, using the visible
+  update, failing checks, requested changes and optional linked target. Hovering the timestamp reveals the
+  opening date. Align non-default targets in a quiet `Base` label on the right, using the visible
   linked PR number or the branch name. Keep the deck’s priority order. The toolbar shows the
-  active scope, count, Back and three icon controls, and switches to a search field
+  active scope, count badge, Back and three icon controls. Prioritize the repo name
+  over its owner in narrow queues. Search switches to a field
   with a single Close button. Closing search clears the query.
 - **States:** one `StateView` renders every empty, error and placeholder pane:
   icon, 16px title (20px on the empty detail view), 13px description, optional mono footnote, action and key
   hints. Panes never hand-roll their own empty markup.
-- **Review.** Follow the server verdict and summary with direct cards for up to
+- **Review.** Show severity totals with the server verdict and summary, then direct cards for up to
   three findings and a file-grouped index for larger reviews. Prioritize security,
   severity and source order. Keep one file open at most and preserve deliberate collapse
   until the artifact changes. Use 6px dots and quiet inline tints. Blocking
@@ -120,15 +121,15 @@ stay side by side; reviewing is the only flow that matters.
   branch name. Keep the target copy button separate from linked PR navigation.
   Show a picker for multiple matches. Back retraces linked PRs before returning
   to the list. Overview opens first with
-  the title, Description and Explain. The shared toolbar holds accessible
-  Overview and Diff tabs and right-aligned change totals. Overview also shows
+  the title, author byline, Description and Explain. The shared toolbar holds accessible
+  Overview and Diff tabs and right-aligned change totals and an eight-segment bar. Overview also shows
   commits, checks and SHA. In Diff the Files button follows the change totals. Keep both panels mounted. Suspend hidden Diff listeners, measurements
   and jumps. Restore scroll unless a fresh token targets a thread on the full
   diff. Close overlays on jumps. Escape clears confirmation, review form,
   fullscreen and detail in order. Closed and merged PRs use PRSummary with the Overview width and inset, a state pill and a surface receipt card.
   The content-sized Review bar docks at 1100px (23vw clamped to 286–350px)
   and otherwise opens as a right overlay up to 340px. Keep reviewBarOpen
-  across tabs. Scroll the whole aside. Review and Conversation fold separately.
+  across tabs. Scroll the whole aside. Keep draft controls sticky when height permits. Review and Conversation fold separately.
   After a successful publish on a reviewable PR, open the focused draft
   form first with the server comment count and hide the draft action.
 - **Diffs.** Keep one scroll with 36px sticky file headers and no fade mask on

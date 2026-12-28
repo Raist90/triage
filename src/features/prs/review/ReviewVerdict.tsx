@@ -1,6 +1,7 @@
+import { severityDots } from "./findingLayout";
 import { ShieldCheck, TriangleAlert } from "lucide-react";
 import { cx } from "../../../lib/cx";
-import type { ReviewDocument } from "../../../lib/types";
+import { REVIEW_SEVERITY_ORDER, type ReviewDocument } from "../../../lib/types";
 export function ReviewVerdict({ review }: { review: ReviewDocument }) {
   const { safeToMerge, summary, overridden } = review.verdict;
   return (
@@ -24,6 +25,31 @@ export function ReviewVerdict({ review }: { review: ReviewDocument }) {
       {summary ? (
         <p className="mt-2 text-prose text-fg-body">{summary}</p>
       ) : null}
+      {review.findings.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-meta text-fg-body">
+          {REVIEW_SEVERITY_ORDER.map((severity) => {
+            const count = review.findings.filter(
+              (f) => f.severity === severity,
+            ).length;
+            if (!count) return null;
+            const plural =
+              count > 1 && (severity === "warning" || severity === "nitpick");
+            return (
+              <span key={severity} className="flex items-center gap-1.5">
+                <span
+                  aria-hidden
+                  className={cx(
+                    "size-1.5 rounded-full",
+                    severityDots[severity],
+                  )}
+                />
+                {count} {severity}
+                {plural ? "s" : ""}
+              </span>
+            );
+          })}
+        </div>
+      )}
       {overridden ? (
         <p className="mt-2 text-meta text-fg-muted">
           {safeToMerge

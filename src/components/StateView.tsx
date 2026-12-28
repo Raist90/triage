@@ -104,7 +104,7 @@ function QueueIllustration() {
   return (
     <div
       aria-hidden
-      className="relative mb-1 flex h-24 w-72 max-w-full items-center justify-center"
+      className="queue-illustration relative mb-1 flex h-24 w-72 max-w-full items-center justify-center"
     >
       <svg
         viewBox="0 0 288 96"

@@ -4,25 +4,49 @@ import { Disclosure } from "./Disclosure";
 import { Markdown } from "../../../components/Markdown";
 import { cx } from "../../../lib/cx";
 import { openExternal } from "../../../lib/open";
-import { formatRelative } from "../../../lib/time";
+import { formatAgo, formatRelative } from "../../../lib/time";
 import type { ContextEntry } from "../../../lib/types";
 
 export function Overview({
   title,
+  author,
+  createdAt,
   description,
   entries = [],
   children,
 }: {
   title: string;
+  author?: string;
+  createdAt?: string;
   description: string;
   entries?: ContextEntry[];
   children?: ReactNode;
 }) {
+  const opened = createdAt ? formatAgo(createdAt) : "";
   return (
-    <div className="overview-content mx-auto flex w-full max-w-190 flex-col gap-6 px-(--detail-inset) pt-7 pb-10 wrap-anywhere max-[541px]:gap-4 max-[541px]:pt-4.5">
-      <h1 className="font-display text-pr-title font-[650] tracking-[-0.03em] text-balance">
-        {title}
-      </h1>
+    <div className="overview-content mx-auto flex w-full max-w-180 flex-col gap-6 px-(--detail-inset) pt-7 pb-10 wrap-anywhere max-[541px]:gap-4 max-[541px]:pt-4.5">
+      <header>
+        <h1 className="font-display text-pr-title font-[650] tracking-[-0.03em] text-balance">
+          {title}
+        </h1>
+        {author && (
+          <p className="mt-2 text-ui text-fg-muted">
+            <span className="font-medium text-fg-body">{author}</span>
+            {opened && (
+              <>
+                {" "}
+                opened{" "}
+                <time
+                  dateTime={createdAt}
+                  className="font-mono text-meta tabular-nums"
+                >
+                  {opened}
+                </time>
+              </>
+            )}
+          </p>
+        )}
+      </header>
       <Disclosure
         label="Description"
         reading
@@ -49,9 +73,14 @@ export function Overview({
                       {entry.source}
                     </span>
                   </span>
-                  <span className="min-w-0 truncate text-ui font-medium text-fg">
-                    {entry.title}
-                  </span>
+                  {!(
+                    entry.source.toLowerCase() === "github" &&
+                    entry.title.trim() === title.trim()
+                  ) && (
+                    <span className="min-w-0 truncate text-ui font-medium text-fg">
+                      {entry.title}
+                    </span>
+                  )}
                   {entry.url ? (
                     <a
                       href={entry.url}

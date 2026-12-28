@@ -31,6 +31,7 @@
   --font-mono: "Geist Mono", ui-monospace, "SF Mono", monospace;
 
   /* Color roles. Use these, never raw zinc shades, in components. */
+  --color-ready: color-mix(in srgb, var(--color-accent) 60%, var(--color-fg-muted));
   --color-canvas: #0c0d0f;
   --color-surface: #141518;
   --color-raised: #1c1d21;
@@ -62,8 +63,8 @@
   --color-syn-tag: #94cfa9;
 
   /* Type scale: shared sizes plus the cockpit title. */
-  --text-pr-title: 24px;
-  --text-pr-title--line-height: 30px;
+  --text-pr-title: 26px;
+  --text-pr-title--line-height: 32px;
   --text-micro: 11px;
   --text-micro--line-height: 14px;
   --text-meta: 12px;
@@ -352,5 +353,40 @@
     display: block;
     color: var(--color-syn-type);
     font-size: var(--text-meta);
+  }
+}
+
+.queue-illustration {
+  background: radial-gradient(ellipse closest-side, color-mix(in srgb, var(--color-accent) 10%, transparent), transparent);
+}
+
+@media (min-height: 600px) {
+  /* Leave room for keyboard focus above the sticky draft controls. */
+  aside:has(> .draft-footer) {
+    scroll-padding-bottom: 7rem;
+  }
+
+  .draft-footer:not(:has([role="alert"])) {
+    position: sticky;
+    bottom: 0;
+  }
+}
+
+@keyframes review-in {
+  from { opacity: 0; transform: translateX(6px); }
+}
+
+@keyframes draw-check {
+  from { stroke-dashoffset: 24; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .review-in {
+    animation: review-in 150ms ease-out;
+  }
+
+  .copy-check path {
+    stroke-dasharray: 24;
+    animation: draw-check 150ms ease-out;
   }
 }

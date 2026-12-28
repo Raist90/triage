@@ -510,7 +510,9 @@ describe("All open deck", () => {
     await renderList();
 
     expect(screen.queryByRole("columnheader")).toBeNull();
-    expect(screen.getByText(/^updated/).hasAttribute("title")).toBe(false);
+    expect(screen.getByLabelText(/^Updated /).hasAttribute("title")).toBe(
+      false,
+    );
     expect(screen.getByText(oldest.title)).toBeDefined();
   });
 
@@ -874,10 +876,10 @@ describe("PRList linked targets", () => {
       const targetLabel = within(row).getByLabelText(
         "Based on acme/api#" + target,
       );
-      expect(targetLabel.textContent).toBe("→ #" + target);
+      expect(targetLabel.textContent).toBe("Base #" + target);
       expect(targetLabel.className).toContain("text-fg-muted");
-      expect(within(targetLabel).getByText("→").className).toContain(
-        "text-fg-faint",
+      expect(within(targetLabel).getByText("#" + target).className).toContain(
+        "truncate",
       );
     }
     const rootRow = within(grid)
@@ -901,7 +903,7 @@ describe("PRList linked targets", () => {
     const label = within(grid).getByLabelText(
       "Based on acme/api#127, acme/web#127",
     );
-    expect(label.textContent).toBe("→ #127, acme/web#127");
+    expect(label.textContent).toBe("Base #127, acme/web#127");
   });
 
   test("linked targets render on flat rows without any bucket collapse control", async () => {
@@ -936,7 +938,7 @@ describe("PRList linked targets", () => {
       expect(within(grid).getAllByRole("gridcell")).toHaveLength(1),
     );
     expect(within(grid).getByTitle("Targets feature-middle").textContent).toBe(
-      "→ feature-middle",
+      "Base feature-middle",
     );
   });
 
@@ -951,7 +953,9 @@ describe("PRList linked targets", () => {
     renderMine();
     const grid = await screen.findByRole("grid");
     expect(within(grid).queryByLabelText("Based on acme/api#129")).toBeNull();
-    expect(within(grid).getByTitle("Targets main").textContent).toBe("→ main");
+    expect(within(grid).getByTitle("Targets main").textContent).toBe(
+      "Base main",
+    );
   });
 
   test("left and right leave the cursor and selection alone", async () => {
@@ -1020,6 +1024,7 @@ describe("PRList linked targets", () => {
       updatedAt: new Date(Date.now() - 18 * 3600000).toISOString(),
       ...mergeable,
       checkStatus: "failure",
+      reviewState: "changes_requested",
     });
     mockList({
       prs: [failing],
@@ -1033,9 +1038,14 @@ describe("PRList linked targets", () => {
     expect(row.classList).toContain("rounded-sm");
     expect(within(row).getByText("#140")).toBeDefined();
     const timestamp = within(row).getByTitle("Opened on Jun 8, 2026");
-    expect(timestamp.textContent).toBe("updated 18h ago");
+    expect(timestamp.textContent).toBe("18h ago");
     expect(timestamp.getAttribute("datetime")).toBe(failing.updatedAt);
-    expect(within(row).queryByTitle("Checks failing")).toBeNull();
+    expect(
+      within(row).getByRole("img", { name: "Checks failing" }),
+    ).toBeDefined();
+    expect(
+      within(row).getByRole("img", { name: "Changes requested" }),
+    ).toBeDefined();
     expect(within(row).queryByTitle(/files changed/)).toBeNull();
     expect(
       within(row).getByRole("img", { name: "Ready for review" }),
@@ -1081,8 +1091,8 @@ describe("PRList linked targets", () => {
       within(selected).getByLabelText("Based on acme/api#129").className,
     ).toContain("text-fg-muted");
     for (const row of screen.getAllByRole("gridcell")) {
+      expect(row.classList.contains("inset-ring")).toBe(row === selected);
       expect(row.className).not.toContain("before:bg-");
-      expect(row.className).not.toContain("row-selected-rail");
     }
   });
 });

@@ -210,6 +210,15 @@ export function useDiffNavigation({
     const scrollThread = (thread: HTMLElement) => {
       const before = pane.scrollTop;
       thread.scrollIntoView({ block: "center" });
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        thread.animate?.(
+          [
+            { boxShadow: "inset 0 0 0 2px var(--color-accent)" },
+            { boxShadow: "inset 0 0 0 2px transparent" },
+          ],
+          { duration: 900, easing: "ease-out" },
+        );
+      }
       // No movement means no scroll event will clear the lock.
       if (pane.scrollTop === before) programmaticScroll.current = false;
     };

@@ -1,9 +1,7 @@
+import { ChangeBar } from "./ChangeBar";
 import type { PR } from "../../../lib/types";
 import { cx } from "../../../lib/cx";
 export function DiffFacts({ pr, diff = false }: { pr: PR; diff?: boolean }) {
-  const total = pr.additions + pr.deletions;
-  const split = total > 0 ? (100 * pr.additions) / total : 0;
-  const gapEnd = Math.min(split + 4, (split + 100) / 2);
   const status = pr.checkStatus;
   return (
     <div
@@ -16,20 +14,7 @@ export function DiffFacts({ pr, diff = false }: { pr: PR; diff?: boolean }) {
         <span className="text-accent">+{pr.additions}</span>
         <span className="text-danger">−{pr.deletions}</span>
       </span>
-      {total > 0 && (
-        <span
-          aria-hidden
-          className="h-1.5 w-10.5"
-          style={{
-            background:
-              pr.deletions === 0
-                ? "var(--color-accent)"
-                : pr.additions === 0
-                  ? "var(--color-danger)"
-                  : `linear-gradient(to right, var(--color-accent) ${split}%, transparent ${split}% ${gapEnd}%, var(--color-danger) ${gapEnd}%)`,
-          }}
-        />
-      )}
+      <ChangeBar additions={pr.additions} deletions={pr.deletions} />
       {!diff && (
         <>
           {pr.commitCount > 0 && (

@@ -18,7 +18,7 @@ function makeFinding(overrides: Partial<ReviewFinding>): ReviewFinding {
 }
 
 describe("ReviewVerdict", () => {
-  test("keeps the verdict and summary without duplicating the index", () => {
+  test("summarizes severity without repeating categories", () => {
     const review: ReviewDocument = {
       findings: [
         makeFinding({ id: "f1", severity: "nitpick", category: "security" }),
@@ -31,7 +31,8 @@ describe("ReviewVerdict", () => {
     render(<ReviewVerdict review={review} />);
 
     expect(screen.getByText("Safe to merge")).toBeDefined();
-    expect(screen.queryByText(/3 warnings · 1 nitpick/)).toBeNull();
+    expect(screen.getByText("3 warnings")).toBeDefined();
+    expect(screen.getByText("1 nitpick")).toBeDefined();
     expect(screen.getByText("Safe with notes.")).toBeDefined();
 
     expect(screen.queryByText("1 security")).toBeNull();

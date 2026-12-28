@@ -119,7 +119,7 @@ function isMine(pr: PR, viewer: string): boolean {
   return viewer !== "" && pr.author.toLowerCase() === viewer.toLowerCase();
 }
 
-function failing(pr: PR): boolean {
+export function failing(pr: PR): boolean {
   return pr.checkStatus === "failure" || pr.checkStatus === "error";
 }
 

@@ -4,11 +4,13 @@ import { cx } from "../../../lib/cx";
 
 export function Disclosure({
   label,
+  icon,
   meta,
   reading = false,
   children,
 }: {
   label: string;
+  icon?: ReactNode;
   meta?: ReactNode;
   reading?: boolean;
   children: ReactNode;
@@ -30,6 +32,7 @@ export function Disclosure({
               : "h-10 px-3.5 text-ui font-medium text-fg-muted",
           )}
         >
+          {icon}
           <span
             className={
               reading
@@ -46,6 +49,7 @@ export function Disclosure({
               !open && "-rotate-90",
             )}
           />
+          {icon}
           <span
             className={cx(
               "ml-auto flex min-w-0 items-center gap-2 truncate text-micro font-normal text-fg-faint",
