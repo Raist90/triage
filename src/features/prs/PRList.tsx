@@ -20,7 +20,8 @@ import {
   hasFacetFilters,
   type FilterChip,
 } from "./prFilters";
-import { buildDeck, deckOrder, prKey, withOwnerSummaries } from "./deck";
+import { buildDeck, prKey, withOwnerSummaries } from "./deck";
+import { linkedOrder } from "./linked/prLinks";
 
 import { readLinkedPRsFlag } from "./linked/linkedPRsFlag";
 
@@ -117,13 +118,13 @@ export function PRList({
   const chips = useMemo(() => filterChips(prs, filters), [prs, filters]);
   const orderedPRs = useMemo(
     () =>
-      query.isPlaceholderData
-        ? []
-        : deckOrder(
-            withOwnerSummaries(prs, query.data?.ownerSummaries),
-            tabID,
-            viewer,
-          ),
+      linkedOrder(
+        prs,
+        query.data?.ownerSummaries,
+        tabID,
+        viewer,
+        query.isPlaceholderData,
+      ),
     [query.isPlaceholderData, prs, query.data?.ownerSummaries, tabID, viewer],
   );
 
