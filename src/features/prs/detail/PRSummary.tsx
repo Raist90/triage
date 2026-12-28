@@ -22,13 +22,13 @@ export function PRSummary({ pr }: { pr: PR }) {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto [--detail-inset:clamp(12px,1.5vw,24px)]">
-      <div className="mx-auto flex w-full max-w-190 flex-col gap-5.5 px-(--detail-inset) pt-6 pb-10">
+      <div className="mx-auto flex w-full max-w-190 flex-col gap-6 px-(--detail-inset) pt-7 pb-10">
         <header>
-          <h1 className="flex min-w-0 flex-wrap items-baseline gap-2 text-pr-title font-semibold tracking-[-0.03em] text-balance text-fg">
+          <h1 className="flex min-w-0 flex-wrap items-baseline gap-2 font-display text-pr-title font-[650] tracking-[-0.03em] text-balance text-fg">
             <span className="min-w-0 wrap-anywhere">{pr.title}</span>
             <PRStateTag status={status} />
           </h1>
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-meta text-fg-faint">
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-meta text-fg-faint">
             <span className="text-fg-muted">{pr.author}</span>
             <span className="font-mono">
               {pr.branch} → {pr.baseBranch}
@@ -84,7 +84,7 @@ function Receipt({ pr, merged }: { pr: PR; merged: boolean }) {
   const { copied, copy } = useCopy(sha);
 
   return (
-    <dl className="grid grid-cols-[minmax(94px,25%)_minmax(0,1fr)] gap-x-4 border border-line/75 bg-surface px-4 py-1.5 text-meta text-fg-body *:flex *:min-h-9 *:items-center [&>dt]:text-fg-muted">
+    <dl className="grid grid-cols-[minmax(94px,25%)_minmax(0,1fr)] gap-x-4 reading-panel px-4 py-1.5 text-meta text-fg-body *:flex *:min-h-9 *:items-center [&>dt]:text-fg-muted">
       {merged && sha ? (
         <>
           <dt>Merge commit</dt>

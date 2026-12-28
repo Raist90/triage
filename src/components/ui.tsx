@@ -8,8 +8,8 @@ type ButtonProps = ComponentProps<"button"> & {
 const BUTTON_VARIANT: Record<NonNullable<ButtonProps["variant"]>, string> = {
   ghost: "text-fg-muted hover:bg-surface hover:text-fg",
   outline:
-    "border border-line text-fg-muted hover:border-line-strong hover:text-fg",
-  primary: "bg-accent font-medium text-canvas hover:bg-accent/90",
+    "tactile border border-line-strong bg-raised text-fg-body hover:border-fg-faint hover:text-fg",
+  primary: "tactile bg-accent font-semibold text-canvas hover:bg-accent/90",
   danger:
     "border border-line text-danger hover:border-danger/50 hover:bg-surface",
 };
@@ -25,7 +25,7 @@ export function Button({
     <button
       type={type}
       className={cx(
-        "inline-flex h-7 shrink-0 items-center gap-2 rounded-sm px-2 text-meta whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex h-7 shrink-0 items-center gap-2 rounded-sm px-2 text-meta whitespace-nowrap enabled:active:brightness-90 disabled:cursor-not-allowed disabled:opacity-50 motion-safe:transition-colors motion-safe:duration-100",
         BUTTON_VARIANT[variant],
         className,
       )}
@@ -87,7 +87,7 @@ export function MicroLabel({
 
 export function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="rounded-sm border border-line bg-surface px-1 font-mono text-micro text-fg-faint">
+    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-sm border border-line-strong bg-raised px-1.5 font-mono text-micro text-fg-body tactile">
       {children}
     </kbd>
   );
@@ -108,7 +108,7 @@ export function Chip({
     <button
       type={type}
       className={cx(
-        "inline-flex h-6 shrink-0 items-center gap-1 rounded-sm border px-2 text-meta whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-45",
+        "inline-flex h-6 shrink-0 items-center gap-1 rounded-sm border px-2 text-meta whitespace-nowrap enabled:active:brightness-90 disabled:cursor-not-allowed disabled:opacity-45 motion-safe:transition-colors motion-safe:duration-100",
         active
           ? "border-line-strong bg-surface text-fg"
           : "border-line text-fg-faint hover:border-line-strong hover:text-fg",

@@ -1,6 +1,6 @@
 ---
 name: frontend
-description: Use when editing React/TypeScript UI under src/ — Tailwind theme tokens and color roles, the six-size type scale, Geist fonts, gradients, spacing and chrome sizes, pane layout and fullscreen, diff rendering, and TanStack Query / Zustand / src/lib/api.ts data-flow conventions. Also use for src/index.css theme changes.
+description: Use when editing React/TypeScript UI under src/ — Tailwind theme tokens and color roles, the six-size type scale, bundled fonts, gradients, spacing and chrome sizes, pane layout and fullscreen, diff rendering, and TanStack Query / Zustand / src/lib/api.ts data-flow conventions. Also use for src/index.css theme changes.
 ---
 
 # Frontend
@@ -13,9 +13,9 @@ Applies to `src/` (React webview). The Rust in `src-tauri/` is thin glue; see
 Dark, quiet cockpit. Dense, aligned, low-chrome. The PR list and the PR detail
 stay side by side; reviewing is the only flow that matters.
 
-- **Type: Geist Sans + Geist Mono** (`src/index.css`, bundled woff2, OFL). Use the
+- **Type: Instrument Sans + Geist Sans + Geist Mono** (`src/index.css`, bundled woff2, OFL). Use the
   shared scale: `text-micro` 11, `text-meta` 12, `text-ui` 13,
-  `text-prose` 14, `text-lead` 16, `text-title` 20, plus `text-code` 12/20 for
+  `text-prose` 14, `text-lead` 16, `text-title` 20, plus `text-code` 13/21 for
   code. Use 400 and 500 outside the cockpit.
   `text-sm`/`text-xs`/`text-2xs` are gone.
   `text-micro` is for labels and state tags only: 0.08em tracking for labels,
@@ -28,32 +28,34 @@ stay side by side; reviewing is the only flow that matters.
 - **Color roles, not shades.** Use `canvas`, `surface`, `raised`, `line`,
   `line-strong`, `fg`, `fg-body`, `fg-muted`, `fg-faint` from `@theme`. Never
   hardcode `zinc-*` in components, never use opacity variants on text.
-- **Accent: one green** (`accent`) for active rail, selected tabs, dots,
+- **Accent: one green** (`accent`) for active rail, selected PRs, dots,
   primary action, focus. **Danger red** is semantic only: failing checks and
   deletions. No other hues in chrome. Status color marks exceptions and
   decisions, not defaults: passing checks use a 6px accent dot in detail and pending states stay neutral,
   accent is an approval or the next action, danger is a failure.
-- **Flat surfaces, no gradients.** There are no lighting utilities: no glow,
-  wash, seam, shimmer or lit fill. The one exception is `dot-grid`, a masked
-  dotted plane behind the empty detail placeholder. Use solid color roles and 1px
-  `line` borders. `elevated` is one flat `raised` fill, a 1px `line-strong`
-  border and one soft shadow on dialogs and popovers. Active rail tabs,
-  selected PR rows use a rounded `bg-accent/10`
-  fill with normal foreground text. Repository and PR rows share a raised hover fill, foreground hover text,
-  and a focus-visible outline. Only selected PRs keep a green fill on hover. Loading skeletons are flat `surface` bars; the
-  connected dot is static. Keep only `surface-in`, `fade-*`, and
-  `dot-grid`.
-- **Cockpit scale.** Use 11px mono metadata, 12px rows, 13px UI and review
-  summary, 14px/22px reading text and a 22px/28px PR title. Use 500 for
-  controls and 600 for the title, emphasis and primary action. Top bands are
+- **Depth.** Keep the code background flat. Use `reading-panel` for Overview
+  articles, Explain and receipts. Use `tactile` for the pressed edge on primary
+  and outline buttons, keycaps and the selected Overview or Diff tab.
+  The verdict has a subtle semantic tint. The empty detail view pairs the
+  Triage mark with branching paths over `dot-grid`. Use `elevated` on dialogs
+  and popovers. Respect reduced motion for transitions and `surface-in`.
+- **Selection.** Active rail tabs and selected PR rows use a rounded
+  `bg-accent/10` fill. Selected PRs use semibold titles. Repository and PR
+  rows share a raised hover fill, foreground hover text and a focus-visible
+  outline. Only selected PRs keep a green fill on hover.
+- **Cockpit scale.** Use Instrument Sans (`font-display`) for queue titles
+  (14/20, 500), PR headings (24/30, 650) and verdicts (16/24, 600).
+  Use the same face for tab and combined scope labels, section labels,
+  Overview headings and finding card
+  and thread titles. Keep finding bodies in Geist Sans.
+  Use 12px queue metadata, 13px UI and 14/23 reading text and review
+  summaries. Use 500 for controls and 600 for emphasis and primary actions. Top bands are
   46px, section headings 40px, repository rows 40px, controls 28px and chips 24px.
   Use 16px actions, 14px field glyphs and 12px disclosure chevrons.
-- **Radii:** three tiers. Surfaces are square: detail pane, reading cards
-  (Description, Explain, PR summary), diff file header and body, Review bar,
-  Markdown blocks. Controls, rows, tabs, chips and text fields use `rounded-sm`
-  (4px). Floating layers (dialog, popovers, menus, `elevated`) use 6px. Identity
-  and status stay `rounded-full` (avatars, dots, checkboxes). Both tokens are
-  declared in px in `@theme` so ESLint maps a `rounded-[4px]` back to the token.
+- **Radii.** Controls and rows use `rounded-sm` (4px). Floating layers and
+  segmented controls use `rounded-md` (6px). Reading panels, findings, verdicts
+  and diff files use `rounded-panel` (10px). The windowed detail pane and
+  Review bar use `rounded-xl` (12px). Keep avatars and dots round.
   One focus ring (`accent` at 45%) from
   `index.css`; do not re-style focus per component.
 - **Shell:** 48px rail holds the static brand mark, the config-driven tabs
@@ -70,23 +72,23 @@ stay side by side; reviewing is the only flow that matters.
 - **Edges.** The macOS title bar, rail and queue share a surface background.
   The detail pane uses canvas. In windowed mode it has 12px corners, a 1px
   line/75 border and a 10px gap at the right and bottom. With the queue visible,
-  use the same gap at the top. Center the brand on the queue toolbar and
-  leave 8px before the rail tabs. When the queue is hidden,
+  use the same gap at the top. Center the 24px brand on the queue toolbar,
+  leave 8px before the rail tabs and use 18px rail icons. When the queue is hidden,
   leave room above detail for the window controls. Detail fullscreen adds a
   10px gap at the left in windowed mode. Reading panels use surface,
   and the Review bar and file headers use raised. Use 1px line/75 between
   queue and detail and around description articles, Explain,
-  diff files (11px radii) and the Review bar (12px). Use spacing within the
+  diff files (10px radii) and the Review bar (12px). Use spacing within the
   bar. Selection uses accent/10, pressed utilities use neutral fills.
 - **PR rows:** Show an accent PR icon for ready PRs and a muted draft icon
-  for drafts beside the title. The second line shows the PR number, last
+  for drafts beside titles of up to two lines. The metadata line shows the PR number, last
   update and optional linked target. Hovering the timestamp reveals the
   opening date. Align non-default targets on the right, using the visible
   linked PR number or the branch name. Keep the deck’s priority order. The toolbar shows the
   active scope, count, Back and three icon controls, and switches to a search field
   with a single Close button. Closing search clears the query.
 - **States:** one `StateView` renders every empty, error and placeholder pane:
-  icon, 16px title, 13px description, optional mono footnote, action and key
+  icon, 16px title (20px on the empty detail view), 13px description, optional mono footnote, action and key
   hints. Panes never hand-roll their own empty markup.
 - **Review.** Follow the server verdict and summary with direct cards for up to
   three findings and a file-grouped index for larger reviews. Prioritize security,
@@ -98,7 +100,7 @@ stay side by side; reviewing is the only flow that matters.
   still a draft — and the finding thread is suppressed. Comment threads and
   findings share one frame (`DiffThread`): pinned to the patch scrollport
   (`100cqw`, sticky left) so a long code line never forces a sideways scroll to
-  read them. Finding bodies use 13px text. Pending comments keep their indicator.
+  read them. Inline findings use the Triage mark and 13px body text. Pending comments keep their indicator.
   Conversation review entries jump to their thread. Issue comments
   have no diff anchor. A review comment anchors by `path`/`side`/`line`, never
   by the commit it was written at: after a rebase or push the head SHA moves but

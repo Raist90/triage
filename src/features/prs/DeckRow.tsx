@@ -30,8 +30,8 @@ export function DeckRow({
         aria-selected={selected}
         onClick={onClick}
         className={cx(
-          "mx-2 flex cursor-pointer items-start gap-2 rounded-sm px-2.5 py-2 text-left text-ui font-medium text-fg-body hover:text-fg",
-          selected ? "bg-accent/10" : "hover:bg-raised",
+          "mx-2 flex cursor-pointer items-start gap-2 rounded-sm p-2.5 text-left hover:text-fg motion-safe:transition-colors motion-safe:duration-100",
+          selected ? "bg-accent/10 text-fg" : "text-fg-body hover:bg-raised",
           cursor &&
             "group-focus-visible/grid:outline group-focus-visible/grid:-outline-offset-1 group-focus-visible/grid:outline-accent/45",
         )}
@@ -45,10 +45,16 @@ export function DeckRow({
           )}
         />
         <span className="min-w-0 flex-1">
-          <span title={pr.title} className="block truncate">
+          <span
+            title={pr.title}
+            className={cx(
+              "line-clamp-2 font-display text-prose leading-5 tracking-[-0.01em] text-pretty wrap-anywhere",
+              selected ? "font-semibold" : "font-medium",
+            )}
+          >
             {displayTitle(pr.title)}
           </span>
-          <span className="mt-0.5 flex items-center gap-1.5 text-micro font-normal text-fg-muted">
+          <span className="mt-0.5 flex items-center gap-1.5 text-meta text-fg-muted">
             <span className="font-mono tabular-nums">#{pr.number}</span>
             {updated && (
               <>

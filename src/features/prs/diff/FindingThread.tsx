@@ -1,4 +1,4 @@
-import { Sparkles } from "lucide-react";
+import { BrandMark } from "../../../components/BrandMark";
 import { cx } from "../../../lib/cx";
 import { formatAgo } from "../../../lib/time";
 import type { ReviewFinding, ReviewSeverity } from "../../../lib/types";
@@ -32,11 +32,9 @@ export function FindingThread({ finding }: { finding: ReviewFinding }) {
       )}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full border border-line text-fg-faint">
-          <Sparkles className="size-3" aria-hidden />
-        </span>
-        <span className="text-meta font-medium text-fg-body">
-          triage review
+        <span className="flex items-center gap-1 text-meta font-medium text-fg-body">
+          <BrandMark className="size-4.5 shrink-0" />
+          Triage review
         </span>
         <span
           className={cx(
@@ -59,12 +57,14 @@ export function FindingThread({ finding }: { finding: ReviewFinding }) {
         ) : null}
       </div>
 
-      <h3 className="mt-1.5 text-ui font-medium text-fg">{finding.title}</h3>
+      <h3 className="mt-2 max-w-[72ch] font-display text-prose leading-5 font-semibold text-fg">
+        {finding.title}
+      </h3>
       <p className="mt-1 max-w-[72ch] text-ui leading-5 text-fg-muted">
         {finding.claim}
       </p>
       {finding.suggestion ? (
-        <p className="mt-1 max-w-[72ch] text-ui leading-5 text-fg-body">
+        <p className="mt-2 max-w-[72ch] text-ui leading-5 text-fg-body">
           {finding.suggestion}
         </p>
       ) : null}

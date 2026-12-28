@@ -35,15 +35,15 @@ export function Rail({
     >
       <span
         aria-hidden="true"
-        className="flex w-8 shrink-0 justify-center pt-3.5 pb-2 text-fg"
+        className="mb-2 flex h-11.5 w-8 shrink-0 items-center justify-center text-fg"
       >
-        <BrandMark className="size-4.5" />
+        <BrandMark className="size-6" />
       </span>
 
       <div
         role="tablist"
         aria-label="Pull request filters"
-        className="flex flex-col gap-1"
+        className="flex flex-col gap-1.5"
       >
         {tabs.map((tab) => {
           const active = tab.id === activeTabID;
@@ -58,13 +58,17 @@ export function Rail({
               title={tab.label}
               onClick={() => onSelectTab(tab.id)}
               className={cx(
-                "relative flex size-8 items-center justify-center rounded-sm transition-colors",
+                "flex size-8 items-center justify-center rounded-sm motion-safe:transition-colors motion-safe:duration-100",
                 active
                   ? "bg-accent/10 text-accent"
-                  : "text-fg-faint hover:text-fg",
+                  : "text-fg-muted hover:bg-raised hover:text-fg",
               )}
             >
-              <Icon className="size-4" aria-hidden />
+              <Icon
+                className="size-4.5"
+                strokeWidth={active ? 2 : 1.75}
+                aria-hidden
+              />
             </button>
           );
         })}
@@ -76,9 +80,9 @@ export function Rail({
           onClick={onOpenSettings}
           title="Settings"
           aria-label="Settings"
-          className="flex size-8 items-center justify-center rounded-sm text-fg-faint transition-colors hover:bg-line hover:text-fg"
+          className="flex size-8 items-center justify-center rounded-sm text-fg-muted hover:bg-raised hover:text-fg motion-safe:transition-colors motion-safe:duration-100"
         >
-          <Settings className="size-4" aria-hidden />
+          <Settings className="size-4.5" strokeWidth={1.75} aria-hidden />
         </button>
       </div>
     </nav>

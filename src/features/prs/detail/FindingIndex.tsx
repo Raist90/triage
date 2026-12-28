@@ -46,7 +46,7 @@ export function FindingIndex({
     onFocusFinding(finding);
   }
   return (
-    <div className="mt-2 text-meta">
+    <div className="mt-4 text-meta">
       <div className="flex h-7 items-center gap-2 px-2 text-fg-muted">
         Findings{" "}
         <span className="font-mono text-micro text-fg-muted">
@@ -78,14 +78,16 @@ export function FindingIndex({
                 title={`${f.file}:${f.line} · ${f.title}`}
                 onClick={() => focus(f)}
                 className={cx(
-                  "mx-2 mt-[7px] flex w-[calc(100%-16px)] flex-col gap-1.5 rounded-sm px-3 py-2.5 text-left wrap-anywhere transition-colors first-of-type:mt-0.75 hover:bg-line",
+                  "mx-2 mt-2 flex w-[calc(100%-16px)] flex-col gap-1.5 rounded-panel p-3 text-left wrap-anywhere first-of-type:mt-0.75 hover:bg-line motion-safe:transition-colors motion-safe:duration-100",
                   cards[f.severity],
                 )}
               >
                 <span className="text-micro leading-4 font-medium capitalize">
                   {f.severity} · {f.category}
                 </span>
-                <span className="text-ui font-medium text-fg">{f.title}</span>
+                <span className="font-display text-prose leading-5 font-semibold text-fg">
+                  {f.title}
+                </span>
                 <span className="font-mono text-micro text-fg-muted">
                   {label}:{f.line} ↗
                 </span>

@@ -187,7 +187,7 @@ export function PRListBody({
                 <section
                   key={repo}
                   role="rowgroup"
-                  className="flex flex-col gap-1"
+                  className="flex flex-col gap-1 not-first:mt-2"
                 >
                   <div role="row" className="sticky top-0 z-10 bg-surface px-2">
                     <div role="columnheader">
@@ -202,14 +202,16 @@ export function PRListBody({
                             return next;
                           })
                         }
-                        className="group flex w-full items-center gap-2 rounded-sm px-2.5 py-2.25 text-left text-ui font-semibold text-fg-body hover:bg-raised"
+                        className="group flex w-full items-center gap-2.5 rounded-sm p-2.5 text-left font-mono text-meta font-medium text-fg-body hover:bg-raised hover:text-fg motion-safe:transition-colors motion-safe:duration-100"
                       >
                         <ChevronRight
-                          className="size-3 shrink-0 text-fg-muted group-aria-expanded:rotate-90"
+                          className="size-3 shrink-0 text-fg-muted group-aria-expanded:rotate-90 motion-safe:transition-transform motion-safe:duration-150"
                           aria-hidden
                         />
-                        <span className="truncate">{repo}</span>
-                        <span className="ml-auto font-mono text-micro text-fg-muted tabular-nums">
+                        <span className="truncate" title={repo}>
+                          {repo}
+                        </span>
+                        <span className="ml-auto shrink-0 text-fg-muted tabular-nums">
                           {items.length}
                         </span>
                       </button>
@@ -227,11 +229,11 @@ export function PRListBody({
 
 function PRListSkeleton() {
   return (
-    <div aria-hidden="true">
+    <div aria-hidden="true" className="flex flex-col gap-1 py-2">
       {Array.from({ length: 8 }, (_, index) => (
-        <div key={index} className="flex h-13 items-center gap-2 px-4">
-          <div className="h-2.5 w-4 rounded-sm bg-line" />
-          <div className="flex flex-1 flex-col gap-1">
+        <div key={index} className="mx-2 flex h-14.5 items-start gap-2 p-2.5">
+          <div className="mt-0.5 size-3.5 rounded-sm bg-line" />
+          <div className="flex flex-1 flex-col gap-2 pt-1">
             <div className="h-3 w-2/3 rounded-sm bg-line" />
             <div className="h-2 w-1/2 rounded-sm bg-line" />
           </div>

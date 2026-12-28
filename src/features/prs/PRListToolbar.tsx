@@ -1,5 +1,6 @@
 import { ArrowLeft, ListFilter, RefreshCw, Search, X } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { cx } from "../../lib/cx";
 import { IconButton } from "../../components/ui";
 import type { PR, PRListResponse } from "../../lib/types";
 import type { PRScope, PRFilterSection, PRFilters } from "../../stores/ui";
@@ -123,7 +124,7 @@ export function PRListToolbar({
             }}
             placeholder="Search pull requests"
             aria-label="Search pull requests"
-            className="h-7 min-w-0 flex-1 rounded-sm border border-line bg-surface px-2 text-meta text-fg placeholder:text-fg-faint focus:border-line-strong focus:outline-none"
+            className="h-7 min-w-0 flex-1 rounded-sm border border-line bg-raised px-2 text-ui text-fg placeholder:text-fg-faint focus:border-accent/45 focus:outline-none"
           />
           <IconButton
             label="Close search"
@@ -148,11 +149,21 @@ export function PRListToolbar({
               <ArrowLeft className="size-4" aria-hidden />
             </IconButton>
           )}
-          <span className="truncate text-ui font-medium text-fg">
+          <span
+            title={tabLabel}
+            className={cx(
+              "truncate text-fg",
+              mode === "repo"
+                ? "font-mono text-meta font-medium"
+                : "font-display font-semibold tracking-[-0.02em]",
+              mode === "repos" && "text-lead",
+              mode === "all" && "text-prose",
+            )}
+          >
             {tabLabel}
           </span>
           {mode !== "repos" && (
-            <span className="shrink-0 font-mono text-micro text-fg-faint tabular-nums">
+            <span className="shrink-0 font-mono text-micro text-fg-muted tabular-nums">
               {countLabel}
             </span>
           )}

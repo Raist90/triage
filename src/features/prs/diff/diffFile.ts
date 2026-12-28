@@ -95,11 +95,11 @@ function hunkDistance(
 }
 
 /**
- * Fixed row metrics from `src/index.css`: `text-code` is 12/20px, and a hunk
+ * Fixed row metrics from `src/index.css`: `text-code` is 13/21px, and a hunk
  * header row is one line plus `py-1`. Comment threads, and finding patches add variable height, so this is a floor the mounted body
  * corrects through scroll compensation.
  */
-const LINE_HEIGHT = 20;
+const LINE_HEIGHT = 21;
 const HUNK_HEADER_HEIGHT = 28;
 const BODY_BORDER = 1;
 

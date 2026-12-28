@@ -23,7 +23,7 @@ export function TargetLabel({
     <span
       title={title}
       aria-label={`Based on ${targets.length ? targets.map(prKey).join(", ") : baseBranch}`}
-      className="ml-auto max-w-2/5 shrink-0 truncate font-mono text-micro text-fg-muted tabular-nums"
+      className="ml-auto max-w-2/5 shrink-0 truncate font-mono text-fg-muted tabular-nums"
     >
       <span aria-hidden="true" className="text-fg-faint">
         →

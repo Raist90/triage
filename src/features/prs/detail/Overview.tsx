@@ -19,8 +19,8 @@ export function Overview({
   children?: ReactNode;
 }) {
   return (
-    <div className="overview-content mx-auto flex w-full max-w-190 flex-col gap-5.5 px-(--detail-inset) pt-6 pb-10 wrap-anywhere max-[541px]:gap-4 max-[541px]:pt-4.5">
-      <h1 className="text-pr-title font-semibold tracking-[-0.03em] text-balance">
+    <div className="overview-content mx-auto flex w-full max-w-190 flex-col gap-6 px-(--detail-inset) pt-7 pb-10 wrap-anywhere max-[541px]:gap-4 max-[541px]:pt-4.5">
+      <h1 className="font-display text-pr-title font-[650] tracking-[-0.03em] text-balance">
         {title}
       </h1>
       <Disclosure
@@ -37,11 +37,8 @@ export function Overview({
         {entries.length ? (
           <div className="space-y-3">
             {entries.map((entry) => (
-              <article
-                key={entry.id}
-                className="border border-line/75 bg-surface"
-              >
-                <div className="flex items-center gap-2 px-4 py-2.75 max-[541px]:p-3">
+              <article key={entry.id} className="reading-panel">
+                <div className="flex items-center gap-2 px-5 pt-4 max-[541px]:px-3 max-[541px]:pt-3">
                   <span className="flex shrink-0 items-center gap-2 text-meta font-medium text-fg-muted">
                     {entry.source === "linear" ? (
                       <CircleSlash aria-hidden className="size-3.75" />
@@ -52,7 +49,7 @@ export function Overview({
                       {entry.source}
                     </span>
                   </span>
-                  <span className="min-w-0 truncate text-meta font-medium text-fg">
+                  <span className="min-w-0 truncate text-ui font-medium text-fg">
                     {entry.title}
                   </span>
                   {entry.url ? (
@@ -64,7 +61,7 @@ export function Overview({
                         event.preventDefault();
                         if (entry.url) void openExternal(entry.url);
                       }}
-                      className="ml-auto shrink-0 text-micro text-fg-muted hover:text-fg hover:underline"
+                      className="ml-auto shrink-0 text-meta text-fg-muted hover:text-fg hover:underline"
                     >
                       {linkLabel(entry.source, entry.url)}{" "}
                       <span aria-hidden>↗</span>
@@ -79,14 +76,14 @@ export function Overview({
                     {formatRelative(entry.createdAt)}
                   </span>
                 </div>
-                <div className="px-4.5 py-4 max-[541px]:p-3">
+                <div className="px-5 pt-3 pb-5 max-[541px]:p-3">
                   <Markdown>{entry.body}</Markdown>
                 </div>
               </article>
             ))}
           </div>
         ) : description.trim() ? (
-          <article className="border border-line/75 bg-surface px-4.5 py-4 max-[541px]:p-3">
+          <article className="reading-panel p-5 max-[541px]:p-3">
             <Markdown>{description}</Markdown>
           </article>
         ) : (

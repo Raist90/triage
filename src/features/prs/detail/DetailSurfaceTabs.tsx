@@ -9,7 +9,11 @@ export function DetailSurfaceTabs({
   onChange: (diff: boolean) => void;
 }) {
   return (
-    <div role="tablist" aria-label="Pull request view" className="flex gap-1">
+    <div
+      role="tablist"
+      aria-label="Pull request view"
+      className="flex rounded-md border border-line/75 bg-surface p-0.5"
+    >
       {["Overview", "Diff"].map((label, i) => {
         const selected = diff === (i === 1);
         return (
@@ -22,9 +26,9 @@ export function DetailSurfaceTabs({
             aria-selected={selected}
             tabIndex={selected ? 0 : -1}
             className={cx(
-              "h-7 rounded-sm px-2.5 text-ui font-medium @max-[330px]:px-1.5",
+              "h-6 rounded-sm px-2.5 text-ui font-medium motion-safe:transition-colors motion-safe:duration-100 @max-[330px]:px-1.5",
               selected
-                ? "bg-accent/10 text-accent"
+                ? "bg-line text-fg tactile"
                 : "text-fg-muted hover:bg-raised hover:text-fg",
             )}
             onClick={() => onChange(i === 1)}
