@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { makePR } from "../../../test/fixtures";
 import { prKey } from "../deck";
-import { linkedTargets } from "./prLinks";
+import { linearStacks, linkedTargets } from "./prLinks";
 
 const base = makePR({
   repo: "acme/api",
@@ -94,5 +94,99 @@ describe("linkedTargets", () => {
       other,
       base,
     ]);
+  });
+});
+
+describe("linearStacks", () => {
+  const root = makePR({
+    repo: "acme/api",
+    number: 1,
+    branch: "stack-base",
+    baseBranch: "main",
+    defaultBranch: "main",
+  });
+  const child = makePR({
+    repo: "acme/api",
+    number: 2,
+    branch: "stack-child",
+    baseBranch: "stack-base",
+    defaultBranch: "main",
+  });
+  const tip = makePR({
+    repo: "acme/api",
+    number: 3,
+    branch: "stack-tip",
+    baseBranch: "stack-child",
+    defaultBranch: "main",
+  });
+
+  function stacksOf(prs: Parameters<typeof linearStacks>[0]) {
+    return linearStacks(prs, linkedTargets(prs));
+  }
+
+  test("maps every member of a linear chain to the same base-first stack", () => {
+    const stacks = stacksOf([tip, root, child]);
+    const chain = [root, child, tip];
+    expect(stacks.get(prKey(root))).toEqual(chain);
+    expect(stacks.get(prKey(child))).toBe(stacks.get(prKey(root)));
+    expect(stacks.get(prKey(tip))).toEqual(chain);
+  });
+
+  test("builds a two-member chain", () => {
+    const stacks = stacksOf([child, root]);
+    expect([...stacks.keys()].sort()).toEqual(
+      [prKey(root), prKey(child)].sort(),
+    );
+    expect(stacks.get(prKey(root))).toEqual([root, child]);
+  });
+
+  test("leaves a lone root out of the stacks map", () => {
+    expect(stacksOf([root])).toEqual(new Map());
+  });
+
+  test("produces no stack when a parent has multiple children", () => {
+    const sibling = { ...child, number: 4, branch: "stack-sibling" };
+    expect(stacksOf([root, child, sibling])).toEqual(new Map());
+  });
+
+  test("produces no stack when a child has multiple parents", () => {
+    const other = {
+      ...root,
+      number: 5,
+      branch: root.branch,
+      updatedAt: "2026-06-15T10:00:00Z",
+    };
+    expect(stacksOf([root, other, child])).toEqual(new Map());
+  });
+
+  test("requires a root on a known default branch", () => {
+    expect(stacksOf([{ ...root, defaultBranch: undefined }, child])).toEqual(
+      new Map(),
+    );
+    expect(
+      stacksOf([
+        { ...root, baseBranch: "develop" },
+        { ...child, baseBranch: "develop" },
+      ]),
+    ).toEqual(new Map());
+  });
+
+  test("keeps a cross-repo chain together", () => {
+    const upstreamRoot = {
+      ...root,
+      headRepo: "contributor/api",
+    };
+    const forkChild = {
+      ...child,
+      repo: "contributor/api",
+      headRepo: "contributor/api",
+    };
+    const stacks = stacksOf([upstreamRoot, forkChild]);
+    expect(stacks.get(prKey(upstreamRoot))).toEqual([upstreamRoot, forkChild]);
+    expect(stacks.get(prKey(forkChild))).toBe(stacks.get(prKey(upstreamRoot)));
+  });
+
+  test("does not form a stack from duplicate entries", () => {
+    expect(stacksOf([root, root, child])).toEqual(new Map());
   });
 });

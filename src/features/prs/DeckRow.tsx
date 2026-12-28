@@ -2,15 +2,13 @@ import { GitPullRequest, GitPullRequestDraft } from "lucide-react";
 import { cx } from "../../lib/cx";
 import { formatAgo } from "../../lib/time";
 import type { DeckPR } from "./deck";
-import { TargetLabel } from "./TargetLabel";
 
 export function DeckRow({
   pr,
   optionId,
   cursor,
   selected,
-  targets,
-  indicator,
+  trailing,
   highlighted,
   onClick,
 }: {
@@ -18,9 +16,8 @@ export function DeckRow({
   optionId: string;
   cursor: boolean;
   selected: boolean;
-  indicator?: React.ReactNode;
+  trailing?: React.ReactNode;
   highlighted?: boolean;
-  targets?: DeckPR[];
   onClick: () => void;
 }) {
   const StatusIcon = pr.isDraft ? GitPullRequestDraft : GitPullRequest;
@@ -75,8 +72,7 @@ export function DeckRow({
                 </time>
               </>
             )}
-            {indicator ??
-              (targets && <TargetLabel pr={pr} targets={targets} />)}
+            {trailing}
           </span>
         </span>
       </div>
