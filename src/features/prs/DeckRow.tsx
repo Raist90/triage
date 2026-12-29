@@ -1,3 +1,4 @@
+import { parsePRTitle } from "./parsePRTitle";
 import {
   MessageSquareWarning,
   GitPullRequest,
@@ -6,7 +7,7 @@ import {
 import type { ReactNode } from "react";
 import { cx } from "../../lib/cx";
 import { formatAgo, formatRelative } from "../../lib/time";
-import { failing, hasMergeConflicts, type DeckPR } from "./deck";
+import { prIssueLabel, type DeckPR } from "./deck";
 import { Avatar } from "./detail/Avatar";
 import { TargetLabel } from "./TargetLabel";
 
@@ -42,12 +43,7 @@ export function DeckRow({
   onClick: () => void;
 }) {
   const StatusIcon = pr.isDraft ? GitPullRequestDraft : GitPullRequest;
-  const issues = [
-    failing(pr) && "Checks failing",
-    hasMergeConflicts(pr) && "Merge conflicts",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const { label: issues } = prIssueLabel(pr);
   const updated = formatAgo(pr.updatedAt);
   const opened = pr.createdAt ? new Date(pr.createdAt) : null;
   return (
@@ -97,7 +93,7 @@ export function DeckRow({
               selected ? "font-semibold" : "font-medium",
             )}
           >
-            {displayTitle(pr.title)}
+            {parsePRTitle(pr.title).subject}
           </span>
           <span className="mt-0.5 flex items-center gap-1.5 text-meta text-fg-muted">
             {pr.author && (
@@ -170,29 +166,4 @@ export function DeckRow({
       </div>
     </div>
   );
-}
-
-const COMMIT_TYPE: Record<string, true> = {
-  build: true,
-  chore: true,
-  ci: true,
-  docs: true,
-  feat: true,
-  fix: true,
-  perf: true,
-  refactor: true,
-  revert: true,
-  style: true,
-  test: true,
-  tests: true,
-};
-
-/** Drop a conventional-commit prefix and capitalize the subject. */
-function displayTitle(title: string): string {
-  const match = /^([A-Za-z][A-Za-z0-9-]*)(?:\([^)]*\))?!?:\s+(.+)$/.exec(title);
-  const subject =
-    match && COMMIT_TYPE[match[1].toLowerCase()] === true
-      ? match[2].trim()
-      : title;
-  return subject.charAt(0).toUpperCase() + subject.slice(1);
 }

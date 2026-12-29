@@ -135,6 +135,14 @@ export function hasMergeConflicts(pr: PR): boolean {
   return pr.mergeable === "conflicting" || pr.mergeStateStatus === "dirty";
 }
 
+export function prIssueLabel(pr: PR) {
+  const reasons = [
+    failing(pr) && "Checks failing",
+    hasMergeConflicts(pr) && "Merge conflicts",
+  ].filter(Boolean);
+  return { label: reasons.join(" · "), combined: reasons.length > 1 };
+}
+
 function ownerPriority(pr: DeckPR): {
   bucket: DeckBucketID;
   reason: PRReason;

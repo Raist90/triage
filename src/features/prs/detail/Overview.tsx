@@ -1,3 +1,4 @@
+import { parsePRTitle } from "../parsePRTitle";
 import { CircleSlash, GitPullRequest } from "lucide-react";
 import type { ReactNode } from "react";
 import { Disclosure } from "./Disclosure";
@@ -22,17 +23,21 @@ export function Overview({
   entries?: ContextEntry[];
   children?: ReactNode;
 }) {
+  const { subject, prefix } = parsePRTitle(title);
   const opened = createdAt ? formatAgo(createdAt) : "";
   return (
     <div className="overview-content mx-auto flex w-full max-w-180 flex-col gap-6 px-(--detail-inset) pt-7 pb-10 wrap-anywhere max-[541px]:gap-4 max-[541px]:pt-4.5">
       <header>
-        <h1 className="font-display text-pr-title font-[650] tracking-[-0.03em] text-balance">
-          {title}
+        <h1
+          title={title}
+          className="font-display text-pr-title font-[650] tracking-[-0.03em] text-balance"
+        >
+          {subject}
         </h1>
-        {author && (
+        {(author || prefix) && (
           <p className="mt-2 text-ui text-fg-muted">
             <span className="font-medium text-fg-body">{author}</span>
-            {opened && (
+            {author && opened && (
               <>
                 {" "}
                 opened{" "}
@@ -42,6 +47,12 @@ export function Overview({
                 >
                   {opened}
                 </time>
+              </>
+            )}
+            {prefix && (
+              <>
+                {author && " · "}
+                <span className="font-mono text-meta">{prefix}</span>
               </>
             )}
           </p>

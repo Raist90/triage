@@ -393,12 +393,44 @@ describe("Owner review checkpoint", () => {
 });
 
 describe("PRDetail document", () => {
+  test("separates the prefix and prioritizes conflicts over passing checks", async () => {
+    const title = "feat(mcp)!: expose review finding dismissal";
+    getPR.mockImplementation(async () => ({
+      pr: makePR({ title, mergeStateStatus: "dirty" }),
+      context: [],
+    }));
+    await renderDetail();
+    const heading = screen.getByRole("heading", {
+      name: "Expose review finding dismissal",
+    });
+    expect(heading.title).toBe(title);
+    expect(screen.getByText("feat(mcp)!")).toBeDefined();
+    expect(screen.queryByText("Checks passing")).toBeNull();
+    expect(screen.getByText("Merge conflicts")).toBeDefined();
+    fireEvent.click(screen.getByRole("tab", { name: "Diff" }));
+    expect(screen.getByText("Merge conflicts")).toBeDefined();
+  });
+
+  test("groups failures in one status on both tabs", async () => {
+    getPR.mockImplementation(async () => ({
+      pr: makePR({ checkStatus: "failure", mergeable: "conflicting" }),
+      context: [],
+    }));
+    await renderDetail();
+    const label = "Checks failing · Merge conflicts";
+    expect(screen.getByText(label)).toBeDefined();
+    fireEvent.click(screen.getByRole("tab", { name: "Diff" }));
+    expect(screen.getByText(label)).toBeDefined();
+  });
+
   test("opens Overview and supports roving tabs and same-PR intent", async () => {
     await renderDetail();
     const overview = screen.getByRole("tab", {
       name: "Overview",
       selected: true,
     });
+    expect(screen.queryByText("Merge conflicts")).toBeNull();
+    expect(screen.getByText("Checks passing")).toBeDefined();
     expect(screen.getByRole("heading", { name: pr.title })).toBeDefined();
     const diffTab = screen.getByRole("tab", { name: "Diff" });
     fireEvent.keyDown(overview, { key: "ArrowLeft" });
@@ -730,6 +762,7 @@ describe("PRDetail receipts and errors", () => {
   test("a merged PR opens as its receipt and never loads a diff", async () => {
     getPR.mockImplementation(async () => ({
       pr: makePR({
+        title: "fix: restore checkout",
         state: "merged",
         mergedAt: "2026-06-15T12:00:00Z",
         mergedBy: "octocat",
@@ -740,6 +773,8 @@ describe("PRDetail receipts and errors", () => {
     renderWithQuery(<PRDetail repo="acme/web" number={42} />);
 
     expect(await screen.findByText(/Merged into/)).toBeDefined();
+    expect(screen.getByText("Restore checkout")).toBeDefined();
+    expect(screen.getByText("fix")).toBeDefined();
     expect(screen.getByText("Merge commit")).toBeDefined();
     expect(screen.queryByLabelText("Review bar")).toBeNull();
     expect(getPRDiff).not.toHaveBeenCalled();

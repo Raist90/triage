@@ -1,3 +1,4 @@
+import { parsePRTitle } from "../parsePRTitle";
 import { Check, Copy, ExternalLink } from "lucide-react";
 import { StatusIcon } from "../../../components/StatusBadge";
 import { Button } from "../../../components/ui";
@@ -18,6 +19,7 @@ import { ChangeStat } from "./ChangeStat";
 export function PRSummary({ pr }: { pr: PR }) {
   const status = prStatus(pr);
   if (status !== "merged" && status !== "closed") return null;
+  const { subject, prefix } = parsePRTitle(pr.title);
   const merged = status === "merged";
 
   return (
@@ -25,11 +27,18 @@ export function PRSummary({ pr }: { pr: PR }) {
       <div className="mx-auto flex w-full max-w-180 flex-col gap-6 px-(--detail-inset) pt-7 pb-10">
         <header>
           <h1 className="flex min-w-0 flex-wrap items-baseline gap-2 font-display text-pr-title font-[650] tracking-[-0.03em] text-balance text-fg">
-            <span className="min-w-0 wrap-anywhere">{pr.title}</span>
+            <span title={pr.title} className="min-w-0 wrap-anywhere">
+              {subject}
+            </span>
             <PRStateTag status={status} />
           </h1>
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-meta text-fg-faint">
             <span className="text-fg-muted">{pr.author}</span>
+            {prefix && (
+              <span className="font-mono wrap-anywhere text-fg-muted">
+                {prefix}
+              </span>
+            )}
             <span className="font-mono">
               {pr.branch} → {pr.baseBranch}
             </span>

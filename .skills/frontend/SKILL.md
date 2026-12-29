@@ -134,9 +134,14 @@ stay side by side; reviewing is the only flow that matters.
   branch name. Keep the target copy button separate from linked PR navigation.
   Show a picker for multiple matches. Back retraces linked PRs before returning
   to the list. Overview opens first with
-  the title, author byline, Description and Explain. The shared toolbar holds accessible
+  the title, author byline, Description and Explain. Use the same capitalized
+  subject in rows, Overview and receipts. Keep the original title on hover.
+  Show recognized conventional commit prefixes (including scope and breaking
+  marker) as muted mono metadata only in Overview and receipts. The shared toolbar holds accessible
   Overview and Diff tabs and right-aligned change totals and an eight-segment bar. Overview also shows
-  commits, checks and SHA. In Diff the Files button follows the change totals. Keep both panels mounted. Suspend hidden Diff listeners, measurements
+  commits, checks and SHA. In both tabs, show failing checks and merge conflicts
+  with one danger dot and the same muted reasons as the row tooltip. Hide passing
+  or pending checks during conflicts. Prioritize blockers over the SHA, commit count and change bar. In Diff the Files button follows the change totals. Keep both panels mounted. Suspend hidden Diff listeners, measurements
   and jumps. Restore scroll unless a fresh token targets a thread on the full
   diff. Close overlays on jumps. Escape clears confirmation, review form,
   fullscreen and detail in order. Closed and merged PRs use PRSummary with the Overview width and inset, a state pill and a surface receipt card.
