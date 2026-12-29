@@ -27,7 +27,6 @@ export function DeckRow({
   selected,
   targets,
   muted,
-  showAuthor,
   qualify,
   stack,
   onClick,
@@ -38,7 +37,6 @@ export function DeckRow({
   selected: boolean;
   stack?: StackRow;
   muted: boolean;
-  showAuthor: boolean;
   qualify: boolean;
   targets?: DeckPR[];
   onClick: () => void;
@@ -102,7 +100,7 @@ export function DeckRow({
             {displayTitle(pr.title)}
           </span>
           <span className="mt-0.5 flex items-center gap-1.5 text-meta text-fg-muted">
-            {showAuthor && pr.author && (
+            {pr.author && (
               <span
                 role="img"
                 aria-label={`Author @${pr.author}`}

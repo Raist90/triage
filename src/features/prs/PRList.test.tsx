@@ -106,14 +106,16 @@ describe("PRList", () => {
     expect(avatar.textContent).toBe("OC");
   });
 
-  test("omits author avatars on My PRs", async () => {
+  test("shows the viewer’s avatar on My PRs", async () => {
     getPRs.mockImplementation(async () =>
       listResponse([makePR({ author: "viewer", title: "My change" })]),
     );
     useUIStore.getState().openPRScope({ kind: "all" });
     renderWithQuery(<PRList tabID="mine" tabLabel="My PRs" />);
     await screen.findByText("My change");
-    expect(screen.queryByTitle("@viewer")).toBeNull();
+    expect(screen.getByRole("img", { name: "Author @viewer" }).title).toBe(
+      "@viewer",
+    );
   });
 
   test("repository navigation has one Tab stop and restores it on Escape", async () => {
@@ -879,6 +881,11 @@ describe("PRList linked targets", () => {
     getPRs.mockImplementation(async () => response);
   }
 
+  function rowNumber(row: HTMLElement) {
+    // Linked target numbers follow the row's own PR number.
+    return within(row).getAllByText(/#\d+$/)[0].textContent;
+  }
+
   function renderMine(aggregate = false) {
     useUIStore
       .getState()
@@ -931,9 +938,7 @@ describe("PRList linked targets", () => {
     renderMine(true);
     const grid = await screen.findByRole("grid");
     const rows = within(grid).getAllByRole("gridcell");
-    expect(
-      rows.map((row) => row.querySelector(".font-mono")?.textContent),
-    ).toEqual(["#130", "#129", "#131", "#127"]);
+    expect(rows.map(rowNumber)).toEqual(["#130", "#129", "#131", "#127"]);
     expect(
       rows.map((row) => within(row).queryByLabelText(/Based on/)?.textContent),
     ).toEqual(["#129", "#127", "#127", undefined]);
@@ -961,11 +966,12 @@ describe("PRList linked targets", () => {
     mockList(linkedResponse([solo, tip, newest, base]));
     renderMine();
     const grid = await screen.findByRole("grid");
-    expect(
-      within(grid)
-        .getAllByRole("gridcell")
-        .map((row) => row.querySelector(".font-mono")?.textContent),
-    ).toEqual(["#130", "#129", "#127", "#201"]);
+    expect(within(grid).getAllByRole("gridcell").map(rowNumber)).toEqual([
+      "#130",
+      "#129",
+      "#127",
+      "#201",
+    ]);
   });
 
   test("qualifies linked targets with the same number in different repositories", async () => {
@@ -1052,9 +1058,18 @@ describe("PRList linked targets", () => {
     expect(within(grid).getByText("1 with changes requested")).toBeDefined();
     fireEvent.keyDown(grid, { key: "ArrowRight" });
     const rows = within(grid).getAllByRole("gridcell");
-    expect(
-      rows.map((row) => row.querySelector(".font-mono")?.textContent),
-    ).toEqual(["#10", "#9", "#8", "#7", "#6", "#5", "#4", "#3", "#2", "#1"]);
+    expect(rows.map(rowNumber)).toEqual([
+      "#10",
+      "#9",
+      "#8",
+      "#7",
+      "#6",
+      "#5",
+      "#4",
+      "#3",
+      "#2",
+      "#1",
+    ]);
     expect(within(grid).queryAllByLabelText(/Based on/)).toHaveLength(9);
     fireEvent.keyDown(grid, { key: "Home" });
     fireEvent.keyDown(grid, { key: "ArrowLeft" });
@@ -1125,9 +1140,7 @@ describe("PRList linked targets", () => {
     renderMine();
     const grid = await screen.findByRole("grid");
     const rows = within(grid).getAllByRole("gridcell");
-    expect(
-      rows.map((row) => row.querySelector(".font-mono")?.textContent),
-    ).toEqual(["#3", "#2", "#4", "#1"]);
+    expect(rows.map(rowNumber)).toEqual(["#3", "#2", "#4", "#1"]);
     expect(
       rows.map((row) => within(row).queryByLabelText(/Based on/)?.textContent),
     ).toEqual(["#2", "#1", "#1", undefined]);
@@ -1177,9 +1190,7 @@ describe("PRList linked targets", () => {
     );
     expect(useUIStore.getState().selectedPR).toBeNull();
     const rows = within(grid).getAllByRole("gridcell");
-    expect(
-      rows.map((row) => row.querySelector(".font-mono")?.textContent),
-    ).toEqual(["#3", "#2", "#4", "#5", "#1"]);
+    expect(rows.map(rowNumber)).toEqual(["#3", "#2", "#4", "#5", "#1"]);
     expect(
       rows.map((row) => within(row).queryByLabelText(/Based on/)?.textContent),
     ).toEqual(["#2", "#1", "#1", "#1", undefined]);
@@ -1333,11 +1344,11 @@ describe("PRList linked targets", () => {
     });
     renderMine();
     const grid = await screen.findByRole("grid");
-    expect(
-      within(grid)
-        .getAllByRole("gridcell")
-        .map((row) => row.querySelector(".font-mono")?.textContent),
-    ).toEqual(["#130", "#129", "#127"]);
+    expect(within(grid).getAllByRole("gridcell").map(rowNumber)).toEqual([
+      "#130",
+      "#129",
+      "#127",
+    ]);
   });
 
   test("a repo scope excludes cross-repo stack members outside it", async () => {
