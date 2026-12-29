@@ -86,7 +86,10 @@ export function PRDetailBar({
           )}
         </span>
       )}
-      <div className="ml-auto flex shrink-0 items-center gap-1">
+      <div
+        data-tauri-drag-region
+        className="detail-controls ml-auto flex shrink-0 items-center gap-1"
+      >
         {showBarToggle ? (
           <>
             <Button

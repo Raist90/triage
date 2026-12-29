@@ -147,6 +147,10 @@ export function App() {
             windowFullscreen
               ? !detailFullscreen && "cockpit:border-l"
               : "mr-2.5 mb-2.5 overflow-clip rounded-xl border shadow-lg",
+            prSelection &&
+              !windowFullscreen &&
+              !detailFullscreen &&
+              "detail-frame",
             // With the queue visible, the traffic lights sit entirely above it.
             !windowFullscreen &&
               (detailFullscreen ? "ml-2.5" : "cockpit:-mt-7.5"),

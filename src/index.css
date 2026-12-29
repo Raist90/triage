@@ -246,6 +246,58 @@
   );
 }
 
+@variant cockpit {
+  /* Keep the frame inside the clip so the controls can cover its top and
+     right edges. The recess follows the width of the available actions. */
+  .detail-frame {
+    --frame-line: color-mix(in srgb, var(--color-line) 75%, var(--color-canvas));
+    border: 0;
+    padding: 1px;
+    border-top-right-radius: 0;
+    box-shadow: inset 0 0 0 1px var(--frame-line);
+  }
+
+  .detail-frame .detail-header {
+    background: transparent;
+    padding-right: 0;
+  }
+
+  .detail-frame .detail-controls {
+    position: relative;
+    align-self: flex-start;
+    margin: -1px -1px 0 auto;
+    height: 36px;
+    padding: 0 6px 0 12px;
+    background: var(--color-surface);
+    border: solid var(--frame-line);
+    border-width: 0 0 1px 1px;
+    border-bottom-left-radius: 12px;
+  }
+
+  /* Round both ends where the cutout rejoins the frame. */
+  .detail-frame .detail-controls::before,
+  .detail-frame .detail-controls::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    width: 10px;
+    height: 10px;
+    background: radial-gradient(circle at bottom left,
+      var(--color-canvas) 8.5px, var(--frame-line) 9.5px,
+      var(--color-surface) 10.5px);
+  }
+
+  .detail-frame .detail-controls::before {
+    top: 0;
+    left: -10px;
+  }
+
+  .detail-frame .detail-controls::after {
+    right: 0;
+    bottom: -10px;
+  }
+}
+
 :is(.detail-header > div > button, .detail-header > div > div > button):is([aria-pressed="true"], [aria-expanded="true"]) {
   background-color: var(--color-raised);
   color: var(--color-fg-body);
