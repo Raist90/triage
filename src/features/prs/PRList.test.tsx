@@ -1246,6 +1246,9 @@ describe("PRList linked targets", () => {
     fireEvent.keyDown(grid, { key: "Enter" });
     expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
     fireEvent.keyDown(grid, { key: "ArrowDown" });
+    const target = within(grid).getByLabelText("Based on acme/api#129");
+    expect(target.tagName).toBe("BUTTON");
+    expect(target.tabIndex).toBe(0);
     expect(fireEvent.keyDown(grid, { key: "ArrowRight" })).toBe(true);
     fireEvent.keyDown(grid, { key: "Enter" });
     expect(useUIStore.getState().selectedPR).toBe("acme/api#129");

@@ -1,7 +1,7 @@
 import { Disclosure } from "./Disclosure";
 import type { Comment, InlineComment } from "../../../lib/types";
 import { formatAgo } from "../../../lib/time";
-import { Avatar } from "./Avatar";
+import { Avatar } from "../../../components/Avatar";
 import { actionFor, buildEntries } from "./conversationEntries";
 
 export function ConversationSection({

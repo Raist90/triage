@@ -97,10 +97,10 @@ describe("file classification", () => {
 
   test("estimates a body from fixed row metrics so placeholders match", () => {
     const file = makeFile({ hunks: twoHunks });
-    // 1px border + two hunks of one 28px header and two 21px lines each.
-    expect(estimateDiffBodyHeight(file)).toBe(141);
+    // 1px border + two hunks of one 29px header and two 21px lines each.
+    expect(estimateDiffBodyHeight(file)).toBe(143);
     // A path step renders only the hunks it owns.
-    expect(estimateDiffBodyHeight(file, [1])).toBe(71);
+    expect(estimateDiffBodyHeight(file, [1])).toBe(72);
     expect(estimateDiffBodyHeight(makeFile({ binary: true }))).toBe(33);
   });
   test("splits a path into directory and basename", () => {

@@ -1,6 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import { useEffect, useMemo, type RefObject } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
 import { Button } from "../../components/ui";
@@ -21,6 +21,7 @@ import {
   type ListEntry,
 } from "./linked/prLinks";
 import { usePRListCursor } from "./usePRListCursor";
+import { usePRListFolds } from "./usePRListFolds";
 
 /**
  * The deck viewport. It stays mounted across loading, error and empty answers,
@@ -86,74 +87,27 @@ export function PRListBody({
     () => listEntries(ordered, links?.stacks ?? []),
     [ordered, links],
   );
-  const groups = new Map<string, ListEntry[]>();
-  if (grouped) {
-    for (const entry of entries) {
-      const repo = entry.baseRepo;
-      const group = groups.get(repo);
-      if (group) group.push(entry);
-      else groups.set(repo, [entry]);
-    }
-  }
-  const [collapsed, setCollapsed] = useState(new Set<string>());
-  const [previousFilters, setPreviousFilters] = useState(filters);
-  if (previousFilters !== filters) {
-    setPreviousFilters(filters);
-    setCollapsed(
-      (previous) => new Set([...previous].filter((repo) => !groups.has(repo))),
-    );
-  }
-  const visibleEntries = !live
-    ? []
-    : grouped
-      ? [...groups].flatMap(([repo, items]) =>
-          collapsed.has(repo) ? [] : items,
-        )
-      : entries;
-
   const isGrid = live;
   const choices = useUIStore((state) => state.stackExpansion);
   const setExpanded = useUIStore((state) => state.setStackExpanded);
   const filtered = !!filters.query.trim() || hasFacetFilters(filters);
-  // Search and linked navigation reveal a path without overwriting session choices.
-  const [folds, setFolds] = useState({
+  const {
+    groups,
+    collapsed,
+    toggleCollapsed,
+    byKey,
+    stackByRow,
+    open,
+    setFold,
+  } = usePRListFolds({
+    entries,
+    grouped,
+    live,
+    filtered,
     filters,
     selectedPR,
-    bases: new Set<string>(),
+    choices,
   });
-  if (folds.filters !== filters || folds.selectedPR !== selectedPR)
-    setFolds({ filters, selectedPR, bases: new Set() });
-  // Keep a stack open if a background refresh takes it past four members.
-  const [small, setSmall] = useState(new Set<string>());
-  const byKey = new Map<string, DeckPR>();
-  const stackByRow = new Map<string, ListEntry>();
-  const open = new Set<ListEntry>();
-  const newlySmall: string[] = [];
-  for (const entry of visibleEntries) {
-    const { members } = entry;
-    const base = prKey(members[members.length - 1]);
-    if (members.length > 1) {
-      if (!filtered && members.length <= 4 && !small.has(base))
-        newlySmall.push(base);
-      const reveal =
-        filtered ||
-        (selectedPR !== base && members.some((pr) => prKey(pr) === selectedPR));
-      const expanded = reveal
-        ? !folds.bases.has(base)
-        : (choices[base] ?? (members.length <= 4 || small.has(base)));
-      if (expanded) open.add(entry);
-      else {
-        byKey.set(base, members[members.length - 1]);
-        stackByRow.set(base, entry);
-        continue;
-      }
-    }
-    for (const pr of members) {
-      byKey.set(prKey(pr), pr);
-      if (members.length > 1) stackByRow.set(prKey(pr), entry);
-    }
-  }
-  if (newlySmall.length) setSmall(new Set([...small, ...newlySmall]));
   const keys = [...byKey.keys()];
 
   function pick(key: string) {
@@ -186,10 +140,7 @@ export function PRListBody({
     const base = prKey(entry.members[entry.members.length - 1]);
     const expanded = !open.has(entry);
     if (!filtered) setExpanded(base, expanded);
-    const bases = new Set(folds.bases);
-    if (expanded) bases.delete(base);
-    else bases.add(base);
-    setFolds({ filters, selectedPR, bases });
+    setFold(base, expanded);
     moveTo(base);
     listRef.current?.focus({ preventScroll: true });
     requestAnimationFrame(() =>
@@ -310,14 +261,7 @@ export function PRListBody({
                       <button
                         type="button"
                         aria-expanded={!collapsed.has(repo)}
-                        onClick={() =>
-                          setCollapsed((previous) => {
-                            const next = new Set(previous);
-                            if (next.has(repo)) next.delete(repo);
-                            else next.add(repo);
-                            return next;
-                          })
-                        }
+                        onClick={() => toggleCollapsed(repo)}
                         className="group flex w-full items-center gap-2.5 rounded-sm p-2.5 text-left font-mono text-meta font-semibold text-fg-body hover:bg-raised hover:text-fg motion-safe:transition-colors motion-safe:duration-100"
                       >
                         <ChevronRight
