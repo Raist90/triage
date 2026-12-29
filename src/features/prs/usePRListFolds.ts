@@ -5,10 +5,22 @@ import type { ListEntry } from "./linked/prLinks";
 
 const EMPTY = new Set<string>();
 
+function pruneCollapsed(
+  repos: Set<string>,
+  previousVisible: Set<string>,
+  currentVisible: Set<string>,
+) {
+  return new Set(
+    [...repos].filter(
+      (repo) => !previousVisible.has(repo) || !currentVisible.has(repo),
+    ),
+  );
+}
+
 /**
  * Repository collapse, stack folding and the four-PR expansion threshold for
- * the visible list. Filter and selection changes reset manual folds without
- * mutating state during render.
+ * the visible list. Filter changes expand collapsed repositories that remain
+ * visible or reset stack folds; selection changes reset stack folds.
  */
 export function usePRListFolds({
   entries,
@@ -39,17 +51,27 @@ export function usePRListFolds({
     return byRepo;
   }, [entries, grouped]);
 
+  const visibleRepos = useMemo(() => new Set(groups.keys()), [groups]);
   const [collapsed, setCollapsed] = useState({
     filters,
     repos: new Set<string>(),
+    visible: new Set<string>(),
   });
-  const collapsedRepos =
-    collapsed.filters === filters ? collapsed.repos : EMPTY;
+  // Filter changes expand collapsed repos that stay visible, while a repo
+  // hidden by a filter keeps its collapse until the user toggles it again.
+  if (collapsed.filters !== filters) {
+    setCollapsed({
+      filters,
+      repos: pruneCollapsed(collapsed.repos, collapsed.visible, visibleRepos),
+      visible: visibleRepos,
+    });
+  }
+  const collapsedRepos = collapsed.repos;
   function toggleCollapsed(repo: string) {
     const repos = new Set(collapsedRepos);
     if (repos.has(repo)) repos.delete(repo);
     else repos.add(repo);
-    setCollapsed({ filters, repos });
+    setCollapsed({ filters, repos, visible: visibleRepos });
   }
 
   // Search and linked navigation reveal a path without overwriting session choices.

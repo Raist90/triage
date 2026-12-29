@@ -39,4 +39,32 @@ describe("ChangeBar", () => {
       "danger",
     ]);
   });
+
+  test("keeps one accent segment when additions are a tiny share", () => {
+    const { container } = render(<ChangeBar additions={1} deletions={99} />);
+    expect(segmentKinds(container)).toEqual([
+      "accent",
+      "danger",
+      "danger",
+      "danger",
+      "danger",
+      "danger",
+      "danger",
+      "danger",
+    ]);
+  });
+
+  test("keeps one danger segment when deletions are a tiny share", () => {
+    const { container } = render(<ChangeBar additions={99} deletions={1} />);
+    expect(segmentKinds(container)).toEqual([
+      "accent",
+      "accent",
+      "accent",
+      "accent",
+      "accent",
+      "accent",
+      "accent",
+      "danger",
+    ]);
+  });
 });
