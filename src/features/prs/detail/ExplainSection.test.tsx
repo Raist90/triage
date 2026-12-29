@@ -46,6 +46,13 @@ describe("ExplainSection", () => {
     expect(screen.getByText("Answer")).toBeDefined();
   });
 
+  test("renders the brand mark once in the disclosure header", () => {
+    renderSection();
+    const toggle = screen.getByRole("button", { name: /Explain/ });
+    const marks = toggle.querySelectorAll('svg[focusable="false"]');
+    expect(marks).toHaveLength(1);
+  });
+
   test("loading shows a loading state instead of the harness hint", () => {
     renderSection({ current: null, loading: true });
     expect(screen.getByText("Loading explanation…")).toBeDefined();
