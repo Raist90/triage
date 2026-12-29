@@ -9,7 +9,9 @@ import { cx } from "../../lib/cx";
 import type { PR, PRListResponse } from "../../lib/types";
 import { scrollEdgeClass, useScrollEdges } from "../../lib/useScrollEdges";
 import { useUIStore, type PRFilters } from "../../stores/ui";
-import { DeckRow } from "./DeckRow";
+import { PRStack } from "./PRStack";
+import { hasFacetFilters } from "./prFilters";
+import { DeckRow, type StackRow } from "./DeckRow";
 import { prKey, type Deck, type DeckPR } from "./deck";
 import { optionID } from "./deckPresentation";
 import {
@@ -110,10 +112,48 @@ export function PRListBody({
       : entries;
 
   const isGrid = live;
+  const choices = useUIStore((state) => state.stackExpansion);
+  const setExpanded = useUIStore((state) => state.setStackExpanded);
+  const filtered = !!filters.query.trim() || hasFacetFilters(filters);
+  // Search and linked navigation reveal a path without overwriting session choices.
+  const [folds, setFolds] = useState({
+    filters,
+    selectedPR,
+    bases: new Set<string>(),
+  });
+  if (folds.filters !== filters || folds.selectedPR !== selectedPR)
+    setFolds({ filters, selectedPR, bases: new Set() });
+  // Keep a stack open if a background refresh takes it past four members.
+  const [small, setSmall] = useState(new Set<string>());
   const byKey = new Map<string, DeckPR>();
+  const stackByRow = new Map<string, ListEntry>();
+  const open = new Set<ListEntry>();
+  const newlySmall: string[] = [];
   for (const entry of visibleEntries) {
-    for (const pr of entry.members) byKey.set(prKey(pr), pr);
+    const { members } = entry;
+    const base = prKey(members[members.length - 1]);
+    if (members.length > 1) {
+      if (!filtered && members.length <= 4 && !small.has(base))
+        newlySmall.push(base);
+      const reveal =
+        filtered ||
+        (selectedPR !== base && members.some((pr) => prKey(pr) === selectedPR));
+      const expanded = reveal
+        ? !folds.bases.has(base)
+        : (choices[base] ?? (members.length <= 4 || small.has(base)));
+      if (expanded) open.add(entry);
+      else {
+        byKey.set(base, members[members.length - 1]);
+        stackByRow.set(base, entry);
+        continue;
+      }
+    }
+    for (const pr of members) {
+      byKey.set(prKey(pr), pr);
+      if (members.length > 1) stackByRow.set(prKey(pr), entry);
+    }
   }
+  if (newlySmall.length) setSmall(new Set([...small, ...newlySmall]));
   const keys = [...byKey.keys()];
 
   function pick(key: string) {
@@ -142,16 +182,48 @@ export function PRListBody({
     listRef.current?.focus();
   }, [listRef]);
 
-  function renderEntry(entry: ListEntry) {
-    return entry.members.map((pr, index) => renderRow(entry, pr, index));
+  function toggle(entry: ListEntry) {
+    const base = prKey(entry.members[entry.members.length - 1]);
+    const expanded = !open.has(entry);
+    if (!filtered) setExpanded(base, expanded);
+    const bases = new Set(folds.bases);
+    if (expanded) bases.delete(base);
+    else bases.add(base);
+    setFolds({ filters, selectedPR, bases });
+    moveTo(base);
+    listRef.current?.focus({ preventScroll: true });
+    requestAnimationFrame(() =>
+      document
+        .getElementById(optionID(base))
+        ?.scrollIntoView({ block: "nearest" }),
+    );
   }
 
-  function renderRow(entry: ListEntry, pr: DeckPR, index: number) {
+  function renderEntry(entry: ListEntry) {
+    const { members } = entry;
+    if (!links || members.length === 1) return renderRow(entry, members[0]);
+    return (
+      <PRStack
+        key={prKey(members[members.length - 1])}
+        members={members}
+        targets={links.targets}
+        expanded={open.has(entry)}
+        selectedPR={selectedPR}
+        toggle={() => toggle(entry)}
+        pick={(key) => {
+          listRef.current?.focus({ preventScroll: true });
+          document
+            .getElementById(optionID(key))
+            ?.scrollIntoView({ block: "nearest" });
+          pick(key);
+        }}
+        renderRow={(pr, stack) => renderRow(entry, pr, stack)}
+      />
+    );
+  }
+
+  function renderRow(entry: ListEntry, pr: DeckPR, stack?: StackRow) {
     const key = prKey(pr);
-    const linked = links?.targets.get(key);
-    const next = entry.members[index + 1];
-    const connected =
-      !!next && pr.baseBranch !== pr.defaultBranch && !!linked?.includes(next);
     return (
       <DeckRow
         key={key}
@@ -161,8 +233,8 @@ export function PRListBody({
         selected={selectedPR === key}
         muted={!matching.has(key)}
         qualify={pr.repo !== entry.baseRepo}
-        connectsBelow={connected}
-        targets={links && !connected ? (linked ?? []) : undefined}
+        stack={stack}
+        targets={links ? (links.targets.get(key) ?? []) : undefined}
         onClick={() => pick(key)}
       />
     );
@@ -177,7 +249,17 @@ export function PRListBody({
         isGrid && cursorKey ? optionID(cursorKey) : undefined
       }
       tabIndex={0}
-      onKeyDown={handleKeyDown}
+      onKeyDown={(event) => {
+        const entry = cursorKey && stackByRow.get(cursorKey);
+        if (
+          event.currentTarget === event.target &&
+          entry &&
+          event.key === (open.has(entry) ? "ArrowLeft" : "ArrowRight")
+        ) {
+          event.preventDefault();
+          toggle(entry);
+        } else handleKeyDown(event);
+      }}
       className={cx(
         "group/grid min-h-0 flex-1 overflow-y-auto",
         cursorKey && "outline-none",
@@ -255,10 +337,10 @@ export function PRListBody({
                       </button>
                     </div>
                   </div>
-                  {!collapsed.has(repo) && items.flatMap(renderEntry)}
+                  {!collapsed.has(repo) && items.map(renderEntry)}
                 </section>
               ))
-            : entries.flatMap(renderEntry)}
+            : entries.map(renderEntry)}
         </div>
       )}
     </div>

@@ -90,9 +90,13 @@ stay side by side; reviewing is the only flow that matters.
   visible. Group paths under the base repository. Use the same row styling for
   stacked and standalone PRs and hide default-branch targets. Show non-default
   targets after the PR number with an inline arrow to the visible linked PR number
-  or the branch name. Connect the icons with a thin vertical line when a PR targets
-  the next row in the same group; the line replaces the target label for that
-  row. The toolbar shows the active scope, count badge, Back and three icon
+  or the branch name. In stacks, keep direct targets clickable and draw
+  adjacent links between icons. Route longer links around siblings in at most
+  two extra lanes. The base row toggles expansion separately from opening the PR.
+  Expand up to four members by default. Remember manual choices for the session
+  and temporarily reveal filtered paths and selected children. Left and Right
+  collapse and expand the focused stack. Skip hidden rows in keyboard navigation.
+  The toolbar shows the active scope, count badge, Back and three icon
   controls. Prioritize the repo name over its owner in narrow queues. Search
   switches to a field with a single Close button. Closing search clears the query.
 - **States:** one `StateView` renders every empty, error and placeholder pane:

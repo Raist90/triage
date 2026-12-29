@@ -209,6 +209,11 @@ describe("linearStacks", () => {
     expect(stacksOf([root, other, child])).toEqual([]);
   });
 
+  test("an ambiguous tip does not erase the valid stack below it", () => {
+    const alternate = { ...child, number: 8, baseBranch: "other" };
+    expect(stacksOf([root, child, alternate, tip])).toEqual([[root, child]]);
+  });
+
   test("requires a root on a known default branch", () => {
     expect(stacksOf([{ ...root, defaultBranch: undefined }, child])).toEqual(
       [],

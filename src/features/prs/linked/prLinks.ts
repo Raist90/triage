@@ -47,12 +47,12 @@ export function linearStacks(prs: DeckPR[], targets: Map<string, DeckPR[]>) {
   const children = new Map<string, DeckPR[]>();
   for (const pr of prs) {
     if (pr.baseBranch === pr.defaultBranch) continue;
-    for (const parent of targets.get(prKey(pr)) ?? []) {
-      const key = prKey(parent);
-      const list = children.get(key) ?? [];
-      list.push(pr);
-      children.set(key, list);
-    }
+    const parents = targets.get(prKey(pr));
+    if (parents?.length !== 1) continue;
+    const key = prKey(parents[0]);
+    const list = children.get(key) ?? [];
+    list.push(pr);
+    children.set(key, list);
   }
   const stacks: DeckPR[][] = [];
   function visit(pr: DeckPR, path: DeckPR[]) {
@@ -60,7 +60,7 @@ export function linearStacks(prs: DeckPR[], targets: Map<string, DeckPR[]>) {
     path.push(pr);
     if (!next && path.length > 1) stacks.push([...path]);
     for (const child of next ?? []) {
-      if (targets.get(prKey(child))?.length === 1) visit(child, path);
+      visit(child, path);
     }
     path.pop();
   }

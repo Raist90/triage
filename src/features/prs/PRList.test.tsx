@@ -866,8 +866,7 @@ describe("PRList linked targets", () => {
       { client },
     );
     const grid = await screen.findByRole("grid");
-    expect(within(grid).queryAllByLabelText(/Based on/)).toHaveLength(0);
-    expect(grid.querySelectorAll(".w-px")).toHaveLength(2);
+    expect(within(grid).queryAllByLabelText(/Based on/)).toHaveLength(2);
 
     rerender(<PRList tabID="mine" tabLabel="My PRs" />);
     await screen.findAllByText("Loading…");
@@ -893,10 +892,7 @@ describe("PRList linked targets", () => {
     ).toEqual(["#130", "#129", "#131", "#127"]);
     expect(
       rows.map((row) => within(row).queryByLabelText(/Based on/)?.textContent),
-    ).toEqual([undefined, "#127", undefined, undefined]);
-    expect(rows.map((row) => row.querySelectorAll(".w-px").length)).toEqual([
-      1, 0, 1, 0,
-    ]);
+    ).toEqual(["#129", "#127", "#127", undefined]);
     expect(
       within(grid).getByRole("button", { name: /acme\/api 4/ }),
     ).toBeDefined();
@@ -946,7 +942,7 @@ describe("PRList linked targets", () => {
     expect(label.textContent).toBe("#127, acme/web#127");
   });
 
-  test("linked targets render on flat rows without any bucket collapse control", async () => {
+  test("stack disclosure is separate from row selection", async () => {
     const blocked = { ...middle, checkStatus: "failure" as const };
     mockList(linkedResponse([tip, blocked, base]));
     renderMine();
@@ -956,8 +952,10 @@ describe("PRList linked targets", () => {
       .getByTitle(middle.title)
       .closest<HTMLElement>('[role="gridcell"]')!;
     expect(b.getAttribute("aria-selected")).toBe("false");
-    expect(b.querySelectorAll(".w-px")).toHaveLength(1);
-    expect(within(b).queryByLabelText("Based on acme/api#127")).toBeNull();
+    expect(
+      within(grid).getByRole("button", { name: /Collapse stack of 3/ }),
+    ).toBeDefined();
+    expect(within(b).getByLabelText("Based on acme/api#127")).toBeDefined();
     expect(within(grid).queryByText("Ready")).toBeNull();
     expect(screen.queryByRole("button", { name: /Ready/ })).toBeNull();
   });
@@ -986,22 +984,86 @@ describe("PRList linked targets", () => {
     expect(useUIStore.getState().selectedPR).toBe("acme/api#127");
   });
 
-  test("ten stacked PRs connect from tip to base without target labels", async () => {
+  test("large stacks collapse to a summary and keyboard navigation skips hidden rows", async () => {
     const chain = Array.from({ length: 10 }, (_, i) => ({
       ...base,
       number: i + 1,
       branch: "step-" + i,
       baseBranch: i === 0 ? "main" : "step-" + (i - 1),
     }));
-    mockList(linkedResponse([...chain]));
+    mockList(
+      linkedResponse(
+        chain.map((pr, i) => ({
+          ...pr,
+          checkStatus: i === 1 ? "failure" : i === 2 ? "pending" : "success",
+          reviewState: i === 3 ? "changes_requested" : "none",
+        })),
+      ),
+    );
     renderMine();
     const grid = await screen.findByRole("grid");
+    expect(within(grid).getAllByRole("gridcell")).toHaveLength(1);
+    expect(within(grid).getByText("1 failing")).toBeDefined();
+    expect(within(grid).getByText("1 pending")).toBeDefined();
+    expect(within(grid).getByText("1 with changes requested")).toBeDefined();
+    fireEvent.keyDown(grid, { key: "ArrowRight" });
     const rows = within(grid).getAllByRole("gridcell");
     expect(
       rows.map((row) => row.querySelector(".font-mono")?.textContent),
     ).toEqual(["#10", "#9", "#8", "#7", "#6", "#5", "#4", "#3", "#2", "#1"]);
-    expect(within(grid).queryAllByLabelText(/Based on/)).toHaveLength(0);
-    expect(grid.querySelectorAll(".w-px")).toHaveLength(9);
+    expect(within(grid).queryAllByLabelText(/Based on/)).toHaveLength(9);
+    fireEvent.keyDown(grid, { key: "Home" });
+    fireEvent.keyDown(grid, { key: "ArrowLeft" });
+    expect(within(grid).getAllByRole("gridcell")).toHaveLength(1);
+    expect(grid.getAttribute("aria-activedescendant")).toBe(rows[9].id);
+    fireEvent.keyDown(grid, { key: "Enter" });
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#1");
+  });
+
+  test("search reveals a manually folded path and clearing restores the fold", async () => {
+    mockList(linkedResponse());
+    renderMine();
+    const grid = await screen.findByRole("grid");
+    fireEvent.click(
+      within(grid).getByRole("button", { name: /Collapse stack/ }),
+    );
+    expect(within(grid).getAllByRole("gridcell")).toHaveLength(1);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Search pull requests" }),
+    );
+    const input = screen.getByLabelText("Search pull requests");
+    fireEvent.change(input, { target: { value: "Tip change" } });
+    await waitFor(() =>
+      expect(within(grid).getAllByRole("gridcell")).toHaveLength(3),
+    );
+    fireEvent.change(input, { target: { value: "" } });
+    await waitFor(() =>
+      expect(within(grid).getAllByRole("gridcell")).toHaveLength(1),
+    );
+  });
+
+  test("a refresh across the four-PR threshold keeps an open stack visible", async () => {
+    const four = [
+      base,
+      middle,
+      tip,
+      { ...middle, number: 131, branch: "side" },
+    ];
+    mockList(linkedResponse(four));
+    const { client } = renderMine();
+    const grid = await screen.findByRole("grid");
+    expect(within(grid).getAllByRole("gridcell")).toHaveLength(4);
+    client.setQueryData(
+      ["prs", null, "mine"],
+      linkedResponse([...four, { ...middle, number: 132, branch: "next" }]),
+    );
+    await waitFor(() =>
+      expect(within(grid).getAllByRole("gridcell")).toHaveLength(5),
+    );
+    fireEvent.keyDown(grid, { key: "ArrowLeft" });
+    client.setQueryData(["prs", null, "mine"], linkedResponse(four));
+    await within(grid).findByRole("button", { name: /Expand stack of 4/ });
+    expect(within(grid).getAllByRole("gridcell")).toHaveLength(1);
   });
 
   test("diamond stacks connect the side branch to its base", async () => {
@@ -1022,12 +1084,26 @@ describe("PRList linked targets", () => {
     expect(
       rows.map((row) => row.querySelector(".font-mono")?.textContent),
     ).toEqual(["#3", "#2", "#4", "#1"]);
-    expect(rows.map((row) => row.querySelectorAll(".w-px").length)).toEqual([
-      1, 0, 1, 0,
-    ]);
     expect(
       rows.map((row) => within(row).queryByLabelText(/Based on/)?.textContent),
-    ).toEqual([undefined, "#1", undefined, undefined]);
+    ).toEqual(["#2", "#1", "#1", undefined]);
+    fireEvent.mouseOver(rows[0]);
+    expect(rows[0].classList).toContain("rounded-t-sm");
+    expect(rows[1].classList).toContain("rounded-b-sm");
+    expect(rows[1].classList).toContain("bg-raised/65");
+    fireEvent.mouseOver(rows[1]);
+    expect(rows[1].classList).toContain("rounded-sm");
+    expect(rows[3].classList).toContain("rounded-sm");
+    expect(rows[3].classList).toContain("bg-raised/65");
+    expect(rows[2].classList).not.toContain("bg-raised/65");
+    fireEvent.click(within(rows[1]).getByLabelText("Based on acme/api#1"));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#1");
+    expect(grid.getAttribute("aria-activedescendant")).toBe(rows[3].id);
+    fireEvent.mouseOver(rows[2]);
+    expect(rows[2].classList).toContain("rounded-sm");
+    expect(rows[3].classList).toContain("rounded-sm");
+    expect(rows[3].classList).toContain("bg-accent/10");
+    expect(rows[3].classList).not.toContain("bg-raised/65");
   });
 
   test("stack members keep the target label when their target is not adjacent", async () => {
@@ -1051,16 +1127,18 @@ describe("PRList linked targets", () => {
     mockList(linkedResponse([one, two, three, four, five]));
     renderMine();
     const grid = await screen.findByRole("grid");
+    expect(within(grid).getAllByRole("gridcell")).toHaveLength(1);
+    fireEvent.click(
+      within(grid).getByRole("button", { name: /Expand stack of 5/ }),
+    );
+    expect(useUIStore.getState().selectedPR).toBeNull();
     const rows = within(grid).getAllByRole("gridcell");
     expect(
       rows.map((row) => row.querySelector(".font-mono")?.textContent),
     ).toEqual(["#3", "#2", "#4", "#5", "#1"]);
-    expect(rows.map((row) => row.querySelectorAll(".w-px").length)).toEqual([
-      1, 0, 0, 1, 0,
-    ]);
     expect(
       rows.map((row) => within(row).queryByLabelText(/Based on/)?.textContent),
-    ).toEqual([undefined, "#1", "#1", undefined, undefined]);
+    ).toEqual(["#2", "#1", "#1", "#1", undefined]);
 
     fireEvent.click(
       screen.getByRole("button", { name: "Search pull requests" }),
@@ -1295,8 +1373,8 @@ describe("PRList linked targets", () => {
       expect(row.classList).toContain("hover:text-fg");
     }
     expect(
-      within(rows[0]).queryByLabelText("Based on acme/api#129"),
-    ).toBeNull();
+      within(rows[0]).getByLabelText("Based on acme/api#129"),
+    ).toBeDefined();
     const selected = within(grid)
       .getByText("Tip change")
       .closest<HTMLElement>('[role="gridcell"]')!;

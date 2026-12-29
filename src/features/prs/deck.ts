@@ -123,7 +123,7 @@ export function failing(pr: PR): boolean {
   return pr.checkStatus === "failure" || pr.checkStatus === "error";
 }
 
-function pending(pr: PR): boolean {
+export function pending(pr: PR): boolean {
   return pr.checkStatus === "pending" || pr.checkStatus === "expected";
 }
 

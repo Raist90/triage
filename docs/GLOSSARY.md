@@ -29,13 +29,14 @@ skill.
   with longer branches first and children above their parents. The latest
   member update determines the group’s order. A match keeps every path through
   that PR visible, with nonmatching members muted.
-  Each row opens its PR without changing filters.
+  Stacks of up to four PRs open by default. Larger stacks fold into the
+  base row with a PR count and a summary of failing checks, pending checks
+  and requested changes. Each row opens its PR without changing filters.
 - **Linked PRs**: open PRs linked when one PR’s base repository and
   branch match another PR’s head repository and branch. A linked list row shows
   `→ #<number>` for a target in the same repository or `→ owner/repo#<number>`
-  for a target in another repository, unless the vertical line connects it to
-  its adjacent target row. If no loaded PR matches, the row shows
-  the target branch. The list hides targets on the repository’s default branch.
+  for a target in another repository. In a stack the target opens that PR.
+  If no loaded PR matches, the row shows the target branch. The list hides targets on the repository’s default branch.
   The detail bar shows both branch names and lets you copy either one.
   For a non-default target, it opens the linked PR or offers a choice when
   several match, even outside the current list. Back retraces those jumps.

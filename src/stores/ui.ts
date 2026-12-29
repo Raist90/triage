@@ -57,6 +57,8 @@ type DeckScope = { kind: "all" } | { kind: "repo"; repo: string };
 export type PRScope = { kind: "repos" } | DeckScope;
 
 type UIState = {
+  stackExpansion: Record<string, boolean>;
+  setStackExpanded: (base: string, expanded: boolean) => void;
   prScope: PRScope;
   lastDeckScope: DeckScope | null;
   openPRScope: (scope: PRScope) => void;
@@ -124,6 +126,11 @@ function initialReviewBarOpen(): boolean {
 }
 
 export const useUIStore = create<UIState>((set) => ({
+  stackExpansion: {},
+  setStackExpanded: (base, expanded) =>
+    set((state) => ({
+      stackExpansion: { ...state.stackExpansion, [base]: expanded },
+    })),
   prScope: { kind: "repos" },
   lastDeckScope: null,
   openPRScope: (scope) =>
