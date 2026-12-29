@@ -76,6 +76,30 @@ describe("usePRListFolds", () => {
     expect(result.current.byKey.has("acme/web#2")).toBe(true);
   });
 
+  test("expands a collapsed repository that reappeared while filters stayed the same", () => {
+    const api = entry("acme/api", [1]);
+    const web = entry("acme/web", [2]);
+    const webFilters = { ...EMPTY_PR_FILTERS, query: "web" };
+    const { result, rerender } = renderHook(
+      (current) => usePRListFolds(current),
+      { initialProps: props({ entries: [api, web] }) },
+    );
+
+    act(() => result.current.toggleCollapsed("acme/api"));
+
+    rerender(props({ entries: [web], filtered: true, filters: webFilters }));
+    expect(result.current.collapsed.has("acme/api")).toBe(true);
+
+    rerender(
+      props({ entries: [api, web], filtered: true, filters: webFilters }),
+    );
+    expect(result.current.collapsed.has("acme/api")).toBe(true);
+
+    rerender(props({ entries: [api, web], filters: { ...EMPTY_PR_FILTERS } }));
+    expect(result.current.collapsed.has("acme/api")).toBe(false);
+    expect(result.current.byKey.has("acme/api#1")).toBe(true);
+  });
+
   test("expands a collapsed repository that stays visible when filters change", () => {
     const api = entry("acme/api", [1]);
     const { result, rerender } = renderHook(
