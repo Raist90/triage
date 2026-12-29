@@ -21,6 +21,7 @@ import {
   type FilterChip,
 } from "./prFilters";
 import { buildDeck, prKey, withOwnerSummaries } from "./deck";
+import { linkedOrder } from "./linked/prLinks";
 
 import { readLinkedPRsFlag } from "./linked/linkedPRsFlag";
 
@@ -84,12 +85,16 @@ export function PRList({
         )
       : loaded;
   }, [query.data, scopedRepo]);
-  const incompleteRepos = query.isPlaceholderData
-    ? []
-    : (query.data?.incompleteRepos ?? []).filter(
-        ({ repo }) =>
-          !scopedRepo || repo.toLowerCase() === scopedRepo.toLowerCase(),
-      );
+  const incompleteRepos = useMemo(
+    () =>
+      query.isPlaceholderData
+        ? []
+        : (query.data?.incompleteRepos ?? []).filter(
+            ({ repo }) =>
+              !scopedRepo || repo.toLowerCase() === scopedRepo.toLowerCase(),
+          ),
+    [query.isPlaceholderData, query.data?.incompleteRepos, scopedRepo],
+  );
   const viewer = query.data?.viewer.login ?? "";
 
   const filters = useUIStore((state) => state.prFilters);
@@ -111,6 +116,17 @@ export function PRList({
     [visibleDeckPRs, tabID, viewer],
   );
   const chips = useMemo(() => filterChips(prs, filters), [prs, filters]);
+  const orderedPRs = useMemo(
+    () =>
+      linkedOrder(
+        prs,
+        query.data?.ownerSummaries,
+        tabID,
+        viewer,
+        query.isPlaceholderData,
+      ),
+    [query.isPlaceholderData, prs, query.data?.ownerSummaries, tabID, viewer],
+  );
 
   // Placeholder rows from the previous query key are not fresh for this tab.
   const isLoading = query.isPending || query.isPlaceholderData;
@@ -275,6 +291,8 @@ export function PRList({
             query={query}
             listRef={listRef}
             deck={deck}
+            linkedPRs={orderedPRs}
+            incompleteRepos={incompleteRepos}
             prsCount={prs.length}
             visibleCount={visible.length}
             filters={filters}

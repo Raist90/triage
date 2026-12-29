@@ -83,12 +83,22 @@ stay side by side; reviewing is the only flow that matters.
 - **PR rows:** Show a subdued green PR icon for ready PRs and a muted draft icon
   for drafts beside titles of up to two lines. The metadata line shows the PR number, last
   update, failing checks, requested changes and optional linked target. Hovering the timestamp reveals the
-  opening date. Show non-default targets after the PR number with an inline arrow to the visible
-  linked PR number or the branch name. Connect the icons with a thin vertical line
-  when a PR targets the next row in the same group. Keep the deck’s priority order. The toolbar shows the
-  active scope, count badge, Back and three icon controls. Prioritize the repo name
-  over its owner in narrow queues. Search switches to a field
-  with a single Close button. Closing search clears the query.
+  opening date. Resolve stacks before local filters and treat them as first class:
+  show each PR once, longer branches first, children above parents, keep matching
+  paths intact, mute nonmatches and count unique matches. Sort visible stacks and
+  singles by latest member update, retaining priority order when no stack is
+  visible. Group paths under the base repository. Use the same row styling for
+  stacked and standalone PRs and hide default-branch targets. Show non-default
+  targets after the PR number with an inline arrow to the visible linked PR number
+  or the branch name. In stacks, keep direct targets clickable and draw
+  adjacent links between icons. Route longer links around siblings in at most
+  two extra lanes. The base row toggles expansion separately from opening the PR.
+  Expand up to four members by default. Remember manual choices for the session
+  and temporarily reveal filtered paths and selected children. Left and Right
+  collapse and expand the focused stack. Skip hidden rows in keyboard navigation.
+  The toolbar shows the active scope, count badge, Back and three icon
+  controls. Prioritize the repo name over its owner in narrow queues. Search
+  switches to a field with a single Close button. Closing search clears the query.
 - **States:** one `StateView` renders every empty, error and placeholder pane:
   icon, 16px title (20px on the empty detail view), 13px description, optional mono footnote, action and key
   hints. Panes never hand-roll their own empty markup.
