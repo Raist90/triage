@@ -15,12 +15,14 @@ export function DeckRow({
   cursor,
   selected,
   targets,
+  connectsBelow,
   onClick,
 }: {
   pr: DeckPR;
   optionId: string;
   cursor: boolean;
   selected: boolean;
+  connectsBelow: boolean;
   targets?: DeckPR[];
   onClick: () => void;
 }) {
@@ -35,7 +37,7 @@ export function DeckRow({
         aria-selected={selected}
         onClick={onClick}
         className={cx(
-          "mx-2 flex cursor-pointer items-start gap-2 rounded-sm p-2.5 text-left hover:text-fg motion-safe:transition-colors motion-safe:duration-100",
+          "relative mx-2 flex cursor-pointer items-start gap-2 rounded-sm p-2.5 text-left hover:text-fg motion-safe:transition-colors motion-safe:duration-100",
           selected
             ? "bg-accent/10 text-fg inset-ring inset-ring-fg/10"
             : "text-fg-body hover:bg-raised",
@@ -43,6 +45,12 @@ export function DeckRow({
             "group-focus-visible/grid:outline group-focus-visible/grid:-outline-offset-1 group-focus-visible/grid:outline-accent/45",
         )}
       >
+        {connectsBelow && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-7.5 -bottom-2.5 left-4 w-px bg-line-strong"
+          />
+        )}
         <StatusIcon
           role="img"
           aria-label={pr.isDraft ? "Draft" : "Ready for review"}
@@ -67,6 +75,7 @@ export function DeckRow({
           </span>
           <span className="mt-0.5 flex items-center gap-1.5 text-meta text-fg-muted">
             <span className="font-mono tabular-nums">#{pr.number}</span>
+            {targets && <TargetLabel pr={pr} targets={targets} />}
             {updated && (
               <>
                 <span aria-hidden="true">·</span>
@@ -102,7 +111,6 @@ export function DeckRow({
                 />
               </span>
             )}
-            {targets && <TargetLabel pr={pr} targets={targets} />}
           </span>
         </span>
       </div>

@@ -1,3 +1,4 @@
+import { ArrowRight } from "lucide-react";
 import { prKey, type DeckPR } from "./deck";
 
 export function TargetLabel({
@@ -23,10 +24,10 @@ export function TargetLabel({
     <span
       title={title}
       aria-label={`Based on ${targets.length ? targets.map(prKey).join(", ") : baseBranch}`}
-      className="ml-auto inline-flex h-4.5 max-w-1/2 shrink-0 items-center gap-1 rounded-sm bg-fg/5 px-1.5 font-mono text-meta text-fg-muted tabular-nums inset-ring inset-ring-fg/5"
+      className="inline-flex min-w-0 items-center gap-1 font-mono text-meta text-fg-muted tabular-nums"
     >
-      <span className="shrink-0 font-sans">Base</span>{" "}
-      <span className="truncate font-medium text-fg-body">
+      <ArrowRight aria-hidden="true" className="size-3 shrink-0" />
+      <span className="truncate text-fg-body">
         {labels.length ? labels.join(", ") : baseBranch}
       </span>
     </span>

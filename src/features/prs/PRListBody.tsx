@@ -116,8 +116,10 @@ export function PRListBody({
     listRef.current?.focus();
   }, [listRef]);
 
-  function renderRow(pr: DeckPR) {
+  function renderRow(pr: DeckPR, index: number, siblings: DeckPR[]) {
     const key = prKey(pr);
+    const linked = targets?.get(key);
+    const next = siblings[index + 1];
     return (
       <DeckRow
         key={key}
@@ -125,7 +127,12 @@ export function PRListBody({
         optionId={optionID(key)}
         cursor={cursorKey === key}
         selected={selectedPR === key}
-        targets={targets ? (targets.get(key) ?? []) : undefined}
+        targets={targets ? (linked ?? []) : undefined}
+        connectsBelow={
+          !!next &&
+          pr.baseBranch !== pr.defaultBranch &&
+          !!linked?.includes(next)
+        }
         onClick={() => {
           moveTo(key);
           onPick(pr);

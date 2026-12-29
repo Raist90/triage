@@ -876,7 +876,7 @@ describe("PRList linked targets", () => {
       const targetLabel = within(row).getByLabelText(
         "Based on acme/api#" + target,
       );
-      expect(targetLabel.textContent).toBe("Base #" + target);
+      expect(targetLabel.textContent).toBe("#" + target);
       expect(targetLabel.className).toContain("text-fg-muted");
       expect(within(targetLabel).getByText("#" + target).className).toContain(
         "truncate",
@@ -903,7 +903,7 @@ describe("PRList linked targets", () => {
     const label = within(grid).getByLabelText(
       "Based on acme/api#127, acme/web#127",
     );
-    expect(label.textContent).toBe("Base #127, acme/web#127");
+    expect(label.textContent).toBe("#127, acme/web#127");
   });
 
   test("linked targets render on flat rows without any bucket collapse control", async () => {
@@ -938,7 +938,7 @@ describe("PRList linked targets", () => {
       expect(within(grid).getAllByRole("gridcell")).toHaveLength(1),
     );
     expect(within(grid).getByTitle("Targets feature-middle").textContent).toBe(
-      "Base feature-middle",
+      "feature-middle",
     );
   });
 
@@ -953,9 +953,7 @@ describe("PRList linked targets", () => {
     renderMine();
     const grid = await screen.findByRole("grid");
     expect(within(grid).queryByLabelText("Based on acme/api#129")).toBeNull();
-    expect(within(grid).getByTitle("Targets main").textContent).toBe(
-      "Base main",
-    );
+    expect(within(grid).getByTitle("Targets main").textContent).toBe("main");
   });
 
   test("left and right leave the cursor and selection alone", async () => {

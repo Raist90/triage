@@ -83,8 +83,9 @@ stay side by side; reviewing is the only flow that matters.
 - **PR rows:** Show a subdued green PR icon for ready PRs and a muted draft icon
   for drafts beside titles of up to two lines. The metadata line shows the PR number, last
   update, failing checks, requested changes and optional linked target. Hovering the timestamp reveals the
-  opening date. Align non-default targets in a quiet `Base` label on the right, using the visible
-  linked PR number or the branch name. Keep the deck’s priority order. The toolbar shows the
+  opening date. Show non-default targets after the PR number with an inline arrow to the visible
+  linked PR number or the branch name. Connect the icons with a thin vertical line
+  when a PR targets the next row in the same group. Keep the deck’s priority order. The toolbar shows the
   active scope, count badge, Back and three icon controls. Prioritize the repo name
   over its owner in narrow queues. Search switches to a field
   with a single Close button. Closing search clears the query.
