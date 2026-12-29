@@ -21,7 +21,7 @@ export function PRSummary({ pr }: { pr: PR }) {
   const merged = status === "merged";
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto [--detail-inset:clamp(12px,1.5vw,24px)]">
+    <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-180 flex-col gap-6 px-(--detail-inset) pt-7 pb-10">
         <header>
           <h1 className="flex min-w-0 flex-wrap items-baseline gap-2 font-display text-pr-title font-[650] tracking-[-0.03em] text-balance text-fg">

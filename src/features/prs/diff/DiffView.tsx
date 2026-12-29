@@ -1,3 +1,6 @@
+import { FileDiff, ListFilter } from "lucide-react";
+import { StateView } from "../../../components/StateView";
+import { Button } from "../../../components/ui";
 import { createPortal } from "react-dom";
 import {
   useCallback,
@@ -435,59 +438,62 @@ export function DiffView({
           >
             {paneEntries.length === 0 ? (
               pathMode ? (
-                <p className="border-b border-line p-3 text-meta text-fg-faint">
-                  This step has no renderable hunks.
-                </p>
+                <StateView
+                  icon={FileDiff}
+                  title="No changes to show in this step"
+                />
               ) : (
-                <p className="border-b border-line p-3 text-meta text-fg-faint">
-                  All files are hidden by filters.{" "}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      clearFileKinds();
-                      if (hideLowPriority) toggleLowPriority();
-                    }}
-                    className="text-fg-muted underline decoration-line-strong underline-offset-2 transition-colors hover:text-fg"
-                  >
-                    Clear filters
-                  </button>
-                </p>
+                <StateView
+                  icon={ListFilter}
+                  title="All files are hidden by filters"
+                  action={
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        clearFileKinds();
+                        if (hideLowPriority) toggleLowPriority();
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  }
+                />
               )
-            ) : null}
-
-            <div className="flex flex-col gap-3 px-(--detail-inset) pt-3.5 pb-5">
-              {paneEntries.map((entry) => {
-                const hunks = pathMode
-                  ? (entry as PathFileEntry).hunks
-                  : undefined;
-                return (
-                  <DiffFileSection
-                    active={active}
-                    key={entry.key}
-                    file={entry.file}
-                    fileKey={entry.key}
-                    hunks={hunks}
-                    open={expanded.has(entry.key)}
-                    onToggle={toggleFile}
-                    onSectionRef={onSectionRef}
-                    draft={draftPath === entry.file.path ? draft : null}
-                    onDraftChange={setDraft}
-                    mount={
-                      !canLazyMount ||
-                      mounted.has(entry.key) ||
-                      entry.key === activeKey ||
-                      draftPath === entry.file.path
-                    }
-                    onBodySettled={onBodySettled}
-                    flash={
-                      flash !== null && flash.key === entry.key
-                        ? flash.label
-                        : null
-                    }
-                  />
-                );
-              })}
-            </div>
+            ) : (
+              <div className="flex flex-col gap-3 px-(--detail-inset) pt-3.5 pb-5">
+                {paneEntries.map((entry) => {
+                  const hunks = pathMode
+                    ? (entry as PathFileEntry).hunks
+                    : undefined;
+                  return (
+                    <DiffFileSection
+                      active={active}
+                      key={entry.key}
+                      file={entry.file}
+                      fileKey={entry.key}
+                      hunks={hunks}
+                      open={expanded.has(entry.key)}
+                      onToggle={toggleFile}
+                      onSectionRef={onSectionRef}
+                      draft={draftPath === entry.file.path ? draft : null}
+                      onDraftChange={setDraft}
+                      mount={
+                        !canLazyMount ||
+                        mounted.has(entry.key) ||
+                        entry.key === activeKey ||
+                        draftPath === entry.file.path
+                      }
+                      onBodySettled={onBodySettled}
+                      flash={
+                        flash !== null && flash.key === entry.key
+                          ? flash.label
+                          : null
+                      }
+                    />
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </div>
