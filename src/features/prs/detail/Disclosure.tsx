@@ -49,7 +49,6 @@ export function Disclosure({
               !open && "-rotate-90",
             )}
           />
-          {icon}
           <span
             className={cx(
               "ml-auto flex min-w-0 items-center gap-2 truncate text-micro font-normal text-fg-faint",
