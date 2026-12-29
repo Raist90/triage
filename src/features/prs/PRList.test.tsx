@@ -148,7 +148,26 @@ describe("PRList", () => {
     renderWithQuery(<PRList tabID="mine" tabLabel="My PRs" />);
     const row = await screen.findByRole("gridcell");
     expect(within(row).getByRole("img", { name: "Draft" })).toBeDefined();
-    expect(within(row).queryByText("Merge conflicts")).toBeNull();
+    expect(
+      within(row).getByRole("img", { name: "Merge conflicts" }),
+    ).toBeDefined();
+  });
+
+  test("combines check errors and merge conflicts in one indicator and skips pending checks", async () => {
+    getPRs.mockImplementation(async () =>
+      listResponse([
+        { ...newest, checkStatus: "error", mergeStateStatus: "dirty" },
+        { ...middle, checkStatus: "pending", mergeable: "unknown" },
+      ]),
+    );
+    useUIStore.getState().openPRScope({ kind: "repo", repo: newest.repo });
+    renderWithQuery(<PRList tabID="mine" tabLabel="My PRs" />);
+    const label = "Checks failing · Merge conflicts";
+    const dot = await screen.findByRole("img", { name: label });
+    expect(dot.getAttribute("title")).toBe(label);
+    expect(
+      screen.getAllByRole("img", { name: /Checks failing|Merge conflicts/ }),
+    ).toHaveLength(1);
   });
 
   test("shows incomplete My PRs coverage with no loaded rows", async () => {

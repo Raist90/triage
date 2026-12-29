@@ -1,5 +1,4 @@
 import {
-  CircleX,
   MessageSquareWarning,
   GitPullRequest,
   GitPullRequestDraft,
@@ -7,7 +6,7 @@ import {
 import type { ReactNode } from "react";
 import { cx } from "../../lib/cx";
 import { formatAgo, formatRelative } from "../../lib/time";
-import { failing, type DeckPR } from "./deck";
+import { failing, hasMergeConflicts, type DeckPR } from "./deck";
 import { TargetLabel } from "./TargetLabel";
 
 export type StackRow = {
@@ -42,6 +41,12 @@ export function DeckRow({
   onClick: () => void;
 }) {
   const StatusIcon = pr.isDraft ? GitPullRequestDraft : GitPullRequest;
+  const issues = [
+    failing(pr) && "Checks failing",
+    hasMergeConflicts(pr) && "Merge conflicts",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const updated = formatAgo(pr.updatedAt);
   const opened = pr.createdAt ? new Date(pr.createdAt) : null;
   return (
@@ -128,13 +133,14 @@ export function DeckRow({
                 </time>
               </>
             )}
-            {failing(pr) && (
-              <span title="Checks failing" className="shrink-0 text-danger">
-                <CircleX
-                  role="img"
-                  aria-label="Checks failing"
-                  className="size-3"
-                />
+            {issues && (
+              <span
+                role="img"
+                aria-label={issues}
+                title={issues}
+                className="flex size-3 shrink-0 items-center justify-center"
+              >
+                <span className="size-1.5 rounded-full bg-danger" />
               </span>
             )}
             {pr.reviewState === "changes_requested" && (

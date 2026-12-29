@@ -29,7 +29,7 @@ stay side by side; reviewing is the only flow that matters.
   `line-strong`, `fg`, `fg-body`, `fg-muted`, `fg-faint` from `@theme`. Never
   hardcode `zinc-*` in components, never use opacity variants on text.
 - **Accent: one green** (`accent`) for active rail, selected PRs, dots,
-  primary action, focus. **Danger red** is semantic only: failing checks and
+  primary action, focus. **Danger red** is semantic only: failing checks, merge conflicts and
   deletions. No other hues in chrome. Status color marks exceptions and
   decisions, not defaults: passing checks use a 6px accent dot in detail and pending states stay neutral,
   accent is an approval or the next action, danger is a failure.
@@ -82,7 +82,8 @@ stay side by side; reviewing is the only flow that matters.
   bar. Selection uses accent/10, pressed utilities use neutral fills.
 - **PR rows:** Show a subdued green PR icon for ready PRs and a muted draft icon
   for drafts beside titles of up to two lines. The metadata line shows the PR number, last
-  update, failing checks, requested changes and optional linked target. Hovering the timestamp reveals the
+  update, requested changes and optional linked target. Use one 6px danger dot for
+  failing checks and merge conflicts. Show all applicable reasons on hover. Hovering the timestamp reveals the
   opening date. Resolve stacks before local filters and treat them as first class:
   show each PR once, longer branches first, children above parents, keep matching
   paths intact, mute nonmatches and count unique matches. Sort visible stacks and
