@@ -84,7 +84,7 @@ export function ReviewSection({
               onFocusFinding={onFocusFinding}
             />
           ) : (
-            <p className="px-2 text-meta text-fg-faint">
+            <p className="mt-4 px-2 text-meta text-fg-faint">
               {current.unverified
                 ? "No finding could be verified against the changed code."
                 : "No issues found in the changed code."}
