@@ -59,14 +59,25 @@ export function usePRListFolds({
   });
   // Filter changes expand collapsed repos that stay visible, while a repo
   // hidden by a filter keeps its collapse until the user toggles it again.
-  if (collapsed.filters !== filters) {
-    setCollapsed({
-      filters,
-      repos: pruneCollapsed(collapsed.repos, collapsed.visible, visibleRepos),
-      visible: visibleRepos,
-    });
-  }
-  const collapsedRepos = collapsed.repos;
+  const collapsedRepos =
+    collapsed.filters === filters
+      ? collapsed.repos
+      : pruneCollapsed(collapsed.repos, collapsed.visible, visibleRepos);
+  useEffect(() => {
+    if (collapsed.filters === filters) return;
+    const repos = pruneCollapsed(
+      collapsed.repos,
+      collapsed.visible,
+      visibleRepos,
+    );
+    startTransition(() =>
+      setCollapsed((previous) =>
+        previous.filters === filters
+          ? previous
+          : { filters, repos, visible: visibleRepos },
+      ),
+    );
+  }, [collapsed, filters, visibleRepos]);
   function toggleCollapsed(repo: string) {
     const repos = new Set(collapsedRepos);
     if (repos.has(repo)) repos.delete(repo);
