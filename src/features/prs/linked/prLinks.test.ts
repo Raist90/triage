@@ -158,6 +158,29 @@ describe("linearStacks", () => {
     ]);
   });
 
+  test("sorts standalone PRs by update when a stack is visible", () => {
+    const soloFirst = {
+      ...root,
+      number: 5,
+      branch: "solo-first",
+      updatedAt: "2026-07-01T10:00:00Z",
+    };
+    const soloLast = {
+      ...root,
+      number: 6,
+      branch: "solo-last",
+      updatedAt: "2026-07-01T13:00:00Z",
+    };
+    const recent = { ...root, updatedAt: "2026-07-01T11:00:00Z" };
+    const prs = [soloFirst, recent, child, tip, soloLast];
+    const paths = stacksOf(prs);
+    expect(listEntries(prs, paths).map((entry) => entry.members)).toEqual([
+      [soloLast],
+      [tip, child, recent],
+      [soloFirst],
+    ]);
+  });
+
   test("nested branches share both ancestors and keep longer paths first", () => {
     const sibling = { ...tip, number: 4, branch: "sibling" };
     const deep = { ...tip, number: 5, branch: "deep", baseBranch: tip.branch };
