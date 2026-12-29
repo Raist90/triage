@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { cx } from "../../lib/cx";
 import { formatAgo, formatRelative } from "../../lib/time";
 import { failing, hasMergeConflicts, type DeckPR } from "./deck";
+import { Avatar } from "./detail/Avatar";
 import { TargetLabel } from "./TargetLabel";
 
 export type StackRow = {
@@ -26,6 +27,7 @@ export function DeckRow({
   selected,
   targets,
   muted,
+  showAuthor,
   qualify,
   stack,
   onClick,
@@ -36,6 +38,7 @@ export function DeckRow({
   selected: boolean;
   stack?: StackRow;
   muted: boolean;
+  showAuthor: boolean;
   qualify: boolean;
   targets?: DeckPR[];
   onClick: () => void;
@@ -99,6 +102,16 @@ export function DeckRow({
             {displayTitle(pr.title)}
           </span>
           <span className="mt-0.5 flex items-center gap-1.5 text-meta text-fg-muted">
+            {showAuthor && pr.author && (
+              <span
+                role="img"
+                aria-label={`Author @${pr.author}`}
+                title={`@${pr.author}`}
+                className="flex shrink-0"
+              >
+                <Avatar name={pr.author} src={pr.authorAvatarURL} size="xs" />
+              </span>
+            )}
             <span
               className={cx(
                 "font-mono tabular-nums",

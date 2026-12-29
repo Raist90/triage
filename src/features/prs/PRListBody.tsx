@@ -29,6 +29,7 @@ import { usePRListCursor } from "./usePRListCursor";
 export function PRListBody({
   query,
   grouped,
+  showAuthor,
   listRef,
   deck,
   linkedPRs,
@@ -47,6 +48,7 @@ export function PRListBody({
   onDismiss,
 }: {
   grouped: boolean;
+  showAuthor: boolean;
   query: UseQueryResult<PRListResponse, Error>;
   /** Focus and scroll container; also the grid while rows exist. */
   listRef: RefObject<HTMLDivElement | null>;
@@ -232,6 +234,7 @@ export function PRListBody({
         cursor={cursorKey === key}
         selected={selectedPR === key}
         muted={!matching.has(key)}
+        showAuthor={showAuthor}
         qualify={pr.repo !== entry.baseRepo}
         stack={stack}
         targets={links ? (links.targets.get(key) ?? []) : undefined}

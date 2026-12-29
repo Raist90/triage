@@ -81,7 +81,7 @@ stay side by side; reviewing is the only flow that matters.
   diff files (10px radii) and the Review bar (12px). Use spacing within the
   bar. Selection uses accent/10, pressed utilities use neutral fills.
 - **PR rows:** Show a subdued green PR icon for ready PRs and a muted draft icon
-  for drafts beside titles of up to two lines. The metadata line shows the PR number, last
+  for drafts beside titles of up to two lines. Outside My PRs, start the metadata line with a 16px author avatar and show the login on hover. The line shows the PR number, last
   update, requested changes and optional linked target. Use one 6px danger dot for
   failing checks and merge conflicts. Show all applicable reasons on hover. Hovering the timestamp reveals the
   opening date. Resolve stacks before local filters and treat them as first class:

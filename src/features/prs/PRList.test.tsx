@@ -91,6 +91,31 @@ async function renderList() {
 }
 
 describe("PRList", () => {
+  test("shows the author on hover and falls back to initials if the avatar fails", async () => {
+    const authorAvatarURL = "https://example.com/avatar";
+    getPRs.mockImplementation(async () =>
+      listResponse([makePR({ author: "octocat", authorAvatarURL })]),
+    );
+    useUIStore.getState().openPRScope({ kind: "all" });
+    await renderList();
+    const avatar = screen.getByRole("img", { name: "Author @octocat" });
+    expect(avatar.title).toBe("@octocat");
+    const image = avatar.querySelector("img");
+    expect(image?.src).toBe(authorAvatarURL);
+    fireEvent.error(image!);
+    expect(avatar.textContent).toBe("OC");
+  });
+
+  test("omits author avatars on My PRs", async () => {
+    getPRs.mockImplementation(async () =>
+      listResponse([makePR({ author: "viewer", title: "My change" })]),
+    );
+    useUIStore.getState().openPRScope({ kind: "all" });
+    renderWithQuery(<PRList tabID="mine" tabLabel="My PRs" />);
+    await screen.findByText("My change");
+    expect(screen.queryByTitle("@viewer")).toBeNull();
+  });
+
   test("repository navigation has one Tab stop and restores it on Escape", async () => {
     getPRs.mockImplementation(async () => listResponse());
     renderWithQuery(

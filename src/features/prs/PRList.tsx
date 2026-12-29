@@ -287,6 +287,7 @@ export function PRList({
 
           <PRListBody
             key={scopeKey}
+            showAuthor={tabID !== "mine"}
             grouped={scope.kind === "all"}
             query={query}
             listRef={listRef}
