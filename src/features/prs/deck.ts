@@ -131,7 +131,7 @@ function blockedState(pr: PR): boolean {
   return pr.reviewState === "changes_requested" || failing(pr);
 }
 
-export function hasMergeConflicts(pr: PR): boolean {
+function hasMergeConflicts(pr: PR): boolean {
   return pr.mergeable === "conflicting" || pr.mergeStateStatus === "dirty";
 }
 
