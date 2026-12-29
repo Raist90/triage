@@ -12,7 +12,12 @@ import { useUIStore, type PRFilters } from "../../stores/ui";
 import { DeckRow } from "./DeckRow";
 import { prKey, type Deck, type DeckPR } from "./deck";
 import { optionID } from "./deckPresentation";
-import { linkedTargets } from "./linked/prLinks";
+import {
+  linearStacks,
+  linkedTargets,
+  listEntries,
+  type ListEntry,
+} from "./linked/prLinks";
 import { usePRListCursor } from "./usePRListCursor";
 
 /**
@@ -24,6 +29,8 @@ export function PRListBody({
   grouped,
   listRef,
   deck,
+  linkedPRs,
+  incompleteRepos,
   prsCount,
   visibleCount,
   filters,
@@ -42,6 +49,8 @@ export function PRListBody({
   /** Focus and scroll container; also the grid while rows exist. */
   listRef: RefObject<HTMLDivElement | null>;
   deck: Deck;
+  linkedPRs: DeckPR[];
+  incompleteRepos: PRListResponse["incompleteRepos"];
   prsCount: number;
   visibleCount: number;
   filters: PRFilters;
@@ -62,16 +71,26 @@ export function PRListBody({
     () => deck.buckets.flatMap((bucket) => bucket.items.map(({ pr }) => pr)),
     [deck],
   );
-  const targets = useMemo(
-    () => (showLinkedTargets ? linkedTargets(ordered) : undefined),
-    [ordered, showLinkedTargets],
+  const links = useMemo(() => {
+    if (!showLinkedTargets) return;
+    const targets = linkedTargets(linkedPRs);
+    const stacks = incompleteRepos?.length
+      ? undefined
+      : linearStacks(linkedPRs, targets);
+    return { targets, stacks };
+  }, [showLinkedTargets, linkedPRs, incompleteRepos]);
+  const matching = new Set(ordered.map(prKey));
+  const entries = useMemo(
+    () => listEntries(ordered, links?.stacks ?? []),
+    [ordered, links],
   );
-  const groups = new Map<string, DeckPR[]>();
+  const groups = new Map<string, ListEntry[]>();
   if (grouped) {
-    for (const pr of ordered) {
-      const group = groups.get(pr.repo);
-      if (group) group.push(pr);
-      else groups.set(pr.repo, [pr]);
+    for (const entry of entries) {
+      const repo = entry.baseRepo;
+      const group = groups.get(repo);
+      if (group) group.push(entry);
+      else groups.set(repo, [entry]);
     }
   }
   const [collapsed, setCollapsed] = useState(new Set<string>());
@@ -82,26 +101,33 @@ export function PRListBody({
       (previous) => new Set([...previous].filter((repo) => !groups.has(repo))),
     );
   }
-  const rows = !live
+  const visibleEntries = !live
     ? []
     : grouped
       ? [...groups].flatMap(([repo, items]) =>
           collapsed.has(repo) ? [] : items,
         )
-      : ordered;
+      : entries;
 
-  const keys = rows.map(prKey);
   const isGrid = live;
-  const byKey = new Map(rows.map((pr) => [prKey(pr), pr]));
+  const byKey = new Map<string, DeckPR>();
+  for (const entry of visibleEntries) {
+    for (const pr of entry.members) byKey.set(prKey(pr), pr);
+  }
+  const keys = [...byKey.keys()];
+
+  function pick(key: string) {
+    const pr = byKey.get(key);
+    if (!pr) return;
+    moveTo(key);
+    onPick(pr);
+  }
 
   const { cursorKey, handleKeyDown, moveTo } = usePRListCursor({
     keys,
     selectedKey: selectedPR,
     optionID,
-    onOpen: (key) => {
-      const pr = byKey.get(key);
-      if (pr) onPick(pr);
-    },
+    onOpen: pick,
     onDismiss,
   });
 
@@ -116,10 +142,16 @@ export function PRListBody({
     listRef.current?.focus();
   }, [listRef]);
 
-  function renderRow(pr: DeckPR, index: number, siblings: DeckPR[]) {
+  function renderEntry(entry: ListEntry) {
+    return entry.members.map((pr, index) => renderRow(entry, pr, index));
+  }
+
+  function renderRow(entry: ListEntry, pr: DeckPR, index: number) {
     const key = prKey(pr);
-    const linked = targets?.get(key);
-    const next = siblings[index + 1];
+    const linked = links?.targets.get(key);
+    const next = entry.members[index + 1];
+    const connected =
+      !!next && pr.baseBranch !== pr.defaultBranch && !!linked?.includes(next);
     return (
       <DeckRow
         key={key}
@@ -127,16 +159,11 @@ export function PRListBody({
         optionId={optionID(key)}
         cursor={cursorKey === key}
         selected={selectedPR === key}
-        targets={targets ? (linked ?? []) : undefined}
-        connectsBelow={
-          !!next &&
-          pr.baseBranch !== pr.defaultBranch &&
-          !!linked?.includes(next)
-        }
-        onClick={() => {
-          moveTo(key);
-          onPick(pr);
-        }}
+        muted={!matching.has(key)}
+        qualify={pr.repo !== entry.baseRepo}
+        connectsBelow={connected}
+        targets={links && !connected ? (linked ?? []) : undefined}
+        onClick={() => pick(key)}
       />
     );
   }
@@ -219,15 +246,19 @@ export function PRListBody({
                           {repo}
                         </span>
                         <span className="ml-auto shrink-0 rounded-md bg-fg/5 px-1.5 py-0.5 text-micro font-normal text-fg-body tabular-nums">
-                          {items.length}
+                          {
+                            items
+                              .flatMap((item) => item.members)
+                              .filter((pr) => matching.has(prKey(pr))).length
+                          }
                         </span>
                       </button>
                     </div>
                   </div>
-                  {!collapsed.has(repo) && items.map(renderRow)}
+                  {!collapsed.has(repo) && items.flatMap(renderEntry)}
                 </section>
               ))
-            : ordered.map(renderRow)}
+            : entries.flatMap(renderEntry)}
         </div>
       )}
     </div>

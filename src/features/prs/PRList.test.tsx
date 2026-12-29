@@ -38,6 +38,7 @@ mock.module("../../lib/api", () => ({
 }));
 
 const { PRList } = await import("./PRList");
+const { linkedOrder } = await import("./linked/prLinks");
 
 const initialUIState = useUIStore.getState();
 
@@ -785,6 +786,7 @@ describe("All open deck", () => {
 
 describe("PRList linked targets", () => {
   const mergeable = {
+    defaultBranch: "main",
     author: "viewer",
     reviewState: "none" as const,
     checkStatus: "success" as const,
@@ -796,7 +798,6 @@ describe("PRList linked targets", () => {
     number: 130,
     title: "Tip change",
     branch: "feature-tip",
-    defaultBranch: "main",
     baseBranch: "feature-middle",
     updatedAt: "2026-06-15T12:00:00Z",
     ...mergeable,
@@ -843,7 +844,37 @@ describe("PRList linked targets", () => {
     return renderWithQuery(<PRList tabID="mine" tabLabel="My PRs" />);
   }
 
-  test("fork children show their visible targets for ready and draft PRs", async () => {
+  test("placeholder data suppresses linked ordering", () => {
+    const response = linkedResponse();
+    const prs = response.prs;
+    const summaries = response.ownerSummaries;
+    expect(linkedOrder(prs, summaries, "mine", "viewer", true)).toEqual([]);
+    expect(
+      linkedOrder(prs, summaries, "mine", "viewer", false).map(
+        (pr) => pr.title,
+      ),
+    ).toEqual([base.title, tip.title, middle.title]);
+  });
+
+  test("placeholder load withholds linked stacks and targets", async () => {
+    const client = createTestQueryClient();
+    client.setQueryData(["prs", null, "all"], linkedResponse());
+    getPRs.mockImplementation(() => new Promise<PRListResponse>(() => {}));
+    useUIStore.getState().openPRScope({ kind: "all" });
+    const { rerender } = renderWithQuery(
+      <PRList tabID="all" tabLabel="All open" />,
+      { client },
+    );
+    const grid = await screen.findByRole("grid");
+    expect(within(grid).queryAllByLabelText(/Based on/)).toHaveLength(0);
+    expect(grid.querySelectorAll(".w-px")).toHaveLength(2);
+
+    rerender(<PRList tabID="mine" tabLabel="My PRs" />);
+    await screen.findAllByText("Loading…");
+    expect(screen.queryAllByLabelText(/Based on/)).toHaveLength(0);
+  });
+
+  test("branches share one base and show direct targets in keyboard order", async () => {
     const draft = makePR({
       ...tip,
       number: 131,
@@ -854,38 +885,47 @@ describe("PRList linked targets", () => {
     });
     const blocked = { ...middle, checkStatus: "failure" as const };
     mockList(linkedResponse([tip, blocked, base, draft]));
-    renderMine();
-
+    renderMine(true);
     const grid = await screen.findByRole("grid");
-    expect(within(grid).getAllByRole("gridcell")).toHaveLength(4);
-    expect(grid.querySelector(".linked-group")).toBeNull();
+    const rows = within(grid).getAllByRole("gridcell");
     expect(
-      within(grid).queryByRole("button", { name: /linked pull requests/ }),
-    ).toBeNull();
+      rows.map((row) => row.querySelector(".font-mono")?.textContent),
+    ).toEqual(["#130", "#129", "#131", "#127"]);
+    expect(
+      rows.map((row) => within(row).queryByLabelText(/Based on/)?.textContent),
+    ).toEqual([undefined, "#127", undefined, undefined]);
+    expect(rows.map((row) => row.querySelectorAll(".w-px").length)).toEqual([
+      1, 0, 1, 0,
+    ]);
+    expect(
+      within(grid).getByRole("button", { name: /acme\/api 4/ }),
+    ).toBeDefined();
+    fireEvent.click(rows[2]);
+    expect(rows[2].getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(grid, { key: "ArrowDown" });
+    fireEvent.keyDown(grid, { key: "Enter" });
+    expect(grid.getAttribute("aria-activedescendant")).toBe(rows[3].id);
+    expect(rows[3].getAttribute("aria-selected")).toBe("true");
+    expect(rows[2].getAttribute("aria-selected")).toBe("false");
+  });
 
-    const cases = [
-      { status: "Ready for review", title: middle.title, target: 127 },
-      { status: "Draft", title: draft.title, target: 127 },
-      { status: "Ready for review", title: tip.title, target: 129 },
-    ];
-    for (const { status, title, target } of cases) {
-      const row = within(grid)
-        .getByTitle(title)
-        .closest<HTMLElement>('[role="gridcell"]')!;
-      expect(within(row).getByRole("img", { name: status })).toBeDefined();
-      const targetLabel = within(row).getByLabelText(
-        "Based on acme/api#" + target,
-      );
-      expect(targetLabel.textContent).toBe("#" + target);
-      expect(targetLabel.className).toContain("text-fg-muted");
-      expect(within(targetLabel).getByText("#" + target).className).toContain(
-        "truncate",
-      );
-    }
-    const rootRow = within(grid)
-      .getByTitle(base.title)
-      .closest<HTMLElement>('[role="gridcell"]')!;
-    expect(within(rootRow).queryByLabelText(/Based on/)).toBeNull();
+  test("sorts expanded stacks by their newest member across priorities", async () => {
+    const solo = {
+      ...base,
+      number: 201,
+      branch: "solo",
+      checkStatus: "failure" as const,
+      updatedAt: "2026-06-15T14:00:00Z",
+    };
+    const newest = { ...middle, updatedAt: "2026-06-15T15:00:00Z" };
+    mockList(linkedResponse([solo, tip, newest, base]));
+    renderMine();
+    const grid = await screen.findByRole("grid");
+    expect(
+      within(grid)
+        .getAllByRole("gridcell")
+        .map((row) => row.querySelector(".font-mono")?.textContent),
+    ).toEqual(["#130", "#129", "#127", "#201"]);
   });
 
   test("qualifies linked targets with the same number in different repositories", async () => {
@@ -916,16 +956,16 @@ describe("PRList linked targets", () => {
       .getByTitle(middle.title)
       .closest<HTMLElement>('[role="gridcell"]')!;
     expect(b.getAttribute("aria-selected")).toBe("false");
-    expect(within(b).getByLabelText("Based on acme/api#127")).toBeDefined();
+    expect(b.querySelectorAll(".w-px")).toHaveLength(1);
+    expect(within(b).queryByLabelText("Based on acme/api#127")).toBeNull();
     expect(within(grid).queryByText("Ready")).toBeNull();
     expect(screen.queryByRole("button", { name: /Ready/ })).toBeNull();
   });
 
-  test("filtering out a target falls back to the full branch name", async () => {
+  test("muted stack members remain selectable in the filtered list", async () => {
     mockList(linkedResponse());
     renderMine();
     const grid = await screen.findByRole("grid");
-    expect(within(grid).getByLabelText("Based on acme/api#129")).toBeDefined();
 
     fireEvent.click(
       screen.getByRole("button", { name: "Search pull requests" }),
@@ -935,11 +975,120 @@ describe("PRList linked targets", () => {
     });
 
     await waitFor(() =>
-      expect(within(grid).getAllByRole("gridcell")).toHaveLength(1),
+      expect(within(grid).getAllByRole("gridcell")).toHaveLength(3),
     );
-    expect(within(grid).getByTitle("Targets feature-middle").textContent).toBe(
-      "feature-middle",
+    expect(
+      within(grid)
+        .getAllByRole("gridcell")
+        .map((row) => row.classList.contains("text-fg-muted")),
+    ).toEqual([false, true, true]);
+    fireEvent.click(within(grid).getByTitle(base.title));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#127");
+  });
+
+  test("ten stacked PRs connect from tip to base without target labels", async () => {
+    const chain = Array.from({ length: 10 }, (_, i) => ({
+      ...base,
+      number: i + 1,
+      branch: "step-" + i,
+      baseBranch: i === 0 ? "main" : "step-" + (i - 1),
+    }));
+    mockList(linkedResponse([...chain]));
+    renderMine();
+    const grid = await screen.findByRole("grid");
+    const rows = within(grid).getAllByRole("gridcell");
+    expect(
+      rows.map((row) => row.querySelector(".font-mono")?.textContent),
+    ).toEqual(["#10", "#9", "#8", "#7", "#6", "#5", "#4", "#3", "#2", "#1"]);
+    expect(within(grid).queryAllByLabelText(/Based on/)).toHaveLength(0);
+    expect(grid.querySelectorAll(".w-px")).toHaveLength(9);
+  });
+
+  test("diamond stacks connect the side branch to its base", async () => {
+    const one = { ...base, number: 1, branch: "one", baseBranch: "main" };
+    const two = { ...middle, number: 2, branch: "two", baseBranch: "one" };
+    const three = { ...tip, number: 3, branch: "three", baseBranch: "two" };
+    const four = {
+      ...tip,
+      number: 4,
+      title: "Side branch",
+      branch: "four",
+      baseBranch: "one",
+    };
+    mockList(linkedResponse([one, two, three, four]));
+    renderMine();
+    const grid = await screen.findByRole("grid");
+    const rows = within(grid).getAllByRole("gridcell");
+    expect(
+      rows.map((row) => row.querySelector(".font-mono")?.textContent),
+    ).toEqual(["#3", "#2", "#4", "#1"]);
+    expect(rows.map((row) => row.querySelectorAll(".w-px").length)).toEqual([
+      1, 0, 1, 0,
+    ]);
+    expect(
+      rows.map((row) => within(row).queryByLabelText(/Based on/)?.textContent),
+    ).toEqual([undefined, "#1", undefined, undefined]);
+  });
+
+  test("stack members keep the target label when their target is not adjacent", async () => {
+    const one = { ...base, number: 1, branch: "one", baseBranch: "main" };
+    const two = { ...middle, number: 2, branch: "two", baseBranch: "one" };
+    const three = { ...tip, number: 3, branch: "three", baseBranch: "two" };
+    const four = {
+      ...tip,
+      number: 4,
+      title: "Side branch",
+      branch: "four",
+      baseBranch: "one",
+    };
+    const five = {
+      ...tip,
+      number: 5,
+      title: "Last branch",
+      branch: "five",
+      baseBranch: "one",
+    };
+    mockList(linkedResponse([one, two, three, four, five]));
+    renderMine();
+    const grid = await screen.findByRole("grid");
+    const rows = within(grid).getAllByRole("gridcell");
+    expect(
+      rows.map((row) => row.querySelector(".font-mono")?.textContent),
+    ).toEqual(["#3", "#2", "#4", "#5", "#1"]);
+    expect(rows.map((row) => row.querySelectorAll(".w-px").length)).toEqual([
+      1, 0, 0, 1, 0,
+    ]);
+    expect(
+      rows.map((row) => within(row).queryByLabelText(/Based on/)?.textContent),
+    ).toEqual([undefined, "#1", "#1", undefined, undefined]);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Search pull requests" }),
     );
+    fireEvent.change(screen.getByLabelText("Search pull requests"), {
+      target: { value: "Stack base change" },
+    });
+    await waitFor(() =>
+      expect(within(grid).getAllByRole("gridcell")).toHaveLength(5),
+    );
+    const muted = within(grid).getAllByRole("gridcell")[1];
+    expect(muted.classList).toContain("text-fg-muted");
+    expect(
+      within(within(muted).getByLabelText("Based on acme/api#1")).getByText(
+        "#1",
+      ).className,
+    ).toContain("text-fg-muted");
+  });
+
+  test("capped results retain direct targets without grouping", async () => {
+    mockList({
+      ...linkedResponse(),
+      incompleteRepos: [{ repo: base.repo, status: "capped" }],
+    });
+    renderMine();
+    const grid = await screen.findByRole("grid");
+    expect(within(grid).queryByLabelText("Based on main")).toBeNull();
+    expect(within(grid).getByLabelText("Based on acme/api#129")).toBeDefined();
   });
 
   test("uses the repository default even when it is not main", async () => {
@@ -956,38 +1105,29 @@ describe("PRList linked targets", () => {
     expect(within(grid).getByTitle("Targets main").textContent).toBe("main");
   });
 
-  test("left and right leave the cursor and selection alone", async () => {
+  test("stack target labels leave pointer and keyboard navigation on the row", async () => {
     mockList(linkedResponse());
     renderMine();
     const grid = await screen.findByRole("grid");
-    const start = grid.getAttribute("aria-activedescendant");
-    fireEvent.keyDown(grid, { key: "ArrowDown" });
-    const next = grid.getAttribute("aria-activedescendant");
-    expect(next).not.toBe(start);
-
-    for (const key of ["ArrowRight", "ArrowLeft"]) {
-      fireEvent.keyDown(grid, { key });
-      expect(grid.getAttribute("aria-activedescendant")).toBe(next);
-      expect(useUIStore.getState().selectedPR).toBeNull();
-      expect(within(grid).getAllByRole("gridcell")).toHaveLength(3);
-    }
-
-    fireEvent.keyDown(grid, { key: "ArrowUp" });
-    expect(grid.getAttribute("aria-activedescendant")).toBe(start);
+    fireEvent.keyDown(grid, { key: "Home" });
     fireEvent.keyDown(grid, { key: "Enter" });
-    expect(document.getElementById(start!)?.getAttribute("aria-selected")).toBe(
-      "true",
-    );
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
+    fireEvent.keyDown(grid, { key: "ArrowDown" });
+    expect(fireEvent.keyDown(grid, { key: "ArrowRight" })).toBe(true);
+    fireEvent.keyDown(grid, { key: "Enter" });
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#129");
+    fireEvent.click(within(grid).getByTitle(tip.title));
+    expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
   });
 
   test.each(["all", "review"] as const)(
-    "%s shows the target branch and PR title on hover",
+    "%s keeps the target label for incomplete coverage",
     async (tabID) => {
-      mockList(linkedResponse());
+      mockList(linkedResponse([tip, middle]));
       useUIStore.getState().openPRScope({ kind: "all" });
       renderWithQuery(<PRList tabID={tabID} tabLabel={tabID} />);
       const grid = await screen.findByRole("grid");
-      expect(within(grid).getAllByRole("gridcell")).toHaveLength(3);
+      expect(within(grid).getAllByRole("gridcell")).toHaveLength(2);
       expect(within(grid).getByLabelText("Based on acme/api#129").title).toBe(
         "Targets feature-middle\nacme/api#129 · Child change",
       );
@@ -1064,15 +1204,99 @@ describe("PRList linked targets", () => {
     }
   });
 
+  test("a repo scope ignores incomplete repos outside the scope", async () => {
+    mockList({
+      ...linkedResponse(),
+      incompleteRepos: [{ repo: "acme/web", status: "capped" }],
+    });
+    renderMine();
+    const grid = await screen.findByRole("grid");
+    expect(
+      within(grid)
+        .getAllByRole("gridcell")
+        .map((row) => row.querySelector(".font-mono")?.textContent),
+    ).toEqual(["#130", "#129", "#127"]);
+  });
+
+  test("a repo scope excludes cross-repo stack members outside it", async () => {
+    const forkRoot = makePR({
+      ...base,
+      repo: "acme/api",
+      headRepo: "contributor/api",
+      number: 150,
+      title: "Fork root",
+      branch: "fork-base",
+      baseBranch: "main",
+      ...mergeable,
+    });
+    const forkChild = makePR({
+      ...middle,
+      repo: "contributor/api",
+      headRepo: "contributor/api",
+      number: 151,
+      title: "Fork child",
+      branch: "fork-child",
+      baseBranch: "fork-base",
+      ...mergeable,
+    });
+    mockList(linkedResponse([forkRoot, forkChild]));
+    renderMine();
+    const grid = await screen.findByRole("grid");
+    expect(within(grid).getByText("Fork root")).toBeDefined();
+    expect(screen.queryByText("Fork child")).toBeNull();
+    expect(within(grid).queryByLabelText("Based on main")).toBeNull();
+  });
+
+  test("direct targets follow the deck order instead of raw response order", async () => {
+    const olderParent = {
+      ...base,
+      number: 110,
+      title: "Older parent",
+      branch: "shared-base",
+      baseBranch: "main",
+      updatedAt: "2026-06-15T09:00:00Z",
+      ...mergeable,
+    };
+    const newerParent = {
+      ...base,
+      number: 111,
+      title: "Newer parent",
+      branch: "shared-base",
+      baseBranch: "main",
+      updatedAt: "2026-06-15T14:00:00Z",
+      ...mergeable,
+    };
+    const branchChild = {
+      ...middle,
+      number: 112,
+      title: "Branch child",
+      branch: "shared-child",
+      baseBranch: "shared-base",
+      updatedAt: "2026-06-15T15:00:00Z",
+      ...mergeable,
+    };
+    mockList(linkedResponse([olderParent, branchChild, newerParent]));
+    renderMine(true);
+    const grid = await screen.findByRole("grid");
+    const label = await within(grid).findByLabelText(
+      "Based on acme/api#111, acme/api#110",
+    );
+    expect(label.textContent).toBe("#111, #110");
+  });
+
   test("PR rows keep repository hover styles until selected", async () => {
     mockList(linkedResponse());
     renderMine();
     const grid = await screen.findByRole("grid");
     const rows = within(grid).getAllByRole("gridcell");
     for (const row of rows) {
+      expect(row.classList).toContain("rounded-sm");
       expect(row.classList).toContain("hover:bg-raised");
       expect(row.classList).toContain("hover:text-fg");
     }
+    expect(
+      within(rows[0]).queryByLabelText("Based on acme/api#129"),
+    ).toBeNull();
     const selected = within(grid)
       .getByText("Tip change")
       .closest<HTMLElement>('[role="gridcell"]')!;
@@ -1085,9 +1309,6 @@ describe("PRList linked targets", () => {
     expect(
       rows.filter((row) => row.classList.contains("bg-accent/10")),
     ).toHaveLength(1);
-    expect(
-      within(selected).getByLabelText("Based on acme/api#129").className,
-    ).toContain("text-fg-muted");
     for (const row of screen.getAllByRole("gridcell")) {
       expect(row.classList.contains("inset-ring")).toBe(row === selected);
       expect(row.className).not.toContain("before:bg-");
