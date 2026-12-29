@@ -10,6 +10,12 @@ opens a diff view with inline comments.
 
 ![Triage review workspace](docs/screenshot.png)
 
+| Pull request queue                                                     | Overview with linked context                                                             |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| ![Pull request queue grouped by repository](docs/screenshot-queue.png) | ![Overview with description, linked issue and explanation](docs/screenshot-overview.png) |
+
+![Merged pull request receipt](docs/screenshot-merged.png)
+
 ## Stack
 
 - **Tauri 2** (Rust): window shell and process supervision
