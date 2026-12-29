@@ -14,6 +14,8 @@ opens a diff view with inline comments.
 | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | ![Pull request queue grouped by repository](docs/screenshot-queue.png) | ![Overview with description, linked issue and explanation](docs/screenshot-overview.png) |
 
+![Stacked pull requests grouped by repository, with an expanded chain and a collapsed stack](docs/screenshot-stacks.png)
+
 ![Merged pull request receipt](docs/screenshot-merged.png)
 
 ## Stack
