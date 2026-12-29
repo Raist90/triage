@@ -38,7 +38,7 @@ describe("ReviewVerdict", () => {
     expect(screen.queryByText("1 security")).toBeNull();
   });
 
-  test("omits the category row when there are no findings", () => {
+  test("omits severity totals and categories when there are no findings", () => {
     render(
       <ReviewVerdict
         review={{
@@ -48,5 +48,8 @@ describe("ReviewVerdict", () => {
       />,
     );
     expect(screen.queryByText(/correctness|security|tests/)).toBeNull();
+    expect(
+      screen.queryByText(/\d+ (blocking|warning|nitpick|praise)/),
+    ).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import type { ActionArtifact } from "../../../lib/types";
 import { renderWithQuery } from "../../../test/render";
 import { ExplainSection } from "./ExplainSection";
@@ -44,6 +44,13 @@ describe("ExplainSection", () => {
   test("renders the explanation", () => {
     renderSection();
     expect(screen.getByText("Answer")).toBeDefined();
+  });
+
+  test("renders the brand mark once in the disclosure header", () => {
+    renderSection();
+    const toggle = screen.getByRole("button", { name: /Explain/ });
+    const marks = within(toggle).getAllByTestId("brand-mark");
+    expect(marks).toHaveLength(1);
   });
 
   test("loading shows a loading state instead of the harness hint", () => {

@@ -418,7 +418,7 @@
     scroll-padding-bottom: 7rem;
   }
 
-  .draft-footer:not(:has([role="alert"])) {
+  .draft-footer {
     position: sticky;
     bottom: 0;
   }
