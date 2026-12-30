@@ -5,10 +5,30 @@ import type { ListEntry } from "./linked/prLinks";
 
 const EMPTY = new Set<string>();
 
+function pruneCollapsed(
+  repos: Set<string>,
+  previousVisible: Set<string>,
+  currentVisible: Set<string>,
+) {
+  return new Set(
+    [...repos].filter(
+      (repo) => !previousVisible.has(repo) || !currentVisible.has(repo),
+    ),
+  );
+}
+
+function sameRepos(a: Set<string>, b: Set<string>) {
+  if (a.size !== b.size) return false;
+  for (const repo of a) {
+    if (!b.has(repo)) return false;
+  }
+  return true;
+}
+
 /**
  * Repository collapse, stack folding and the four-PR expansion threshold for
- * the visible list. Filter and selection changes reset manual folds without
- * mutating state during render.
+ * the visible list. Filter changes expand collapsed repositories that remain
+ * visible or reset stack folds; selection changes reset stack folds.
  */
 export function usePRListFolds({
   entries,
@@ -39,17 +59,49 @@ export function usePRListFolds({
     return byRepo;
   }, [entries, grouped]);
 
+  const visibleRepos = useMemo(() => new Set(groups.keys()), [groups]);
   const [collapsed, setCollapsed] = useState({
     filters,
     repos: new Set<string>(),
+    visible: new Set<string>(),
   });
+  // Filter changes expand collapsed repos that stay visible, while a repo
+  // hidden by a filter keeps its collapse until the user toggles it again.
   const collapsedRepos =
-    collapsed.filters === filters ? collapsed.repos : EMPTY;
+    collapsed.filters === filters
+      ? collapsed.repos
+      : pruneCollapsed(collapsed.repos, collapsed.visible, visibleRepos);
+  useEffect(() => {
+    if (collapsed.filters !== filters) {
+      const repos = pruneCollapsed(
+        collapsed.repos,
+        collapsed.visible,
+        visibleRepos,
+      );
+      startTransition(() =>
+        setCollapsed((previous) =>
+          previous.filters === filters
+            ? previous
+            : { filters, repos, visible: visibleRepos },
+        ),
+      );
+      return;
+    }
+    if (sameRepos(collapsed.visible, visibleRepos)) return;
+    startTransition(() =>
+      setCollapsed((previous) =>
+        previous.filters === filters &&
+        !sameRepos(previous.visible, visibleRepos)
+          ? { ...previous, visible: visibleRepos }
+          : previous,
+      ),
+    );
+  }, [collapsed, filters, visibleRepos]);
   function toggleCollapsed(repo: string) {
     const repos = new Set(collapsedRepos);
     if (repos.has(repo)) repos.delete(repo);
     else repos.add(repo);
-    setCollapsed({ filters, repos });
+    setCollapsed({ filters, repos, visible: visibleRepos });
   }
 
   // Search and linked navigation reveal a path without overwriting session choices.
