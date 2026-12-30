@@ -2,12 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { closePR, describeError, mergePR, setPRDraft } from "../../../lib/api";
 import { useUIStore } from "../../../stores/ui";
-import {
-  applyPRPatch,
-  applyPRRemoval,
-  clearPROverlay,
-  settlePROverlay,
-} from "../prOverlays";
+import { applyPRPatch, clearPROverlay, settlePROverlay } from "../prOverlays";
 
 type PRStateAction = "draft" | "merge" | "close";
 
@@ -74,7 +69,7 @@ export function usePRMutations(
       refreshDetail();
     },
     onError: (_error, { token }) => {
-      clearPROverlay(key, token);
+      clearPROverlay(queryClient, key, token);
       refreshDetail();
     },
   });
@@ -83,30 +78,34 @@ export function usePRMutations(
     mutationFn: ({ sha }: { sha: string; token: number }) =>
       mergePR({ repo, number, sha }),
     onSuccess: (_result, { token }) => {
+      setConfirming(null);
       setConfirmedSHA(null);
       settlePROverlay(queryClient, key, token);
       refreshDetail();
     },
-    // A rejected merge can mean the head moved. Drop the receipt, then refresh
+    // A rejected merge can mean the head moved. Drop the pending state, then refresh
     // so the next attempt pins the new SHA instead of repeating the conflict.
     onError: (_error, { token }) => {
-      clearPROverlay(key, token);
+      clearPROverlay(queryClient, key, token);
       refreshDetail();
     },
   });
 
   const closeMutation = useMutation({
-    mutationFn: (token: number) => {
+    mutationFn: ({ token }: { token: number }) => {
+      // The token rides with the variables so both callbacks settle the same
+      // optimistic overlay that this action installed.
       void token;
       return closePR({ repo, number });
     },
-    onSuccess: (_result, token) => {
+    onSuccess: (_result, { token }) => {
+      setConfirming(null);
       setConfirmedSHA(null);
       settlePROverlay(queryClient, key, token);
       refreshDetail();
     },
-    onError: (_error, token) => {
-      clearPROverlay(key, token);
+    onError: (_error, { token }) => {
+      clearPROverlay(queryClient, key, token);
       refreshDetail();
     },
   });
@@ -144,25 +143,32 @@ export function usePRMutations(
       resetClose();
       resetDraft();
       setNotice(null);
-      const token = applyPRPatch(key, {
+      const token = applyPRPatch(queryClient, key, {
         isDraft: draft,
         updatedAt: new Date().toISOString(),
       });
       mutateDraft({ draft, token });
     },
-    [key, resetDraft, resetMerge, resetClose, mutateDraft],
+    [queryClient, key, resetDraft, resetMerge, resetClose, mutateDraft],
   );
+
+  // Per-call callbacks expire on unmount. Cache settlement above still runs
+  // if the user has left this PR before GitHub answers.
+  const advance = useCallback(() => {
+    const ui = useUIStore.getState();
+    if (ui.detailOpen && ui.selectedPR === key) ui.advancePR?.(key);
+  }, [key]);
 
   const merge = useCallback(() => {
     if (!confirmedSHA) return;
-    const token = applyPRRemoval(key, { state: "merged" });
-    mutateMerge({ sha: confirmedSHA, token });
-  }, [confirmedSHA, key, mutateMerge]);
+    const token = applyPRPatch(queryClient, key, { state: "merging" });
+    mutateMerge({ sha: confirmedSHA, token }, { onSuccess: advance });
+  }, [confirmedSHA, queryClient, key, mutateMerge, advance]);
 
   const close = useCallback(() => {
-    const token = applyPRRemoval(key, { state: "closed" });
-    mutateClose(token);
-  }, [key, mutateClose]);
+    const token = applyPRPatch(queryClient, key, { state: "closing" });
+    mutateClose({ token }, { onSuccess: advance });
+  }, [queryClient, key, mutateClose, advance]);
 
   let error: string | null = null;
   if (draftMutation.isError) {

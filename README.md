@@ -16,8 +16,6 @@ opens a diff view with inline comments.
 
 ![Stacked pull requests grouped by repository, with an expanded chain and a collapsed stack](docs/screenshot-stacks.png)
 
-![Merged pull request receipt](docs/screenshot-merged.png)
-
 ## Stack
 
 - **Tauri 2** (Rust): window shell and process supervision

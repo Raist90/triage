@@ -1,23 +1,28 @@
-import { beforeEach, describe, expect, test } from "bun:test";
-import { QueryClient } from "@tanstack/react-query";
+import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import * as actualApi from "../../lib/api";
 import type { PR, PRListResponse } from "../../lib/types";
 import { makePR } from "../../test/fixtures";
 import { prKey } from "./deck";
-import {
-  applyPRPatch,
-  applyPRRemoval,
-  clearPROverlay,
-  settlePROverlay,
-  usePROverlayStore,
-} from "./prOverlays";
-import {
+
+const getPRs = mock(async (): Promise<PRListResponse> => listResponse());
+
+mock.module("../../lib/api", () => ({
+  ...actualApi,
+  getPRs,
+}));
+
+const { applyPRPatch, clearPROverlay, getPROverlays, settlePROverlay } =
+  await import("./prOverlays");
+const {
   acceptPendingPRList,
   beginPRListRead,
   pendingListQueryKey,
   prListChangeCount,
   prListQueryKey,
   receivePRList,
-} from "./prListState";
+  refreshPRLists,
+} = await import("./prListState");
 
 const older = makePR({
   number: 1,
@@ -46,8 +51,34 @@ function clientWith(response = listResponse()): QueryClient {
   return client;
 }
 
+function clientWithActiveList(response = listResponse()): {
+  client: QueryClient;
+  stop: () => void;
+} {
+  const client = clientWith(response);
+  const observer = new QueryObserver(client, {
+    queryKey: prListQueryKey("all"),
+    queryFn: async () => response,
+    enabled: true,
+    staleTime: Infinity,
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  return {
+    client,
+    stop: () => {
+      unsubscribe();
+      observer.destroy();
+    },
+  };
+}
+
 beforeEach(() => {
-  usePROverlayStore.setState({ overlays: {} });
+  getPRs.mockReset();
+  getPRs.mockImplementation(async () => listResponse());
+});
+
+afterAll(() => {
+  mock.module("../../lib/api", () => actualApi);
 });
 
 describe("PR list snapshots", () => {
@@ -140,10 +171,171 @@ describe("PR list snapshots", () => {
       client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs[0].title,
     ).toBe("Fresh");
   });
+
+  test("an older replace cannot overwrite a newer replace", () => {
+    const client = clientWith();
+    const olderSeq = beginPRListRead();
+    const newerSeq = beginPRListRead();
+    const fresh = { ...newer, title: "Fresh replace" };
+    expect(
+      receivePRList(
+        client,
+        "all",
+        listResponse([fresh, older]),
+        "replace",
+        newerSeq,
+      ),
+    ).toBe("applied");
+    const stale = { ...newer, title: "Stale replace" };
+    expect(
+      receivePRList(
+        client,
+        "all",
+        listResponse([stale, older]),
+        "replace",
+        olderSeq,
+      ),
+    ).toBe("stale");
+    expect(
+      client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs[0].title,
+    ).toBe("Fresh replace");
+  });
+
+  test("a manual replace supersedes a newer background answer", () => {
+    const client = clientWith();
+    const bumped = { ...older, updatedAt: "2026-06-15T12:00:00Z" };
+    const manualSeq = beginPRListRead();
+    const backgroundSeq = beginPRListRead();
+    const background = listResponse([newer, bumped]);
+    expect(
+      receivePRList(client, "all", background, "background", backgroundSeq),
+    ).toBe("held");
+    const manual = { ...newer, title: "Manual" };
+    expect(
+      receivePRList(
+        client,
+        "all",
+        listResponse([manual, older]),
+        "replace",
+        manualSeq,
+      ),
+    ).toBe("applied");
+    expect(
+      client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs,
+    ).toEqual([manual, older]);
+    expect(
+      client.getQueryData<PRListResponse>(pendingListQueryKey("all")),
+    ).toBeNull();
+  });
+});
+
+describe("refreshPRLists", () => {
+  test("applies a same-order answer and clears any pending snapshot", async () => {
+    const { client, stop } = clientWithActiveList();
+    try {
+      const renamed = { ...newer, title: "Renamed" };
+      getPRs.mockImplementationOnce(async () => listResponse([older, renamed]));
+      await refreshPRLists(client);
+      expect(getPRs).toHaveBeenCalledWith({
+        tab: "all",
+        repo: null,
+        refresh: true,
+      });
+      expect(
+        client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs,
+      ).toEqual([older, renamed]);
+      expect(
+        client.getQueryData<PRListResponse>(pendingListQueryKey("all")),
+      ).toBeNull();
+    } finally {
+      stop();
+    }
+  });
+
+  test("holds a reordered answer until accepted", async () => {
+    const { client, stop } = clientWithActiveList();
+    try {
+      const bumped = { ...older, updatedAt: "2026-06-15T12:00:00Z" };
+      const next = listResponse([newer, bumped]);
+      getPRs.mockImplementationOnce(async () => next);
+      await refreshPRLists(client);
+      expect(
+        client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs,
+      ).toEqual([older, newer]);
+      expect(
+        client.getQueryData<PRListResponse>(pendingListQueryKey("all")),
+      ).toEqual(next);
+    } finally {
+      stop();
+    }
+  });
+
+  test("replace applies a reordered answer immediately", async () => {
+    const { client, stop } = clientWithActiveList();
+    try {
+      const bumped = { ...older, updatedAt: "2026-06-15T12:00:00Z" };
+      const next = listResponse([newer, bumped]);
+      getPRs.mockImplementationOnce(async () => next);
+      await refreshPRLists(client, { replace: true });
+      expect(
+        client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs,
+      ).toEqual([newer, bumped]);
+      expect(
+        client.getQueryData<PRListResponse>(pendingListQueryKey("all")),
+      ).toBeNull();
+    } finally {
+      stop();
+    }
+  });
+
+  test("a stale answer cannot overwrite a newer refresh", async () => {
+    const { client, stop } = clientWithActiveList();
+    try {
+      const first = Promise.withResolvers<PRListResponse>();
+      const second = Promise.withResolvers<PRListResponse>();
+      getPRs
+        .mockImplementationOnce(() => first.promise)
+        .mockImplementationOnce(() => second.promise);
+      const slow = refreshPRLists(client);
+      const fast = refreshPRLists(client);
+      const fresh = { ...newer, title: "Fresh" };
+      second.resolve(listResponse([fresh, older]));
+      await fast;
+      const stale = { ...newer, title: "Stale" };
+      first.resolve(listResponse([stale, older]));
+      await slow;
+      expect(
+        client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs,
+      ).toEqual([fresh, older]);
+      expect(
+        client.getQueryData<PRListResponse>(pendingListQueryKey("all")),
+      ).toBeNull();
+    } finally {
+      stop();
+    }
+  });
+
+  test("a failed background answer is swallowed and keeps the displayed list", async () => {
+    const { client, stop } = clientWithActiveList();
+    try {
+      getPRs.mockImplementationOnce(async () => {
+        throw new Error("offline");
+      });
+      await refreshPRLists(client);
+      expect(
+        client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs,
+      ).toEqual([older, newer]);
+      expect(
+        client.getQueryData<PRListResponse>(pendingListQueryKey("all")),
+      ).toBeUndefined();
+    } finally {
+      stop();
+    }
+  });
 });
 
 describe("PR overlays", () => {
-  test("a settled removal leaves neither the displayed list nor pending snapshot with the PR", () => {
+  test("a merge retains the displayed row until accepting a pending refresh", () => {
     const client = clientWith();
     client.setQueryData(["pr", older.repo, older.number], {
       pr: older,
@@ -158,13 +350,13 @@ describe("PR overlays", () => {
       beginPRListRead(),
     );
     const key = prKey(older);
-    const token = applyPRRemoval(key, { state: "merged" });
+    const token = applyPRPatch(client, key, { state: "merging" });
     settlePROverlay(client, key, token);
 
-    expect(usePROverlayStore.getState().overlays[key]).toBeUndefined();
+    expect(getPROverlays(client)[key]).toBeUndefined();
     expect(
       client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs,
-    ).toEqual([newer]);
+    ).toEqual([{ ...older, state: "merged" }, newer]);
     expect(
       client.getQueryData<PRListResponse>(pendingListQueryKey("all"))?.prs,
     ).toEqual([newer]);
@@ -182,17 +374,17 @@ describe("PR overlays", () => {
   test("a failed action clears its overlay and restores the cached PR", () => {
     const client = clientWith();
     const key = prKey(newer);
-    const token = applyPRPatch(key, {
+    const token = applyPRPatch(client, key, {
       isDraft: true,
       updatedAt: "2026-06-15T13:00:00Z",
     });
-    expect(
-      usePROverlayStore.getState().overlays[key]?.kind === "patch" &&
-        usePROverlayStore.getState().overlays[key],
-    ).toMatchObject({ patch: { isDraft: true } });
+    const overlay = getPROverlays(client)[key];
+    expect(overlay).toMatchObject({
+      patch: { isDraft: true },
+    });
 
-    clearPROverlay(key, token);
-    expect(usePROverlayStore.getState().overlays[key]).toBeUndefined();
+    clearPROverlay(client, key, token);
+    expect(getPROverlays(client)[key]).toBeUndefined();
     expect(
       client
         .getQueryData<PRListResponse>(prListQueryKey("all"))
@@ -203,17 +395,17 @@ describe("PR overlays", () => {
   test("an older settle token cannot clear a newer action", () => {
     const client = clientWith();
     const key = prKey(newer);
-    const first = applyPRPatch(key, { isDraft: true });
-    const second = applyPRPatch(key, { title: "Second" });
+    const first = applyPRPatch(client, key, { isDraft: true });
+    const second = applyPRPatch(client, key, { title: "Second" });
     settlePROverlay(client, key, first);
-    expect(usePROverlayStore.getState().overlays[key]?.token).toBe(second);
+    expect(getPROverlays(client)[key]?.token).toBe(second);
     expect(
       client
         .getQueryData<PRListResponse>(prListQueryKey("all"))
         ?.prs.find((pr) => prKey(pr) === key)?.title,
     ).toBe("Newer");
 
-    clearPROverlay(key, first);
-    expect(usePROverlayStore.getState().overlays[key]?.token).toBe(second);
+    clearPROverlay(client, key, first);
+    expect(getPROverlays(client)[key]?.token).toBe(second);
   });
 });

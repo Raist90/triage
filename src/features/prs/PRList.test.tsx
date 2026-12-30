@@ -27,7 +27,11 @@ const getPRs = mock(async (): Promise<PRListResponse> => ({
   viewer: { login: "viewer", name: "Viewer" },
 }));
 
-const getPR = mock(async () => ({ pr: makePR() }));
+const getPR = mock(
+  async ({ repo, number }: Parameters<typeof actualApi.getPR>[0]) => ({
+    pr: makePR({ repo, number }),
+  }),
+);
 const getPRDiff = mock(async () => makeDiffResponse([]));
 
 mock.module("../../lib/api", () => ({
@@ -38,6 +42,7 @@ mock.module("../../lib/api", () => ({
 }));
 
 const { PRList } = await import("./PRList");
+const { pendingListQueryKey, prListQueryKey } = await import("./prListState");
 const { linkedOrder } = await import("./linked/prLinks");
 
 const initialUIState = useUIStore.getState();
@@ -91,6 +96,58 @@ async function renderList() {
 }
 
 describe("PRList", () => {
+  test("keeps the solid ready icon on completed rows and skips them when advancing", async () => {
+    getPRs.mockImplementation(async () =>
+      listResponse([
+        newest,
+        { ...middle, state: "merged" },
+        { ...oldest, state: "closed" },
+      ]),
+    );
+    useUIStore.getState().openPRScope({ kind: "repo", repo: newest.repo });
+    await renderList();
+    for (const [name, color] of [
+      ["Merged", "text-merged"],
+      ["Closed", "text-danger"],
+    ]) {
+      const icon = screen.getByRole("img", { name });
+      expect(icon.classList.contains("lucide-git-pull-request")).toBe(true);
+      expect(icon.classList.contains(color)).toBe(true);
+    }
+    act(() => useUIStore.getState().advancePR?.(oldest.repo + "#3"));
+    expect(useUIStore.getState().selectedPR).toBe(newest.repo + "#2");
+  });
+
+  test("advancing a middle row selects the next open row and falls back to the previous open row", async () => {
+    getPRs.mockImplementation(async () => listResponse());
+    useUIStore.getState().openPRScope({ kind: "all" });
+    await renderList();
+
+    const middleKey = middle.repo + "#" + middle.number;
+    const oldestKey = oldest.repo + "#" + oldest.number;
+    act(() => useUIStore.getState().advancePR?.(middleKey));
+    expect(useUIStore.getState().selectedPR).toBe(oldestKey);
+    act(() => useUIStore.getState().advancePR?.(oldestKey));
+    expect(useUIStore.getState().selectedPR).toBe(middleKey);
+  });
+
+  test("advancing a completed row stays on it when only completed rows remain", async () => {
+    getPRs.mockImplementation(async () =>
+      listResponse([
+        { ...newest, state: "merged" },
+        { ...middle, state: "closed" },
+      ]),
+    );
+    useUIStore.getState().openPRScope({ kind: "all" });
+    await renderList();
+
+    const newestKey = newest.repo + "#" + newest.number;
+    act(() => useUIStore.getState().selectPR(newestKey));
+    act(() => useUIStore.getState().advancePR?.(newestKey));
+    expect(useUIStore.getState().selectedPR).toBe(newestKey);
+    expect(useUIStore.getState().detailOpen).toBe(true);
+  });
+
   test("shows the author on hover and falls back to initials if the avatar fails", async () => {
     const authorAvatarURL = "https://example.com/avatar";
     getPRs.mockImplementation(async () =>
@@ -731,6 +788,187 @@ describe("All open deck", () => {
     expect(
       screen.getAllByRole("gridcell").map((row) => row.textContent),
     ).toEqual(before);
+  });
+
+  test("a repository scope ignores pending changes outside it", async () => {
+    const webOlder = makePR({
+      repo: "acme/web",
+      number: 1,
+      title: "Web older",
+      updatedAt: "2026-06-15T10:00:00Z",
+    });
+    const webNewer = makePR({
+      repo: "acme/web",
+      number: 2,
+      title: "Web newer",
+      updatedAt: "2026-06-15T11:00:00Z",
+    });
+    const api = makePR({
+      repo: "acme/api",
+      number: 3,
+      title: "API change",
+      updatedAt: "2026-06-15T09:00:00Z",
+    });
+    const viewer = { login: "viewer", name: "Viewer" };
+    useUIStore.getState().openPRScope({ kind: "repo", repo: "acme/web" });
+    const client = createTestQueryClient();
+    client.setQueryData(["prs", null, "all"], {
+      prs: [webOlder, webNewer, api],
+      viewer,
+    });
+    client.setQueryData<PRListResponse>(pendingListQueryKey("all"), {
+      prs: [webOlder, webNewer, { ...api, updatedAt: "2026-06-15T15:00:00Z" }],
+      viewer,
+    });
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+    await screen.findByRole("grid");
+
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByText("Web newer")).toBeDefined();
+  });
+
+  test("a repository scope counts pending changes inside it", async () => {
+    const webOlder = makePR({
+      repo: "acme/web",
+      number: 1,
+      title: "Web older",
+      updatedAt: "2026-06-15T10:00:00Z",
+    });
+    const webNewer = makePR({
+      repo: "acme/web",
+      number: 2,
+      title: "Web newer",
+      updatedAt: "2026-06-15T11:00:00Z",
+    });
+    const api = makePR({
+      repo: "acme/api",
+      number: 3,
+      title: "API change",
+      updatedAt: "2026-06-15T09:00:00Z",
+    });
+    const viewer = { login: "viewer", name: "Viewer" };
+    useUIStore.getState().openPRScope({ kind: "repo", repo: "acme/web" });
+    const client = createTestQueryClient();
+    client.setQueryData(["prs", null, "all"], {
+      prs: [webOlder, webNewer, api],
+      viewer,
+    });
+    client.setQueryData<PRListResponse>(pendingListQueryKey("all"), {
+      prs: [
+        { ...webOlder, updatedAt: "2026-06-15T12:00:00Z" },
+        webNewer,
+        { ...api, updatedAt: "2026-06-15T15:00:00Z" },
+      ],
+      viewer,
+    });
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+    await screen.findByRole("grid");
+
+    expect(screen.getByRole("status").textContent).toContain("2 PRs changed");
+    expect(screen.getByRole("button", { name: "Update list" })).toBeDefined();
+    expect(screen.getByText("Web newer")).toBeDefined();
+  });
+
+  test("changing tabs during an accepted swap cancels it and clears loading", () => {
+    jest.useFakeTimers();
+    try {
+      const client = createTestQueryClient();
+      client.setQueryData(["prs", null, "all"], listResponse());
+      client.setQueryData(["prs", null, "mine"], listResponse([middle]));
+      client.setQueryData<PRListResponse>(pendingListQueryKey("all"), {
+        prs: [newest, { ...middle, updatedAt: "2026-06-15T12:00:00Z" }, oldest],
+        viewer: { login: "viewer", name: "Viewer" },
+      });
+      const { rerender } = renderWithQuery(
+        <PRList tabID="all" tabLabel="All open" />,
+        { client },
+      );
+      expect(screen.getByRole("status")).toBeDefined();
+
+      fireEvent.click(screen.getByRole("button", { name: "Update list" }));
+      expect(screen.getByText("Loading…")).toBeDefined();
+
+      rerender(<PRList tabID="mine" tabLabel="My PRs" />);
+      act(() => jest.advanceTimersByTime(200));
+
+      expect(
+        client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs,
+      ).toEqual([middle, newest, oldest]);
+      expect(
+        client.getQueryData<PRListResponse>(pendingListQueryKey("all")),
+      ).not.toBeNull();
+      expect(screen.queryByText("Loading…")).toBeNull();
+      expect(screen.getByRole("grid")).toBeDefined();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("unmounting during an accepted swap cancels its timer", () => {
+    jest.useFakeTimers();
+    try {
+      const client = createTestQueryClient();
+      client.setQueryData(["prs", null, "all"], listResponse());
+      client.setQueryData<PRListResponse>(pendingListQueryKey("all"), {
+        prs: [newest, { ...middle, updatedAt: "2026-06-15T12:00:00Z" }, oldest],
+        viewer: { login: "viewer", name: "Viewer" },
+      });
+      const { unmount } = renderWithQuery(
+        <PRList tabID="all" tabLabel="All open" />,
+        { client },
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Update list" }));
+      unmount();
+      act(() => jest.advanceTimersByTime(200));
+
+      expect(
+        client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs,
+      ).toEqual([middle, newest, oldest]);
+      expect(
+        client.getQueryData<PRListResponse>(pendingListQueryKey("all")),
+      ).not.toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("a poll verifies missing rows before coloring them and keeps them until Update list", async () => {
+    const client = createTestQueryClient();
+    client.setQueryData(prListQueryKey("all"), listResponse());
+    getPRs.mockImplementation(async () => listResponse([oldest]));
+    getPR.mockImplementation(async ({ number }) => {
+      return {
+        pr: number === middle.number ? { ...middle, state: "merged" } : newest,
+      };
+    });
+    const focus = document.hasFocus;
+    document.hasFocus = () => true;
+    jest.useFakeTimers();
+    try {
+      renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+      await act(async () => {
+        jest.advanceTimersByTime(LIVE_BASE_MS);
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(5);
+      });
+      // Flush the independent detail verification after the list notification.
+      await act(async () => {
+        jest.advanceTimersByTime(5);
+      });
+      expect(screen.getByRole("img", { name: "Merged" })).toBeDefined();
+      expect(
+        screen.getByRole("img", { name: "Ready for review" }),
+      ).toBeDefined();
+      expect(screen.getAllByRole("gridcell")).toHaveLength(3);
+      fireEvent.click(screen.getByRole("button", { name: "Update list" }));
+      act(() => jest.advanceTimersByTime(200));
+      expect(screen.getAllByRole("gridcell")).toHaveLength(1);
+    } finally {
+      jest.useRealTimers();
+      document.hasFocus = focus;
+    }
   });
 
   test("a reordered poll waits for Update list and accepts without refetching", async () => {

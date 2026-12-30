@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { getPRs } from "../../lib/api";
 import type { PRListResponse, PRTabID } from "../../lib/types";
 import { buildDeck, prKey, withOwnerSummaries } from "./deck";
-import { applyOverlays, usePROverlayStore } from "./prOverlays";
+import { applyOverlays, getPROverlays, type PROverlays } from "./prOverlays";
 
 export function prListQueryKey(tabID: PRTabID) {
   return ["prs", null, tabID] as const;
@@ -17,8 +17,8 @@ type DeckPosition = { key: string; bucket: string };
 function deckPositions(
   response: PRListResponse,
   tabID: PRTabID,
+  overlays: PROverlays,
 ): DeckPosition[] {
-  const overlays = usePROverlayStore.getState().overlays;
   const applied = applyOverlays(response, overlays) ?? response;
   const deck = buildDeck(
     withOwnerSummaries(applied.prs, applied.ownerSummaries),
@@ -30,8 +30,12 @@ function deckPositions(
   );
 }
 
-function orderSignature(response: PRListResponse, tabID: PRTabID): string[] {
-  return deckPositions(response, tabID).map(
+function orderSignature(
+  response: PRListResponse,
+  tabID: PRTabID,
+  overlays: PROverlays,
+): string[] {
+  return deckPositions(response, tabID, overlays).map(
     ({ key, bucket }) => `${bucket}\u0000${key}`,
   );
 }
@@ -45,13 +49,14 @@ export function prListChangeCount(
   displayed: PRListResponse,
   next: PRListResponse,
   tabID: PRTabID,
+  overlays: PROverlays = {},
 ): number {
   const before = new Map<string, string>();
-  for (const position of deckPositions(displayed, tabID)) {
+  for (const position of deckPositions(displayed, tabID, overlays)) {
     before.set(position.key, `${position.bucket}:${before.size}`);
   }
   const after = new Map<string, string>();
-  for (const position of deckPositions(next, tabID)) {
+  for (const position of deckPositions(next, tabID, overlays)) {
     after.set(position.key, `${position.bucket}:${after.size}`);
   }
   const keys = new Set([...before.keys(), ...after.keys()]);
@@ -64,6 +69,7 @@ export function prListChangeCount(
 
 let readCounter = 0;
 const latestSeqByTab = new Map<PRTabID, number>();
+const latestReplaceSeqByTab = new Map<PRTabID, number>();
 
 /** Stamp a read before its request so a slower older answer cannot win. */
 export function beginPRListRead(): number {
@@ -87,8 +93,24 @@ export function receivePRList(
 ): PRListReceiveResult {
   if (seq !== undefined) {
     const latest = latestSeqByTab.get(tabID);
-    if (latest !== undefined && seq < latest) return "stale";
-    latestSeqByTab.set(tabID, seq);
+    const latestReplace = latestReplaceSeqByTab.get(tabID);
+    // An explicit manual replacement supersedes later background reads, so a
+    // poll that answered first cannot discard the answer the user asked for.
+    // Replaces still keep their own order: an older replace cannot overwrite
+    // a newer replace that already applied. latestReplace never exceeds
+    // latest, so background reads only compare against latest.
+    if (mode === "replace") {
+      if (latestReplace !== undefined && seq < latestReplace) return "stale";
+    } else if (latest !== undefined && seq < latest) {
+      return "stale";
+    }
+    if (latest === undefined || seq > latest) latestSeqByTab.set(tabID, seq);
+    if (
+      mode === "replace" &&
+      (latestReplace === undefined || seq > latestReplace)
+    ) {
+      latestReplaceSeqByTab.set(tabID, seq);
+    }
   }
 
   const displayed = queryClient.getQueryData<PRListResponse>(
@@ -100,8 +122,20 @@ export function receivePRList(
     return "applied";
   }
 
-  const before = orderSignature(displayed, tabID);
-  const after = orderSignature(response, tabID);
+  // A delayed open-only response must not undo a confirmed merge or close.
+  const completed = new Set(
+    displayed.prs
+      .filter((pr) => pr.state === "merged" || pr.state === "closed")
+      .map(prKey),
+  );
+  if (completed.size)
+    response = {
+      ...response,
+      prs: response.prs.filter((pr) => !completed.has(prKey(pr))),
+    };
+  const overlays = getPROverlays(queryClient);
+  const before = orderSignature(displayed, tabID, overlays);
+  const after = orderSignature(response, tabID, overlays);
   if (sameOrder(before, after)) {
     queryClient.setQueryData(prListQueryKey(tabID), response);
     queryClient.setQueryData(pendingListQueryKey(tabID), null);

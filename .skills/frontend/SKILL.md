@@ -34,7 +34,7 @@ stay side by side; reviewing is the only flow that matters.
   decisions, not defaults: passing checks use a 6px accent dot in detail and pending states stay neutral,
   accent is an approval or the next action, danger is a failure.
 - **Depth.** Keep the code background flat. Use `reading-panel` for Overview
-  articles, Explain and receipts. Use `tactile` for the pressed edge on primary
+  articles and Explain. Use `tactile` for the pressed edge on primary
   and outline buttons, keycaps and the selected Overview or Diff tab.
   The verdict has a subtle semantic tint. The empty detail view pairs the
   Triage mark with branching paths over `dot-grid`. Use `elevated` on dialogs
@@ -135,16 +135,21 @@ stay side by side; reviewing is the only flow that matters.
   Show a picker for multiple matches. Back retraces linked PRs before returning
   to the list. Overview opens first with
   the title, author byline, Description and Explain. Use the same capitalized
-  subject in rows, Overview and receipts. Keep the original title on hover.
+  subject in rows and Overview. Keep the original title on hover.
   Show recognized conventional commit prefixes (including scope and breaking
-  marker) as muted mono metadata only in Overview and receipts. The shared toolbar holds accessible
+  marker) as muted mono metadata only in Overview. The shared toolbar holds accessible
   Overview and Diff tabs and right-aligned change totals and an eight-segment bar. Overview also shows
   commits, checks and SHA. In both tabs, show failing checks and merge conflicts
   with one danger dot and the same muted reasons as the row tooltip. Hide passing
   or pending checks during conflicts. Prioritize blockers over the SHA, commit count and change bar. In Diff the Files button follows the change totals. Keep both panels mounted. Suspend hidden Diff listeners, measurements
   and jumps. Restore scroll unless a fresh token targets a thread on the full
   diff. Close overlays on jumps. Escape clears confirmation, review form,
-  fullscreen and detail in order. Closed and merged PRs use PRSummary with the Overview width and inset, a state pill and a surface receipt card.
+  fullscreen and detail in order. Keep Overview, Diff and Review mounted when a PR closes or merges.
+  Show progress and completion in the shared header and disable writes.
+  Preserve deck position and stack membership until the user accepts a refresh.
+  Completed rows use the solid ready icon, purple for merged and red for closed.
+  Only a successful local merge or close advances to the next visible open PR,
+  falling back to the previous open row or staying on the completed PR.
   The content-sized Review bar docks at 1100px (23vw clamped to 286–350px)
   and otherwise opens as a right overlay up to 340px. Keep reviewBarOpen
   across tabs. Scroll the whole aside. Keep draft controls sticky when height permits. Review and Conversation fold separately.

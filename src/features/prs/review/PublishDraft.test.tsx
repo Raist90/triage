@@ -1,10 +1,23 @@
 import { afterAll, mock, describe, expect, test } from "bun:test";
 import { fireEvent, waitFor, screen } from "@testing-library/react";
-import type { InlineComment, ReviewFinding } from "../../../lib/types";
-import { makeFindings, makeInlineComment } from "../../../test/fixtures";
-import { renderWithQuery } from "../../../test/render";
+import { QueryObserver } from "@tanstack/react-query";
+import type {
+  InlineComment,
+  PRListResponse,
+  ReviewFinding,
+} from "../../../lib/types";
+import {
+  makeFindings,
+  makeInlineComment,
+  makePR,
+} from "../../../test/fixtures";
+import { createTestQueryClient, renderWithQuery } from "../../../test/render";
 import * as api from "../../../lib/api";
 const onPublished = mock(() => {});
+const getPRs = mock(async (): Promise<PRListResponse> => ({
+  prs: [],
+  viewer: { login: "viewer", name: "Viewer" },
+}));
 const publish = mock<typeof api.publishReviewDraft>(
   async (_input: Parameters<typeof api.publishReviewDraft>[0]) => {
     void _input;
@@ -19,6 +32,7 @@ const discard = mock(
 );
 mock.module("../../../lib/api", () => ({
   ...api,
+  getPRs,
   publishReviewDraft: publish,
   discardReviewDraft: discard,
 }));
@@ -26,6 +40,7 @@ afterAll(() => {
   mock.module("../../../lib/api", () => api);
 });
 const { PublishDraft } = await import("./PublishDraft");
+const { pendingListQueryKey, prListQueryKey } = await import("../prListState");
 
 function finding(id: string): ReviewFinding {
   return {
@@ -44,10 +59,12 @@ function renderDraft({
   findings,
   comments,
   pending,
+  client,
 }: {
   findings: ReviewFinding[];
   comments: InlineComment[];
   pending: boolean;
+  client?: ReturnType<typeof createTestQueryClient>;
 }) {
   return renderWithQuery(
     <PublishDraft
@@ -58,6 +75,7 @@ function renderDraft({
       pending={pending}
       onPublished={onPublished}
     />,
+    { client },
   );
 }
 
@@ -172,4 +190,61 @@ test("replace and discard require separate explicit actions", async () => {
   await waitFor(() =>
     expect(discard).toHaveBeenCalledWith({ repo: "acme/web", number: 42 }),
   );
+});
+
+test("publishing routes active lists through refreshPRLists", async () => {
+  const older = makePR({
+    number: 1,
+    title: "Older",
+    updatedAt: "2026-06-15T10:00:00Z",
+  });
+  const newer = makePR({
+    number: 2,
+    title: "Newer",
+    updatedAt: "2026-06-15T11:00:00Z",
+  });
+  const displayed: PRListResponse = {
+    prs: [older, newer],
+    viewer: { login: "viewer", name: "Viewer" },
+  };
+  const reordered: PRListResponse = {
+    prs: [newer, { ...older, updatedAt: "2026-06-15T12:00:00Z" }],
+    viewer: { login: "viewer", name: "Viewer" },
+  };
+  const client = createTestQueryClient();
+  client.setQueryData(prListQueryKey("all"), displayed);
+  const observer = new QueryObserver(client, {
+    queryKey: prListQueryKey("all"),
+    queryFn: async () => displayed,
+    enabled: true,
+    staleTime: Infinity,
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  publish.mockResolvedValueOnce({ ok: true, reviewID: 12, comments: 2 });
+  getPRs.mockResolvedValueOnce(reordered);
+  try {
+    renderDraft({
+      findings: makeFindings(3),
+      comments: [],
+      pending: false,
+      client,
+    });
+    fireEvent.click(screen.getByText("Add 3 findings to draft"));
+    await waitFor(() =>
+      expect(getPRs).toHaveBeenCalledWith({
+        tab: "all",
+        repo: null,
+        refresh: true,
+      }),
+    );
+    await waitFor(() =>
+      expect(client.getQueryData(pendingListQueryKey("all"))).toEqual(
+        reordered,
+      ),
+    );
+    expect(client.getQueryData(prListQueryKey("all"))).toEqual(displayed);
+  } finally {
+    unsubscribe();
+    observer.destroy();
+  }
 });

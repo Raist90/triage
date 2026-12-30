@@ -3,21 +3,24 @@ import type { PRStatus } from "./prStatus";
 
 const TAGS: Record<
   Exclude<PRStatus, "open">,
-  { label: string; accent: boolean }
+  { label: string; color: string }
 > = {
-  merged: { label: "Merged", accent: true },
-  closed: { label: "Closed", accent: false },
-  draft: { label: "Draft", accent: false },
+  merging: { label: "Merging…", color: "bg-raised text-fg-muted" },
+  closing: { label: "Closing…", color: "bg-raised text-fg-muted" },
+  merged: { label: "Merged", color: "bg-merged/10 text-merged" },
+  closed: { label: "Closed", color: "bg-danger/10 text-danger" },
+  draft: { label: "Draft", color: "bg-raised text-fg-faint" },
 };
 
 export function PRStateTag({ status }: { status: PRStatus }) {
   if (status === "open") return null;
-  const { label, accent } = TAGS[status];
+  const { label, color } = TAGS[status];
   return (
     <span
+      role="status"
       className={cx(
         "shrink-0 rounded-sm px-1.75 py-0.5 align-middle text-micro font-normal tracking-[0.06em] uppercase",
-        accent ? "bg-accent/10 text-accent" : "bg-raised text-fg-faint",
+        color,
       )}
     >
       {label}
