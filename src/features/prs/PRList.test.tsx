@@ -848,7 +848,7 @@ describe("All open deck", () => {
     }
   });
 
-  test("unmounting during an accepted swap cancels it", () => {
+  test("unmounting during an accepted swap cancels its timer", () => {
     jest.useFakeTimers();
     try {
       const client = createTestQueryClient();

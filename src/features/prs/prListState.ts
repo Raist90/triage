@@ -97,13 +97,11 @@ export function receivePRList(
     // An explicit manual replacement supersedes later background reads, so a
     // poll that answered first cannot discard the answer the user asked for.
     // Replaces still keep their own order: an older replace cannot overwrite
-    // a newer replace that already applied.
+    // a newer replace that already applied. latestReplace never exceeds
+    // latest, so background reads only compare against latest.
     if (mode === "replace") {
       if (latestReplace !== undefined && seq < latestReplace) return "stale";
-    } else if (
-      (latest !== undefined && seq < latest) ||
-      (latestReplace !== undefined && seq < latestReplace)
-    ) {
+    } else if (latest !== undefined && seq < latest) {
       return "stale";
     }
     if (latest === undefined || seq > latest) latestSeqByTab.set(tabID, seq);
