@@ -3,10 +3,7 @@ import type { PR, PRDetailResponse, PRListResponse } from "../../lib/types";
 
 type PRPatch = Partial<PR>;
 
-export type PROverlay =
-  | { kind: "patch"; patch: PRPatch; token: number }
-  | { kind: "removed"; patch: PRPatch; token: number };
-
+export type PROverlay = { patch: PRPatch; token: number };
 export type PROverlays = Record<string, PROverlay>;
 
 const EMPTY_OVERLAYS: PROverlays = {};
@@ -45,44 +42,17 @@ function overlayKey(repo: string, number: number): string {
   return `${repo}#${number}`;
 }
 
-function put(
-  queryClient: QueryClient,
-  key: string,
-  overlay: PROverlay,
-): number {
-  nextToken += 1;
-  const token = nextToken;
-  const stored = { ...overlay, token };
-  setPROverlays(queryClient, {
-    ...getPROverlays(queryClient),
-    [key]: stored,
-  });
-  return token;
-}
-
-/** Show a local field change on one PR until its mutation settles. */
 export function applyPRPatch(
   queryClient: QueryClient,
   key: string,
   patch: PRPatch,
 ): number {
-  return put(queryClient, key, { kind: "patch", patch, token: 0 });
-}
-
-/**
- * Hide one PR from every list while its detail shows the terminal state until
- * the merge or close settles.
- */
-export function applyPRRemoval(
-  queryClient: QueryClient,
-  key: string,
-  detailPatch: PRPatch,
-): number {
-  return put(queryClient, key, {
-    kind: "removed",
-    patch: detailPatch,
-    token: 0,
+  const token = ++nextToken;
+  setPROverlays(queryClient, {
+    ...getPROverlays(queryClient),
+    [key]: { patch, token },
   });
+  return token;
 }
 
 function overlayForPR(
@@ -117,30 +87,42 @@ export function applyOverlays(
 ): PRListResponse | undefined {
   if (!response) return undefined;
   let changed = false;
-  const prs = response.prs.flatMap((pr) => {
+  const prs = response.prs.map((pr) => {
     const overlay = overlayForPR(overlays, pr);
-    if (!overlay) return [pr];
+    if (!overlay) return pr;
     changed = true;
-    if (overlay.kind === "removed") return [];
-    return [{ ...pr, ...overlay.patch }];
+    return { ...pr, ...overlay.patch };
   });
   return changed ? { ...response, prs } : response;
 }
 
-function patchListResponse(
-  response: PRListResponse | undefined,
+// Only the displayed deck retains completed rows. A staged refresh must
+// already exclude them, even if it arrived before the action finished.
+export function updatePRLists(
+  queryClient: QueryClient,
   key: string,
-  overlay: PROverlay,
-): PRListResponse | undefined {
-  if (!response) return response;
-  let changed = false;
-  const prs = response.prs.flatMap((pr) => {
-    if (overlayKey(pr.repo, pr.number) !== key) return [pr];
-    changed = true;
-    if (overlay.kind === "removed") return [];
-    return [{ ...pr, ...overlay.patch }];
-  });
-  return changed ? { ...response, prs } : response;
+  patch: PRPatch,
+) {
+  const completed = patch.state === "merged" || patch.state === "closed";
+  for (const prefix of ["prs", "prs-pending"] as const) {
+    queryClient.setQueriesData<PRListResponse>(
+      { queryKey: [prefix] },
+      (response) => {
+        if (!response) return response;
+        const index = response.prs.findIndex(
+          (pr) => overlayKey(pr.repo, pr.number) === key,
+        );
+        if (index < 0) return response;
+        const prs = response.prs.slice();
+        if (completed && prefix === "prs-pending") prs.splice(index, 1);
+        else {
+          if (completed && prs[index].state === patch.state) return response;
+          prs[index] = { ...prs[index], ...patch };
+        }
+        return { ...response, prs };
+      },
+    );
+  }
 }
 
 function patchDetailResponse(
@@ -165,15 +147,16 @@ export function settlePROverlay(
 ): void {
   const overlay = getPROverlays(queryClient)[key];
   if (!overlay || overlay.token !== token) return;
-  for (const prefix of ["prs", "prs-pending"] as const) {
-    queryClient.setQueriesData<PRListResponse>(
-      { queryKey: [prefix] },
-      (response) => patchListResponse(response, key, overlay),
-    );
-  }
+  const patch =
+    overlay.patch.state === "merging"
+      ? { state: "merged" }
+      : overlay.patch.state === "closing"
+        ? { state: "closed" }
+        : overlay.patch;
+  updatePRLists(queryClient, key, patch);
   queryClient.setQueriesData<PRDetailResponse>(
     { queryKey: ["pr"] },
-    (response) => patchDetailResponse(response, key, overlay.patch),
+    (response) => patchDetailResponse(response, key, patch),
   );
   clearPROverlay(queryClient, key, token);
 }

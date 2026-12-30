@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ErrorState } from "../../components/ErrorState";
 import { Button } from "../../components/ui";
 import { PRRepoList } from "./PRRepoList";
-import { describeError, getPRs } from "../../lib/api";
+import { describeError, getPR, getPRs } from "../../lib/api";
 import { useLiveRefresh } from "../../lib/liveRefresh";
 import { refreshOpenPR, syncPRHead } from "../../lib/prRefresh";
 import type { PR, PRListResponse, PRTabID, Repo } from "../../lib/types";
@@ -24,7 +24,7 @@ import {
 import { buildDeck, prKey, withOwnerSummaries } from "./deck";
 import { optionID } from "./deckPresentation";
 import { linkedOrder } from "./linked/prLinks";
-import { applyOverlays, usePROverlays } from "./prOverlays";
+import { applyOverlays, updatePRLists, usePROverlays } from "./prOverlays";
 import {
   acceptPendingPRList,
   beginPRListRead,
@@ -95,28 +95,6 @@ export function PRList({
   const detailFullscreen = useUIStore((state) => state.detailFullscreen);
   const prActionActive = useUIStore((state) => state.prActionActive);
 
-  const pollList = useCallback(async () => {
-    const seq = beginPRListRead();
-    try {
-      const data = await getPRs({ tab: tabID, repo: null, refresh: true });
-      receivePRList(queryClient, tabID, data, "background", seq);
-    } catch {
-      // A background read keeps the displayed list on failure.
-    }
-  }, [queryClient, tabID]);
-
-  // The visible list is the only list worth refreshing; the hook pauses it when
-  // the window is not focused and backs off while GitHub reports no change.
-  // Fullscreen hides the list without unmounting it, and an active detail
-  // action pauses both the list and its own polls.
-  useLiveRefresh(
-    !detailFullscreen && !prActionActive,
-    query.data,
-    () => void pollList(),
-    undefined,
-    pending,
-  );
-
   const prs = useMemo(() => {
     const loaded = appliedData?.prs ?? [];
     return scopedRepo
@@ -145,6 +123,73 @@ export function PRList({
   const clearPRFilters = useUIStore((state) => state.clearPRFilters);
 
   const visible = useMemo(() => filterPRs(prs, filters), [prs, filters]);
+  const pollList = useCallback(async () => {
+    const seq = beginPRListRead();
+    try {
+      const data = await getPRs({ tab: tabID, repo: null, refresh: true });
+      receivePRList(queryClient, tabID, data, "background", seq);
+    } catch {
+      // A background read keeps the displayed list on failure.
+    }
+  }, [queryClient, tabID]);
+
+  // A row can leave a review queue while still open. Check only missing
+  // rows in the visible scope, including when a held poll predates the scope.
+  const pendingAt = pendingQuery.dataUpdatedAt;
+  useEffect(() => {
+    if (!pending || root || detailFullscreen || prActionActive) return;
+    const present = new Set(pending.prs.map(prKey));
+    const incomplete = new Set(
+      pending.incompleteRepos?.map((item) => item.repo),
+    );
+    let cancelled = false;
+    async function verifyMissing() {
+      for (const row of visible) {
+        if (cancelled) return;
+        const key = prKey(row);
+        if (
+          row.state !== "open" ||
+          present.has(key) ||
+          incomplete.has(row.repo)
+        )
+          continue;
+        const { repo, number } = row;
+        const queryKey = ["pr", repo, number];
+        const detail = await queryClient
+          .fetchQuery({
+            queryKey,
+            queryFn: () => getPR({ repo, number, refresh: true }),
+            staleTime: Math.max(0, Date.now() - pendingAt + 1),
+            retry: false,
+          })
+          .catch(() => null);
+        const state = detail?.pr.state;
+        if (!cancelled && (state === "merged" || state === "closed"))
+          updatePRLists(queryClient, key, { state });
+      }
+    }
+    void verifyMissing();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    pending,
+    pendingAt,
+    root,
+    detailFullscreen,
+    prActionActive,
+    visible,
+    queryClient,
+  ]);
+
+  useLiveRefresh(
+    !detailFullscreen && !prActionActive,
+    query.data,
+    () => void pollList(),
+    undefined,
+    pending,
+  );
+
   // The key resets the body's cursor on a scope change.
   const scopeKey = `${tabID}:${scope.kind}:${scopedRepo ?? ""}`;
   const visibleDeckPRs = useMemo(
@@ -214,6 +259,7 @@ export function PRList({
         window.clearTimeout(swapTimer.current);
         swapTimer.current = null;
       }
+      setSwapping(false);
     },
     [tabID],
   );

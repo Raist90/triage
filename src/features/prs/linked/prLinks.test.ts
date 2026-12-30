@@ -42,7 +42,7 @@ describe("linkedTargets", () => {
     );
   });
 
-  test("omits filtered, closed, and cross-repo targets and identical branch names", () => {
+  test("omits filtered and cross-repo targets and identical branch names", () => {
     expect(linkedTargets([child])).toEqual(new Map());
     expect(
       linkedTargets([
@@ -50,12 +50,13 @@ describe("linkedTargets", () => {
         { ...base, repo: "acme/web", headRepo: "acme/web" },
       ]),
     ).toEqual(new Map());
-    expect(linkedTargets([child, { ...base, state: "closed" }])).toEqual(
-      new Map(),
-    );
-    expect(linkedTargets([{ ...child, state: "closed" }, base])).toEqual(
-      new Map(),
-    );
+    const retained = [
+      { ...child, state: "closed" },
+      { ...base, state: "merged", defaultBranch: "main" },
+    ];
+    expect(linearStacks(retained, linkedTargets(retained))).toEqual([
+      [retained[1], retained[0]],
+    ]);
     expect(linkedTargets([{ ...child, branch: base.branch }, base])).toEqual(
       new Map(),
     );

@@ -69,6 +69,7 @@ export function prListChangeCount(
 
 let readCounter = 0;
 const latestSeqByTab = new Map<PRTabID, number>();
+const latestReplaceSeqByTab = new Map<PRTabID, number>();
 
 /** Stamp a read before its request so a slower older answer cannot win. */
 export function beginPRListRead(): number {
@@ -92,12 +93,24 @@ export function receivePRList(
 ): PRListReceiveResult {
   if (seq !== undefined) {
     const latest = latestSeqByTab.get(tabID);
+    const latestReplace = latestReplaceSeqByTab.get(tabID);
     // An explicit manual replacement supersedes later background reads, so a
     // poll that answered first cannot discard the answer the user asked for.
-    if (mode !== "replace" && latest !== undefined && seq < latest) {
+    // Replaces still keep their own order: an older replace cannot overwrite
+    // a newer replace that already applied. latestReplace never exceeds
+    // latest, so background reads only compare against latest.
+    if (mode === "replace") {
+      if (latestReplace !== undefined && seq < latestReplace) return "stale";
+    } else if (latest !== undefined && seq < latest) {
       return "stale";
     }
     if (latest === undefined || seq > latest) latestSeqByTab.set(tabID, seq);
+    if (
+      mode === "replace" &&
+      (latestReplace === undefined || seq > latestReplace)
+    ) {
+      latestReplaceSeqByTab.set(tabID, seq);
+    }
   }
 
   const displayed = queryClient.getQueryData<PRListResponse>(
@@ -109,6 +122,17 @@ export function receivePRList(
     return "applied";
   }
 
+  // A delayed open-only response must not undo a confirmed merge or close.
+  const completed = new Set(
+    displayed.prs
+      .filter((pr) => pr.state === "merged" || pr.state === "closed")
+      .map(prKey),
+  );
+  if (completed.size)
+    response = {
+      ...response,
+      prs: response.prs.filter((pr) => !completed.has(prKey(pr))),
+    };
   const overlays = getPROverlays(queryClient);
   const before = orderSignature(displayed, tabID, overlays);
   const after = orderSignature(response, tabID, overlays);
