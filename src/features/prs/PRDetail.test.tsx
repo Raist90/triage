@@ -1032,6 +1032,9 @@ describe("PRDetail Manage", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Request changes/ }));
+    expect(screen.getByLabelText("Draft review")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Squash merge" }));
     fireEvent.click(
       within(screen.getByLabelText("Confirm squash merge")).getByRole(
@@ -1044,6 +1047,7 @@ describe("PRDetail Manage", () => {
 
     await waitFor(() => expect(mergePR).toHaveBeenCalled());
     expect(screen.getByText("Merging…")).toBeDefined();
+    expect(screen.queryByLabelText("Draft review")).toBeNull();
     expect(getPROverlays(client)[key]?.patch.state).toBe("merging");
     expect(
       client.getQueryData<PRListResponse>(["prs", null, "all"])?.prs,
@@ -1059,6 +1063,84 @@ describe("PRDetail Manage", () => {
     ).toHaveLength(1);
     expect(await screen.findByText("Merged")).toBeDefined();
     expect(advancePR).toHaveBeenCalledWith(key);
+  });
+
+  test("does not advance after selection changes before a merge resolves", async () => {
+    const myPR = makePR({
+      author: "viewer",
+      viewerLogin: "viewer",
+      mergeable: "mergeable",
+      mergeStateStatus: "clean",
+    });
+    getPR.mockImplementation(async () => ({ pr: myPR, context: [] }));
+    let resolve!: (result: { ok: boolean }) => void;
+    mergePR.mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    );
+    const advancePR = mock(() => {});
+    useUIStore.setState({ advancePR });
+    const { client } = await renderDetail();
+
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Squash merge" }));
+    fireEvent.click(
+      within(screen.getByLabelText("Confirm squash merge")).getByRole(
+        "button",
+        {
+          name: "Squash merge",
+        },
+      ),
+    );
+    await waitFor(() => expect(mergePR).toHaveBeenCalled());
+
+    act(() => useUIStore.setState({ selectedPR: "acme/web#99" }));
+    act(() => resolve({ ok: true }));
+    await waitFor(() =>
+      expect(getPROverlays(client)["acme/web#42"]).toBeUndefined(),
+    );
+    expect(advancePR).not.toHaveBeenCalled();
+  });
+
+  test("does not advance after the detail closes before a close resolves", async () => {
+    const myPR = makePR({
+      author: "viewer",
+      viewerLogin: "viewer",
+      mergeable: "mergeable",
+      mergeStateStatus: "clean",
+    });
+    getPR.mockImplementation(async () => ({ pr: myPR, context: [] }));
+    let resolve!: (result: { ok: boolean }) => void;
+    closePR.mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    );
+    const advancePR = mock(() => {});
+    useUIStore.setState({ advancePR });
+    const { client } = await renderDetail();
+
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Close pull request" }),
+    );
+    fireEvent.click(
+      within(screen.getByLabelText("Confirm close pull request")).getByRole(
+        "button",
+        { name: "Close pull request" },
+      ),
+    );
+    await waitFor(() => expect(closePR).toHaveBeenCalled());
+
+    act(() => useUIStore.getState().closeDetail());
+    act(() => resolve({ ok: true }));
+    await waitFor(() =>
+      expect(getPROverlays(client)["acme/web#42"]).toBeUndefined(),
+    );
+    expect(advancePR).not.toHaveBeenCalled();
   });
 
   test("close retains the list row and shows progress before GitHub answers", async () => {

@@ -118,6 +118,36 @@ describe("PRList", () => {
     expect(useUIStore.getState().selectedPR).toBe(newest.repo + "#2");
   });
 
+  test("advancing a middle row selects the next open row and falls back to the previous open row", async () => {
+    getPRs.mockImplementation(async () => listResponse());
+    useUIStore.getState().openPRScope({ kind: "all" });
+    await renderList();
+
+    const middleKey = middle.repo + "#" + middle.number;
+    const oldestKey = oldest.repo + "#" + oldest.number;
+    act(() => useUIStore.getState().advancePR?.(middleKey));
+    expect(useUIStore.getState().selectedPR).toBe(oldestKey);
+    act(() => useUIStore.getState().advancePR?.(oldestKey));
+    expect(useUIStore.getState().selectedPR).toBe(middleKey);
+  });
+
+  test("advancing a completed row stays on it when only completed rows remain", async () => {
+    getPRs.mockImplementation(async () =>
+      listResponse([
+        { ...newest, state: "merged" },
+        { ...middle, state: "closed" },
+      ]),
+    );
+    useUIStore.getState().openPRScope({ kind: "all" });
+    await renderList();
+
+    const newestKey = newest.repo + "#" + newest.number;
+    act(() => useUIStore.getState().selectPR(newestKey));
+    act(() => useUIStore.getState().advancePR?.(newestKey));
+    expect(useUIStore.getState().selectedPR).toBe(newestKey);
+    expect(useUIStore.getState().detailOpen).toBe(true);
+  });
+
   test("shows the author on hover and falls back to initials if the avatar fails", async () => {
     const authorAvatarURL = "https://example.com/avatar";
     getPRs.mockImplementation(async () =>
