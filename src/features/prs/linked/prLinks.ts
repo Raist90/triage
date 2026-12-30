@@ -9,7 +9,7 @@ function branchKey(repo: string, branch: string): string {
 export function linkedTargets(ordered: DeckPR[]): Map<string, DeckPR[]> {
   const branches = new Map<string, DeckPR[]>();
   for (const pr of ordered) {
-    if (pr.state !== "open" || !pr.branch || !pr.headRepo) continue;
+    if (!pr.branch || !pr.headRepo) continue;
     const key = branchKey(pr.headRepo, pr.branch);
     const owners = branches.get(key);
     if (owners) owners.push(pr);
@@ -18,7 +18,7 @@ export function linkedTargets(ordered: DeckPR[]): Map<string, DeckPR[]> {
 
   const targets = new Map<string, DeckPR[]>();
   for (const pr of ordered) {
-    if (pr.state !== "open" || !pr.baseBranch) continue;
+    if (!pr.baseBranch) continue;
     const target = branchKey(pr.repo, pr.baseBranch);
     if (pr.headRepo && target === branchKey(pr.headRepo, pr.branch)) continue;
     const key = prKey(pr);

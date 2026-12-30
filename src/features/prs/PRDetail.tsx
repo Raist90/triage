@@ -27,12 +27,11 @@ import { ManageMenu } from "./detail/ManageMenu";
 import { PRDetailBar } from "./detail/PRDetailBar";
 import { PRDetailContext } from "./detail/PRDetailContext";
 import { PRStatePanel } from "./detail/PRStatePanel";
-import { PRSummary } from "./detail/PRSummary";
 import { ReviewBar } from "./detail/ReviewBar";
 import { isArtifactStale } from "./detail/artifact";
 import { useArtifact } from "./detail/useArtifact";
 import { usePRMutations } from "./detail/usePRMutations";
-import { applyOverlayToPR, usePROverlays } from "./prOverlays";
+import { updatePRLists, applyOverlayToPR, usePROverlays } from "./prOverlays";
 import { useReview } from "./detail/useReview";
 import type { DiffTarget } from "./diff/diffSelection";
 import { ReviewFindingsContext } from "./diff/ReviewFindingsContext";
@@ -124,12 +123,22 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
   const pr = basePr ? applyOverlayToPR(basePr, overlay) : undefined;
   const isOpen = pr?.state === "open";
 
+  // Merging advances the base branch and drops the owner checkpoint. Keep
+  // the comparison already on screen for this head until the reader leaves.
+  const [lastOpen, setLastOpen] = useState<typeof detailQuery.data>(undefined);
+  if (basePr?.state === "open" && lastOpen !== detailQuery.data)
+    setLastOpen(detailQuery.data);
+  const comparison =
+    !isOpen && lastOpen?.pr.headSHA === pr?.headSHA
+      ? lastOpen
+      : detailQuery.data;
+  const { baseSHA, baseBranch } = comparison?.pr ?? {};
   const headSHA = pr?.headSHA ?? "";
   const queryClient = useQueryClient();
   const diffQuery = useQuery({
     // A diff only describes one commit. Keying by SHA makes a moved head a
     // different query, so an older diff can never stand in for the new one.
-    queryKey: diffQueryKey(repo, number, headSHA, pr?.baseSHA, pr?.baseBranch),
+    queryKey: diffQueryKey(repo, number, headSHA, baseSHA, baseBranch),
     // The loader also verifies the response SHA, so a head that moved between
     // the two requests cannot be cached under this key.
     queryFn: () =>
@@ -139,18 +148,18 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
         number,
         headSHA,
         false,
-        pr?.baseSHA,
-        pr?.baseBranch,
+        baseSHA,
+        baseBranch,
       ),
-    enabled: headSHA !== "" && isOpen,
+    enabled: headSHA !== "",
   });
 
   const ownerReview = useOwnerReview({
     repo,
     number,
 
-    pr,
-    status: detailQuery.data?.ownerCheckpoint,
+    pr: comparison?.pr,
+    status: comparison?.ownerCheckpoint,
 
     refresh: () => {
       liveRefetch.current = true;
@@ -158,23 +167,24 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
     },
   });
 
-  const reviewArtifactQuery = useArtifact(
-    repo,
-    number,
-    "review",
-    Boolean(isOpen),
-  );
+  const reviewArtifactQuery = useArtifact(repo, number, "review", Boolean(pr));
   const explainArtifactQuery = useArtifact(
     repo,
     number,
     "explain",
-    Boolean(isOpen),
+    Boolean(pr),
   );
   const review = useReview(repo, number);
   const mutations = usePRMutations(repo, number);
 
-  // The diff is the document; comments only load while the PR is open.
-  const diffComments = useDiffComments(repo, number, Boolean(isOpen));
+  // Detail polling can confirm completion even while the deck is frozen.
+  const state = basePr?.state;
+  useEffect(() => {
+    if (state === "merged" || state === "closed")
+      updatePRLists(queryClient, prKey, { state });
+  }, [state, prKey, queryClient]);
+
+  const diffComments = useDiffComments(repo, number, Boolean(pr));
 
   // The open PR is what the user is reading, so it is the only detail worth
   // refreshing. Polls pause during actions and an open review form so a late
@@ -232,10 +242,7 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
   const reviewOpen = review.open;
   const closeReview = review.closePanel;
 
-  // A merged or closed PR has no review controls. Drop a form or confirmation
-  // that was up when the state changed, so Escape and the receipt are clean.
-  // While a merge or close is settling the optimistic state is already closed,
-  // so keep the confirmation until the request succeeds or the PR reopens.
+  // Drop write controls once a merge or close settles.
   const closeConfirm = mutations.closeConfirm;
   const confirming = mutations.confirming;
   const pendingMutation = mutations.pending;
@@ -253,7 +260,7 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
   ]);
 
   // Escape must act on the committed state even when this listener has not been
-  // rebound yet: after a merge the receipt is on screen while the old closure
+  // rebound yet: after a merge the old closure
   // still carries an open review form or confirmation. A ref keeps the handler
   // current instead of waiting for the effect to re-subscribe.
   const escape = useRef<(event: KeyboardEvent) => void>(() => {});
@@ -336,7 +343,7 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
     : null;
 
   const overviewRef = useRef<HTMLDivElement>(null);
-  const overviewEdges = useScrollEdges(overviewRef, isOpen && !diff);
+  const overviewEdges = useScrollEdges(overviewRef, Boolean(pr) && !diff);
 
   // One value for the bar and the body. Stable as long as the PR and the two
   // memoized controllers are, so an unrelated pane render wakes no consumer.
@@ -378,7 +385,7 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
         fullscreen={fullscreen}
         barOpen={barOpen}
         onToggleBar={toggleBar}
-        showBarToggle={isOpen}
+        showBarToggle={Boolean(pr)}
         onClose={closeDetail}
         onToggleFullscreen={toggleFullscreen}
         manage={
@@ -396,98 +403,92 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
         <PRDetailContext value={detail}>
           {isOpen ? <PRStatePanel /> : null}
 
-          {isOpen ? (
-            <ReviewFindingsContext value={findingsValue}>
-              <div className="relative flex min-h-0 flex-1">
-                <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
-                  <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 bg-canvas px-(--detail-inset) py-2 @max-[330px]:gap-x-1.5">
-                    <DetailSurfaceTabs id={id} diff={diff} onChange={setDiff} />
-                    {!diff && <DiffFacts pr={detail.pr} />}
-                    <div className="contents" ref={setToolbar} />
-                  </div>
-                  <div
-                    role="tabpanel"
-                    tabIndex={0}
-                    id={id + "OverviewPanel"}
-                    aria-labelledby={id + "Overview"}
-                    hidden={diff}
-                    ref={overviewRef}
-                    className={cx(
-                      "min-h-0 flex-1 overflow-y-auto",
-                      (overviewEdges === "top" || overviewEdges === "both") &&
-                        "fade-top",
-                    )}
-                  >
-                    <Overview
-                      title={detail.pr.title}
-                      author={detail.pr.author}
-                      createdAt={detail.pr.createdAt}
-                      description={detail.pr.description}
-                      entries={detailQuery.data?.context}
-                    >
-                      <ExplainSection
-                        artifact={explainArtifactQuery.artifact}
-                        stale={explainStale}
-                        loading={explainArtifactQuery.isPending}
-                        error={explainError}
-                        onRetry={() => void explainArtifactQuery.refetch()}
-                      />
-                    </Overview>
-                  </div>
-                  <div
-                    role="tabpanel"
-                    tabIndex={0}
-                    id={id + "DiffPanel"}
-                    aria-labelledby={id + "Diff"}
-                    hidden={!diff}
-                    className="min-h-0 flex-1 flex-col [&:not([hidden])]:flex"
-                  >
-                    <DiffDocument
-                      active={diff}
-                      toolbar={toolbar}
-                      pr={detail.pr}
-                      prKey={prKey}
-                      diffQuery={diffQuery}
-                      comments={diffComments}
-                      focusTarget={
-                        ownerReview.useDelta
-                          ? undefined
-                          : (diffTarget ?? undefined)
-                      }
-                      scope={
-                        ownerReview.comparable ? (
-                          <DiffScope
-                            review={ownerReview}
-                            selectRef={scopeRef}
-                            onChange={() => setDiffTarget(null)}
-                          />
-                        ) : undefined
-                      }
-                      fallback={ownerReview.fallback}
-                      delta={
-                        ownerReview.useDelta ? ownerReview.delta : undefined
-                      }
-                    />
-                  </div>
+          <ReviewFindingsContext value={findingsValue}>
+            <div className="relative flex min-h-0 flex-1">
+              <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
+                <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 bg-canvas px-(--detail-inset) py-2 @max-[330px]:gap-x-1.5">
+                  <DetailSurfaceTabs id={id} diff={diff} onChange={setDiff} />
+                  {!diff && <DiffFacts pr={detail.pr} />}
+                  <div className="contents" ref={setToolbar} />
                 </div>
-                <ReviewBar
-                  pr={detail.pr}
-                  reviewArtifact={artifact}
-                  previousReviews={reviewArtifactQuery.previous}
-                  reviewStale={reviewStale}
-                  reviewLoading={reviewArtifactQuery.isPending}
-                  reviewError={reviewError}
-                  onRetryReview={() => void reviewArtifactQuery.refetch()}
-                  onFocusFinding={focusFinding}
-                  inlineComments={diffComments.comments}
-                  onFocusComment={focusComment}
-                  open={barOpen}
-                />
+                <div
+                  role="tabpanel"
+                  tabIndex={0}
+                  id={id + "OverviewPanel"}
+                  aria-labelledby={id + "Overview"}
+                  hidden={diff}
+                  ref={overviewRef}
+                  className={cx(
+                    "min-h-0 flex-1 overflow-y-auto",
+                    (overviewEdges === "top" || overviewEdges === "both") &&
+                      "fade-top",
+                  )}
+                >
+                  <Overview
+                    title={detail.pr.title}
+                    author={detail.pr.author}
+                    createdAt={detail.pr.createdAt}
+                    description={detail.pr.description}
+                    entries={detailQuery.data?.context}
+                  >
+                    <ExplainSection
+                      artifact={explainArtifactQuery.artifact}
+                      stale={explainStale}
+                      loading={explainArtifactQuery.isPending}
+                      error={explainError}
+                      onRetry={() => void explainArtifactQuery.refetch()}
+                    />
+                  </Overview>
+                </div>
+                <div
+                  role="tabpanel"
+                  tabIndex={0}
+                  id={id + "DiffPanel"}
+                  aria-labelledby={id + "Diff"}
+                  hidden={!diff}
+                  className="min-h-0 flex-1 flex-col [&:not([hidden])]:flex"
+                >
+                  <DiffDocument
+                    active={diff}
+                    toolbar={toolbar}
+                    pr={detail.pr}
+                    prKey={prKey}
+                    diffQuery={diffQuery}
+                    comments={diffComments}
+                    focusTarget={
+                      ownerReview.useDelta
+                        ? undefined
+                        : (diffTarget ?? undefined)
+                    }
+                    scope={
+                      ownerReview.comparable ? (
+                        <DiffScope
+                          review={ownerReview}
+                          selectRef={scopeRef}
+                          onChange={() => setDiffTarget(null)}
+                        />
+                      ) : undefined
+                    }
+                    fallback={ownerReview.fallback}
+                    delta={ownerReview.useDelta ? ownerReview.delta : undefined}
+                  />
+                </div>
               </div>
-            </ReviewFindingsContext>
-          ) : (
-            <PRSummary pr={detail.pr} />
-          )}
+              <ReviewBar
+                pr={detail.pr}
+                reviewArtifact={artifact}
+                previousReviews={reviewArtifactQuery.previous}
+                reviewStale={reviewStale}
+                reviewLoading={reviewArtifactQuery.isPending}
+                reviewError={reviewError}
+                onRetryReview={() => void reviewArtifactQuery.refetch()}
+                onFocusFinding={focusFinding}
+                inlineComments={diffComments.comments}
+                onFocusComment={focusComment}
+                open={barOpen}
+              />
+            </div>
+          </ReviewFindingsContext>
         </PRDetailContext>
       ) : (
         <div className="flex min-h-0 flex-1">

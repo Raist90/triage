@@ -14,12 +14,13 @@ skill.
   or open **All my PRs**, **All review requests** or **All open PRs** to see
   the active tab’s deck grouped by tracked repo.
 - **Deck**: the PR list for the active tab. Each row marks whether the PR
-  is ready for review or a draft. The deck keeps its tab-specific bucket order, severity and recency. My PRs orders
+  is ready for review, a draft, merged or closed. The deck keeps its tab-specific bucket order, severity and recency. My PRs orders
   open PRs by the owner’s next action, including a first pass and changes
   since review.
-- **PR detail**: an open PR has a header, Overview and Diff tabs, and a
+- **PR detail**: a PR has a header, Overview and Diff tabs, and a
   Review bar with finding cards for up to three findings, a file-grouped index
-  for larger reviews, and Conversation.
+  for larger reviews, and Conversation. Merged and closed PRs keep this
+  detail in read-only mode.
 - **Overview**: the initial tab with the PR title, Description and Explain.
 - **Context**: stored entries shown in Description in source order. Description
   falls back to the PR body when no entries exist.

@@ -1,6 +1,8 @@
 import type { PR, LinkedPR } from "../../../lib/types";
 import { useCopy } from "../../../lib/useCopy";
 import { useUIStore } from "../../../stores/ui";
+import { PRStateTag } from "../PRStateTag";
+import { prStatus } from "../prStatus";
 import { prKey } from "../deck";
 import { readLinkedPRsFlag } from "../linked/linkedPRsFlag";
 import {
@@ -41,7 +43,7 @@ export function PRDetailBar({
   /** Reopened or closed from the labeled Review control at every width. */
   barOpen: boolean;
   onToggleBar: () => void;
-  /** Only open PRs mount a review bar to toggle. */
+  /** Loaded PRs mount a review bar to toggle. */
   showBarToggle: boolean;
   pr?: PR;
   /** Overflow menu; present once the PR and its controllers are loaded. */
@@ -66,6 +68,7 @@ export function PRDetailBar({
         </span>
         <span className="shrink-0 text-fg-body">#{number}</span>
       </span>
+      {pr && pr.state !== "open" && <PRStateTag status={prStatus(pr)} />}
       {pr?.branch && (
         <span className="hidden min-w-0 items-center gap-1.5 font-mono text-meta text-fg-muted cockpit:flex">
           <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-line-strong" />
