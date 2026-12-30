@@ -26,6 +26,12 @@ import { optionID } from "./deckPresentation";
 import { linkedOrder } from "./linked/prLinks";
 import { applyOverlays, updatePRLists, usePROverlays } from "./prOverlays";
 import {
+  clearSettledPR,
+  getSettledPR,
+  useRefreshingKeys,
+  useSettledPR,
+} from "./prSettled";
+import {
   acceptPendingPRList,
   beginPRListRead,
   pendingListQueryKey,
@@ -70,6 +76,16 @@ export function PRList({
   const queryClient = useQueryClient();
   const queryKey = prListQueryKey(tabID);
   const overlays = usePROverlays();
+  const settled = useSettledPR(tabID);
+  const refreshingKeys = useRefreshingKeys();
+  const pinnedPR = settled?.pr ?? null;
+  const pinnedKey = pinnedPR ? prKey(pinnedPR) : null;
+
+  useEffect(() => {
+    const current = getSettledPR(queryClient);
+    if (current && current.tabID !== "" && current.tabID !== tabID)
+      clearSettledPR(queryClient);
+  }, [queryClient, tabID]);
 
   const query = useQuery({
     queryKey,
@@ -96,13 +112,15 @@ export function PRList({
   const prActionActive = useUIStore((state) => state.prActionActive);
 
   const prs = useMemo(() => {
-    const loaded = appliedData?.prs ?? [];
+    const loaded = (appliedData?.prs ?? []).filter(
+      (pr) => prKey(pr) !== pinnedKey,
+    );
     return scopedRepo
       ? loaded.filter(
           (pr) => pr.repo.toLowerCase() === scopedRepo.toLowerCase(),
         )
       : loaded;
-  }, [appliedData?.prs, scopedRepo]);
+  }, [appliedData?.prs, scopedRepo, pinnedKey]);
   const incompleteRepos = useMemo(
     () =>
       query.isPlaceholderData
@@ -196,6 +214,14 @@ export function PRList({
     () => withOwnerSummaries(visible, appliedData?.ownerSummaries),
     [visible, appliedData?.ownerSummaries],
   );
+  const pinnedDeckPR = useMemo(
+    () =>
+      pinnedPR
+        ? (withOwnerSummaries([pinnedPR], appliedData?.ownerSummaries)[0] ??
+          null)
+        : null,
+    [pinnedPR, appliedData?.ownerSummaries],
+  );
   const deck = useMemo(
     () => buildDeck(visibleDeckPRs, tabID, viewer),
     [visibleDeckPRs, tabID, viewer],
@@ -285,6 +311,9 @@ export function PRList({
 
   const pickPR = useCallback(
     (pr: PR) => {
+      const current = getSettledPR(queryClient);
+      if (current && prKey(current.pr) !== prKey(pr))
+        clearSettledPR(queryClient);
       selectPR(prKey(pr));
       // A row click opens Overview even when the same PR is selected.
       setDetailIntent({ prKey: prKey(pr), token: Date.now() });
@@ -375,8 +404,8 @@ export function PRList({
         incompleteRepos={incompleteRepos}
         isLoading={isLoading}
         isFiltered={!root && isFiltered}
-        shown={visible.length}
-        total={prs.length}
+        shown={visible.length + (pinnedPR ? 1 : 0)}
+        total={prs.length + (pinnedPR ? 1 : 0)}
         prs={prs}
         filters={filters}
         searchOpen={searchOpen}
@@ -453,8 +482,10 @@ export function PRList({
             deck={deck}
             linkedPRs={orderedPRs}
             incompleteRepos={incompleteRepos}
-            prsCount={prs.length}
-            visibleCount={visible.length}
+            prsCount={prs.length + (pinnedPR ? 1 : 0)}
+            visibleCount={visible.length + (pinnedPR ? 1 : 0)}
+            pinnedPR={pinnedDeckPR}
+            refreshingKeys={refreshingKeys}
             filters={filters}
             isLoading={isLoading}
             tabLabel={label}

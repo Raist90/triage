@@ -1,8 +1,16 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { closePR, describeError, mergePR, setPRDraft } from "../../../lib/api";
+import type { PR, PRDetailResponse } from "../../../lib/types";
 import { useUIStore } from "../../../stores/ui";
-import { applyPRPatch, clearPROverlay, settlePROverlay } from "../prOverlays";
+import {
+  applyPRPatch,
+  clearPROverlay,
+  patchPRDetail,
+  settlePROverlay,
+} from "../prOverlays";
+import { refreshAfterMerge } from "../prListState";
+import { pinSettledPR } from "../prSettled";
 
 type PRStateAction = "draft" | "merge" | "close";
 
@@ -74,14 +82,33 @@ export function usePRMutations(
     },
   });
 
+  const pinCompleted = useCallback(
+    (token: number, pr: PR, state: "merged" | "closed") => {
+      const settled = { ...pr, state };
+      patchPRDetail(queryClient, key, { state });
+      clearPROverlay(queryClient, key, token);
+      pinSettledPR(
+        queryClient,
+        useUIStore.getState().activeTabID ?? "",
+        settled,
+      );
+      refreshDetail();
+      if (state === "merged") void refreshAfterMerge(queryClient, settled);
+    },
+    [queryClient, key, refreshDetail],
+  );
+
   const mergeMutation = useMutation({
-    mutationFn: ({ sha }: { sha: string; token: number }) =>
+    mutationFn: ({ sha }: { sha: string; token: number; pr: PR | undefined }) =>
       mergePR({ repo, number, sha }),
-    onSuccess: (_result, { token }) => {
+    onSuccess: (_result, { token, pr }) => {
       setConfirming(null);
       setConfirmedSHA(null);
-      settlePROverlay(queryClient, key, token);
-      refreshDetail();
+      if (pr) pinCompleted(token, pr, "merged");
+      else {
+        clearPROverlay(queryClient, key, token);
+        refreshDetail();
+      }
     },
     // A rejected merge can mean the head moved. Drop the pending state, then refresh
     // so the next attempt pins the new SHA instead of repeating the conflict.
@@ -92,17 +119,20 @@ export function usePRMutations(
   });
 
   const closeMutation = useMutation({
-    mutationFn: ({ token }: { token: number }) => {
+    mutationFn: ({ token }: { token: number; pr: PR | undefined }) => {
       // The token rides with the variables so both callbacks settle the same
       // optimistic overlay that this action installed.
       void token;
       return closePR({ repo, number });
     },
-    onSuccess: (_result, { token }) => {
+    onSuccess: (_result, { token, pr }) => {
       setConfirming(null);
       setConfirmedSHA(null);
-      settlePROverlay(queryClient, key, token);
-      refreshDetail();
+      if (pr) pinCompleted(token, pr, "closed");
+      else {
+        clearPROverlay(queryClient, key, token);
+        refreshDetail();
+      }
     },
     onError: (_error, { token }) => {
       clearPROverlay(queryClient, key, token);
@@ -152,23 +182,28 @@ export function usePRMutations(
     [queryClient, key, resetDraft, resetMerge, resetClose, mutateDraft],
   );
 
-  // Per-call callbacks expire on unmount. Cache settlement above still runs
-  // if the user has left this PR before GitHub answers.
-  const advance = useCallback(() => {
-    const ui = useUIStore.getState();
-    if (ui.detailOpen && ui.selectedPR === key) ui.advancePR?.(key);
-  }, [key]);
-
+  // Cache settlement above still runs if the user leaves this PR while GitHub
+  // answers, so the pinned row and list refresh do not depend on the detail.
   const merge = useCallback(() => {
     if (!confirmedSHA) return;
+    const pr = queryClient.getQueryData<PRDetailResponse>([
+      "pr",
+      repo,
+      number,
+    ])?.pr;
     const token = applyPRPatch(queryClient, key, { state: "merging" });
-    mutateMerge({ sha: confirmedSHA, token }, { onSuccess: advance });
-  }, [confirmedSHA, queryClient, key, mutateMerge, advance]);
+    mutateMerge({ sha: confirmedSHA, token, pr });
+  }, [confirmedSHA, queryClient, repo, number, key, mutateMerge]);
 
   const close = useCallback(() => {
+    const pr = queryClient.getQueryData<PRDetailResponse>([
+      "pr",
+      repo,
+      number,
+    ])?.pr;
     const token = applyPRPatch(queryClient, key, { state: "closing" });
-    mutateClose({ token }, { onSuccess: advance });
-  }, [queryClient, key, mutateClose, advance]);
+    mutateClose({ token, pr });
+  }, [queryClient, repo, number, key, mutateClose]);
 
   let error: string | null = null;
   if (draftMutation.isError) {

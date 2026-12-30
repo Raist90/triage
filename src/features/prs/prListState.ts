@@ -1,8 +1,9 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { getPRs } from "../../lib/api";
-import type { PRListResponse, PRTabID } from "../../lib/types";
+import type { PR, PRListResponse, PRTabID } from "../../lib/types";
 import { buildDeck, prKey, withOwnerSummaries } from "./deck";
 import { applyOverlays, getPROverlays, type PROverlays } from "./prOverlays";
+import { setRefreshingKeys } from "./prSettled";
 
 export function prListQueryKey(tabID: PRTabID) {
   return ["prs", null, tabID] as const;
@@ -44,27 +45,38 @@ function sameOrder(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 
-/** How many PRs a pending answer adds, removes, moves or rebuckets. */
+/**
+ * How many PRs a pending answer adds, removes, reorders or rebuckets. Index
+ * shifts caused by a row entering or leaving do not count on their own.
+ */
 export function prListChangeCount(
   displayed: PRListResponse,
   next: PRListResponse,
   tabID: PRTabID,
   overlays: PROverlays = {},
 ): number {
-  const before = new Map<string, string>();
-  for (const position of deckPositions(displayed, tabID, overlays)) {
-    before.set(position.key, `${position.bucket}:${before.size}`);
+  const before = deckPositions(displayed, tabID, overlays);
+  const after = deckPositions(next, tabID, overlays);
+  const beforeBuckets = new Map(before.map(({ key, bucket }) => [key, bucket]));
+  const afterBuckets = new Map(after.map(({ key, bucket }) => [key, bucket]));
+  const changed = new Set<string>();
+  for (const key of new Set([
+    ...beforeBuckets.keys(),
+    ...afterBuckets.keys(),
+  ])) {
+    if (beforeBuckets.get(key) !== afterBuckets.get(key)) changed.add(key);
   }
-  const after = new Map<string, string>();
-  for (const position of deckPositions(next, tabID, overlays)) {
-    after.set(position.key, `${position.bucket}:${after.size}`);
-  }
-  const keys = new Set([...before.keys(), ...after.keys()]);
-  let changed = 0;
-  for (const key of keys) {
-    if (before.get(key) !== after.get(key)) changed += 1;
-  }
-  return changed;
+  const commonBefore = before
+    .filter(({ key }) => afterBuckets.has(key))
+    .map(({ key }) => key);
+  const commonAfter = after
+    .filter(({ key }) => beforeBuckets.has(key))
+    .map(({ key }) => key);
+  const beforeIndex = new Map(commonBefore.map((key, index) => [key, index]));
+  commonAfter.forEach((key, index) => {
+    if (beforeIndex.get(key) !== index) changed.add(key);
+  });
+  return changed.size;
 }
 
 let readCounter = 0;
@@ -160,6 +172,20 @@ export function acceptPendingPRList(
   return true;
 }
 
+function activeListTabs(queryClient: QueryClient): PRTabID[] {
+  return queryClient
+    .getQueryCache()
+    .findAll({
+      queryKey: ["prs", null],
+      predicate: (query) =>
+        query.isActive() &&
+        Array.isArray(query.queryKey) &&
+        query.queryKey.length === 3 &&
+        typeof query.queryKey[2] === "string",
+    })
+    .map((query) => query.queryKey[2] as PRTabID);
+}
+
 /**
  * Read every active list above the server TTLs. Used after actions that can
  * change list rows; the answer still goes through the same order check.
@@ -168,17 +194,8 @@ export async function refreshPRLists(
   queryClient: QueryClient,
   options: { replace?: boolean } = {},
 ): Promise<void> {
-  const active = queryClient.getQueryCache().findAll({
-    queryKey: ["prs", null],
-    predicate: (query) =>
-      query.isActive() &&
-      Array.isArray(query.queryKey) &&
-      query.queryKey.length === 3 &&
-      typeof query.queryKey[2] === "string",
-  });
   await Promise.all(
-    active.map(async (query) => {
-      const tabID = query.queryKey[2] as PRTabID;
+    activeListTabs(queryClient).map(async (tabID) => {
       const seq = beginPRListRead();
       try {
         const response = await getPRs({
@@ -198,4 +215,121 @@ export async function refreshPRLists(
       }
     }),
   );
+}
+
+function stackComponent(merged: PR, prs: PR[]): Set<string> {
+  const members = new Map<string, PR>([[prKey(merged), merged]]);
+  for (const pr of prs) members.set(prKey(pr), pr);
+  const component = new Set([prKey(merged)]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const candidate of members.values()) {
+      const key = prKey(candidate);
+      if (component.has(key)) continue;
+      for (const memberKey of component) {
+        const member = members.get(memberKey);
+        if (!member) continue;
+        if (candidate.repo.toLowerCase() !== member.repo.toLowerCase())
+          continue;
+        if (
+          (candidate.baseBranch && candidate.baseBranch === member.branch) ||
+          (member.baseBranch && member.baseBranch === candidate.branch)
+        ) {
+          component.add(key);
+          grew = true;
+          break;
+        }
+      }
+    }
+  }
+  return component;
+}
+
+function applyAffectedRows(
+  queryClient: QueryClient,
+  tabID: PRTabID,
+  response: PRListResponse,
+  keys: Set<string>,
+): void {
+  const fresh = new Map(response.prs.map((pr) => [prKey(pr), pr]));
+  for (const [queryKey, pending] of [
+    [prListQueryKey(tabID), false],
+    [pendingListQueryKey(tabID), true],
+  ] as const) {
+    queryClient.setQueryData<PRListResponse | null>(queryKey, (current) => {
+      if (!current) return current;
+      let touched = false;
+      const prs = current.prs.flatMap((pr) => {
+        const key = prKey(pr);
+        if (!keys.has(key)) return [pr];
+        touched = true;
+        const next = fresh.get(key);
+        return next && !(pending && next.state !== "open") ? [next] : [];
+      });
+      return touched ? { ...current, prs } : current;
+    });
+  }
+}
+
+/**
+ * Refresh the rows a merge can affect. Merging into the default branch moves
+ * every PR's target, so the whole list is replaced. Merging into a stacked
+ * branch only touches PRs sharing that branch, so those rows show a skeleton
+ * and the rest of the fresh answer goes through the normal pending check.
+ */
+export async function refreshAfterMerge(
+  queryClient: QueryClient,
+  merged: PR,
+): Promise<void> {
+  const crossBranch =
+    merged.defaultBranch !== "" &&
+    merged.baseBranch !== "" &&
+    merged.baseBranch !== merged.defaultBranch;
+  if (!crossBranch) {
+    await refreshPRLists(queryClient, { replace: true });
+    return;
+  }
+  const tabs = activeListTabs(queryClient);
+  if (!tabs.length) return;
+  const known: PR[] = [merged];
+  const seen = new Set<string>([prKey(merged)]);
+  for (const tabID of tabs) {
+    const responses = [
+      queryClient.getQueryData<PRListResponse>(prListQueryKey(tabID)),
+      queryClient.getQueryData<PRListResponse>(pendingListQueryKey(tabID)),
+    ];
+    for (const response of responses) {
+      for (const pr of response?.prs ?? []) {
+        const key = prKey(pr);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        known.push(pr);
+      }
+    }
+  }
+  const affected = stackComponent(merged, known);
+  affected.delete(prKey(merged));
+  if (!affected.size) return;
+  setRefreshingKeys(queryClient, affected);
+  try {
+    await Promise.all(
+      tabs.map(async (tabID) => {
+        const seq = beginPRListRead();
+        try {
+          const response = await getPRs({
+            tab: tabID,
+            repo: null,
+            refresh: true,
+          });
+          applyAffectedRows(queryClient, tabID, response, affected);
+          receivePRList(queryClient, tabID, response, "background", seq);
+        } catch {
+          // The old stack rows stay when the refresh cannot reach GitHub.
+        }
+      }),
+    );
+  } finally {
+    setRefreshingKeys(queryClient, new Set());
+  }
 }

@@ -36,6 +36,8 @@ export function PRListBody({
   incompleteRepos,
   prsCount,
   visibleCount,
+  pinnedPR,
+  refreshingKeys,
   filters,
   isLoading,
   tabLabel,
@@ -56,6 +58,8 @@ export function PRListBody({
   incompleteRepos: PRListResponse["incompleteRepos"];
   prsCount: number;
   visibleCount: number;
+  pinnedPR: DeckPR | null;
+  refreshingKeys: Set<string>;
   filters: PRFilters;
   isLoading: boolean;
   tabLabel: string;
@@ -108,7 +112,12 @@ export function PRListBody({
     selectedPR,
     choices,
   });
-  const keys = [...byKey.keys()];
+  const pinnedKey = pinnedPR ? prKey(pinnedPR) : null;
+  if (pinnedPR && pinnedKey) {
+    byKey.set(pinnedKey, pinnedPR);
+    matching.add(pinnedKey);
+  }
+  const keys = pinnedKey ? [pinnedKey, ...byKey.keys()] : [...byKey.keys()];
 
   function pick(key: string) {
     const pr = byKey.get(key);
@@ -195,6 +204,7 @@ export function PRListBody({
 
   function renderRow(entry: ListEntry, pr: DeckPR, stack?: StackRow) {
     const key = prKey(pr);
+    if (refreshingKeys.has(key)) return <RowSkeleton key={key} />;
     return (
       <DeckRow
         key={key}
@@ -269,6 +279,16 @@ export function PRListBody({
         />
       ) : (
         <div className="flex flex-col gap-1 py-2" role="presentation">
+          {pinnedPR && pinnedKey
+            ? renderRow(
+                {
+                  baseRepo: pinnedPR.repo,
+                  members: [pinnedPR],
+                  updatedAt: pinnedPR.updatedAt,
+                },
+                pinnedPR,
+              )
+            : null}
           {grouped
             ? [...groups].map(([repo, items]) => (
                 <section
@@ -307,6 +327,21 @@ export function PRListBody({
             : entries.map(renderEntry)}
         </div>
       )}
+    </div>
+  );
+}
+
+function RowSkeleton() {
+  return (
+    <div
+      aria-hidden="true"
+      className="mx-2 flex h-14.5 items-start gap-2 p-2.5"
+    >
+      <div className="mt-0.5 size-3.5 rounded-sm bg-line" />
+      <div className="flex flex-1 flex-col gap-2 pt-1">
+        <div className="h-3 w-2/3 rounded-sm bg-line" />
+        <div className="h-2 w-1/2 rounded-sm bg-line" />
+      </div>
     </div>
   );
 }

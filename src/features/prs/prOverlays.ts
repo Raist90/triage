@@ -135,6 +135,18 @@ function patchDetailResponse(
   return { ...response, pr: { ...response.pr, ...patch } };
 }
 
+/** Patch the cached detail for a completed PR without touching open lists. */
+export function patchPRDetail(
+  queryClient: QueryClient,
+  key: string,
+  patch: PRPatch,
+): void {
+  queryClient.setQueriesData<PRDetailResponse>(
+    { queryKey: ["pr"] },
+    (response) => patchDetailResponse(response, key, patch),
+  );
+}
+
 /**
  * Fold a settled overlay into every cached list, pending snapshot and detail,
  * then drop it. The optimistic state has become the base, so clearing the

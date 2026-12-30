@@ -43,6 +43,7 @@ mock.module("../../lib/api", () => ({
 
 const { PRList } = await import("./PRList");
 const { pendingListQueryKey, prListQueryKey } = await import("./prListState");
+const { getSettledPR, pinSettledPR } = await import("./prSettled");
 const { linkedOrder } = await import("./linked/prLinks");
 
 const initialUIState = useUIStore.getState();
@@ -96,6 +97,25 @@ async function renderList() {
 }
 
 describe("PRList", () => {
+  test("pins a merged PR on top and clears the pin when another PR opens", async () => {
+    getPRs.mockImplementation(async () => listResponse([newest, oldest]));
+    useUIStore.getState().openPRScope({ kind: "all" });
+    const client = createTestQueryClient();
+    client.setQueryData(prListQueryKey("all"), listResponse());
+    const merged = { ...middle, state: "merged" };
+    pinSettledPR(client, "all", merged);
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+    await screen.findByRole("grid");
+
+    const rows = screen.getAllByRole("gridcell");
+    expect(rows[0].textContent).toContain("Middle change");
+    expect(within(rows[0]).getByRole("img", { name: "Merged" })).toBeDefined();
+    expect(getSettledPR(client)?.pr.number).toBe(middle.number);
+
+    fireEvent.click(screen.getByText("Newest change"));
+    expect(getSettledPR(client)).toBeNull();
+  });
+
   test("keeps the solid ready icon on completed rows and skips them when advancing", async () => {
     getPRs.mockImplementation(async () =>
       listResponse([

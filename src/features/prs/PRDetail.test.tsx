@@ -35,6 +35,7 @@ import {
 } from "../../test/fixtures";
 import { renderWithQuery } from "../../test/render";
 import { getPROverlays } from "./prOverlays";
+import { getSettledPR } from "./prSettled";
 
 const pr = makePR({
   title: "Add checkout flow",
@@ -1060,9 +1061,10 @@ describe("PRDetail Manage", () => {
     await waitFor(() => expect(getPROverlays(client)[key]).toBeUndefined());
     expect(
       client.getQueryData<PRListResponse>(["prs", null, "all"])?.prs,
-    ).toHaveLength(1);
+    ).toHaveLength(0);
     expect(await screen.findByText("Merged")).toBeDefined();
-    expect(advancePR).toHaveBeenCalledWith(key);
+    expect(advancePR).not.toHaveBeenCalled();
+    expect(getSettledPR(client)?.pr.state).toBe("merged");
   });
 
   test("does not advance after selection changes before a merge resolves", async () => {
@@ -1189,8 +1191,9 @@ describe("PRDetail Manage", () => {
     await waitFor(() => expect(getPROverlays(client)[key]).toBeUndefined());
     expect(
       client.getQueryData<PRListResponse>(["prs", null, "all"])?.prs,
-    ).toHaveLength(1);
+    ).toHaveLength(0);
     expect(screen.getByText("Closed")).toBeDefined();
+    expect(getSettledPR(client)?.pr.state).toBe("closed");
   });
 
   test("a failed merge restores the open detail and the list row", async () => {

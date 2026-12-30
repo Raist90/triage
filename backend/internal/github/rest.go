@@ -176,6 +176,49 @@ func (c *Client) MergeSquash(ctx context.Context, owner, repo string, number int
 	return nil
 }
 
+// PRBase returns a pull request's base branch and the repository's default
+// branch, using the lightweight REST pull endpoint.
+func (c *Client) PRBase(ctx context.Context, owner, repo string, number int) (string, string, error) {
+	path := fmt.Sprintf("/repos/%s/%s/pulls/%d",
+		url.PathEscape(owner), url.PathEscape(repo), number)
+	var pr struct {
+		Base struct {
+			Ref  string `json:"ref"`
+			Repo struct {
+				DefaultBranch string `json:"default_branch"`
+			} `json:"repo"`
+		} `json:"base"`
+	}
+	if err := c.doJSON(ctx, http.MethodGet, path, nil, &pr); err != nil {
+		return "", "", err
+	}
+	return pr.Base.Ref, pr.Base.Repo.DefaultBranch, nil
+}
+
+// MergedHeadBranch returns the merged pull request whose head branch is
+// branch, if one exists in repo.
+func (c *Client) MergedHeadBranch(ctx context.Context, owner, repo, branch string) (int, bool, error) {
+	query := url.Values{}
+	query.Set("state", "closed")
+	query.Set("head", owner+":"+branch)
+	query.Set("per_page", "20")
+	path := fmt.Sprintf("/repos/%s/%s/pulls?%s",
+		url.PathEscape(owner), url.PathEscape(repo), query.Encode())
+	var pulls []struct {
+		Number   int     `json:"number"`
+		MergedAt *string `json:"merged_at"`
+	}
+	if err := c.doJSON(ctx, http.MethodGet, path, nil, &pulls); err != nil {
+		return 0, false, err
+	}
+	for _, pull := range pulls {
+		if pull.MergedAt != nil && *pull.MergedAt != "" {
+			return pull.Number, true, nil
+		}
+	}
+	return 0, false, nil
+}
+
 // Diff fetches a PR diff. When etag is non-empty it is sent as If-None-Match.
 func (c *Client) Diff(ctx context.Context, owner, repo string, number int, etag string) (DiffResult, error) {
 	if !c.Configured() {
