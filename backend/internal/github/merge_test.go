@@ -45,6 +45,24 @@ func TestMergedHeadBranchFindsTheMergedPullRequest(t *testing.T) {
 	}
 }
 
+func TestMergedHeadBranchIgnoresClosedUnmergedPullRequests(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"data":{"repository":{"pullRequests":{"nodes":[
+			{"number":8,"mergedAt":null,"headRepositoryOwner":{"login":"acme"}}
+		]}}}}`))
+	}))
+	defer server.Close()
+
+	client := NewClientWithBaseURL("test", server.URL+"/graphql", server.URL)
+	number, merged, err := client.MergedHeadBranch(context.Background(), "acme", "web", "feat/base")
+	if err != nil {
+		t.Fatalf("MergedHeadBranch: %v", err)
+	}
+	if merged || number != 0 {
+		t.Fatalf("merged = %v, number = %d", merged, number)
+	}
+}
+
 func TestPRBaseReadsBaseAndDefaultBranch(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
