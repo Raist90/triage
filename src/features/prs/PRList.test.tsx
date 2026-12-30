@@ -479,6 +479,46 @@ describe("All open deck", () => {
     expect(getPRs.mock.calls.length).toBe(callCount);
   });
 
+  test("a repository collapsed before a search stays collapsed after clearing it", async () => {
+    const apiPR = { ...middle, repo: "acme/api", title: "API change" };
+    const webPR = {
+      ...middle,
+      repo: "acme/web",
+      number: 11,
+      title: "Web change",
+    };
+    getPRs.mockImplementation(async () => listResponse([apiPR, webPR]));
+    await renderList();
+    const grid = screen.getByRole("grid");
+    const apiGroup = within(grid).getByRole("button", { name: "acme/api 1" });
+    fireEvent.click(apiGroup);
+    expect(apiGroup.getAttribute("aria-expanded")).toBe("false");
+    expect(within(grid).queryByText("API change")).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Search pull requests" }),
+    );
+    const search = screen.getByLabelText("Search pull requests");
+    fireEvent.change(search, { target: { value: "Web change" } });
+    await waitFor(() =>
+      expect(within(grid).getByText("Web change")).toBeDefined(),
+    );
+    expect(
+      within(grid).queryByRole("button", { name: "acme/api 1" }),
+    ).toBeNull();
+
+    fireEvent.change(search, { target: { value: "" } });
+    await waitFor(() =>
+      expect(
+        within(grid)
+          .getByRole("button", { name: "acme/api 1" })
+          .getAttribute("aria-expanded"),
+      ).toBe("false"),
+    );
+    expect(within(grid).queryByText("API change")).toBeNull();
+    expect(within(grid).getByText("Web change")).toBeDefined();
+  });
+
   test("search replaces the toolbar until Escape clears and closes it", async () => {
     getPRs.mockImplementation(async () => listResponse());
     await renderList();
@@ -1246,6 +1286,9 @@ describe("PRList linked targets", () => {
     fireEvent.keyDown(grid, { key: "Enter" });
     expect(useUIStore.getState().selectedPR).toBe("acme/api#130");
     fireEvent.keyDown(grid, { key: "ArrowDown" });
+    const target = within(grid).getByLabelText("Based on acme/api#129");
+    expect(target.tagName).toBe("BUTTON");
+    expect(target.tabIndex).toBe(0);
     expect(fireEvent.keyDown(grid, { key: "ArrowRight" })).toBe(true);
     fireEvent.keyDown(grid, { key: "Enter" });
     expect(useUIStore.getState().selectedPR).toBe("acme/api#129");

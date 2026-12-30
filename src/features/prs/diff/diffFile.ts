@@ -100,7 +100,7 @@ function hunkDistance(
  * corrects through scroll compensation.
  */
 const LINE_HEIGHT = 21;
-const HUNK_HEADER_HEIGHT = 28;
+const HUNK_HEADER_HEIGHT = 29;
 const BODY_BORDER = 1;
 
 /**

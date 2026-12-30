@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import { cx } from "../../lib/cx";
 import { formatAgo, formatRelative } from "../../lib/time";
 import { prIssueLabel, type DeckPR } from "./deck";
-import { Avatar } from "./detail/Avatar";
+import { Avatar } from "../../components/Avatar";
 import { TargetLabel } from "./TargetLabel";
 
 export type StackRow = {

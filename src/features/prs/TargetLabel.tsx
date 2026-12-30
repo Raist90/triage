@@ -41,9 +41,8 @@ export function TargetLabel({
     return (
       <button
         type="button"
-        tabIndex={-1}
         title={title}
-        aria-label={`Based on ${prKey(targets[0])}`}
+        aria-label={`Based on ${targets.map(prKey).join(", ")}`}
         className={cx(
           className,
           "-my-1 rounded-sm py-1 hover:text-accent hover:underline",
