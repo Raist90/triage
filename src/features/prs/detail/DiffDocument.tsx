@@ -135,7 +135,7 @@ export function DiffDocument({
         comments={incremental ? { ...comments, comments: [] } : comments}
         headSHA={pr.headSHA}
         canComment={!incremental && pr.state === "open" && pr.headSHA !== ""}
-        viewerLogin={pr.viewerLogin}
+        viewerLogin={pr.state === "open" ? pr.viewerLogin : undefined}
         focusTarget={focusTarget}
         scope={scope}
         notice={notice}

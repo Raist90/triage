@@ -12,13 +12,8 @@ mock.module("../../lib/api", () => ({
   getPRs,
 }));
 
-const {
-  applyPRPatch,
-  applyPRRemoval,
-  clearPROverlay,
-  getPROverlays,
-  settlePROverlay,
-} = await import("./prOverlays");
+const { applyPRPatch, clearPROverlay, getPROverlays, settlePROverlay } =
+  await import("./prOverlays");
 const {
   acceptPendingPRList,
   beginPRListRead,
@@ -340,7 +335,7 @@ describe("refreshPRLists", () => {
 });
 
 describe("PR overlays", () => {
-  test("a settled removal leaves neither the displayed list nor pending snapshot with the PR", () => {
+  test("a merge retains the displayed row until accepting a pending refresh", () => {
     const client = clientWith();
     client.setQueryData(["pr", older.repo, older.number], {
       pr: older,
@@ -355,13 +350,13 @@ describe("PR overlays", () => {
       beginPRListRead(),
     );
     const key = prKey(older);
-    const token = applyPRRemoval(client, key, { state: "merged" });
+    const token = applyPRPatch(client, key, { state: "merging" });
     settlePROverlay(client, key, token);
 
     expect(getPROverlays(client)[key]).toBeUndefined();
     expect(
       client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs,
-    ).toEqual([newer]);
+    ).toEqual([{ ...older, state: "merged" }, newer]);
     expect(
       client.getQueryData<PRListResponse>(pendingListQueryKey("all"))?.prs,
     ).toEqual([newer]);
@@ -384,7 +379,7 @@ describe("PR overlays", () => {
       updatedAt: "2026-06-15T13:00:00Z",
     });
     const overlay = getPROverlays(client)[key];
-    expect(overlay?.kind === "patch" && overlay).toMatchObject({
+    expect(overlay).toMatchObject({
       patch: { isDraft: true },
     });
 

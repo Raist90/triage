@@ -91,7 +91,7 @@ export function LineRow({
         </DiffThread>
       ) : null}
 
-      {composing && anchor ? (
+      {canComment && composing && anchor ? (
         <DiffThread>
           <div className="border-l-2 border-l-accent px-3 py-2">
             <CommentComposer

@@ -97,13 +97,11 @@ export function receivePRList(
     // An explicit manual replacement supersedes later background reads, so a
     // poll that answered first cannot discard the answer the user asked for.
     // Replaces still keep their own order: an older replace cannot overwrite
-    // a newer replace that already applied.
+    // a newer replace that already applied. latestReplace never exceeds
+    // latest, so background reads only compare against latest.
     if (mode === "replace") {
       if (latestReplace !== undefined && seq < latestReplace) return "stale";
-    } else if (
-      (latest !== undefined && seq < latest) ||
-      (latestReplace !== undefined && seq < latestReplace)
-    ) {
+    } else if (latest !== undefined && seq < latest) {
       return "stale";
     }
     if (latest === undefined || seq > latest) latestSeqByTab.set(tabID, seq);
@@ -124,6 +122,17 @@ export function receivePRList(
     return "applied";
   }
 
+  // A delayed open-only response must not undo a confirmed merge or close.
+  const completed = new Set(
+    displayed.prs
+      .filter((pr) => pr.state === "merged" || pr.state === "closed")
+      .map(prKey),
+  );
+  if (completed.size)
+    response = {
+      ...response,
+      prs: response.prs.filter((pr) => !completed.has(prKey(pr))),
+    };
   const overlays = getPROverlays(queryClient);
   const before = orderSignature(displayed, tabID, overlays);
   const after = orderSignature(response, tabID, overlays);
