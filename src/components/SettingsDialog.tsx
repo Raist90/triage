@@ -250,7 +250,7 @@ export function SettingsDialog({
                 disabled={busy !== null}
               >
                 <RefreshCw
-                  className={`size-4 ${busy === "cache" ? "animate-spin" : ""}`}
+                  className={`size-4 ${busy === "cache" ? "motion-safe:animate-spin" : ""}`}
                   aria-hidden
                 />
                 {busy === "cache" ? "Refreshing…" : "Refresh data"}

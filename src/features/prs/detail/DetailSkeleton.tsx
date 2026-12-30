@@ -1,4 +1,4 @@
-import { prListQueryKey } from "../prListState";
+import { prListQueryKey, prListQueryPrefix } from "../prListState";
 import { useQueryClient } from "@tanstack/react-query";
 import { ParagraphSkeleton, Skeleton } from "../../../components/Skeleton";
 import type { PRListResponse } from "../../../lib/types";
@@ -21,7 +21,7 @@ export function DetailSkeleton({
   const list = active
     ? client.getQueryData<PRListResponse>(prListQueryKey(active))
     : client.getQueriesData<PRListResponse>({
-        queryKey: ["prs", null],
+        queryKey: prListQueryPrefix,
         type: "active",
       })[0]?.[1];
   const known = list?.prs.find(

@@ -140,7 +140,7 @@ export function DiffDocument({
         refreshing={
           !incremental && diffQuery.isFetching ? (
             <RefreshCw
-              className="size-3 shrink-0 animate-spin text-fg-faint"
+              className="size-3 shrink-0 text-fg-faint motion-safe:animate-spin"
               aria-label="Refreshing diff"
             />
           ) : null

@@ -88,9 +88,9 @@ export function PRListToolbar({
 
   const countLabel = isLoading ? (
     <span aria-busy className="block h-4 w-3 content-center">
+      <span className="sr-only">Loading…</span>
       {showSkeleton && (
         <span className="skeleton block">
-          <span className="sr-only">Loading…</span>
           <Skeleton className="h-2 w-3" />
         </span>
       )}

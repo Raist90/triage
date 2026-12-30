@@ -5,8 +5,10 @@ import { buildDeck, prKey, withOwnerSummaries } from "./deck";
 import { applyOverlays, getPROverlays, type PROverlays } from "./prOverlays";
 import { setRefreshingKeys } from "./prSettled";
 
+export const prListQueryPrefix = ["prs", null] as const;
+
 export function prListQueryKey(tabID: PRTabID) {
-  return ["prs", null, tabID] as const;
+  return [...prListQueryPrefix, tabID] as const;
 }
 
 export function pendingListQueryKey(tabID: PRTabID) {
