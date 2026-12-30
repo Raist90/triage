@@ -62,12 +62,14 @@ export function ReviewBar({
         open ? "review-in" : "hidden",
       )}
     >
-      <ReviewPanel
-        count={
-          publishedCount ??
-          inlineComments.filter((comment) => comment.pending).length
-        }
-      />
+      {pr.state === "open" && (
+        <ReviewPanel
+          count={
+            publishedCount ??
+            inlineComments.filter((comment) => comment.pending).length
+          }
+        />
+      )}
       <ReviewSection
         pr={pr}
         artifact={reviewArtifact}

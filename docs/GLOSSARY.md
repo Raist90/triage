@@ -33,8 +33,10 @@ skill.
   Stacks of up to four PRs open by default. Larger stacks fold into the
   base row with a PR count and a summary of failing checks, pending checks
   and requested changes. Each row opens its PR without changing filters.
-- **Linked PRs**: open PRs linked when one PR’s base repository and
-  branch match another PR’s head repository and branch. A linked list row shows
+- **Linked PRs**: PRs linked when one PR’s base repository and branch match
+  another PR’s head repository and branch. Merged and closed PRs kept in the
+  deck until the user accepts a refresh still participate in stacks and linked
+  targets; refreshing removes them. A linked list row shows
   `→ #<number>` for a target in the same repository or `→ owner/repo#<number>`
   for a target in another repository. In a stack the target opens that PR.
   If no loaded PR matches, the row shows the target branch. The list hides targets on the repository’s default branch.
