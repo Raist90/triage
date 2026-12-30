@@ -109,6 +109,7 @@ func GuidelineDocs(ctx context.Context, dir string) ([]GuidelineDoc, error) {
 			if !entry.IsDir() || seen[entry.Name()] {
 				continue
 			}
+			seen[entry.Name()] = true
 			names = append(names, entry.Name())
 		}
 		sort.Strings(names)
@@ -127,7 +128,6 @@ func GuidelineDocs(ctx context.Context, dir string) ([]GuidelineDoc, error) {
 			if body == "" {
 				continue
 			}
-			seen[name] = true
 			readSkills++
 			docs = append(docs, GuidelineDoc{Path: rel, Body: body})
 		}

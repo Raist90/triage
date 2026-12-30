@@ -66,6 +66,8 @@ func TestGuidelineDocsLegacySkillsRootAndPrecedence(t *testing.T) {
 	}
 	write(".agents/skills/shared/SKILL.md", "# Shared\n\nNew root.\n")
 	write(".skills/shared/SKILL.md", "# Shared\n\nLegacy root.\n")
+	write(".agents/skills/blank/SKILL.md", "  \n")
+	write(".skills/blank/SKILL.md", "# Blank\n\nLegacy blank.\n")
 	write(".skills/legacy/SKILL.md", "# Legacy\n\nLegacy only.\n")
 
 	docs, err := GuidelineDocs(context.Background(), dir)
