@@ -70,6 +70,6 @@ skill.
 ## Platform
 
 - **Guideline**: a repository instruction file read by Review for convention
-  findings, such as `AGENTS.md` or `.skills/<name>/SKILL.md`.
+  findings, such as `AGENTS.md` or `.agents/skills/<name>/SKILL.md`.
 - **Cache**: provider responses stored on disk under `~/.triage/cache` with
   ETags and TTLs.

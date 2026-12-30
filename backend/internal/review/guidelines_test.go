@@ -23,8 +23,8 @@ func TestGuidelineDocsReadsRootAndSkills(t *testing.T) {
 		}
 	}
 	write("AGENTS.md", "# Agent guide\n\nUse Bun.\n")
-	write(".skills/zeta/SKILL.md", "# Zeta\n\nZeta rules.\n")
-	write(".skills/actions/SKILL.md", "# Actions\n\nActions rules.\n")
+	write(".agents/skills/zeta/SKILL.md", "# Zeta\n\nZeta rules.\n")
+	write(".agents/skills/actions/SKILL.md", "# Actions\n\nActions rules.\n")
 	write("CLAUDE.md", "   \n")
 	write("docs/GLOSSARY.md", "# Glossary\n\nUse canonical terms.\n")
 
@@ -36,19 +36,52 @@ func TestGuidelineDocsReadsRootAndSkills(t *testing.T) {
 	for _, doc := range docs {
 		got = append(got, doc.Path)
 	}
-	want := []string{"AGENTS.md", "docs/GLOSSARY.md", ".skills/actions/SKILL.md", ".skills/zeta/SKILL.md"}
+	want := []string{"AGENTS.md", "docs/GLOSSARY.md", ".agents/skills/actions/SKILL.md", ".agents/skills/zeta/SKILL.md"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("paths = %v, want %v", got, want)
 	}
 	index := GuidelineIndex(docs)
-	for _, wantLine := range []string{"AGENTS.md: Agent guide", "docs/GLOSSARY.md: Glossary", ".skills/actions/SKILL.md: Actions"} {
+	for _, wantLine := range []string{"AGENTS.md: Agent guide", "docs/GLOSSARY.md: Glossary", ".agents/skills/actions/SKILL.md: Actions"} {
 		if !strings.Contains(index, wantLine) {
 			t.Fatalf("index %q missing %q", index, wantLine)
 		}
 	}
 	rendered := RenderGuidelines(docs)
-	if !strings.Contains(rendered, "## .skills/actions/SKILL.md") || !strings.Contains(rendered, "Actions rules.") {
+	if !strings.Contains(rendered, "## .agents/skills/actions/SKILL.md") || !strings.Contains(rendered, "Actions rules.") {
 		t.Fatalf("rendered guidelines missing skill doc: %q", rendered)
+	}
+}
+
+func TestGuidelineDocsLegacySkillsRootAndPrecedence(t *testing.T) {
+	dir := t.TempDir()
+	write := func(rel, body string) {
+		t.Helper()
+		path := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(".agents/skills/shared/SKILL.md", "# Shared\n\nNew root.\n")
+	write(".skills/shared/SKILL.md", "# Shared\n\nLegacy root.\n")
+	write(".skills/legacy/SKILL.md", "# Legacy\n\nLegacy only.\n")
+
+	docs, err := GuidelineDocs(context.Background(), dir)
+	if err != nil {
+		t.Fatalf("GuidelineDocs: %v", err)
+	}
+	want := []string{".agents/skills/shared/SKILL.md", ".skills/legacy/SKILL.md"}
+	got := make([]string, 0, len(docs))
+	for _, doc := range docs {
+		got = append(got, doc.Path)
+	}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("paths = %v, want %v", got, want)
+	}
+	if !strings.Contains(docs[0].Body, "New root.") {
+		t.Fatalf("shared skill body = %q, want .agents/skills copy", docs[0].Body)
 	}
 }
 

@@ -14,11 +14,15 @@ const (
 	// shared budget applies. A pathological file must not exhaust memory.
 	maxGuidelineFileBytes = 64 << 10
 	// maxGuidelineSkillDocs and maxGuidelineTotalBytes bound how many skill
-	// documents and how much text GuidelineDocs reads from .skills, so a PR
-	// cannot force large allocations before the brief budget truncates them.
+	// documents and how much text GuidelineDocs reads from the skill roots, so
+	// a PR cannot force large allocations before the brief budget truncates them.
 	maxGuidelineSkillDocs  = 64
 	maxGuidelineTotalBytes = 256 << 10
 )
+
+// skillRoots are scanned in order. A skill name found in an earlier root is not
+// read again from a later one, so .agents/skills wins over the legacy .skills.
+var skillRoots = []string{".agents/skills", ".skills"}
 
 // guidelinePaths is the fixed reading order. It matches the repository docs the
 // design names, root files first so the closest convention wins the budget.
@@ -38,11 +42,12 @@ type GuidelineDoc struct {
 }
 
 // GuidelineDocs reads the repository's own convention documents from dir:
-// fixed root files first, then every .skills/<name>/SKILL.md sorted by path.
-// Missing documents and symlinks are not an error: many repositories have none
-// and the review still runs. Each document is capped per file, and the .skills
-// scan is capped by document count and total bytes. Existing documents that
-// cannot be read are returned as an error.
+// fixed root files first, then every .agents/skills/<name>/SKILL.md sorted by
+// path, then the legacy .skills/<name>/SKILL.md root for names not already
+// seen. Missing documents and symlinks are not an error: many repositories have
+// none and the review still runs. Each document is capped per file, and the
+// skill scan is capped by document count and total bytes. Existing documents
+// that cannot be read are returned as an error.
 func GuidelineDocs(ctx context.Context, dir string) ([]GuidelineDoc, error) {
 	if dir == "" {
 		return nil, nil
@@ -81,46 +86,51 @@ func GuidelineDocs(ctx context.Context, dir string) ([]GuidelineDoc, error) {
 		docs = append(docs, GuidelineDoc{Path: filepath.ToSlash(name), Body: body})
 	}
 
-	skillRoot := filepath.Join(dir, ".skills")
-	info, statErr := os.Lstat(skillRoot)
-	if statErr != nil && !os.IsNotExist(statErr) {
-		return docs, statErr
-	}
-	if statErr != nil || !info.IsDir() {
-		return docs, nil
-	}
-	if totalBytes >= maxGuidelineTotalBytes {
-		return docs, nil
-	}
-	entries, err := os.ReadDir(skillRoot)
-	if err != nil {
-		return docs, err
-	}
-	paths := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		if !entry.IsDir() {
+	seen := make(map[string]bool)
+	readSkills := 0
+	for _, root := range skillRoots {
+		if readSkills >= maxGuidelineSkillDocs || totalBytes >= maxGuidelineTotalBytes {
+			return docs, nil
+		}
+		skillRoot := filepath.Join(dir, filepath.FromSlash(root))
+		info, statErr := os.Lstat(skillRoot)
+		if statErr != nil && !os.IsNotExist(statErr) {
+			return docs, statErr
+		}
+		if statErr != nil || !info.IsDir() {
 			continue
 		}
-		paths = append(paths, ".skills/"+entry.Name()+"/SKILL.md")
-	}
-	sort.Strings(paths)
-	readSkills := 0
-	for _, rel := range paths {
-		if err := ctx.Err(); err != nil {
-			return docs, err
-		}
-		if readSkills >= maxGuidelineSkillDocs || totalBytes >= maxGuidelineTotalBytes {
-			break
-		}
-		body, err := read(rel)
+		entries, err := os.ReadDir(skillRoot)
 		if err != nil {
 			return docs, err
 		}
-		if body == "" {
-			continue
+		names := make([]string, 0, len(entries))
+		for _, entry := range entries {
+			if !entry.IsDir() || seen[entry.Name()] {
+				continue
+			}
+			names = append(names, entry.Name())
 		}
-		readSkills++
-		docs = append(docs, GuidelineDoc{Path: rel, Body: body})
+		sort.Strings(names)
+		for _, name := range names {
+			if err := ctx.Err(); err != nil {
+				return docs, err
+			}
+			if readSkills >= maxGuidelineSkillDocs || totalBytes >= maxGuidelineTotalBytes {
+				break
+			}
+			rel := root + "/" + name + "/SKILL.md"
+			body, err := read(rel)
+			if err != nil {
+				return docs, err
+			}
+			if body == "" {
+				continue
+			}
+			seen[name] = true
+			readSkills++
+			docs = append(docs, GuidelineDoc{Path: rel, Body: body})
+		}
 	}
 	return docs, nil
 }
