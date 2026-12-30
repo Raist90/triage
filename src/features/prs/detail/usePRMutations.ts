@@ -74,7 +74,7 @@ export function usePRMutations(
       refreshDetail();
     },
     onError: (_error, { token }) => {
-      clearPROverlay(key, token);
+      clearPROverlay(queryClient, key, token);
       refreshDetail();
     },
   });
@@ -83,6 +83,7 @@ export function usePRMutations(
     mutationFn: ({ sha }: { sha: string; token: number }) =>
       mergePR({ repo, number, sha }),
     onSuccess: (_result, { token }) => {
+      setConfirming(null);
       setConfirmedSHA(null);
       settlePROverlay(queryClient, key, token);
       refreshDetail();
@@ -90,23 +91,26 @@ export function usePRMutations(
     // A rejected merge can mean the head moved. Drop the receipt, then refresh
     // so the next attempt pins the new SHA instead of repeating the conflict.
     onError: (_error, { token }) => {
-      clearPROverlay(key, token);
+      clearPROverlay(queryClient, key, token);
       refreshDetail();
     },
   });
 
   const closeMutation = useMutation({
-    mutationFn: (token: number) => {
+    mutationFn: ({ token }: { token: number }) => {
+      // The token rides with the variables so both callbacks settle the same
+      // optimistic overlay that this action installed.
       void token;
       return closePR({ repo, number });
     },
-    onSuccess: (_result, token) => {
+    onSuccess: (_result, { token }) => {
+      setConfirming(null);
       setConfirmedSHA(null);
       settlePROverlay(queryClient, key, token);
       refreshDetail();
     },
-    onError: (_error, token) => {
-      clearPROverlay(key, token);
+    onError: (_error, { token }) => {
+      clearPROverlay(queryClient, key, token);
       refreshDetail();
     },
   });
@@ -144,25 +148,25 @@ export function usePRMutations(
       resetClose();
       resetDraft();
       setNotice(null);
-      const token = applyPRPatch(key, {
+      const token = applyPRPatch(queryClient, key, {
         isDraft: draft,
         updatedAt: new Date().toISOString(),
       });
       mutateDraft({ draft, token });
     },
-    [key, resetDraft, resetMerge, resetClose, mutateDraft],
+    [queryClient, key, resetDraft, resetMerge, resetClose, mutateDraft],
   );
 
   const merge = useCallback(() => {
     if (!confirmedSHA) return;
-    const token = applyPRRemoval(key, { state: "merged" });
+    const token = applyPRRemoval(queryClient, key, { state: "merged" });
     mutateMerge({ sha: confirmedSHA, token });
-  }, [confirmedSHA, key, mutateMerge]);
+  }, [confirmedSHA, queryClient, key, mutateMerge]);
 
   const close = useCallback(() => {
-    const token = applyPRRemoval(key, { state: "closed" });
-    mutateClose(token);
-  }, [key, mutateClose]);
+    const token = applyPRRemoval(queryClient, key, { state: "closed" });
+    mutateClose({ token });
+  }, [queryClient, key, mutateClose]);
 
   let error: string | null = null;
   if (draftMutation.isError) {

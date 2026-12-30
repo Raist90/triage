@@ -32,7 +32,7 @@ import { ReviewBar } from "./detail/ReviewBar";
 import { isArtifactStale } from "./detail/artifact";
 import { useArtifact } from "./detail/useArtifact";
 import { usePRMutations } from "./detail/usePRMutations";
-import { applyOverlayToPR, usePROverlayStore } from "./prOverlays";
+import { applyOverlayToPR, usePROverlays } from "./prOverlays";
 import { useReview } from "./detail/useReview";
 import type { DiffTarget } from "./diff/diffSelection";
 import { ReviewFindingsContext } from "./diff/ReviewFindingsContext";
@@ -118,7 +118,8 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
 
   // Optimistic mutations show their result in the detail on the same frame,
   // while the overlay is still pending on GitHub.
-  const overlay = usePROverlayStore((state) => state.overlays[prKey]);
+  const overlays = usePROverlays();
+  const overlay = overlays[prKey];
   const basePr = detailQuery.data?.pr;
   const pr = basePr ? applyOverlayToPR(basePr, overlay) : undefined;
   const isOpen = pr?.state === "open";
@@ -233,13 +234,23 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
 
   // A merged or closed PR has no review controls. Drop a form or confirmation
   // that was up when the state changed, so Escape and the receipt are clean.
+  // While a merge or close is settling the optimistic state is already closed,
+  // so keep the confirmation until the request succeeds or the PR reopens.
   const closeConfirm = mutations.closeConfirm;
   const confirming = mutations.confirming;
+  const pendingMutation = mutations.pending;
   useEffect(() => {
-    if (isOpen) return;
+    if (isOpen || pendingMutation) return;
     if (reviewOpen) closeReview();
     if (confirming !== null) closeConfirm();
-  }, [isOpen, reviewOpen, closeReview, confirming, closeConfirm]);
+  }, [
+    isOpen,
+    pendingMutation,
+    reviewOpen,
+    closeReview,
+    confirming,
+    closeConfirm,
+  ]);
 
   // Escape must act on the committed state even when this listener has not been
   // rebound yet: after a merge the receipt is on screen while the old closure

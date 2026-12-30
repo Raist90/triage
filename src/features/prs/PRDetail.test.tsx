@@ -34,7 +34,7 @@ import {
   makePR,
 } from "../../test/fixtures";
 import { renderWithQuery } from "../../test/render";
-import { usePROverlayStore } from "./prOverlays";
+import { getPROverlays } from "./prOverlays";
 
 const pr = makePR({
   title: "Add checkout flow",
@@ -215,7 +215,6 @@ beforeEach(() => {
   setPRDraft.mockClear();
   closePR.mockClear();
   getReviewDelta.mockClear();
-  usePROverlayStore.setState({ overlays: {} });
   mergePR.mockImplementation(async () => ({ ok: true }));
   setPRDraft.mockImplementation(async () => ({ ok: true }));
   closePR.mockImplementation(async () => ({ ok: true }));
@@ -952,7 +951,7 @@ describe("PRDetail Manage", () => {
         }),
     );
     useUIStore.setState({ detailFullscreen: true });
-    await renderDetail();
+    const { client } = await renderDetail();
 
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Convert to draft" }));
@@ -972,9 +971,7 @@ describe("PRDetail Manage", () => {
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toContain("draft rejected"),
     );
-    expect(
-      usePROverlayStore.getState().overlays["acme/web#42"],
-    ).toBeUndefined();
+    expect(getPROverlays(client)["acme/web#42"]).toBeUndefined();
     expect(
       screen.getByRole("menuitem", { name: "Convert to draft" }),
     ).toBeDefined();
@@ -1023,16 +1020,14 @@ describe("PRDetail Manage", () => {
 
     await waitFor(() => expect(mergePR).toHaveBeenCalled());
     expect(screen.getByText(/Merged into/)).toBeDefined();
-    expect(usePROverlayStore.getState().overlays[key]?.kind).toBe("removed");
+    expect(getPROverlays(client)[key]?.kind).toBe("removed");
     expect(
       client.getQueryData<PRListResponse>(["prs", null, "all"])?.prs,
     ).toHaveLength(1);
 
     getPR.mockImplementation(async () => ({ pr: mergedPR, context: [] }));
     act(() => resolve({ ok: true }));
-    await waitFor(() =>
-      expect(usePROverlayStore.getState().overlays[key]).toBeUndefined(),
-    );
+    await waitFor(() => expect(getPROverlays(client)[key]).toBeUndefined());
     expect(
       client.getQueryData<PRListResponse>(["prs", null, "all"])?.prs,
     ).toHaveLength(0);
@@ -1075,16 +1070,14 @@ describe("PRDetail Manage", () => {
 
     await waitFor(() => expect(closePR).toHaveBeenCalled());
     expect(screen.getByText(/Closed without merging/)).toBeDefined();
-    expect(usePROverlayStore.getState().overlays[key]?.kind).toBe("removed");
+    expect(getPROverlays(client)[key]?.kind).toBe("removed");
 
     getPR.mockImplementation(async () => ({
       pr: { ...myPR, state: "closed" },
       context: [],
     }));
     act(() => resolve({ ok: true }));
-    await waitFor(() =>
-      expect(usePROverlayStore.getState().overlays[key]).toBeUndefined(),
-    );
+    await waitFor(() => expect(getPROverlays(client)[key]).toBeUndefined());
     expect(
       client.getQueryData<PRListResponse>(["prs", null, "all"])?.prs,
     ).toHaveLength(0);
@@ -1133,12 +1126,70 @@ describe("PRDetail Manage", () => {
       ),
     );
     expect(screen.queryByText(/Merged into/)).toBeNull();
-    expect(
-      usePROverlayStore.getState().overlays["acme/web#42"],
-    ).toBeUndefined();
+    expect(getPROverlays(client)["acme/web#42"]).toBeUndefined();
     expect(
       client.getQueryData<PRListResponse>(["prs", null, "all"])?.prs,
     ).toHaveLength(1);
+    expect(
+      within(screen.getByLabelText("Confirm squash merge")).getByRole(
+        "button",
+        { name: "Squash merge" },
+      ),
+    ).toBeDefined();
+  });
+
+  test("a failed close restores the open detail, the list row and the confirmation", async () => {
+    const myPR = makePR({
+      author: "viewer",
+      viewerLogin: "viewer",
+      mergeable: "mergeable",
+      mergeStateStatus: "clean",
+    });
+    getPR.mockImplementation(async () => ({ pr: myPR, context: [] }));
+    let reject!: (error: Error) => void;
+    closePR.mockImplementation(
+      () =>
+        new Promise((_resolve, fail) => {
+          reject = fail;
+        }),
+    );
+    useUIStore.setState({ detailFullscreen: true });
+    const { client } = await renderDetail();
+    const key = "acme/web#42";
+    client.setQueryData<PRListResponse>(["prs", null, "all"], {
+      prs: [myPR],
+      viewer: { login: "viewer", name: "Viewer" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Close pull request" }),
+    );
+    fireEvent.click(
+      within(screen.getByLabelText("Confirm close pull request")).getByRole(
+        "button",
+        { name: "Close pull request" },
+      ),
+    );
+    await waitFor(() => expect(closePR).toHaveBeenCalled());
+    expect(screen.getByText(/Closed without merging/)).toBeDefined();
+
+    act(() => reject(new Error("close rejected")));
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toContain("close rejected"),
+    );
+    expect(screen.queryByText(/Closed without merging/)).toBeNull();
+    expect(getPROverlays(client)[key]).toBeUndefined();
+    expect(
+      client.getQueryData<PRListResponse>(["prs", null, "all"])?.prs,
+    ).toHaveLength(1);
+    const confirm = screen.getByLabelText("Confirm close pull request");
+    expect(
+      within(confirm)
+        .getByRole("button", { name: "Close pull request" })
+        .hasAttribute("disabled"),
+    ).toBe(false);
+    expect(screen.getByRole("button", { name: "More actions" })).toBeDefined();
   });
 
   test("a head change under an open merge confirmation closes it with a notice", async () => {

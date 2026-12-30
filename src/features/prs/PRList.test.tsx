@@ -38,6 +38,7 @@ mock.module("../../lib/api", () => ({
 }));
 
 const { PRList } = await import("./PRList");
+const { pendingListQueryKey } = await import("./prListState");
 const { linkedOrder } = await import("./linked/prLinks");
 
 const initialUIState = useUIStore.getState();
@@ -731,6 +732,43 @@ describe("All open deck", () => {
     expect(
       screen.getAllByRole("gridcell").map((row) => row.textContent),
     ).toEqual(before);
+  });
+
+  test("a repository scope ignores pending changes outside it", async () => {
+    const webOlder = makePR({
+      repo: "acme/web",
+      number: 1,
+      title: "Web older",
+      updatedAt: "2026-06-15T10:00:00Z",
+    });
+    const webNewer = makePR({
+      repo: "acme/web",
+      number: 2,
+      title: "Web newer",
+      updatedAt: "2026-06-15T11:00:00Z",
+    });
+    const api = makePR({
+      repo: "acme/api",
+      number: 3,
+      title: "API change",
+      updatedAt: "2026-06-15T09:00:00Z",
+    });
+    const viewer = { login: "viewer", name: "Viewer" };
+    useUIStore.getState().openPRScope({ kind: "repo", repo: "acme/web" });
+    const client = createTestQueryClient();
+    client.setQueryData(["prs", null, "all"], {
+      prs: [webOlder, webNewer, api],
+      viewer,
+    });
+    client.setQueryData<PRListResponse>(pendingListQueryKey("all"), {
+      prs: [webOlder, webNewer, { ...api, updatedAt: "2026-06-15T15:00:00Z" }],
+      viewer,
+    });
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+    await screen.findByRole("grid");
+
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByText("Web newer")).toBeDefined();
   });
 
   test("a reordered poll waits for Update list and accepts without refetching", async () => {

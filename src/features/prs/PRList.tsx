@@ -3,7 +3,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ErrorState } from "../../components/ErrorState";
 import { Button } from "../../components/ui";
 import { PRRepoList } from "./PRRepoList";
@@ -24,7 +24,7 @@ import {
 import { buildDeck, prKey, withOwnerSummaries } from "./deck";
 import { optionID } from "./deckPresentation";
 import { linkedOrder } from "./linked/prLinks";
-import { applyOverlays, usePROverlayStore } from "./prOverlays";
+import { applyOverlays, usePROverlays } from "./prOverlays";
 import {
   acceptPendingPRList,
   beginPRListRead,
@@ -41,6 +41,9 @@ const allLabels: Record<PRTabID, string> = {
   review: "All review requests",
   all: "All open PRs",
 };
+
+/** Lets the skeleton paint before accepting a pending snapshot. */
+const SWAP_DELAY_MS = 120;
 
 type RefreshFailure = {
   message: string;
@@ -66,7 +69,7 @@ export function PRList({
   const label = scopedRepo ?? (scope.kind === "all" ? allLabel : tabLabel);
   const queryClient = useQueryClient();
   const queryKey = prListQueryKey(tabID);
-  const overlays = usePROverlayStore((state) => state.overlays);
+  const overlays = usePROverlays();
 
   const query = useQuery({
     queryKey,
@@ -164,11 +167,24 @@ export function PRList({
       ),
     [query.isPlaceholderData, prs, appliedData?.ownerSummaries, tabID, viewer],
   );
-  const pendingChanges = useMemo(
-    () =>
-      pending && query.data ? prListChangeCount(query.data, pending, tabID) : 0,
-    [pending, query.data, tabID],
-  );
+  const pendingChanges = useMemo(() => {
+    if (!pending || !query.data) return 0;
+    const scoped = (response: PRListResponse) =>
+      scopedRepo
+        ? {
+            ...response,
+            prs: response.prs.filter(
+              (pr) => pr.repo.toLowerCase() === scopedRepo.toLowerCase(),
+            ),
+          }
+        : response;
+    return prListChangeCount(
+      scoped(query.data),
+      scoped(pending),
+      tabID,
+      overlays,
+    );
+  }, [pending, query.data, tabID, scopedRepo, overlays]);
 
   const [refreshing, setRefreshing] = useState(false);
   const [swapping, setSwapping] = useState(false);
@@ -191,6 +207,16 @@ export function PRList({
     setRefreshFailure(null);
   }
   const listRef = useRef<HTMLDivElement | null>(null);
+  const swapTimer = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (swapTimer.current !== null) {
+        window.clearTimeout(swapTimer.current);
+        swapTimer.current = null;
+      }
+    },
+    [tabID],
+  );
 
   const selectedPR = useUIStore((state) => state.selectedPR);
   const detailOpen = useUIStore((state) => state.detailOpen);
@@ -276,7 +302,9 @@ export function PRList({
     const scrollTop = listRef.current?.scrollTop ?? 0;
     const selected = selectedPR;
     setSwapping(true);
-    window.setTimeout(() => {
+    if (swapTimer.current !== null) window.clearTimeout(swapTimer.current);
+    swapTimer.current = window.setTimeout(() => {
+      swapTimer.current = null;
       acceptPendingPRList(queryClient, tabID);
       setSwapping(false);
       requestAnimationFrame(() => {
@@ -289,7 +317,7 @@ export function PRList({
         else node.scrollTop = scrollTop;
         node.focus({ preventScroll: true });
       });
-    }, 120);
+    }, SWAP_DELAY_MS);
   }
 
   return (
