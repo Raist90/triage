@@ -177,6 +177,35 @@ describe("PR list snapshots", () => {
     ).toBe("Fresh");
   });
 
+  test("an older replace cannot overwrite a newer replace", () => {
+    const client = clientWith();
+    const olderSeq = beginPRListRead();
+    const newerSeq = beginPRListRead();
+    const fresh = { ...newer, title: "Fresh replace" };
+    expect(
+      receivePRList(
+        client,
+        "all",
+        listResponse([fresh, older]),
+        "replace",
+        newerSeq,
+      ),
+    ).toBe("applied");
+    const stale = { ...newer, title: "Stale replace" };
+    expect(
+      receivePRList(
+        client,
+        "all",
+        listResponse([stale, older]),
+        "replace",
+        olderSeq,
+      ),
+    ).toBe("stale");
+    expect(
+      client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs[0].title,
+    ).toBe("Fresh replace");
+  });
+
   test("a manual replace supersedes a newer background answer", () => {
     const client = clientWith();
     const bumped = { ...older, updatedAt: "2026-06-15T12:00:00Z" };

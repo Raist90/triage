@@ -214,6 +214,7 @@ export function PRList({
         window.clearTimeout(swapTimer.current);
         swapTimer.current = null;
       }
+      setSwapping(false);
     },
     [tabID],
   );

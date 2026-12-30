@@ -69,6 +69,7 @@ export function prListChangeCount(
 
 let readCounter = 0;
 const latestSeqByTab = new Map<PRTabID, number>();
+const latestReplaceSeqByTab = new Map<PRTabID, number>();
 
 /** Stamp a read before its request so a slower older answer cannot win. */
 export function beginPRListRead(): number {
@@ -92,12 +93,26 @@ export function receivePRList(
 ): PRListReceiveResult {
   if (seq !== undefined) {
     const latest = latestSeqByTab.get(tabID);
+    const latestReplace = latestReplaceSeqByTab.get(tabID);
     // An explicit manual replacement supersedes later background reads, so a
     // poll that answered first cannot discard the answer the user asked for.
-    if (mode !== "replace" && latest !== undefined && seq < latest) {
+    // Replaces still keep their own order: an older replace cannot overwrite
+    // a newer replace that already applied.
+    if (mode === "replace") {
+      if (latestReplace !== undefined && seq < latestReplace) return "stale";
+    } else if (
+      (latest !== undefined && seq < latest) ||
+      (latestReplace !== undefined && seq < latestReplace)
+    ) {
       return "stale";
     }
     if (latest === undefined || seq > latest) latestSeqByTab.set(tabID, seq);
+    if (
+      mode === "replace" &&
+      (latestReplace === undefined || seq > latestReplace)
+    ) {
+      latestReplaceSeqByTab.set(tabID, seq);
+    }
   }
 
   const displayed = queryClient.getQueryData<PRListResponse>(

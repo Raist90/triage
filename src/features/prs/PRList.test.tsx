@@ -38,7 +38,7 @@ mock.module("../../lib/api", () => ({
 }));
 
 const { PRList } = await import("./PRList");
-const { pendingListQueryKey } = await import("./prListState");
+const { pendingListQueryKey, prListQueryKey } = await import("./prListState");
 const { linkedOrder } = await import("./linked/prLinks");
 
 const initialUIState = useUIStore.getState();
@@ -769,6 +769,112 @@ describe("All open deck", () => {
 
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.getByText("Web newer")).toBeDefined();
+  });
+
+  test("a repository scope counts pending changes inside it", async () => {
+    const webOlder = makePR({
+      repo: "acme/web",
+      number: 1,
+      title: "Web older",
+      updatedAt: "2026-06-15T10:00:00Z",
+    });
+    const webNewer = makePR({
+      repo: "acme/web",
+      number: 2,
+      title: "Web newer",
+      updatedAt: "2026-06-15T11:00:00Z",
+    });
+    const api = makePR({
+      repo: "acme/api",
+      number: 3,
+      title: "API change",
+      updatedAt: "2026-06-15T09:00:00Z",
+    });
+    const viewer = { login: "viewer", name: "Viewer" };
+    useUIStore.getState().openPRScope({ kind: "repo", repo: "acme/web" });
+    const client = createTestQueryClient();
+    client.setQueryData(["prs", null, "all"], {
+      prs: [webOlder, webNewer, api],
+      viewer,
+    });
+    client.setQueryData<PRListResponse>(pendingListQueryKey("all"), {
+      prs: [
+        { ...webOlder, updatedAt: "2026-06-15T12:00:00Z" },
+        webNewer,
+        { ...api, updatedAt: "2026-06-15T15:00:00Z" },
+      ],
+      viewer,
+    });
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+    await screen.findByRole("grid");
+
+    expect(screen.getByRole("status").textContent).toContain("2 PRs changed");
+    expect(screen.getByRole("button", { name: "Update list" })).toBeDefined();
+    expect(screen.getByText("Web newer")).toBeDefined();
+  });
+
+  test("changing tabs during an accepted swap cancels it and clears loading", () => {
+    jest.useFakeTimers();
+    try {
+      const client = createTestQueryClient();
+      client.setQueryData(["prs", null, "all"], listResponse());
+      client.setQueryData(["prs", null, "mine"], listResponse([middle]));
+      client.setQueryData<PRListResponse>(pendingListQueryKey("all"), {
+        prs: [newest, { ...middle, updatedAt: "2026-06-15T12:00:00Z" }, oldest],
+        viewer: { login: "viewer", name: "Viewer" },
+      });
+      const { rerender } = renderWithQuery(
+        <PRList tabID="all" tabLabel="All open" />,
+        { client },
+      );
+      expect(screen.getByRole("status")).toBeDefined();
+
+      fireEvent.click(screen.getByRole("button", { name: "Update list" }));
+      expect(screen.getByText("Loading…")).toBeDefined();
+
+      rerender(<PRList tabID="mine" tabLabel="My PRs" />);
+      act(() => jest.advanceTimersByTime(200));
+
+      expect(
+        client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs,
+      ).toEqual([middle, newest, oldest]);
+      expect(
+        client.getQueryData<PRListResponse>(pendingListQueryKey("all")),
+      ).not.toBeNull();
+      expect(screen.queryByText("Loading…")).toBeNull();
+      expect(screen.getByRole("grid")).toBeDefined();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("unmounting during an accepted swap cancels it", () => {
+    jest.useFakeTimers();
+    try {
+      const client = createTestQueryClient();
+      client.setQueryData(["prs", null, "all"], listResponse());
+      client.setQueryData<PRListResponse>(pendingListQueryKey("all"), {
+        prs: [newest, { ...middle, updatedAt: "2026-06-15T12:00:00Z" }, oldest],
+        viewer: { login: "viewer", name: "Viewer" },
+      });
+      const { unmount } = renderWithQuery(
+        <PRList tabID="all" tabLabel="All open" />,
+        { client },
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Update list" }));
+      unmount();
+      act(() => jest.advanceTimersByTime(200));
+
+      expect(
+        client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs,
+      ).toEqual([middle, newest, oldest]);
+      expect(
+        client.getQueryData<PRListResponse>(pendingListQueryKey("all")),
+      ).not.toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test("a reordered poll waits for Update list and accepts without refetching", async () => {
