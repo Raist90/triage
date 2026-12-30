@@ -4,7 +4,7 @@ import { Button } from "../../../components/ui";
 import { cx } from "../../../lib/cx";
 import type { InlineComment } from "../../../lib/types";
 import { formatRelative } from "../../../lib/time";
-import { Avatar } from "../detail/Avatar";
+import { Avatar } from "../../../components/Avatar";
 import { useDiffCommentsContext } from "./DiffCommentsContext";
 import { commentAnchorState } from "./diffAnchors";
 

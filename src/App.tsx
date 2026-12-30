@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { GitPullRequest } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import type { ConnectionState } from "./components/ConnectionStatus";
 import { EmptyState } from "./components/EmptyState";
@@ -147,7 +146,11 @@ export function App() {
             "min-w-0 flex-1 flex-col border-line/75 bg-canvas",
             windowFullscreen
               ? !detailFullscreen && "cockpit:border-l"
-              : "mr-2.5 mb-2.5 overflow-clip border",
+              : "mr-2.5 mb-2.5 overflow-clip rounded-xl border shadow-lg",
+            prSelection &&
+              !windowFullscreen &&
+              !detailFullscreen &&
+              "detail-frame",
             // With the queue visible, the traffic lights sit entirely above it.
             !windowFullscreen &&
               (detailFullscreen ? "ml-2.5" : "cockpit:-mt-7.5"),
@@ -178,7 +181,6 @@ function DetailPlaceholder() {
   return (
     <StateView
       dotGrid
-      icon={GitPullRequest}
       title="Pick a pull request"
       description="Read the conversation, scan the diff, or run a review."
       hints={[

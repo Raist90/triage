@@ -1,6 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import { useEffect, useMemo, type RefObject } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
 import { Button } from "../../components/ui";
@@ -9,11 +9,19 @@ import { cx } from "../../lib/cx";
 import type { PR, PRListResponse } from "../../lib/types";
 import { scrollEdgeClass, useScrollEdges } from "../../lib/useScrollEdges";
 import { useUIStore, type PRFilters } from "../../stores/ui";
-import { DeckRow } from "./DeckRow";
+import { PRStack } from "./PRStack";
+import { hasFacetFilters } from "./prFilters";
+import { DeckRow, type StackRow } from "./DeckRow";
 import { prKey, type Deck, type DeckPR } from "./deck";
 import { optionID } from "./deckPresentation";
-import { linkedTargets } from "./linked/prLinks";
+import {
+  linearStacks,
+  linkedTargets,
+  listEntries,
+  type ListEntry,
+} from "./linked/prLinks";
 import { usePRListCursor } from "./usePRListCursor";
+import { usePRListFolds } from "./usePRListFolds";
 
 /**
  * The deck viewport. It stays mounted across loading, error and empty answers,
@@ -24,6 +32,8 @@ export function PRListBody({
   grouped,
   listRef,
   deck,
+  linkedPRs,
+  incompleteRepos,
   prsCount,
   visibleCount,
   filters,
@@ -42,6 +52,8 @@ export function PRListBody({
   /** Focus and scroll container; also the grid while rows exist. */
   listRef: RefObject<HTMLDivElement | null>;
   deck: Deck;
+  linkedPRs: DeckPR[];
+  incompleteRepos: PRListResponse["incompleteRepos"];
   prsCount: number;
   visibleCount: number;
   filters: PRFilters;
@@ -62,46 +74,54 @@ export function PRListBody({
     () => deck.buckets.flatMap((bucket) => bucket.items.map(({ pr }) => pr)),
     [deck],
   );
-  const targets = useMemo(
-    () => (showLinkedTargets ? linkedTargets(ordered) : undefined),
-    [ordered, showLinkedTargets],
+  const links = useMemo(() => {
+    if (!showLinkedTargets) return;
+    const targets = linkedTargets(linkedPRs);
+    const stacks = incompleteRepos?.length
+      ? undefined
+      : linearStacks(linkedPRs, targets);
+    return { targets, stacks };
+  }, [showLinkedTargets, linkedPRs, incompleteRepos]);
+  const matching = new Set(ordered.map(prKey));
+  const entries = useMemo(
+    () => listEntries(ordered, links?.stacks ?? []),
+    [ordered, links],
   );
-  const groups = new Map<string, DeckPR[]>();
-  if (grouped) {
-    for (const pr of ordered) {
-      const group = groups.get(pr.repo);
-      if (group) group.push(pr);
-      else groups.set(pr.repo, [pr]);
-    }
-  }
-  const [collapsed, setCollapsed] = useState(new Set<string>());
-  const [previousFilters, setPreviousFilters] = useState(filters);
-  if (previousFilters !== filters) {
-    setPreviousFilters(filters);
-    setCollapsed(
-      (previous) => new Set([...previous].filter((repo) => !groups.has(repo))),
-    );
-  }
-  const rows = !live
-    ? []
-    : grouped
-      ? [...groups].flatMap(([repo, items]) =>
-          collapsed.has(repo) ? [] : items,
-        )
-      : ordered;
-
-  const keys = rows.map(prKey);
   const isGrid = live;
-  const byKey = new Map(rows.map((pr) => [prKey(pr), pr]));
+  const choices = useUIStore((state) => state.stackExpansion);
+  const setExpanded = useUIStore((state) => state.setStackExpanded);
+  const filtered = !!filters.query.trim() || hasFacetFilters(filters);
+  const {
+    groups,
+    collapsed,
+    toggleCollapsed,
+    byKey,
+    stackByRow,
+    open,
+    setFold,
+  } = usePRListFolds({
+    entries,
+    grouped,
+    live,
+    filtered,
+    filters,
+    selectedPR,
+    choices,
+  });
+  const keys = [...byKey.keys()];
+
+  function pick(key: string) {
+    const pr = byKey.get(key);
+    if (!pr) return;
+    moveTo(key);
+    onPick(pr);
+  }
 
   const { cursorKey, handleKeyDown, moveTo } = usePRListCursor({
     keys,
     selectedKey: selectedPR,
     optionID,
-    onOpen: (key) => {
-      const pr = byKey.get(key);
-      if (pr) onPick(pr);
-    },
+    onOpen: pick,
     onDismiss,
   });
 
@@ -116,7 +136,44 @@ export function PRListBody({
     listRef.current?.focus();
   }, [listRef]);
 
-  function renderRow(pr: DeckPR) {
+  function toggle(entry: ListEntry) {
+    const base = prKey(entry.members[entry.members.length - 1]);
+    const expanded = !open.has(entry);
+    if (!filtered) setExpanded(base, expanded);
+    setFold(base, expanded);
+    moveTo(base);
+    listRef.current?.focus({ preventScroll: true });
+    requestAnimationFrame(() =>
+      document
+        .getElementById(optionID(base))
+        ?.scrollIntoView({ block: "nearest" }),
+    );
+  }
+
+  function renderEntry(entry: ListEntry) {
+    const { members } = entry;
+    if (!links || members.length === 1) return renderRow(entry, members[0]);
+    return (
+      <PRStack
+        key={prKey(members[members.length - 1])}
+        members={members}
+        targets={links.targets}
+        expanded={open.has(entry)}
+        selectedPR={selectedPR}
+        toggle={() => toggle(entry)}
+        pick={(key) => {
+          listRef.current?.focus({ preventScroll: true });
+          document
+            .getElementById(optionID(key))
+            ?.scrollIntoView({ block: "nearest" });
+          pick(key);
+        }}
+        renderRow={(pr, stack) => renderRow(entry, pr, stack)}
+      />
+    );
+  }
+
+  function renderRow(entry: ListEntry, pr: DeckPR, stack?: StackRow) {
     const key = prKey(pr);
     return (
       <DeckRow
@@ -125,11 +182,11 @@ export function PRListBody({
         optionId={optionID(key)}
         cursor={cursorKey === key}
         selected={selectedPR === key}
-        targets={targets ? (targets.get(key) ?? []) : undefined}
-        onClick={() => {
-          moveTo(key);
-          onPick(pr);
-        }}
+        muted={!matching.has(key)}
+        qualify={pr.repo !== entry.baseRepo}
+        stack={stack}
+        targets={links ? (links.targets.get(key) ?? []) : undefined}
+        onClick={() => pick(key)}
       />
     );
   }
@@ -143,7 +200,17 @@ export function PRListBody({
         isGrid && cursorKey ? optionID(cursorKey) : undefined
       }
       tabIndex={0}
-      onKeyDown={handleKeyDown}
+      onKeyDown={(event) => {
+        const entry = cursorKey && stackByRow.get(cursorKey);
+        if (
+          event.currentTarget === event.target &&
+          entry &&
+          event.key === (open.has(entry) ? "ArrowLeft" : "ArrowRight")
+        ) {
+          event.preventDefault();
+          toggle(entry);
+        } else handleKeyDown(event);
+      }}
       className={cx(
         "group/grid min-h-0 flex-1 overflow-y-auto",
         cursorKey && "outline-none",
@@ -187,38 +254,37 @@ export function PRListBody({
                 <section
                   key={repo}
                   role="rowgroup"
-                  className="flex flex-col gap-1"
+                  className="flex flex-col gap-1 not-first:mt-2"
                 >
                   <div role="row" className="sticky top-0 z-10 bg-surface px-2">
                     <div role="columnheader">
                       <button
                         type="button"
                         aria-expanded={!collapsed.has(repo)}
-                        onClick={() =>
-                          setCollapsed((previous) => {
-                            const next = new Set(previous);
-                            if (next.has(repo)) next.delete(repo);
-                            else next.add(repo);
-                            return next;
-                          })
-                        }
-                        className="group flex w-full items-center gap-2 rounded-sm px-2.5 py-2.25 text-left text-ui font-semibold text-fg-body hover:bg-raised"
+                        onClick={() => toggleCollapsed(repo)}
+                        className="group flex w-full items-center gap-2.5 rounded-sm p-2.5 text-left font-mono text-meta font-semibold text-fg-body hover:bg-raised hover:text-fg motion-safe:transition-colors motion-safe:duration-100"
                       >
                         <ChevronRight
-                          className="size-3 shrink-0 text-fg-muted group-aria-expanded:rotate-90"
+                          className="size-3 shrink-0 text-fg-muted group-aria-expanded:rotate-90 motion-safe:transition-transform motion-safe:duration-150"
                           aria-hidden
                         />
-                        <span className="truncate">{repo}</span>
-                        <span className="ml-auto font-mono text-micro text-fg-muted tabular-nums">
-                          {items.length}
+                        <span className="truncate" title={repo}>
+                          {repo}
+                        </span>
+                        <span className="ml-auto shrink-0 rounded-md bg-fg/5 px-1.5 py-0.5 text-micro font-normal text-fg-body tabular-nums">
+                          {
+                            items
+                              .flatMap((item) => item.members)
+                              .filter((pr) => matching.has(prKey(pr))).length
+                          }
                         </span>
                       </button>
                     </div>
                   </div>
-                  {!collapsed.has(repo) && items.map(renderRow)}
+                  {!collapsed.has(repo) && items.map(renderEntry)}
                 </section>
               ))
-            : ordered.map(renderRow)}
+            : entries.map(renderEntry)}
         </div>
       )}
     </div>
@@ -227,11 +293,11 @@ export function PRListBody({
 
 function PRListSkeleton() {
   return (
-    <div aria-hidden="true">
+    <div aria-hidden="true" className="flex flex-col gap-1 py-2">
       {Array.from({ length: 8 }, (_, index) => (
-        <div key={index} className="flex h-13 items-center gap-2 px-4">
-          <div className="h-2.5 w-4 rounded-sm bg-line" />
-          <div className="flex flex-1 flex-col gap-1">
+        <div key={index} className="mx-2 flex h-14.5 items-start gap-2 p-2.5">
+          <div className="mt-0.5 size-3.5 rounded-sm bg-line" />
+          <div className="flex flex-1 flex-col gap-2 pt-1">
             <div className="h-3 w-2/3 rounded-sm bg-line" />
             <div className="h-2 w-1/2 rounded-sm bg-line" />
           </div>

@@ -87,7 +87,7 @@ export function PublishDraft({
   const failure = publish.error ?? discard.error;
 
   return (
-    <div className="flex flex-col gap-[7px] px-3.5 pt-2 pb-3">
+    <div className="draft-footer flex flex-col gap-[7px] border-t border-line/75 bg-raised px-3.5 py-3">
       {pending ? (
         <>
           <p className="text-micro leading-4 text-fg-faint">

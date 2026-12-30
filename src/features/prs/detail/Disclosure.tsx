@@ -4,11 +4,13 @@ import { cx } from "../../../lib/cx";
 
 export function Disclosure({
   label,
+  icon,
   meta,
   reading = false,
   children,
 }: {
   label: string;
+  icon?: ReactNode;
   meta?: ReactNode;
   reading?: boolean;
   children: ReactNode;
@@ -26,14 +28,26 @@ export function Disclosure({
           className={cx(
             "flex w-full items-center gap-1.5 rounded-sm hover:text-fg",
             reading
-              ? "mb-3 h-7 text-prose font-semibold text-fg"
+              ? "mb-2.5 h-7 text-fg"
               : "h-10 px-3.5 text-ui font-medium text-fg-muted",
           )}
         >
-          {label}
+          {icon}
+          <span
+            className={
+              reading
+                ? "font-display text-lead font-semibold tracking-[-0.02em]"
+                : "font-display text-prose font-semibold"
+            }
+          >
+            {label}
+          </span>
           <ChevronDown
             aria-hidden
-            className={cx("size-3 shrink-0", !open && "-rotate-90")}
+            className={cx(
+              "size-3 shrink-0 motion-safe:transition-transform motion-safe:duration-150",
+              !open && "-rotate-90",
+            )}
           />
           <span
             className={cx(
@@ -48,7 +62,7 @@ export function Disclosure({
       <div
         id={id}
         hidden={!open}
-        className={reading ? undefined : "px-1.5 pt-0.5 pb-3 wrap-anywhere"}
+        className={reading ? undefined : "px-1.5 pt-1 pb-4 wrap-anywhere"}
       >
         {children}
       </div>

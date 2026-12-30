@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 function initials(name: string): string {
   const parts = name.split(/[^a-zA-Z0-9]+/).filter(Boolean);
   if (parts.length >= 2) {
@@ -8,7 +10,7 @@ function initials(name: string): string {
 }
 
 /**
- * 20px author mark: the GitHub avatar when the payload carries one, otherwise
+ * author mark: the GitHub avatar when the payload carries one, otherwise
  * initials in mono on a flat surface.
  */
 export function Avatar({
@@ -18,15 +20,17 @@ export function Avatar({
 }: {
   name: string;
   src?: string;
-  size?: "sm" | "md";
+  size?: "xs" | "sm" | "md";
 }) {
-  const box = size === "sm" ? "size-4.5" : "size-5";
-  if (src) {
+  const [failedSrc, setFailedSrc] = useState<string>();
+  const box = { xs: "size-4", sm: "size-4.5", md: "size-5" }[size];
+  if (src && src !== failedSrc) {
     return (
       <img
         src={src}
         alt=""
         loading="lazy"
+        onError={() => setFailedSrc(src)}
         aria-hidden="true"
         className={`${box} shrink-0 rounded-full border border-line object-cover`}
       />

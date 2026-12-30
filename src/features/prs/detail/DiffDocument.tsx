@@ -2,8 +2,9 @@ import { createPortal } from "react-dom";
 import { DiffFacts } from "../diff/DiffFacts";
 import type { ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
-import { Button } from "../../../components/ui";
+import { FileDiff, RefreshCw } from "lucide-react";
+import { ErrorState } from "../../../components/ErrorState";
+import { StateView } from "../../../components/StateView";
 import { describeError } from "../../../lib/api";
 import type { PR, PRDiffResponse, ReviewDelta } from "../../../lib/types";
 import type { DiffCommentsController } from "../diff/useDiffComments";
@@ -37,7 +38,7 @@ export function DiffDocument({
   const notice = fallback ? (
     <p
       role="status"
-      className="shrink-0 border-b border-line px-3 py-2 text-meta text-fg-muted"
+      className="mx-(--detail-inset) mt-1 shrink-0 reading-panel px-3 py-2 text-meta text-fg-muted"
     >
       {fallback} Showing the full PR diff.
     </p>
@@ -76,11 +77,14 @@ export function DiffDocument({
       <>
         {pendingStrip}
         {notice}
-        <div aria-hidden="true" className="m-3 border border-line">
+        <div
+          aria-hidden="true"
+          className="flex min-h-0 flex-col gap-3 overflow-hidden px-(--detail-inset) pt-3.5"
+        >
           {Array.from({ length: 4 }, (_, index) => (
             <div
               key={index}
-              className="border-b border-line p-3 last:border-b-0"
+              className="flex h-9 shrink-0 items-center rounded-panel border border-line/75 bg-raised px-3"
             >
               <div className="h-3 w-1/2 rounded-sm bg-surface" />
             </div>
@@ -95,20 +99,13 @@ export function DiffDocument({
       <>
         {pendingStrip}
         {notice}
-        <div
-          role="alert"
-          className="m-3 border border-line p-3 text-meta text-fg-faint"
-        >
-          <p className="text-fg-muted">Can’t load the diff.</p>
-          <p className="mt-1">{describeError(diffQuery.error)}</p>
-          <Button
-            variant="outline"
-            onClick={() => void diffQuery.refetch()}
-            disabled={diffQuery.isFetching}
-            className="mt-2"
-          >
-            {diffQuery.isFetching ? "Retrying…" : "Retry"}
-          </Button>
+        <div className="min-h-0 flex-1 overflow-y-auto wrap-anywhere">
+          <ErrorState
+            title="Can’t load the diff"
+            message={describeError(diffQuery.error)}
+            retrying={diffQuery.isFetching}
+            onRetry={() => void diffQuery.refetch()}
+          />
         </div>
       </>
     );
@@ -119,7 +116,7 @@ export function DiffDocument({
       <>
         {pendingStrip}
         {notice}
-        <p className="px-3 py-4 text-meta text-fg-faint">No file changes.</p>
+        <StateView icon={FileDiff} title="No file changes" />
       </>
     );
   }

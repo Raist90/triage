@@ -289,6 +289,7 @@ export type OwnerSummary = {
 export type Pr = {
   additions: number;
   author: string;
+  authorAvatarURL?: string;
   baseBranch: string;
   baseSHA?: string;
   branch: string;

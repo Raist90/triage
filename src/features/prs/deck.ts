@@ -119,11 +119,11 @@ function isMine(pr: PR, viewer: string): boolean {
   return viewer !== "" && pr.author.toLowerCase() === viewer.toLowerCase();
 }
 
-function failing(pr: PR): boolean {
+export function failing(pr: PR): boolean {
   return pr.checkStatus === "failure" || pr.checkStatus === "error";
 }
 
-function pending(pr: PR): boolean {
+export function pending(pr: PR): boolean {
   return pr.checkStatus === "pending" || pr.checkStatus === "expected";
 }
 
@@ -133,6 +133,14 @@ function blockedState(pr: PR): boolean {
 
 function hasMergeConflicts(pr: PR): boolean {
   return pr.mergeable === "conflicting" || pr.mergeStateStatus === "dirty";
+}
+
+export function prIssueLabel(pr: PR) {
+  const reasons = [
+    failing(pr) && "Checks failing",
+    hasMergeConflicts(pr) && "Merge conflicts",
+  ].filter(Boolean);
+  return { label: reasons.join(" · "), combined: reasons.length > 1 };
 }
 
 function ownerPriority(pr: DeckPR): {

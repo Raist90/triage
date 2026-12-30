@@ -103,7 +103,8 @@ type prNode struct {
 		NameWithOwner string `json:"nameWithOwner"`
 	} `json:"headRepository"`
 	Author struct {
-		Login string `json:"login"`
+		AvatarURL string `json:"avatarUrl"`
+		Login     string `json:"login"`
 	} `json:"author"`
 	Repository struct {
 		NameWithOwner      string `json:"nameWithOwner"`
@@ -219,6 +220,7 @@ func (n prNode) toPR() PR {
 		Title:              n.Title,
 		URL:                n.URL,
 		Author:             n.Author.Login,
+		AuthorAvatarURL:    n.Author.AvatarURL,
 		Repo:               n.Repository.NameWithOwner,
 		HeadSHA:            n.HeadRefOid,
 		Branch:             n.HeadRefName,

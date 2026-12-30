@@ -7,6 +7,7 @@ export function BrandMark({ className }: BrandMarkProps) {
       className={className}
       aria-hidden="true"
       focusable="false"
+      data-testid="brand-mark"
     >
       <rect
         x="3.6"

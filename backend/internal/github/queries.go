@@ -21,7 +21,7 @@ const listFields = `        number
         additions
         deletions
         changedFiles
-        author { login }
+        author { login avatarUrl(size: 32) }
         repository { nameWithOwner squashMergeAllowed defaultBranchRef { name } }
         commits(last: 1) {
           totalCount

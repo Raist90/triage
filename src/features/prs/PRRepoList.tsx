@@ -66,7 +66,7 @@ export function PRRepoList({
           return (
             <Fragment key={label}>
               {index === 1 && (
-                <h2 className="mt-1 border-t border-line px-2.5 pt-3 pb-1">
+                <h2 className="mt-3 px-2.5 pb-1">
                   <MicroLabel className="block font-semibold! text-fg-muted!">
                     Repositories
                   </MicroLabel>
@@ -89,10 +89,10 @@ export function PRRepoList({
                 }}
                 onClick={() => open(scope)}
                 className={cx(
-                  "group flex h-10 w-full shrink-0 items-center gap-2.5 rounded-sm px-2.5 text-left font-medium hover:bg-raised hover:text-fg",
+                  "group flex h-10 w-full shrink-0 items-center gap-2.5 rounded-sm px-2.5 text-left hover:bg-raised hover:text-fg motion-safe:transition-colors motion-safe:duration-100",
                   combined
-                    ? "text-ui text-fg"
-                    : "font-mono text-meta tabular-nums",
+                    ? "font-display text-prose font-semibold text-fg"
+                    : "font-mono text-meta font-medium tabular-nums",
                   !combined && (empty ? "text-fg-muted" : "text-fg-body"),
                 )}
                 title={label}
@@ -114,7 +114,7 @@ export function PRRepoList({
                 ) : (
                   <span
                     className={cx(
-                      "shrink-0 font-mono text-meta tabular-nums group-hover:text-fg",
+                      "shrink-0 font-mono text-meta font-medium tabular-nums group-hover:text-fg",
                       empty ? "text-fg-faint" : "text-fg",
                     )}
                   >
@@ -122,7 +122,7 @@ export function PRRepoList({
                   </span>
                 )}
                 <ChevronRight
-                  className="size-3 shrink-0 text-fg-faint group-hover:text-fg group-focus-visible:text-fg"
+                  className="size-3 shrink-0 text-fg-faint group-hover:text-fg group-focus-visible:text-fg motion-safe:transition-transform motion-safe:duration-100 motion-safe:group-hover:translate-x-0.5"
                   aria-hidden
                 />
               </button>

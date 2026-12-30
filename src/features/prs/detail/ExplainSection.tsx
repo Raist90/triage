@@ -1,3 +1,4 @@
+import { BrandMark } from "../../../components/BrandMark";
 import { Markdown } from "../../../components/Markdown";
 import { Button } from "../../../components/ui";
 import type { ActionArtifact } from "../../../lib/types";
@@ -20,8 +21,13 @@ export function ExplainSection({
   const provenance = artifactProvenance(artifact);
 
   return (
-    <Disclosure label="Explain" reading meta={provenance}>
-      <div className="explain-copy border border-line/75 bg-surface px-4.5 py-4 max-[541px]:p-3">
+    <Disclosure
+      label="Explain"
+      icon={<BrandMark className="size-4.5 shrink-0 text-fg-muted" />}
+      reading
+      meta={provenance}
+    >
+      <div className="explain-copy reading-panel p-5 max-[541px]:p-3">
         {artifact ? (
           <div className="text-meta text-fg-muted">
             {stale ? (

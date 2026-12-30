@@ -799,6 +799,9 @@
           "author": {
             "type": "string"
           },
+          "authorAvatarURL": {
+            "type": "string"
+          },
           "baseBranch": {
             "type": "string"
           },

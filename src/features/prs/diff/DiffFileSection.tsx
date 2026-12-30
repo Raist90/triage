@@ -1,4 +1,5 @@
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChangeBar } from "./ChangeBar";
+import { ChevronDown } from "lucide-react";
 import { memo, useCallback, useLayoutEffect, useRef } from "react";
 import type { DiffFile } from "../../../lib/types";
 import { estimateDiffBodyHeight, splitPath } from "./diffFile";
@@ -97,29 +98,24 @@ export const DiffFileSection = memo(function DiffFileSection({
     <section
       data-diff-file={fileKey}
       ref={sectionRef}
-      className="min-w-0 overflow-clip bg-canvas"
+      className="min-w-0 overflow-clip rounded-panel bg-canvas"
     >
       <div className="sticky top-0 z-10 bg-canvas">
         <button
           type="button"
           onClick={toggle}
           aria-expanded={open}
-          className="flex h-9 w-full items-center gap-2 border border-line/75 bg-raised px-3 text-left transition-colors hover:bg-line aria-expanded:border-b-line"
+          className="group/file flex h-9 w-full items-center gap-2 rounded-panel border border-line/75 bg-raised px-3 text-left hover:bg-line aria-expanded:rounded-b-none aria-expanded:border-b-line motion-safe:transition-colors motion-safe:duration-100"
         >
-          {open ? (
-            <ChevronDown
-              className="size-3 shrink-0 text-fg-faint"
-              aria-hidden
-            />
-          ) : (
-            <ChevronRight
-              className="size-3 shrink-0 text-fg-faint"
-              aria-hidden
-            />
-          )}
+          <ChevronDown
+            className="size-3 shrink-0 -rotate-90 text-fg-muted group-aria-expanded/file:rotate-0 motion-safe:transition-transform motion-safe:duration-150"
+            aria-hidden
+          />
           <span className="flex min-w-0 flex-1 items-baseline truncate font-mono text-meta">
             <span className="truncate text-fg-faint">{dir}</span>
-            <span className="shrink-0 text-fg-body">{name}</span>
+            <span className="max-w-full shrink-0 truncate font-medium text-fg">
+              {name}
+            </span>
           </span>
           {meta.length > 0 ? (
             <span
@@ -134,13 +130,16 @@ export const DiffFileSection = memo(function DiffFileSection({
             <span className="px-1 text-line-strong">/</span>
             <span className="text-danger">−{file.deletions}</span>
           </span>
+          <span className="hidden @min-[640px]:flex">
+            <ChangeBar additions={file.additions} deletions={file.deletions} />
+          </span>
         </button>
       </div>
 
       {open ? (
         <div
           ref={bodyRef}
-          className="overflow-clip border-x border-b border-line/75"
+          className="overflow-clip rounded-b-panel border-x border-b border-line/75"
         >
           {mount ? (
             <FilePatch

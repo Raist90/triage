@@ -1,6 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import { useId, useMemo, useRef, useState } from "react";
-import { MAX_FINDING_CARDS } from "../review/findingLayout";
+import { severityDots, MAX_FINDING_CARDS } from "../review/findingLayout";
 import { cx } from "../../../lib/cx";
 import {
   REVIEW_SEVERITY_ORDER,
@@ -13,13 +13,6 @@ const cards: Record<ReviewSeverity, string> = {
   warning: "bg-warning-card text-syn-number",
   nitpick: "bg-surface text-syn-type",
   praise: "bg-surface text-accent",
-};
-
-const dots: Record<ReviewSeverity, string> = {
-  blocking: "bg-danger",
-  warning: "bg-syn-number",
-  nitpick: "bg-syn-type",
-  praise: "bg-accent",
 };
 
 export function FindingIndex({
@@ -46,7 +39,7 @@ export function FindingIndex({
     onFocusFinding(finding);
   }
   return (
-    <div className="mt-2 text-meta">
+    <div className="mt-4 text-meta">
       <div className="flex h-7 items-center gap-2 px-2 text-fg-muted">
         Findings{" "}
         <span className="font-mono text-micro text-fg-muted">
@@ -78,14 +71,20 @@ export function FindingIndex({
                 title={`${f.file}:${f.line} · ${f.title}`}
                 onClick={() => focus(f)}
                 className={cx(
-                  "mx-2 mt-[7px] flex w-[calc(100%-16px)] flex-col gap-1.5 rounded-sm px-3 py-2.5 text-left wrap-anywhere transition-colors first-of-type:mt-0.75 hover:bg-line",
+                  "mx-2 mt-2 flex w-[calc(100%-16px)] flex-col gap-1.5 rounded-panel p-3 text-left wrap-anywhere first-of-type:mt-0.75 hover:inset-ring hover:inset-ring-line-strong aria-current:inset-ring aria-current:inset-ring-current motion-safe:transition-shadow motion-safe:duration-150",
                   cards[f.severity],
                 )}
               >
-                <span className="text-micro leading-4 font-medium capitalize">
+                <span className="flex items-center gap-1.5 text-micro leading-4 font-medium capitalize">
+                  <span
+                    aria-hidden
+                    className="size-1.5 rounded-full bg-current"
+                  />
                   {f.severity} · {f.category}
                 </span>
-                <span className="text-ui font-medium text-fg">{f.title}</span>
+                <span className="font-display text-prose leading-5 font-semibold text-fg">
+                  {f.title}
+                </span>
                 <span className="font-mono text-micro text-fg-muted">
                   {label}:{f.line} ↗
                 </span>
@@ -109,7 +108,7 @@ export function FindingIndex({
                     <ChevronRight
                       aria-hidden
                       className={cx(
-                        "ml-0.75 size-2 shrink-0 text-fg-muted",
+                        "size-3 shrink-0 text-fg-muted motion-safe:transition-transform motion-safe:duration-150",
                         expanded && "rotate-90",
                       )}
                     />
@@ -151,7 +150,7 @@ export function FindingIndex({
                             aria-hidden
                             className={cx(
                               "mt-1.5 size-1.5 shrink-0 rounded-full",
-                              dots[f.severity],
+                              severityDots[f.severity],
                             )}
                           />
                           <span className="min-w-0 flex-1 wrap-anywhere">

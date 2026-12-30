@@ -1,6 +1,14 @@
 @import "tailwindcss";
 
-/* Geist Sans / Geist Mono (latin variable). Bundled: no CDN, works offline. */
+/* Bundled Latin variable fonts work offline. */
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("./assets/fonts/instrument-sans-latin-wght-normal.woff2") format("woff2");
+}
+
 @font-face {
   font-family: "Geist";
   font-style: normal;
@@ -19,15 +27,17 @@
 
 @theme {
   --font-sans: "Geist", ui-sans-serif, -apple-system, sans-serif;
+  --font-display: "Instrument Sans", var(--font-sans);
   --font-mono: "Geist Mono", ui-monospace, "SF Mono", monospace;
 
   /* Color roles. Use these, never raw zinc shades, in components. */
-  --color-canvas: #09090b;
-  --color-surface: #111113;
-  --color-raised: #18181b;
-  --color-line: #27272a;
+  --color-ready: color-mix(in srgb, var(--color-accent) 60%, var(--color-fg-muted));
+  --color-canvas: #0c0d0f;
+  --color-surface: #141518;
+  --color-raised: #1c1d21;
+  --color-line: #303136;
   --color-line-strong: #3f3f46;
-  --color-fg: #fafafa;
+  --color-fg: #f5f5f6;
   --color-fg-muted: #a1a1aa;
   --color-fg-body: #d4d4d8;
   --color-fg-faint: color-mix(in srgb, #71717a 65%, var(--color-fg-muted));
@@ -53,8 +63,8 @@
   --color-syn-tag: #94cfa9;
 
   /* Type scale: shared sizes plus the cockpit title. */
-  --text-pr-title: 22px;
-  --text-pr-title--line-height: 28px;
+  --text-pr-title: 26px;
+  --text-pr-title--line-height: 32px;
   --text-micro: 11px;
   --text-micro--line-height: 14px;
   --text-meta: 12px;
@@ -62,18 +72,18 @@
   --text-ui: 13px;
   --text-ui--line-height: 18px;
   --text-prose: 14px;
-  --text-prose--line-height: 22px;
+  --text-prose--line-height: 23px;
   --text-lead: 16px;
   --text-lead--line-height: 24px;
   --text-title: 20px;
   --text-title--line-height: 26px;
-  --text-code: 12px;
-  --text-code--line-height: 20px;
+  --text-code: 13px;
+  --text-code--line-height: 21px;
 
-  /* Radii stay on the Tailwind scale, declared in px so ESLint maps
-     rounded-[4px] and rounded-[6px] onto rounded-sm and rounded-md. */
+  /* Controls, popovers and reading panels. */
   --radius-sm: 4px;
   --radius-md: 6px;
+  --radius-panel: 10px;
 
   /* Detail sits next to the list only when it has room. */
   --breakpoint-cockpit: 801px;
@@ -131,12 +141,26 @@
   }
 }
 
-/* ---------------------------------------------------------------------------
-   Flat surface utilities. No gradients, glows or decorative layers: hierarchy
-   comes from the color roles, solid 1px line borders and 2px accent rails.
-   ------------------------------------------------------------------------- */
+/* Keep the code plane flat. Reading surfaces catch a thin top edge. */
+@utility reading-panel {
+  background-color: var(--color-surface);
+  border: 1px solid color-mix(in srgb, var(--color-line) 75%, transparent);
+  border-radius: var(--radius-panel);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.035), 0 4px 12px rgb(0 0 0 / 0.1);
+}
 
-/* Floating surfaces: one flat raised fill, one 1px border, one soft shadow. */
+@utility tactile {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 1px 2px rgb(0 0 0 / 0.16);
+  &:enabled:active {
+    box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.22);
+  }
+}
+
+@utility verdict {
+  background-image: linear-gradient(115deg, color-mix(in srgb, currentColor 9%, transparent), transparent 86%);
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+}
+
 @utility elevated {
   border-radius: 6px;
   background-color: var(--color-raised);
@@ -222,6 +246,58 @@
   );
 }
 
+@variant cockpit {
+  /* Keep the frame inside the clip so the controls can cover its top and
+     right edges. The recess follows the width of the available actions. */
+  .detail-frame {
+    --frame-line: color-mix(in srgb, var(--color-line) 75%, var(--color-canvas));
+    border: 0;
+    padding: 1px;
+    border-top-right-radius: 0;
+    box-shadow: inset 0 0 0 1px var(--frame-line);
+  }
+
+  .detail-frame .detail-header {
+    background: transparent;
+    padding-right: 0;
+  }
+
+  .detail-frame .detail-controls {
+    position: relative;
+    align-self: flex-start;
+    margin: -1px -1px 0 auto;
+    height: 36px;
+    padding: 0 6px 0 12px;
+    background: var(--color-surface);
+    border: solid var(--frame-line);
+    border-width: 0 0 1px 1px;
+    border-bottom-left-radius: 12px;
+  }
+
+  /* Round both ends where the cutout rejoins the frame. */
+  .detail-frame .detail-controls::before,
+  .detail-frame .detail-controls::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    width: 10px;
+    height: 10px;
+    background: radial-gradient(circle at bottom left,
+      var(--color-canvas) 8.5px, var(--frame-line) 9.5px,
+      var(--color-surface) 10.5px);
+  }
+
+  .detail-frame .detail-controls::before {
+    top: 0;
+    left: -10px;
+  }
+
+  .detail-frame .detail-controls::after {
+    right: 0;
+    bottom: -10px;
+  }
+}
+
 :is(.detail-header > div > button, .detail-header > div > div > button):is([aria-pressed="true"], [aria-expanded="true"]) {
   background-color: var(--color-raised);
   color: var(--color-fg-body);
@@ -239,7 +315,11 @@
 
 .overview-content .markdown-body {
   :is(p, ul, ol) {
-    margin-block: 6px 10px;
+    margin-block: 8px 12px;
+  }
+
+  :is(p, ul, ol):first-child {
+    margin-top: 0;
   }
 
   :is(p, ul, ol):last-child {
@@ -255,7 +335,9 @@
   }
 
   :is(h1, h2, h3, h4, h5, h6) {
-    margin: 20px 0 6px;
+    margin: 24px 0 6px;
+    font-family: var(--font-display);
+    letter-spacing: -0.015em;
     font-weight: 600;
   }
 
@@ -323,5 +405,40 @@
     display: block;
     color: var(--color-syn-type);
     font-size: var(--text-meta);
+  }
+}
+
+.queue-illustration {
+  background: radial-gradient(ellipse closest-side, color-mix(in srgb, var(--color-accent) 10%, transparent), transparent);
+}
+
+@media (min-height: 600px) {
+  /* Leave room for keyboard focus above the sticky draft controls. */
+  aside:has(> .draft-footer) {
+    scroll-padding-bottom: 7rem;
+  }
+
+  .draft-footer {
+    position: sticky;
+    bottom: 0;
+  }
+}
+
+@keyframes review-in {
+  from { opacity: 0; transform: translateX(6px); }
+}
+
+@keyframes draw-check {
+  from { stroke-dashoffset: 24; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .review-in {
+    animation: review-in 150ms ease-out;
+  }
+
+  .copy-check path {
+    stroke-dasharray: 24;
+    animation: draw-check 150ms ease-out;
   }
 }

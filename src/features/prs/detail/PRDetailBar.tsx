@@ -86,7 +86,10 @@ export function PRDetailBar({
           )}
         </span>
       )}
-      <div className="ml-auto flex shrink-0 items-center gap-1">
+      <div
+        data-tauri-drag-region
+        className="detail-controls ml-auto flex shrink-0 items-center gap-1"
+      >
         {showBarToggle ? (
           <>
             <Button
@@ -207,7 +210,10 @@ function TargetBranch({
 
 function CopyMark({ copied }: { copied: boolean }) {
   return copied ? (
-    <Check aria-label="Copied" className="size-3.5 shrink-0 text-accent" />
+    <Check
+      aria-label="Copied"
+      className="copy-check size-3.5 shrink-0 text-accent"
+    />
   ) : (
     <Copy
       aria-hidden
