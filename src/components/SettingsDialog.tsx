@@ -1,3 +1,5 @@
+import { useDelayedLoading } from "../lib/useDelayedLoading";
+import { Skeleton } from "./Skeleton";
 import { useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -52,6 +54,10 @@ export function SettingsDialog({
     return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [open, onClose]);
 
+  const configLoading = useDelayedLoading(
+    configStatus === "loading",
+    !open || configStatus === "error",
+  );
   if (!open) return null;
 
   async function refreshCache() {
@@ -134,10 +140,17 @@ export function SettingsDialog({
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           <section>
             <MicroLabel>Configuration</MicroLabel>
-            {configStatus === "loading" ? (
-              <div className="mt-2 flex flex-col gap-2" aria-hidden="true">
-                <div className="h-3 w-2/3 rounded-sm bg-surface" />
-                <div className="h-8 w-full rounded-sm bg-surface" />
+            {configLoading.busy ? (
+              <div aria-busy className="mt-2 min-h-20">
+                {configLoading.visible && (
+                  <div aria-hidden className="skeleton space-y-2">
+                    <Skeleton className="h-2.5 w-11/12" />
+                    <Skeleton className="h-2.5 w-2/3" />
+                    <div className="rounded-sm border border-line bg-surface p-3">
+                      <Skeleton secondary className="h-2.5 w-3/4" />
+                    </div>
+                  </div>
+                )}
               </div>
             ) : configStatus === "error" ? (
               <div className="mt-2">
@@ -170,7 +183,15 @@ export function SettingsDialog({
 
           <section className="mt-6">
             <MicroLabel>Repositories</MicroLabel>
-            {repos.length === 0 ? (
+            {configLoading.busy ? (
+              <div aria-busy className="mt-2 h-9">
+                {configLoading.visible && (
+                  <div className="skeleton py-2">
+                    <Skeleton className="h-3 w-1/2" />
+                  </div>
+                )}
+              </div>
+            ) : repos.length === 0 ? (
               <p className="mt-2 text-meta text-fg-faint">
                 No repositories configured.
               </p>

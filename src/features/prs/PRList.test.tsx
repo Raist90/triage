@@ -829,7 +829,7 @@ describe("All open deck", () => {
     });
   });
 
-  test("manual refresh blanks the list until the new rows are ready", async () => {
+  test("manual refresh preserves rows and guards stale selections", async () => {
     getPRs.mockImplementation(async () => listResponse());
     await renderList();
 
@@ -844,10 +844,15 @@ describe("All open deck", () => {
       screen.getByRole("button", { name: "Refresh from GitHub" }),
     );
 
-    await waitFor(() =>
-      expect(screen.queryAllByRole("gridcell")).toHaveLength(0),
-    );
-    expect(screen.getByText("Loading…")).toBeDefined();
+    const grid = screen.getByRole("grid");
+    expect(grid.getAttribute("aria-busy")).toBe("true");
+    const cells = screen.getAllByRole("gridcell");
+    expect(cells).toHaveLength(3);
+    const selected = useUIStore.getState().selectedPR;
+    fireEvent.click(cells[1]);
+    fireEvent.keyDown(grid, { key: "Enter" });
+    expect(useUIStore.getState().selectedPR).toBe(selected);
+    expect(screen.queryByText("Loading…")).toBeNull();
 
     act(() =>
       resolve(
@@ -957,68 +962,20 @@ describe("All open deck", () => {
     expect(screen.getByText("Web newer")).toBeDefined();
   });
 
-  test("changing tabs during an accepted swap cancels it and clears loading", () => {
-    jest.useFakeTimers();
-    try {
-      const client = createTestQueryClient();
-      client.setQueryData(["prs", null, "all"], listResponse());
-      client.setQueryData(["prs", null, "mine"], listResponse([middle]));
-      client.setQueryData<PRListResponse>(pendingListQueryKey("all"), {
-        prs: [newest, { ...middle, updatedAt: "2026-06-15T12:00:00Z" }, oldest],
-        viewer: { login: "viewer", name: "Viewer" },
-      });
-      const { rerender } = renderWithQuery(
-        <PRList tabID="all" tabLabel="All open" />,
-        { client },
-      );
-      expect(screen.getByRole("status")).toBeDefined();
-
-      fireEvent.click(screen.getByRole("button", { name: "Update list" }));
-      expect(screen.getByText("Loading…")).toBeDefined();
-
-      rerender(<PRList tabID="mine" tabLabel="My PRs" />);
-      act(() => jest.advanceTimersByTime(200));
-
-      expect(
-        client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs,
-      ).toEqual([middle, newest, oldest]);
-      expect(
-        client.getQueryData<PRListResponse>(pendingListQueryKey("all")),
-      ).not.toBeNull();
-      expect(screen.queryByText("Loading…")).toBeNull();
-      expect(screen.getByRole("grid")).toBeDefined();
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-
-  test("unmounting during an accepted swap cancels its timer", () => {
-    jest.useFakeTimers();
-    try {
-      const client = createTestQueryClient();
-      client.setQueryData(["prs", null, "all"], listResponse());
-      client.setQueryData<PRListResponse>(pendingListQueryKey("all"), {
-        prs: [newest, { ...middle, updatedAt: "2026-06-15T12:00:00Z" }, oldest],
-        viewer: { login: "viewer", name: "Viewer" },
-      });
-      const { unmount } = renderWithQuery(
-        <PRList tabID="all" tabLabel="All open" />,
-        { client },
-      );
-
-      fireEvent.click(screen.getByRole("button", { name: "Update list" }));
-      unmount();
-      act(() => jest.advanceTimersByTime(200));
-
-      expect(
-        client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs,
-      ).toEqual([middle, newest, oldest]);
-      expect(
-        client.getQueryData<PRListResponse>(pendingListQueryKey("all")),
-      ).not.toBeNull();
-    } finally {
-      jest.useRealTimers();
-    }
+  test("Update list accepts an available snapshot immediately, even before leaving the tab", () => {
+    const client = createTestQueryClient();
+    client.setQueryData(prListQueryKey("all"), listResponse());
+    const snapshot = listResponse([newest]);
+    client.setQueryData(pendingListQueryKey("all"), snapshot);
+    const { unmount } = renderWithQuery(
+      <PRList tabID="all" tabLabel="All open" />,
+      { client },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Update list" }));
+    expect(screen.queryByText("Loading…")).toBeNull();
+    unmount();
+    expect(client.getQueryData(prListQueryKey("all"))).toEqual(snapshot);
+    expect(client.getQueryData(pendingListQueryKey("all"))).toBeNull();
   });
 
   test("a poll verifies missing rows before coloring them and keeps them until Update list", async () => {
@@ -1090,8 +1047,8 @@ describe("All open deck", () => {
       expect(rows[1].textContent).toContain("Middle change");
 
       fireEvent.click(screen.getByRole("button", { name: "Update list" }));
-      expect(screen.queryAllByRole("gridcell")).toHaveLength(0);
-      act(() => jest.advanceTimersByTime(200));
+      expect(screen.queryAllByRole("gridcell")).toHaveLength(3);
+      act(() => jest.advanceTimersByTime(5));
 
       expect(screen.queryByRole("status")).toBeNull();
       const reordered = screen.getAllByRole("gridcell");
@@ -1122,9 +1079,7 @@ describe("All open deck", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Refresh from GitHub" }),
     );
-    await waitFor(() =>
-      expect(screen.queryAllByRole("gridcell")).toHaveLength(0),
-    );
+    expect(grid.getAttribute("aria-activedescendant")).toBe(rows[1].id);
     act(() => resolve(listResponse([newest, oldest])));
 
     await waitFor(() =>
