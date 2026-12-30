@@ -104,6 +104,7 @@ describe("PRList", () => {
     const client = createTestQueryClient();
     client.setQueryData(prListQueryKey("all"), listResponse());
     const merged = { ...middle, state: "merged" };
+    useUIStore.getState().selectPR(`${merged.repo}#${merged.number}`);
     pinSettledPR(client, "all", merged);
     renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
     await screen.findByRole("grid");
@@ -123,6 +124,7 @@ describe("PRList", () => {
     const client = createTestQueryClient();
     client.setQueryData(prListQueryKey("all"), listResponse());
     const merged = { ...middle, state: "merged" };
+    useUIStore.getState().selectPR(`${merged.repo}#${merged.number}`);
     pinSettledPR(client, "all", merged);
     renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
     await screen.findByRole("grid");
@@ -132,6 +134,36 @@ describe("PRList", () => {
       useUIStore.getState().openLinkedPR(`${newest.repo}#${newest.number}`),
     );
     expect(getSettledPR(client)).toBeNull();
+  });
+
+  test("clears the merged pin when the selection is cleared", async () => {
+    getPRs.mockImplementation(async () => listResponse([newest, oldest]));
+    useUIStore.getState().openPRScope({ kind: "all" });
+    const client = createTestQueryClient();
+    client.setQueryData(prListQueryKey("all"), listResponse());
+    const merged = { ...middle, state: "merged" };
+    useUIStore.getState().selectPR(`${merged.repo}#${merged.number}`);
+    pinSettledPR(client, "all", merged);
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+    await screen.findByRole("grid");
+    expect(getSettledPR(client)?.pr.number).toBe(middle.number);
+
+    act(() => useUIStore.getState().selectPR(null));
+    expect(getSettledPR(client)).toBeNull();
+  });
+
+  test("clears a pin written while another PR is selected", async () => {
+    getPRs.mockImplementation(async () => listResponse([newest, oldest]));
+    useUIStore.getState().openPRScope({ kind: "all" });
+    const client = createTestQueryClient();
+    client.setQueryData(prListQueryKey("all"), listResponse());
+    const merged = { ...middle, state: "merged" };
+    useUIStore.getState().selectPR(`${newest.repo}#${newest.number}`);
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+    await screen.findByRole("grid");
+
+    act(() => pinSettledPR(client, "all", merged));
+    await waitFor(() => expect(getSettledPR(client)).toBeNull());
   });
 
   test("keeps a refreshing row in the grid as an addressable option", async () => {

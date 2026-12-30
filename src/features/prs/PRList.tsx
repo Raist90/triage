@@ -296,9 +296,8 @@ export function PRList({
       clearSettledPR(queryClient);
       return;
     }
-    if (selectedPR && prKey(current.pr) !== selectedPR)
-      clearSettledPR(queryClient);
-  }, [queryClient, tabID, selectedPR]);
+    if (prKey(current.pr) !== selectedPR) clearSettledPR(queryClient);
+  }, [queryClient, tabID, selectedPR, pinnedKey]);
 
   const isFiltered = hasFacetFilters(filters) || filters.query.trim() !== "";
 
