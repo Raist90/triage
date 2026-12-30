@@ -17,6 +17,14 @@ function pruneCollapsed(
   );
 }
 
+function sameRepos(a: Set<string>, b: Set<string>) {
+  if (a.size !== b.size) return false;
+  for (const repo of a) {
+    if (!b.has(repo)) return false;
+  }
+  return true;
+}
+
 /**
  * Repository collapse, stack folding and the four-PR expansion threshold for
  * the visible list. Filter changes expand collapsed repositories that remain
@@ -64,17 +72,28 @@ export function usePRListFolds({
       ? collapsed.repos
       : pruneCollapsed(collapsed.repos, collapsed.visible, visibleRepos);
   useEffect(() => {
-    if (collapsed.filters === filters) return;
-    const repos = pruneCollapsed(
-      collapsed.repos,
-      collapsed.visible,
-      visibleRepos,
-    );
+    if (collapsed.filters !== filters) {
+      const repos = pruneCollapsed(
+        collapsed.repos,
+        collapsed.visible,
+        visibleRepos,
+      );
+      startTransition(() =>
+        setCollapsed((previous) =>
+          previous.filters === filters
+            ? previous
+            : { filters, repos, visible: visibleRepos },
+        ),
+      );
+      return;
+    }
+    if (sameRepos(collapsed.visible, visibleRepos)) return;
     startTransition(() =>
       setCollapsed((previous) =>
-        previous.filters === filters
-          ? previous
-          : { filters, repos, visible: visibleRepos },
+        previous.filters === filters &&
+        !sameRepos(previous.visible, visibleRepos)
+          ? { ...previous, visible: visibleRepos }
+          : previous,
       ),
     );
   }, [collapsed, filters, visibleRepos]);
