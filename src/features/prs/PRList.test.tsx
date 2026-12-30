@@ -43,7 +43,8 @@ mock.module("../../lib/api", () => ({
 
 const { PRList } = await import("./PRList");
 const { pendingListQueryKey, prListQueryKey } = await import("./prListState");
-const { getSettledPR, pinSettledPR } = await import("./prSettled");
+const { getSettledPR, pinSettledPR, setRefreshingKeys } =
+  await import("./prSettled");
 const { linkedOrder } = await import("./linked/prLinks");
 
 const initialUIState = useUIStore.getState();
@@ -131,6 +132,24 @@ describe("PRList", () => {
       useUIStore.getState().openLinkedPR(`${newest.repo}#${newest.number}`),
     );
     expect(getSettledPR(client)).toBeNull();
+  });
+
+  test("keeps a refreshing row in the grid as an addressable option", async () => {
+    getPRs.mockImplementation(async () => listResponse());
+    useUIStore.getState().openPRScope({ kind: "all" });
+    const key = `${middle.repo}#${middle.number}`;
+    useUIStore.getState().selectPR(key);
+    const client = createTestQueryClient();
+    client.setQueryData(prListQueryKey("all"), listResponse());
+    setRefreshingKeys(client, new Set([key]));
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+    const grid = await screen.findByRole("grid");
+
+    expect(screen.getAllByRole("gridcell")).toHaveLength(3);
+    const active = grid.getAttribute("aria-activedescendant");
+    const row = active ? document.getElementById(active) : null;
+    expect(row?.getAttribute("role")).toBe("gridcell");
+    expect(row?.getAttribute("aria-busy")).toBe("true");
   });
 
   test("keeps the solid ready icon on completed rows and skips them when advancing", async () => {

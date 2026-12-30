@@ -204,7 +204,20 @@ export function PRListBody({
 
   function renderRow(entry: ListEntry, pr: DeckPR, stack?: StackRow) {
     const key = prKey(pr);
-    if (refreshingKeys.has(key)) return <RowSkeleton key={key} />;
+    if (refreshingKeys.has(key)) {
+      return (
+        <div key={key} role="row">
+          <div
+            id={optionID(key)}
+            role="gridcell"
+            aria-busy="true"
+            aria-selected={selectedPR === key}
+          >
+            <RowSkeleton />
+          </div>
+        </div>
+      );
+    }
     return (
       <DeckRow
         key={key}
