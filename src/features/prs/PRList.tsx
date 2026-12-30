@@ -5,11 +5,12 @@ import {
 } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { ErrorState } from "../../components/ErrorState";
+import { Button } from "../../components/ui";
 import { PRRepoList } from "./PRRepoList";
 import { describeError, getPRs } from "../../lib/api";
 import { useLiveRefresh } from "../../lib/liveRefresh";
 import { refreshOpenPR, syncPRHead } from "../../lib/prRefresh";
-import type { PR, PRTabID, Repo } from "../../lib/types";
+import type { PR, PRListResponse, PRTabID, Repo } from "../../lib/types";
 import { useUIStore } from "../../stores/ui";
 import { PRFilterChips } from "./PRFilterChips";
 import { PRListBody } from "./PRListBody";
@@ -21,7 +22,17 @@ import {
   type FilterChip,
 } from "./prFilters";
 import { buildDeck, prKey, withOwnerSummaries } from "./deck";
+import { optionID } from "./deckPresentation";
 import { linkedOrder } from "./linked/prLinks";
+import { applyOverlays, usePROverlayStore } from "./prOverlays";
+import {
+  acceptPendingPRList,
+  beginPRListRead,
+  pendingListQueryKey,
+  prListChangeCount,
+  prListQueryKey,
+  receivePRList,
+} from "./prListState";
 
 import { readLinkedPRsFlag } from "./linked/linkedPRsFlag";
 
@@ -54,48 +65,74 @@ export function PRList({
   const allLabel = allLabels[tabID] ?? tabLabel;
   const label = scopedRepo ?? (scope.kind === "all" ? allLabel : tabLabel);
   const queryClient = useQueryClient();
-  const queryKey = ["prs", null, tabID] as const;
+  const queryKey = prListQueryKey(tabID);
+  const overlays = usePROverlayStore((state) => state.overlays);
 
-  // A live re-read is meant to see GitHub's current answer, not the server's
-  // cached one, so the next fetch bypasses the TTLs by reading this flag.
-  const liveRefetch = useRef(false);
   const query = useQuery({
     queryKey,
-    queryFn: () => {
-      const refresh = liveRefetch.current;
-      liveRefetch.current = false;
-      return getPRs({ tab: tabID, repo: null, refresh });
-    },
+    queryFn: () => getPRs({ tab: tabID, repo: null, refresh: false }),
     placeholderData: keepPreviousData,
+    staleTime: Infinity,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
+  const pendingQuery = useQuery<PRListResponse | null>({
+    queryKey: pendingListQueryKey(tabID),
+    queryFn: () => null,
+    enabled: false,
+    staleTime: Infinity,
+  });
+  const pending = pendingQuery.data ?? null;
+  const appliedData = useMemo(
+    () => applyOverlays(query.data, overlays),
+    [query.data, overlays],
+  );
+
+  const detailFullscreen = useUIStore((state) => state.detailFullscreen);
+  const prActionActive = useUIStore((state) => state.prActionActive);
+
+  const pollList = useCallback(async () => {
+    const seq = beginPRListRead();
+    try {
+      const data = await getPRs({ tab: tabID, repo: null, refresh: true });
+      receivePRList(queryClient, tabID, data, "background", seq);
+    } catch {
+      // A background read keeps the displayed list on failure.
+    }
+  }, [queryClient, tabID]);
 
   // The visible list is the only list worth refreshing; the hook pauses it when
   // the window is not focused and backs off while GitHub reports no change.
-  // Fullscreen hides the list without unmounting it, so its polls stop too.
-  const detailFullscreen = useUIStore((state) => state.detailFullscreen);
-  useLiveRefresh(!detailFullscreen, query.data, query.refetch, () => {
-    liveRefetch.current = true;
-  });
+  // Fullscreen hides the list without unmounting it, and an active detail
+  // action pauses both the list and its own polls.
+  useLiveRefresh(
+    !detailFullscreen && !prActionActive,
+    query.data,
+    () => void pollList(),
+    undefined,
+    pending,
+  );
 
   const prs = useMemo(() => {
-    const loaded = query.data?.prs ?? [];
+    const loaded = appliedData?.prs ?? [];
     return scopedRepo
       ? loaded.filter(
           (pr) => pr.repo.toLowerCase() === scopedRepo.toLowerCase(),
         )
       : loaded;
-  }, [query.data, scopedRepo]);
+  }, [appliedData?.prs, scopedRepo]);
   const incompleteRepos = useMemo(
     () =>
       query.isPlaceholderData
         ? []
-        : (query.data?.incompleteRepos ?? []).filter(
+        : (appliedData?.incompleteRepos ?? []).filter(
             ({ repo }) =>
               !scopedRepo || repo.toLowerCase() === scopedRepo.toLowerCase(),
           ),
-    [query.isPlaceholderData, query.data?.incompleteRepos, scopedRepo],
+    [query.isPlaceholderData, appliedData?.incompleteRepos, scopedRepo],
   );
-  const viewer = query.data?.viewer.login ?? "";
+  const viewer = appliedData?.viewer.login ?? "";
 
   const filters = useUIStore((state) => state.prFilters);
   const setFilterQuery = useUIStore((state) => state.setFilterQuery);
@@ -108,8 +145,8 @@ export function PRList({
   // The key resets the body's cursor on a scope change.
   const scopeKey = `${tabID}:${scope.kind}:${scopedRepo ?? ""}`;
   const visibleDeckPRs = useMemo(
-    () => withOwnerSummaries(visible, query.data?.ownerSummaries),
-    [visible, query.data?.ownerSummaries],
+    () => withOwnerSummaries(visible, appliedData?.ownerSummaries),
+    [visible, appliedData?.ownerSummaries],
   );
   const deck = useMemo(
     () => buildDeck(visibleDeckPRs, tabID, viewer),
@@ -120,21 +157,30 @@ export function PRList({
     () =>
       linkedOrder(
         prs,
-        query.data?.ownerSummaries,
+        appliedData?.ownerSummaries,
         tabID,
         viewer,
         query.isPlaceholderData,
       ),
-    [query.isPlaceholderData, prs, query.data?.ownerSummaries, tabID, viewer],
+    [query.isPlaceholderData, prs, appliedData?.ownerSummaries, tabID, viewer],
+  );
+  const pendingChanges = useMemo(
+    () =>
+      pending && query.data ? prListChangeCount(query.data, pending, tabID) : 0,
+    [pending, query.data, tabID],
   );
 
-  // Placeholder rows from the previous query key are not fresh for this tab.
-  const isLoading = query.isPending || query.isPlaceholderData;
-
   const [refreshing, setRefreshing] = useState(false);
+  const [swapping, setSwapping] = useState(false);
   const [refreshFailure, setRefreshFailure] = useState<RefreshFailure | null>(
     null,
   );
+
+  // Placeholder rows from the previous query key are not fresh for this tab.
+  // A manual refresh or accepting a pending snapshot shows the skeleton while
+  // rows are not safe to click.
+  const isLoading =
+    query.isPending || query.isPlaceholderData || refreshing || swapping;
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [previousScope, setPreviousScope] = useState(scope);
@@ -195,15 +241,18 @@ export function PRList({
   }
 
   async function refresh() {
+    if (refreshing) return;
     setRefreshing(true);
     setRefreshFailure(null);
+    const seq = beginPRListRead();
     try {
       const data = await getPRs({
         tab: tabID,
         repo: null,
         refresh: true,
       });
-      queryClient.setQueryData(queryKey, data);
+      const result = receivePRList(queryClient, tabID, data, "replace", seq);
+      if (result === "stale") return;
       const open = selectedPR
         ? data.prs.find((item) => `${item.repo}#${item.number}` === selectedPR)
         : undefined;
@@ -220,6 +269,27 @@ export function PRList({
     } finally {
       setRefreshing(false);
     }
+  }
+
+  function acceptPending() {
+    if (!pending || swapping) return;
+    const scrollTop = listRef.current?.scrollTop ?? 0;
+    const selected = selectedPR;
+    setSwapping(true);
+    window.setTimeout(() => {
+      acceptPendingPRList(queryClient, tabID);
+      setSwapping(false);
+      requestAnimationFrame(() => {
+        const node = listRef.current;
+        if (!node) return;
+        const row = selected
+          ? document.getElementById(optionID(selected))
+          : null;
+        if (row) row.scrollIntoView({ block: "nearest" });
+        else node.scrollTop = scrollTop;
+        node.focus({ preventScroll: true });
+      });
+    }, 120);
   }
 
   return (
@@ -283,6 +353,22 @@ export function PRList({
             >
               {refreshError}
             </p>
+          ) : null}
+
+          {!isLoading && pending && pendingChanges > 0 ? (
+            <div
+              role="status"
+              className="flex items-center justify-between gap-3 border-b border-line px-3 py-2 text-meta text-fg-muted"
+            >
+              <span>
+                {pendingChanges === 1
+                  ? "1 PR changed"
+                  : `${pendingChanges} PRs changed`}
+              </span>
+              <Button variant="outline" onClick={acceptPending}>
+                Update list
+              </Button>
+            </div>
           ) : null}
 
           <PRListBody

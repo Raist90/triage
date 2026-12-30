@@ -1,12 +1,13 @@
 import { CircleAlert, GitMerge, GitPullRequestClosed } from "lucide-react";
 import { Button } from "../../../components/ui";
+import { cx } from "../../../lib/cx";
 import { usePRDetail } from "./PRDetailContext";
 
 /** Confirmation bar or a failed action, rendered below the detail bar. */
 export function PRStatePanel() {
   const { pr, mutations } = usePRDetail();
-  const { confirming, error, pending, submitting } = mutations;
-  if (!confirming && !error) return null;
+  const { confirming, error, notice, pending, submitting } = mutations;
+  if (!confirming && !error && !notice) return null;
 
   const merge = confirming === "merge";
   const Icon = merge ? GitMerge : GitPullRequestClosed;
@@ -58,7 +59,7 @@ export function PRStatePanel() {
             {merge ? (
               <Button
                 variant="primary"
-                onClick={() => mutations.merge(pr.headSHA)}
+                onClick={mutations.merge}
                 disabled={pending}
               >
                 {submitting === "merge" ? "Merging…" : "Squash merge"}
@@ -75,15 +76,18 @@ export function PRStatePanel() {
           </div>
         </section>
       )}
-      {error && (
+      {error || notice ? (
         <p
           role="alert"
-          className="flex items-start gap-2.5 text-ui text-danger not-first:mt-2"
+          className={cx(
+            "flex items-start gap-2.5 text-ui not-first:mt-2",
+            error ? "text-danger" : "text-fg-body",
+          )}
         >
           <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-          {error}
+          {error ?? notice}
         </p>
-      )}
+      ) : null}
     </div>
   );
 }

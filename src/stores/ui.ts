@@ -70,6 +70,8 @@ type UIState = {
   detailOpen: boolean;
   /** Whether the detail pane hides the rail and list. */
   detailFullscreen: boolean;
+  /** A merge, close, draft or confirmation is active in the detail pane. */
+  prActionActive: boolean;
   barBeforeFullscreen: boolean;
   /** Diff file categories the user chose to exclude, session-wide. */
   hiddenFileKinds: DiffFileKind[];
@@ -95,6 +97,7 @@ type UIState = {
   clearDetailIntent: () => void;
   closeDetail: () => void;
   toggleDetailFullscreen: () => void;
+  setPRActionActive: (active: boolean) => void;
   toggleFileKind: (kind: DiffFileKind) => void;
   clearFileKinds: () => void;
   setDiffSort: (sort: DiffSort) => void;
@@ -160,6 +163,7 @@ export const useUIStore = create<UIState>((set) => ({
   linkedHistory: [],
   detailOpen: false,
   detailFullscreen: false,
+  prActionActive: false,
   barBeforeFullscreen: false,
   hiddenFileKinds: [],
   diffSort: "priority",
@@ -231,6 +235,7 @@ export const useUIStore = create<UIState>((set) => ({
       reviewBarOpen: state.detailFullscreen ? state.barBeforeFullscreen : false,
       barBeforeFullscreen: state.reviewBarOpen,
     })),
+  setPRActionActive: (active) => set({ prActionActive: active }),
   toggleFileKind: (kind) =>
     set((state) => ({
       hiddenFileKinds: state.hiddenFileKinds.includes(kind)

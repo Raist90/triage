@@ -46,6 +46,9 @@ function gapAfter(idlePolls: number): number {
  * fetch as a deliberate refresh instead of a cached read. Callers pass it
  * because the poll has to bypass the server TTLs: a fresh answer is the point.
  *
+ * `revision` lets a caller treat a held pending answer as new information even
+ * when the displayed query data did not change.
+ *
  * Blur, a hidden window and `active: false` stop the timer. Coming back to the
  * window reads once straight away.
  */
@@ -54,10 +57,12 @@ export function useLiveRefresh(
   data: unknown,
   refetch: () => void,
   beforeRefetch?: () => void,
+  revision?: unknown,
 ): void {
   const windowActive = useLiveWindowActive();
   const idlePolls = useRef(0);
   const previousData = useRef(data);
+  const previousRevision = useRef(revision);
   const refetchRef = useRef(refetch);
   const beforeRefetchRef = useRef(beforeRefetch);
   const wasActive = useRef(windowActive);
@@ -73,11 +78,13 @@ export function useLiveRefresh(
   // A new answer clears the backoff. Re-scheduling (instead of re-rendering)
   // keeps the hook from re-rendering the list every time GitHub answers.
   useEffect(() => {
-    if (previousData.current === data) return;
+    if (previousData.current === data && previousRevision.current === revision)
+      return;
     previousData.current = data;
+    previousRevision.current = revision;
     idlePolls.current = 0;
     reschedule.current();
-  }, [data]);
+  }, [data, revision]);
 
   useEffect(() => {
     if (!active || !windowActive) {

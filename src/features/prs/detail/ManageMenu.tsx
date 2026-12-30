@@ -15,12 +15,8 @@ import { openExternal } from "../../../lib/open";
 import { useOverlaySide } from "../../../lib/useOverlaySide";
 import { useUIStore } from "../../../stores/ui";
 import type { PR } from "../../../lib/types";
-import {
-  canManagePR,
-  mergeBlocker,
-  type MergeBlocker,
-  type PRMutationController,
-} from "./usePRMutations";
+import { type PRMutationController } from "./usePRMutations";
+import { canManagePR, mergeBlocker, type MergeBlocker } from "./prActions";
 import { canApprove, canReview, type ReviewController } from "./useReview";
 
 const BLOCKER_NOTE: Record<Exclude<MergeBlocker, null>, string> = {
@@ -195,7 +191,7 @@ export function ManageMenu({
                 disabled={mutations.pending || blocker !== null}
                 title={blocker ? BLOCKER_NOTE[blocker] : "Squash merge"}
                 onClick={() => {
-                  mutations.openMergeConfirm();
+                  mutations.openMergeConfirm(pr.headSHA);
                   close();
                 }}
               >

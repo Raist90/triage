@@ -32,6 +32,7 @@ import { ReviewBar } from "./detail/ReviewBar";
 import { isArtifactStale } from "./detail/artifact";
 import { useArtifact } from "./detail/useArtifact";
 import { usePRMutations } from "./detail/usePRMutations";
+import { applyOverlayToPR, usePROverlayStore } from "./prOverlays";
 import { useReview } from "./detail/useReview";
 import type { DiffTarget } from "./diff/diffSelection";
 import { ReviewFindingsContext } from "./diff/ReviewFindingsContext";
@@ -115,16 +116,12 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
     },
   });
 
-  // A merged or closed PR is a receipt, not a live document: no poll, no diff
-  // and no review actions. Every consumer below keys off this one fact.
-  const pr = detailQuery.data?.pr;
+  // Optimistic mutations show their result in the detail on the same frame,
+  // while the overlay is still pending on GitHub.
+  const overlay = usePROverlayStore((state) => state.overlays[prKey]);
+  const basePr = detailQuery.data?.pr;
+  const pr = basePr ? applyOverlayToPR(basePr, overlay) : undefined;
   const isOpen = pr?.state === "open";
-
-  // The open PR is what the user is reading, so it is the only detail worth
-  // refreshing. The hook pauses on blur and backs off while nothing changes.
-  useLiveRefresh(isOpen, detailQuery.data, detailQuery.refetch, () => {
-    liveRefetch.current = true;
-  });
 
   const headSHA = pr?.headSHA ?? "";
   const queryClient = useQueryClient();
@@ -177,6 +174,26 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
 
   // The diff is the document; comments only load while the PR is open.
   const diffComments = useDiffComments(repo, number, Boolean(isOpen));
+
+  // The open PR is what the user is reading, so it is the only detail worth
+  // refreshing. Polls pause during actions and an open review form so a late
+  // answer cannot move the merge target or overwrite optimistic state.
+  const liveDetail = Boolean(
+    isOpen &&
+    !mutations.pending &&
+    mutations.confirming === null &&
+    !review.open,
+  );
+  useLiveRefresh(liveDetail, detailQuery.data, detailQuery.refetch, () => {
+    liveRefetch.current = true;
+  });
+
+  const confirmedSHA = mutations.confirmedSHA;
+  const mergeHeadMoved = mutations.mergeHeadMoved;
+  useEffect(() => {
+    if (mutations.confirming !== "merge" || !confirmedSHA || !pr) return;
+    if (pr.headSHA !== confirmedSHA) mergeHeadMoved();
+  }, [mutations.confirming, confirmedSHA, pr, mergeHeadMoved]);
 
   // A published finding is rendered by its GitHub comment, so the index jump
   // targets that comment instead of a finding thread that no longer exists.
@@ -276,13 +293,14 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
       mergePolls.current = 0;
       return;
     }
+    if (mutations.pending || mutations.confirming !== null) return;
     if (mergePolls.current >= 5) return;
     const timer = window.setTimeout(() => {
       mergePolls.current += 1;
       void refetchDetail();
     }, 1500);
     return () => window.clearTimeout(timer);
-  }, [pr, refetchDetail]);
+  }, [mutations.confirming, mutations.pending, pr, refetchDetail]);
 
   // The bar's review line comes from the review artifact, not from the list's
   // reviewSummary (detail responses do not carry it).

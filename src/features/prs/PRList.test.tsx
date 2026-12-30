@@ -645,7 +645,6 @@ describe("All open deck", () => {
         queries: { retry: false, staleTime: 0, gcTime: Infinity },
       },
     });
-    client.setQueryData(["prs", null, "all"], listResponse());
     getPRs.mockImplementation(() => Promise.reject(new Error("boom")));
 
     renderWithQuery(<PRList tabID="all" tabLabel="All open" />, {
@@ -683,6 +682,135 @@ describe("All open deck", () => {
       repo: null,
       refresh: true,
     });
+  });
+
+  test("manual refresh blanks the list until the new rows are ready", async () => {
+    getPRs.mockImplementation(async () => listResponse());
+    await renderList();
+
+    let resolve!: (response: PRListResponse) => void;
+    getPRs.mockImplementation(
+      () =>
+        new Promise<PRListResponse>((done) => {
+          resolve = done;
+        }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+
+    await waitFor(() =>
+      expect(screen.queryAllByRole("gridcell")).toHaveLength(0),
+    );
+    expect(screen.getByText("Loading…")).toBeDefined();
+
+    act(() =>
+      resolve(
+        listResponse([makePR({ number: 9, title: "Fresh from GitHub" })]),
+      ),
+    );
+    expect(await screen.findByText("Fresh from GitHub")).toBeDefined();
+  });
+
+  test("a failed manual refresh keeps the previous rows and shows the error", async () => {
+    getPRs.mockImplementation(async () => listResponse());
+    await renderList();
+    const before = screen
+      .getAllByRole("gridcell")
+      .map((row) => row.textContent);
+    getPRs.mockImplementation(async () => {
+      throw new Error("offline");
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+
+    expect(await screen.findByRole("alert")).toBeDefined();
+    expect(screen.getByRole("alert").textContent).toContain("offline");
+    expect(
+      screen.getAllByRole("gridcell").map((row) => row.textContent),
+    ).toEqual(before);
+  });
+
+  test("a reordered poll waits for Update list and accepts without refetching", async () => {
+    getPRs.mockImplementation(async () => listResponse());
+    const originalHasFocus = document.hasFocus.bind(document);
+    document.hasFocus = () => true;
+    jest.useFakeTimers();
+    try {
+      const client = createTestQueryClient();
+      client.setQueryData(["prs", null, "all"], listResponse());
+      renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+      expect(screen.getByRole("grid")).toBeDefined();
+
+      const bumped = { ...middle, updatedAt: "2026-06-15T12:00:00Z" };
+      getPRs.mockImplementation(async () =>
+        listResponse([newest, bumped, oldest]),
+      );
+      await act(async () => {
+        jest.advanceTimersByTime(LIVE_BASE_MS);
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      act(() => jest.advanceTimersByTime(1));
+
+      expect(getPRs).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("status").textContent).toContain("2 PRs changed");
+      const rows = screen.getAllByRole("gridcell");
+      expect(rows[0].textContent).toContain("Newest change");
+      expect(rows[1].textContent).toContain("Middle change");
+
+      fireEvent.click(screen.getByRole("button", { name: "Update list" }));
+      expect(screen.queryAllByRole("gridcell")).toHaveLength(0);
+      act(() => jest.advanceTimersByTime(200));
+
+      expect(screen.queryByRole("status")).toBeNull();
+      const reordered = screen.getAllByRole("gridcell");
+      expect(reordered[0].textContent).toContain("Middle change");
+      expect(reordered[1].textContent).toContain("Newest change");
+      expect(getPRs).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+      document.hasFocus = originalHasFocus;
+    }
+  });
+
+  test("a vanished cursor row clears the cursor instead of handing Enter to its neighbor", async () => {
+    getPRs.mockImplementation(async () => listResponse());
+    await renderList();
+    const grid = screen.getByRole("grid");
+    const rows = within(grid).getAllByRole("gridcell");
+    fireEvent.keyDown(grid, { key: "ArrowDown" });
+    expect(grid.getAttribute("aria-activedescendant")).toBe(rows[1].id);
+
+    let resolve!: (response: PRListResponse) => void;
+    getPRs.mockImplementation(
+      () =>
+        new Promise<PRListResponse>((done) => {
+          resolve = done;
+        }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryAllByRole("gridcell")).toHaveLength(0),
+    );
+    act(() => resolve(listResponse([newest, oldest])));
+
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("grid")).getAllByRole("gridcell"),
+      ).toHaveLength(2),
+    );
+    expect(
+      screen.getByRole("grid").getAttribute("aria-activedescendant"),
+    ).toBeNull();
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "Enter" });
+    expect(useUIStore.getState().selectedPR).toBeNull();
   });
 
   test("refresh re-reads the open pull request and its diff", async () => {
@@ -828,6 +956,28 @@ describe("All open deck", () => {
         jest.advanceTimersByTime(LIVE_BASE_MS * 2);
       });
       expect(getPRs).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+      document.hasFocus = originalHasFocus;
+    }
+  });
+
+  test("an active detail action pauses the list's live refresh", () => {
+    getPRs.mockImplementation(async () => listResponse());
+    const originalHasFocus = document.hasFocus.bind(document);
+    document.hasFocus = () => true;
+    jest.useFakeTimers();
+    try {
+      const client = createTestQueryClient();
+      client.setQueryData(["prs", null, "all"], listResponse());
+      useUIStore.setState({ prActionActive: true });
+      renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+      expect(screen.getByRole("grid")).toBeDefined();
+
+      act(() => {
+        jest.advanceTimersByTime(LIVE_BASE_MS * 2);
+      });
+      expect(getPRs).toHaveBeenCalledTimes(0);
     } finally {
       jest.useRealTimers();
       document.hasFocus = originalHasFocus;

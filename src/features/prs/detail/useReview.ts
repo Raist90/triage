@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { describeError, submitReview } from "../../../lib/api";
 import type { PR, ReviewEvent } from "../../../lib/types";
+import { refreshPRLists } from "../prListState";
 
 export type ReviewController = {
   pending: boolean;
@@ -39,7 +40,7 @@ export function useReview(repo: string, number: number): ReviewController {
       void queryClient.invalidateQueries({
         queryKey: ["pr-comments", repo, number],
       });
-      void queryClient.invalidateQueries({ queryKey: ["prs"] });
+      void refreshPRLists(queryClient);
     },
   });
 
