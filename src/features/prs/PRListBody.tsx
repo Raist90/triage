@@ -350,13 +350,7 @@ function PRListSkeleton() {
   return (
     <div aria-hidden="true" className="flex flex-col gap-1 py-2">
       {Array.from({ length: 8 }, (_, index) => (
-        <div key={index} className="mx-2 flex h-14.5 items-start gap-2 p-2.5">
-          <div className="mt-0.5 size-3.5 rounded-sm bg-line" />
-          <div className="flex flex-1 flex-col gap-2 pt-1">
-            <div className="h-3 w-2/3 rounded-sm bg-line" />
-            <div className="h-2 w-1/2 rounded-sm bg-line" />
-          </div>
-        </div>
+        <RowSkeleton key={index} />
       ))}
     </div>
   );
