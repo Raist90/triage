@@ -44,6 +44,7 @@
 
   /* One chrome accent; danger is semantic only (failures, deletions). */
   --color-accent: #4ade80;
+  --color-merged: #a371f7;
   --color-danger: #f87171;
 
   /* Diff tints: low enough that code stays readable. */

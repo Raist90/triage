@@ -92,7 +92,7 @@ export function InlineCommentRow({
         <Markdown dense>{comment.body}</Markdown>
       </div>
 
-      {confirming ? (
+      {canDelete && confirming ? (
         <div className="mt-2 flex items-center gap-2">
           <Button
             variant="ghost"

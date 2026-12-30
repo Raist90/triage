@@ -1,6 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { useEffect, useMemo, type RefObject } from "react";
+import { useLayoutEffect, useEffect, useMemo, type RefObject } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
 import { Button } from "../../components/ui";
@@ -123,6 +123,26 @@ export function PRListBody({
     optionID,
     onOpen: pick,
     onDismiss,
+  });
+
+  // The rendered deck owns navigation order, including folds and stacks.
+  useLayoutEffect(() => {
+    function advancePR(key: string) {
+      const index = keys.indexOf(key);
+      if (index < 0 || !live) return;
+      const available = (candidate: string) =>
+        byKey.get(candidate)?.state === "open";
+      const next =
+        keys.slice(index + 1).find(available) ??
+        keys.slice(0, index).reverse().find(available);
+      if (!next) return;
+      pick(next);
+      document
+        .getElementById(optionID(next))
+        ?.scrollIntoView({ block: "nearest" });
+    }
+    useUIStore.setState({ advancePR });
+    return () => useUIStore.setState({ advancePR: null });
   });
 
   // Returning from the detail panel restores keyboard focus to the list, so

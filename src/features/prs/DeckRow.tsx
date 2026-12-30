@@ -1,3 +1,4 @@
+import { prStatus } from "./prStatus";
 import { parsePRTitle } from "./parsePRTitle";
 import {
   MessageSquareWarning,
@@ -42,7 +43,19 @@ export function DeckRow({
   targets?: DeckPR[];
   onClick: () => void;
 }) {
-  const StatusIcon = pr.isDraft ? GitPullRequestDraft : GitPullRequest;
+  const status = prStatus(pr);
+  const StatusIcon = status === "draft" ? GitPullRequestDraft : GitPullRequest;
+  const [label, iconColor] = {
+    merged: ["Merged", "text-merged"],
+    closed: ["Closed", "text-danger"],
+    merging: ["Merging", "text-fg-muted motion-safe:animate-pulse"],
+    closing: ["Closing", "text-fg-muted motion-safe:animate-pulse"],
+    draft: ["Draft", "text-fg-muted"],
+    open: [
+      "Ready for review",
+      muted ? "text-fg-muted" : selected ? "text-accent" : "text-ready",
+    ],
+  }[status];
   const { label: issues } = prIssueLabel(pr);
   const updated = formatAgo(pr.updatedAt);
   const opened = pr.createdAt ? new Date(pr.createdAt) : null;
@@ -75,15 +88,8 @@ export function DeckRow({
         {stack?.lines}
         <StatusIcon
           role="img"
-          aria-label={pr.isDraft ? "Draft" : "Ready for review"}
-          className={cx(
-            "mt-0.5 size-3.5 shrink-0",
-            pr.isDraft || muted
-              ? "text-fg-muted"
-              : selected
-                ? "text-accent"
-                : "text-ready",
-          )}
+          aria-label={label}
+          className={cx("mt-0.5 size-3.5 shrink-0", iconColor)}
         />
         <span className="min-w-0 flex-1">
           <span

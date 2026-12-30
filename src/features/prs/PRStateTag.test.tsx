@@ -21,23 +21,11 @@ describe("prStatus", () => {
 });
 
 describe("PRStateTag", () => {
-  test("merged is the only accented tag", () => {
-    const { unmount } = render(<PRStateTag status="merged" />);
-    expect(screen.getByText("Merged").className).toContain("text-accent");
-    expect(screen.getByText("Merged").className).toContain("bg-accent/10");
-    expect(screen.getByText("Merged").className).not.toContain("border");
-    unmount();
-
-    for (const status of ["closed", "draft"] as const) {
-      const result = render(<PRStateTag status={status} />);
-      expect(
-        screen.getByText(status === "closed" ? "Closed" : "Draft").className,
-      ).toContain("text-fg-faint");
-      expect(
-        screen.getByText(status === "closed" ? "Closed" : "Draft").className,
-      ).toContain("bg-raised");
-      result.unmount();
-    }
+  test("uses purple for merged and red for closed", () => {
+    const { rerender } = render(<PRStateTag status="merged" />);
+    expect(screen.getByText("Merged").className).toContain("text-merged");
+    rerender(<PRStateTag status="closed" />);
+    expect(screen.getByText("Closed").className).toContain("text-danger");
   });
 
   test("open renders no tag", () => {

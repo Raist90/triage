@@ -122,6 +122,17 @@ export function receivePRList(
     return "applied";
   }
 
+  // A delayed open-only response must not undo a confirmed merge or close.
+  const completed = new Set(
+    displayed.prs
+      .filter((pr) => pr.state === "merged" || pr.state === "closed")
+      .map(prKey),
+  );
+  if (completed.size)
+    response = {
+      ...response,
+      prs: response.prs.filter((pr) => !completed.has(prKey(pr))),
+    };
   const overlays = getPROverlays(queryClient);
   const before = orderSignature(displayed, tabID, overlays);
   const after = orderSignature(response, tabID, overlays);
