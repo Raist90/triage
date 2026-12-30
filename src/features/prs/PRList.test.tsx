@@ -116,6 +116,23 @@ describe("PRList", () => {
     expect(getSettledPR(client)).toBeNull();
   });
 
+  test("clears the merged pin when another PR opens through a link", async () => {
+    getPRs.mockImplementation(async () => listResponse([newest, oldest]));
+    useUIStore.getState().openPRScope({ kind: "all" });
+    const client = createTestQueryClient();
+    client.setQueryData(prListQueryKey("all"), listResponse());
+    const merged = { ...middle, state: "merged" };
+    pinSettledPR(client, "all", merged);
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+    await screen.findByRole("grid");
+    expect(getSettledPR(client)?.pr.number).toBe(middle.number);
+
+    act(() =>
+      useUIStore.getState().openLinkedPR(`${newest.repo}#${newest.number}`),
+    );
+    expect(getSettledPR(client)).toBeNull();
+  });
+
   test("keeps the solid ready icon on completed rows and skips them when advancing", async () => {
     getPRs.mockImplementation(async () =>
       listResponse([

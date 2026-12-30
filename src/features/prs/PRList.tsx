@@ -81,12 +81,6 @@ export function PRList({
   const pinnedPR = settled?.pr ?? null;
   const pinnedKey = pinnedPR ? prKey(pinnedPR) : null;
 
-  useEffect(() => {
-    const current = getSettledPR(queryClient);
-    if (current && current.tabID !== "" && current.tabID !== tabID)
-      clearSettledPR(queryClient);
-  }, [queryClient, tabID]);
-
   const query = useQuery({
     queryKey,
     queryFn: () => getPRs({ tab: tabID, repo: null, refresh: false }),
@@ -295,6 +289,17 @@ export function PRList({
   const selectPR = useUIStore((state) => state.selectPR);
   const setDetailIntent = useUIStore((state) => state.setDetailIntent);
 
+  useEffect(() => {
+    const current = getSettledPR(queryClient);
+    if (!current) return;
+    if (current.tabID !== "" && current.tabID !== tabID) {
+      clearSettledPR(queryClient);
+      return;
+    }
+    if (selectedPR && prKey(current.pr) !== selectedPR)
+      clearSettledPR(queryClient);
+  }, [queryClient, tabID, selectedPR]);
+
   const isFiltered = hasFacetFilters(filters) || filters.query.trim() !== "";
 
   const openSearch = useCallback(() => setSearchOpen(true), []);
@@ -311,9 +316,6 @@ export function PRList({
 
   const pickPR = useCallback(
     (pr: PR) => {
-      const current = getSettledPR(queryClient);
-      if (current && prKey(current.pr) !== prKey(pr))
-        clearSettledPR(queryClient);
       selectPR(prKey(pr));
       // A row click opens Overview even when the same PR is selected.
       setDetailIntent({ prKey: prKey(pr), token: Date.now() });
