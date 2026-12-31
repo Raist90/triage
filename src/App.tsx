@@ -1,3 +1,4 @@
+import { useDelayedLoading } from "./lib/useDelayedLoading";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import type { ConnectionState } from "./components/ConnectionStatus";
@@ -58,9 +59,15 @@ export function App() {
     void healthQuery.refetch();
   }
 
+  const workspace = useDelayedLoading(
+    configQuery.isPending,
+    configQuery.isError,
+  );
   let content: ReactNode;
-  if (configQuery.isPending) {
-    content = <LoadingState label="Loading workspace…" />;
+  if (configQuery.isPending || workspace.busy) {
+    content = workspace.visible ? (
+      <LoadingState label="Loading workspace…" />
+    ) : null;
   } else if (configQuery.isError) {
     content = (
       <ErrorState

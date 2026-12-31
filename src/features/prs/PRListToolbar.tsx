@@ -1,3 +1,4 @@
+import { Skeleton } from "../../components/Skeleton";
 import { ArrowLeft, ListFilter, RefreshCw, Search, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { cx } from "../../lib/cx";
@@ -16,6 +17,7 @@ export function PRListToolbar({
   onBack,
   incompleteRepos = [],
   isLoading,
+  showSkeleton,
   isFiltered,
   shown,
   total,
@@ -41,6 +43,7 @@ export function PRListToolbar({
   onBack: () => void;
   incompleteRepos?: PRListResponse["incompleteRepos"];
   isLoading: boolean;
+  showSkeleton?: boolean;
   isFiltered: boolean;
   shown: number;
   total: number;
@@ -83,13 +86,22 @@ export function PRListToolbar({
     return () => window.removeEventListener("mousedown", handlePointerDown);
   }, [filtersOpen, onCloseFilters]);
 
-  const countLabel = isLoading
-    ? "Loading…"
-    : isFiltered
-      ? `${shown} of ${total}`
-      : incompleteRepos.length > 0
-        ? `${shown} loaded`
-        : `${total}`;
+  const countLabel = isLoading ? (
+    <span aria-busy className="block h-4 w-3 content-center">
+      <span className="sr-only">Loading…</span>
+      {showSkeleton && (
+        <span className="skeleton block">
+          <Skeleton className="h-2 w-3" />
+        </span>
+      )}
+    </span>
+  ) : isFiltered ? (
+    `${shown} of ${total}`
+  ) : incompleteRepos.length > 0 ? (
+    `${shown} loaded`
+  ) : (
+    `${total}`
+  );
 
   const [owner, name] = tabLabel.split("/");
 
@@ -231,7 +243,7 @@ export function PRListToolbar({
             disabled={refreshing}
           >
             <RefreshCw
-              className={`size-4 ${refreshing ? "animate-spin" : ""}`}
+              className={`size-4 ${refreshing ? "motion-safe:animate-spin" : ""}`}
               aria-hidden
             />
           </IconButton>

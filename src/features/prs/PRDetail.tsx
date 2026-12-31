@@ -1,3 +1,4 @@
+import { useDelayedLoading } from "../../lib/useDelayedLoading";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   useId,
@@ -343,7 +344,11 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
     : null;
 
   const overviewRef = useRef<HTMLDivElement>(null);
-  const overviewEdges = useScrollEdges(overviewRef, Boolean(pr) && !diff);
+  const loading = useDelayedLoading(detailQuery.isPending, detailQuery.isError);
+  const overviewEdges = useScrollEdges(
+    overviewRef,
+    !loading.busy && Boolean(pr) && !diff,
+  );
 
   // One value for the bar and the body. Stable as long as the PR and the two
   // memoized controllers are, so an unrelated pane render wakes no consumer.
@@ -365,8 +370,13 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
 
   // Pending and error are the only states without a loaded PR, so one element
   // fills the layout in both the loaded and the loading branch.
-  const loadingOrError = detailQuery.isPending ? (
-    <DetailSkeleton />
+  const loadingOrError = loading.busy ? (
+    <DetailSkeleton
+      repo={repo}
+      number={number}
+      visible={loading.visible}
+      barOpen={barOpen}
+    />
   ) : detailQuery.isError ? (
     <ErrorState
       title="Can’t load this pull request"
@@ -381,15 +391,15 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
       <PRDetailBar
         repo={repo}
         number={number}
-        pr={pr}
+        pr={loading.busy ? undefined : pr}
         fullscreen={fullscreen}
         barOpen={barOpen}
         onToggleBar={toggleBar}
-        showBarToggle={Boolean(pr)}
+        showBarToggle={!loading.busy && Boolean(pr)}
         onClose={closeDetail}
         onToggleFullscreen={toggleFullscreen}
         manage={
-          detail ? (
+          detail && !loading.busy ? (
             <ManageMenu
               pr={detail.pr}
               review={detail.review}
@@ -399,7 +409,7 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
         }
       />
 
-      {detail ? (
+      {detail && !loading.busy ? (
         <PRDetailContext value={detail}>
           {isOpen ? <PRStatePanel /> : null}
 
