@@ -59,9 +59,13 @@ beforeEach(() => {
     selectedPR: null,
     detailOpen: false,
   });
-  getPRs.mockClear();
-  getPR.mockClear();
-  getPRDiff.mockClear();
+  getPRs.mockReset();
+  getPR.mockReset();
+  getPRDiff.mockReset();
+  getPRs.mockImplementation(async () => ({
+    prs: [],
+    viewer: { login: "viewer", name: "Viewer" },
+  }));
   getPR.mockImplementation(async () => ({ pr: makePR() }));
   getPRDiff.mockImplementation(async () => makeDiffResponse([]));
 });
@@ -782,6 +786,25 @@ describe("All open deck", () => {
     act(() => useUIStore.setState({ selectedPR: null }));
     fireEvent.keyDown(surface, { key: "ArrowDown" });
     expect(useUIStore.getState().selectedPR).toBeNull();
+  });
+
+  test("the toolbar loading label appears before the delayed skeleton", () => {
+    jest.useFakeTimers();
+    try {
+      const client = createTestQueryClient();
+      useUIStore.getState().openPRScope({ kind: "all" });
+      getPRs.mockImplementation(() => new Promise<PRListResponse>(() => {}));
+      renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+
+      expect(screen.getByText("Loading…")).toBeDefined();
+      expect(document.querySelector(".skeleton")).toBeNull();
+
+      act(() => jest.advanceTimersByTime(150));
+      expect(document.querySelector(".skeleton")).not.toBeNull();
+      expect(screen.getByText("Loading…")).toBeDefined();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test("keys stay inert while the list is in an error state", async () => {
