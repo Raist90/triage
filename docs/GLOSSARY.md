@@ -16,7 +16,11 @@ skill.
 - **Deck**: the PR list for the active tab. Each row marks whether the PR
   is ready for review, a draft, merged or closed. The deck keeps its tab-specific bucket order, severity and recency. My PRs orders
   open PRs by the owner’s next action, including a first pass and changes
-  since review.
+  since review. The **accepted deck** is the order, buckets and stacks the user
+  is looking at: background answers update its row details in place and never
+  reorder it. A **staged list** is a fresh answer whose order, buckets or
+  stacks differ from the accepted deck; Update list or a manual refresh makes
+  it the accepted deck.
 - **PR detail**: a PR has a header, Overview and Diff tabs, and a
   Review bar with finding cards for up to three findings, a file-grouped index
   for larger reviews, and Conversation. Merged and closed PRs keep this

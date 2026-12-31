@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { getPRs } from "../../lib/api";
 import type { PRListResponse, PRTabID } from "../../lib/types";
 import { buildDeck, prKey, withOwnerSummaries } from "./deck";
-import { linkedTargets, linearStacks, listEntries } from "./linked/prLinks";
+import { deckPaths } from "./linked/prLinks";
 import { readLinkedPRsFlag } from "./linked/linkedPRsFlag";
 
 export const prListQueryPrefix = ["prs", null] as const;
@@ -15,10 +15,27 @@ export function pendingListQueryKey(tabID: PRTabID) {
   return ["prs-pending", null, tabID] as const;
 }
 
-// Keep the accepted inputs to deck layout alongside the live row data.
+// The accepted deck's layout inputs, kept alongside the live row data while a
+// staged list waits for Update list. See docs/GLOSSARY.md for the terms.
 export type DisplayedPRList = PRListResponse & {
   layout?: PRListResponse;
 };
+
+/** Narrow a list answer to one repository, or keep it whole for `null`. */
+export function scopePRList(
+  response: PRListResponse,
+  repo: string | null,
+): PRListResponse {
+  if (!repo) return response;
+  const target = repo.toLowerCase();
+  return {
+    ...response,
+    prs: response.prs.filter((pr) => pr.repo.toLowerCase() === target),
+    incompleteRepos: response.incompleteRepos?.filter(
+      (item) => item.repo.toLowerCase() === target,
+    ),
+  };
+}
 
 function deckLayout(response: PRListResponse, tabID: PRTabID, linked: boolean) {
   const deck = buildDeck(
@@ -40,11 +57,11 @@ function deckLayout(response: PRListResponse, tabID: PRTabID, linked: boolean) {
   );
   if (!linked) return { order, positions, stackOrder: order };
 
-  const targets = linkedTargets(ordered);
-  const stacks = response.incompleteRepos?.length
-    ? []
-    : linearStacks(ordered, targets);
-  const entries = listEntries(ordered, stacks);
+  const { targets, entries } = deckPaths(
+    ordered,
+    ordered,
+    Boolean(response.incompleteRepos?.length),
+  );
   for (const { members } of entries) {
     const base = prKey(members[members.length - 1]);
     for (const pr of members) {
@@ -69,7 +86,7 @@ export function prListChangeCount(
   displayed: PRListResponse,
   next: PRListResponse,
   tabID: PRTabID,
-  linked = readLinkedPRsFlag(),
+  linked: boolean,
 ): number {
   const before = deckLayout(displayed, tabID, linked);
   const after = deckLayout(next, tabID, linked);
@@ -95,34 +112,44 @@ export function prListChangeCount(
       if (commonBefore[index] !== key) changed.add(key);
     });
   }
-  compareOrder(before.order, after.order);
-  if (linked) compareOrder(before.stackOrder, after.stackOrder);
+  // A linked deck shows stacks, so only its rendered stack order counts;
+  // raw order moves inside a stack do not change any row position.
+  compareOrder(
+    linked ? before.stackOrder : before.order,
+    linked ? after.stackOrder : after.order,
+  );
   return changed.size;
 }
 
-function hasLayoutChanges(
+/**
+ * How many PRs an Update list banner reports for a held snapshot: the count
+ * in the combined deck, or the largest per-repository count when only a
+ * narrowed scope changed.
+ */
+export function prListLayoutChangeCount(
   displayed: PRListResponse,
   next: PRListResponse,
   tabID: PRTabID,
-): boolean {
-  const linked = readLinkedPRsFlag();
-  if (prListChangeCount(displayed, next, tabID, linked)) return true;
-  if (!linked) return false;
+  linked: boolean,
+): number {
+  const whole = prListChangeCount(displayed, next, tabID, linked);
+  if (whole || !linked) return whole;
 
   // A cross-repository stack or an incomplete repository can change which
   // stacks appear when the user narrows the deck to a single repository.
-  const scope = (response: PRListResponse, repo: string) => ({
-    ...response,
-    prs: response.prs.filter((pr) => pr.repo.toLowerCase() === repo),
-    incompleteRepos: response.incompleteRepos?.filter(
-      (item) => item.repo.toLowerCase() === repo,
-    ),
-  });
   const repos = new Set(displayed.prs.map((pr) => pr.repo.toLowerCase()));
-  if (repos.size < 2) return false;
-  return [...repos].some((repo) =>
-    prListChangeCount(scope(displayed, repo), scope(next, repo), tabID, linked),
-  );
+  if (repos.size < 2) return 0;
+  let max = 0;
+  for (const repo of repos) {
+    const count = prListChangeCount(
+      scopePRList(displayed, repo),
+      scopePRList(next, repo),
+      tabID,
+      linked,
+    );
+    if (count > max) max = count;
+  }
+  return max;
 }
 
 let readCounter = 0;
@@ -192,20 +219,23 @@ export function receivePRList(
       prs: response.prs.filter((pr) => !completed.has(prKey(pr))),
     };
   const layout = displayed.layout ?? displayed;
-  const changed = hasLayoutChanges(layout, response, tabID);
+  const changed =
+    prListLayoutChangeCount(layout, response, tabID, readLinkedPRsFlag()) > 0;
+  if (!changed) {
+    // The deck can take the fresh answer whole, so fields outside the order
+    // such as incompleteRepos, ownerSummaries and viewer stay current.
+    queryClient.setQueryData(prListQueryKey(tabID), response);
+    queryClient.setQueryData(pendingListQueryKey(tabID), null);
+    return "applied";
+  }
   const fresh = new Map(response.prs.map((pr) => [prKey(pr), pr]));
   queryClient.setQueryData<DisplayedPRList>(prListQueryKey(tabID), {
     ...response,
     layout,
-    prs: changed
-      ? displayed.prs.map((pr) => fresh.get(prKey(pr)) ?? pr)
-      : response.prs,
+    prs: displayed.prs.map((pr) => fresh.get(prKey(pr)) ?? pr),
   });
-  queryClient.setQueryData(
-    pendingListQueryKey(tabID),
-    changed ? response : null,
-  );
-  return changed ? "held" : "applied";
+  queryClient.setQueryData(pendingListQueryKey(tabID), response);
+  return "held";
 }
 
 /** Apply the snapshot the user just accepted, with no network request. */

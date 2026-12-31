@@ -155,10 +155,11 @@ stay side by side; reviewing is the only flow that matters.
   Preserve deck position and stack membership until the user accepts a refresh.
   Completed rows use the solid ready icon, purple for merged and red for closed.
   A successful local merge or close leaves the completed PR selected and
-  stages a fresh list in the background. Update row details in the accepted
-  deck as responses arrive, holding changes to order, buckets and stacks
-  until Update list or a manual refresh. The changed count ignores index
-  shifts from rows entering or leaving.
+  stages a fresh list in the background as a staged list. Update row details
+  in the accepted deck as responses arrive, holding changes to order, buckets
+  and stacks in the staged list until Update list or a manual refresh. The
+  changed count ignores index shifts from rows entering or leaving and ignores
+  stack-internal reorders the rendered stacks already hide.
   The content-sized Review bar docks at 1100px (23vw clamped to 286–350px)
   and otherwise opens as a right overlay up to 340px. Keep reviewBarOpen
   across tabs. Scroll the whole aside. Keep draft controls sticky when height permits. Review and Conversation fold separately.

@@ -33,7 +33,11 @@ import {
   makeLine,
   makePR,
 } from "../../test/fixtures";
-import { createTestQueryClient, renderWithQuery } from "../../test/render";
+import {
+  activateTestQuery,
+  createTestQueryClient,
+  renderWithQuery,
+} from "../../test/render";
 import { getPROverlays } from "./prOverlays";
 
 const pr = makePR({
@@ -140,6 +144,10 @@ const getPR = mock(
   },
 );
 const getPRDiff = mock(async () => diff);
+const getPRs = mock(async (): Promise<PRListResponse> => ({
+  prs: [],
+  viewer: { login: "viewer", name: "Viewer" },
+}));
 const getArtifact = mock(
   async (args: {
     repo: string;
@@ -181,6 +189,7 @@ mock.module("../../lib/api", () => ({
   getConfig,
   getPR,
   getPRDiff,
+  getPRs,
   getArtifact,
   getPRComments,
   mergePR,
@@ -193,6 +202,7 @@ mock.module("../../lib/api", () => ({
 // imports hoist above it; this test intentionally exercises that boundary.
 const { SettingsDialog } = await import("../../components/SettingsDialog");
 const { PRDetail } = await import("./PRDetail");
+const { acceptPendingPRList } = await import("./prListState");
 
 const initialUIState = useUIStore.getState();
 
@@ -209,6 +219,7 @@ beforeEach(() => {
   getConfig.mockClear();
   getPR.mockClear();
   getPRDiff.mockClear();
+  getPRs.mockClear();
   getArtifact.mockClear();
   getPRComments.mockClear();
   mergePR.mockClear();
@@ -221,6 +232,10 @@ beforeEach(() => {
   getConfig.mockImplementation(async () => makeConfig());
   getPR.mockImplementation(async () => ({ pr, context: [] }));
   getPRDiff.mockImplementation(async () => diff);
+  getPRs.mockImplementation(async () => ({
+    prs: [],
+    viewer: { login: "viewer", name: "Viewer" },
+  }));
   getArtifact.mockImplementation(async () => ({}));
   getPRComments.mockImplementation(async () => ({ comments: [] }));
 });
@@ -1084,6 +1099,164 @@ describe("PRDetail Manage", () => {
       client.getQueryData<PRListResponse>(["prs", null, "all"])?.prs[0].state,
     ).toBe("merged");
     expect(await screen.findByText("Merged")).toBeDefined();
+  });
+
+  test("a successful merge refreshes active lists and keeps the completed PR open", async () => {
+    const myPR = makePR({
+      author: "viewer",
+      viewerLogin: "viewer",
+      mergeable: "mergeable",
+      mergeStateStatus: "clean",
+    });
+    const mergedPR = makePR({
+      ...myPR,
+      state: "merged",
+      mergedAt: "2026-06-15T12:00:00Z",
+      mergedBy: "viewer",
+      mergeCommitSHA: "9f3c2abffee12",
+    });
+    const other = makePR({
+      number: 7,
+      title: "Other change",
+      updatedAt: "2026-06-15T10:00:00Z",
+    });
+    const viewer = { login: "viewer", name: "Viewer" };
+    let merged = false;
+    getPR.mockImplementation(async () => ({
+      pr: merged ? mergedPR : myPR,
+      context: [],
+    }));
+    const client = createTestQueryClient();
+    const stop = activateTestQuery(client, ["prs", null, "all"], {
+      prs: [myPR, other],
+      viewer,
+    });
+    try {
+      renderWithQuery(<PRDetail repo="acme/web" number={42} />, { client });
+      await screen.findByText("added line");
+      getPRs.mockImplementation(async () => ({ prs: [other], viewer }));
+
+      fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Squash merge" }));
+      mergePR.mockImplementation(async () => {
+        merged = true;
+        return { ok: true };
+      });
+      fireEvent.click(
+        within(screen.getByLabelText("Confirm squash merge")).getByRole(
+          "button",
+          { name: "Squash merge" },
+        ),
+      );
+
+      await waitFor(() =>
+        expect(getPRs).toHaveBeenCalledWith({
+          tab: "all",
+          repo: null,
+          refresh: true,
+        }),
+      );
+      expect(await screen.findByText("Merged")).toBeDefined();
+      expect(
+        screen.getByRole("heading", { name: "Add checkout flow" }),
+      ).toBeDefined();
+      expect(useUIStore.getState().selectedPR).toBe("acme/web#42");
+      expect(useUIStore.getState().detailOpen).toBe(true);
+      const staged: PRListResponse = { prs: [other], viewer };
+      await waitFor(() =>
+        expect(client.getQueryData(["prs-pending", null, "all"])).toEqual(
+          staged,
+        ),
+      );
+      // The completed row stays in the accepted deck until Update list.
+      expect(
+        client
+          .getQueryData<PRListResponse>(["prs", null, "all"])
+          ?.prs.map((pr) => pr.number),
+      ).toEqual([42, 7]);
+      expect(acceptPendingPRList(client, "all")).toBe(true);
+      expect(
+        client.getQueryData<PRListResponse>(["prs", null, "all"])?.prs,
+      ).toEqual([other]);
+    } finally {
+      stop();
+    }
+  });
+
+  test("a successful close stages a reordered list while the completed PR stays open", async () => {
+    const myPR = makePR({
+      author: "viewer",
+      viewerLogin: "viewer",
+      mergeable: "mergeable",
+      mergeStateStatus: "clean",
+    });
+    const closedPR = { ...myPR, state: "closed" as const };
+    const other = makePR({
+      number: 8,
+      title: "Older other",
+      updatedAt: "2026-06-15T09:00:00Z",
+    });
+    const extra = makePR({
+      number: 9,
+      title: "Extra row",
+      updatedAt: "2026-06-15T12:00:00Z",
+    });
+    const viewer = { login: "viewer", name: "Viewer" };
+    let closed = false;
+    getPR.mockImplementation(async () => ({
+      pr: closed ? closedPR : myPR,
+      context: [],
+    }));
+    const client = createTestQueryClient();
+    const stop = activateTestQuery(client, ["prs", null, "all"], {
+      prs: [myPR, other],
+      viewer,
+    });
+    try {
+      renderWithQuery(<PRDetail repo="acme/web" number={42} />, { client });
+      await screen.findByText("added line");
+      const background: PRListResponse = { prs: [other, extra], viewer };
+      getPRs.mockImplementation(async () => background);
+
+      fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+      fireEvent.click(
+        screen.getByRole("menuitem", { name: "Close pull request" }),
+      );
+      closePR.mockImplementation(async () => {
+        closed = true;
+        return { ok: true };
+      });
+      fireEvent.click(
+        within(screen.getByLabelText("Confirm close pull request")).getByRole(
+          "button",
+          { name: "Close pull request" },
+        ),
+      );
+
+      await waitFor(() =>
+        expect(getPRs).toHaveBeenCalledWith({
+          tab: "all",
+          repo: null,
+          refresh: true,
+        }),
+      );
+      expect(await screen.findByText("Closed")).toBeDefined();
+      expect(useUIStore.getState().selectedPR).toBe("acme/web#42");
+      expect(useUIStore.getState().detailOpen).toBe(true);
+      await waitFor(() =>
+        expect(client.getQueryData(["prs-pending", null, "all"])).toEqual(
+          background,
+        ),
+      );
+      const accepted = client.getQueryData<PRListResponse>([
+        "prs",
+        null,
+        "all",
+      ]);
+      expect(accepted?.prs.map((pr) => pr.number)).toContain(42);
+    } finally {
+      stop();
+    }
   });
 
   test("does not advance after selection changes before a merge resolves", async () => {
