@@ -59,9 +59,13 @@ beforeEach(() => {
     selectedPR: null,
     detailOpen: false,
   });
-  getPRs.mockClear();
-  getPR.mockClear();
-  getPRDiff.mockClear();
+  getPRs.mockReset();
+  getPR.mockReset();
+  getPRDiff.mockReset();
+  getPRs.mockImplementation(async () => ({
+    prs: [],
+    viewer: { login: "viewer", name: "Viewer" },
+  }));
   getPR.mockImplementation(async () => ({ pr: makePR() }));
   getPRDiff.mockImplementation(async () => makeDiffResponse([]));
 });
