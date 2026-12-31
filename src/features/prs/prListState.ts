@@ -22,7 +22,7 @@ export type DisplayedPRList = PRListResponse & {
 };
 
 /** Narrow a list answer to one repository, or keep it whole for `null`. */
-export function scopePRList(
+function scopePRList(
   response: PRListResponse,
   repo: string | null,
 ): PRListResponse {
@@ -150,6 +150,27 @@ export function prListLayoutChangeCount(
     if (count > max) max = count;
   }
   return max;
+}
+
+/**
+ * The Update list count for a held pending answer in the current scope: the
+ * narrowed repository's change count, or the combined deck's layout count.
+ */
+export function prListPendingChangeCount(
+  displayed: PRListResponse,
+  pending: PRListResponse,
+  tabID: PRTabID,
+  scopedRepo: string | null,
+  linked: boolean,
+): number {
+  if (scopedRepo)
+    return prListChangeCount(
+      scopePRList(displayed, scopedRepo),
+      scopePRList(pending, scopedRepo),
+      tabID,
+      linked,
+    );
+  return prListLayoutChangeCount(displayed, pending, tabID, linked);
 }
 
 let readCounter = 0;
