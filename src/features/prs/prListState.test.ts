@@ -367,6 +367,8 @@ describe("per-repository layout scopes", () => {
   test("a scoped stack change holds even when the combined order is unchanged", () => {
     expect(prListChangeCount(incomplete, complete, "all", true)).toBe(0);
     expect(prListLayoutChangeCount(incomplete, complete, "all", true)).toBe(1);
+    // Without linked targets the deck has no stacks, so no scope can change.
+    expect(prListLayoutChangeCount(incomplete, complete, "all", false)).toBe(0);
 
     const client = clientWith();
     const result = receivePRList(
@@ -378,6 +380,109 @@ describe("per-repository layout scopes", () => {
     );
     expect(result).toBe("held");
     expect(client.getQueryData(pendingListQueryKey("all"))).toEqual(complete);
+  });
+
+  test("reports the largest per-repository count when two scopes change", () => {
+    const webShared = makePR({
+      repo: "acme/web",
+      number: 40,
+      title: "Web shared",
+      author: "viewer",
+      viewerLogin: "viewer",
+      branch: "feat/shared",
+      baseBranch: "main",
+      defaultBranch: "main",
+      updatedAt: "2026-06-15T10:00:00Z",
+    });
+    const webSharedFromApi = makePR({
+      repo: "acme/api",
+      number: 41,
+      title: "Web shared from API",
+      headRepo: "acme/web",
+      author: "viewer",
+      viewerLogin: "viewer",
+      branch: "feat/shared",
+      baseBranch: "main",
+      defaultBranch: "main",
+      updatedAt: "2026-06-15T10:00:00Z",
+    });
+    const webChildOne = makePR({
+      repo: "acme/web",
+      number: 42,
+      title: "Web first child",
+      author: "viewer",
+      viewerLogin: "viewer",
+      branch: "feat/one",
+      baseBranch: "feat/shared",
+      defaultBranch: "main",
+      updatedAt: "2026-06-15T11:00:00Z",
+    });
+    const webChildTwo = makePR({
+      repo: "acme/web",
+      number: 43,
+      title: "Web second child",
+      author: "viewer",
+      viewerLogin: "viewer",
+      branch: "feat/two",
+      baseBranch: "feat/shared",
+      defaultBranch: "main",
+      updatedAt: "2026-06-15T12:00:00Z",
+    });
+    const docsShared = makePR({
+      repo: "acme/docs",
+      number: 44,
+      title: "Docs shared",
+      author: "viewer",
+      viewerLogin: "viewer",
+      branch: "feat/docs",
+      baseBranch: "main",
+      defaultBranch: "main",
+      updatedAt: "2026-06-15T09:00:00Z",
+    });
+    const docsSharedFromApi = makePR({
+      repo: "acme/api",
+      number: 45,
+      title: "Docs shared from API",
+      headRepo: "acme/docs",
+      author: "viewer",
+      viewerLogin: "viewer",
+      branch: "feat/docs",
+      baseBranch: "main",
+      defaultBranch: "main",
+      updatedAt: "2026-06-15T09:00:00Z",
+    });
+    const docsChild = makePR({
+      repo: "acme/docs",
+      number: 46,
+      title: "Docs child",
+      author: "viewer",
+      viewerLogin: "viewer",
+      branch: "feat/docs-child",
+      baseBranch: "feat/docs",
+      defaultBranch: "main",
+      updatedAt: "2026-06-15T13:00:00Z",
+    });
+    const prs = [
+      webShared,
+      webSharedFromApi,
+      webChildOne,
+      webChildTwo,
+      docsShared,
+      docsSharedFromApi,
+      docsChild,
+    ];
+    const held = listResponse(prs, {
+      incompleteRepos: [
+        { repo: "acme/web", status: "failed" },
+        { repo: "acme/docs", status: "failed" },
+      ],
+    });
+    const fresh = listResponse(prs);
+    // Both children have two parents in the combined deck, so no stack shows
+    // there. Narrowed to acme/web both stack (2 PRs); narrowed to acme/docs
+    // its child stacks (1 PR). The banner reports the largest scope.
+    expect(prListChangeCount(held, fresh, "all", true)).toBe(0);
+    expect(prListLayoutChangeCount(held, fresh, "all", true)).toBe(2);
   });
 
   test("an applied background answer replaces the stale accepted fields", () => {
