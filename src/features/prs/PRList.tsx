@@ -30,11 +30,9 @@ import {
   acceptPendingPRList,
   beginPRListRead,
   pendingListQueryKey,
-  prListChangeCount,
-  prListLayoutChangeCount,
+  prListPendingChangeCount,
   prListQueryKey,
   receivePRList,
-  scopePRList,
   type DisplayedPRList,
 } from "./prListState";
 
@@ -232,17 +230,16 @@ export function PRList({
   );
   const pendingChanges = useMemo(() => {
     if (!pending || !layout) return 0;
-    if (scopedRepo)
-      return prListChangeCount(
-        scopePRList(layout, scopedRepo),
-        scopePRList(pending, scopedRepo),
-        tabID,
-        linkedPRs,
-      );
     // The combined deck can hold a snapshot because a narrowed repository
     // scope changed, such as when a cross-repository stack appears; keep the
     // Update list action visible there too.
-    return prListLayoutChangeCount(layout, pending, tabID, linkedPRs);
+    return prListPendingChangeCount(
+      layout,
+      pending,
+      tabID,
+      scopedRepo,
+      linkedPRs,
+    );
   }, [pending, layout, tabID, scopedRepo, linkedPRs]);
   const layoutIncomplete = layout?.incompleteRepos?.some(inScope) ?? false;
 

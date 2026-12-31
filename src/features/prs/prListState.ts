@@ -152,6 +152,27 @@ export function prListLayoutChangeCount(
   return max;
 }
 
+/**
+ * The Update list count for a held pending answer in the current scope: the
+ * narrowed repository's change count, or the combined deck's layout count.
+ */
+export function prListPendingChangeCount(
+  displayed: PRListResponse,
+  pending: PRListResponse,
+  tabID: PRTabID,
+  scopedRepo: string | null,
+  linked: boolean,
+): number {
+  if (scopedRepo)
+    return prListChangeCount(
+      scopePRList(displayed, scopedRepo),
+      scopePRList(pending, scopedRepo),
+      tabID,
+      linked,
+    );
+  return prListLayoutChangeCount(displayed, pending, tabID, linked);
+}
+
 let readCounter = 0;
 const latestSeqByTab = new Map<PRTabID, number>();
 const latestReplaceSeqByTab = new Map<PRTabID, number>();

@@ -22,6 +22,7 @@ const {
   pendingListQueryKey,
   prListChangeCount,
   prListLayoutChangeCount,
+  prListPendingChangeCount,
   prListQueryKey,
   receivePRList,
   refreshPRLists,
@@ -479,10 +480,21 @@ describe("per-repository layout scopes", () => {
     });
     const fresh = listResponse(prs);
     // Both children have two parents in the combined deck, so no stack shows
-    // there. Narrowed to acme/web both stack (2 PRs); narrowed to acme/docs
-    // its child stacks (1 PR). The banner reports the largest scope.
+    // there. Narrowed to acme/web the base keeps its position and both
+    // children change (count 2); narrowed to acme/docs the base keeps its
+    // position and its child changes (count 1). The banner reports the
+    // largest scope.
     expect(prListChangeCount(held, fresh, "all", true)).toBe(0);
     expect(prListLayoutChangeCount(held, fresh, "all", true)).toBe(2);
+    // A repository scope counts only its own changes; the combined deck
+    // reports the largest repository count.
+    expect(prListPendingChangeCount(held, fresh, "all", "acme/web", true)).toBe(
+      2,
+    );
+    expect(
+      prListPendingChangeCount(held, fresh, "all", "acme/docs", true),
+    ).toBe(1);
+    expect(prListPendingChangeCount(held, fresh, "all", null, true)).toBe(2);
   });
 
   test("an applied background answer replaces the stale accepted fields", () => {
