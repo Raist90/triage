@@ -5,6 +5,7 @@ import type { PR, PRListResponse } from "../../lib/types";
 import { makePR } from "../../test/fixtures";
 import { activateTestQuery } from "../../test/render";
 import { prKey } from "./deck";
+import type { DisplayedPRList } from "./prListState";
 
 const getPRs = mock(async (): Promise<PRListResponse> => listResponse());
 
@@ -20,6 +21,7 @@ const {
   beginPRListRead,
   pendingListQueryKey,
   prListChangeCount,
+  prListLayoutChangeCount,
   prListQueryKey,
   receivePRList,
   refreshPRLists,
@@ -40,8 +42,11 @@ const newer = makePR({
   updatedAt: "2026-06-15T11:00:00Z",
 });
 
-function listResponse(prs: PR[] = [older, newer]): PRListResponse {
-  return { prs, viewer: { login: "viewer", name: "Viewer" } };
+function listResponse(
+  prs: PR[] = [older, newer],
+  extra: Partial<PRListResponse> = {},
+): PRListResponse {
+  return { prs, viewer: { login: "viewer", name: "Viewer" }, ...extra };
 }
 
 function clientWith(response = listResponse()): QueryClient {
@@ -106,7 +111,7 @@ describe("PR list snapshots", () => {
       client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs,
     ).toEqual([bumped, newer]);
     expect(client.getQueryData(pendingListQueryKey("all"))).toBe(next);
-    expect(prListChangeCount(listResponse(), next, "all")).toBe(2);
+    expect(prListChangeCount(listResponse(), next, "all", true)).toBe(2);
 
     expect(acceptPendingPRList(client, "all")).toBe(true);
     expect(client.getQueryData<PRListResponse>(prListQueryKey("all"))).toEqual(
@@ -131,6 +136,7 @@ describe("PR list snapshots", () => {
         listResponse(),
         listResponse([older, newer, extra]),
         "all",
+        true,
       ),
     ).toBe(1);
     expect(
@@ -138,6 +144,7 @@ describe("PR list snapshots", () => {
         listResponse([older, newer, extra]),
         listResponse(),
         "all",
+        true,
       ),
     ).toBe(1);
     client.clear();
@@ -241,6 +248,169 @@ describe("PR list snapshots", () => {
     expect(
       client.getQueryData<PRListResponse>(pendingListQueryKey("all")),
     ).toBeNull();
+  });
+});
+
+describe("linked stack change counting", () => {
+  const stackBase = makePR({
+    number: 10,
+    title: "Stack base",
+    author: "viewer",
+    viewerLogin: "viewer",
+    branch: "feat/base",
+    baseBranch: "main",
+    defaultBranch: "main",
+    updatedAt: "2026-06-15T10:00:00Z",
+  });
+  const stackChild = makePR({
+    number: 11,
+    title: "Stack child",
+    author: "viewer",
+    viewerLogin: "viewer",
+    branch: "feat/child",
+    baseBranch: "feat/base",
+    defaultBranch: "main",
+    updatedAt: "2026-06-15T11:00:00Z",
+  });
+  const unrelated = makePR({
+    number: 12,
+    title: "Unrelated",
+    author: "viewer",
+    viewerLogin: "viewer",
+    branch: "feat/other",
+    baseBranch: "main",
+    defaultBranch: "main",
+    updatedAt: "2026-06-15T09:00:00Z",
+  });
+  const looseChild = { ...stackChild, baseBranch: "main" };
+
+  test("counts only the member that joins or leaves a stack", () => {
+    const flat = listResponse([stackBase, looseChild, unrelated]);
+    const stacked = listResponse([stackBase, stackChild, unrelated]);
+    expect(prListChangeCount(flat, stacked, "all", true)).toBe(1);
+    expect(prListChangeCount(stacked, flat, "all", true)).toBe(1);
+  });
+
+  test("counts a retargeted base branch once", () => {
+    const stacked = listResponse([stackBase, stackChild, unrelated]);
+    const retargeted = listResponse([stackBase, looseChild, unrelated]);
+    expect(prListChangeCount(stacked, retargeted, "all", true)).toBe(1);
+  });
+
+  test("counts a changed link target and the row it links to", () => {
+    const sibling = makePR({
+      number: 13,
+      title: "Second parent",
+      author: "viewer",
+      viewerLogin: "viewer",
+      branch: "feat/base",
+      baseBranch: "main",
+      defaultBranch: "main",
+      updatedAt: "2026-06-15T08:00:00Z",
+    });
+    const before = listResponse([stackBase, stackChild, unrelated]);
+    const after = listResponse([stackBase, stackChild, unrelated, sibling]);
+    expect(prListChangeCount(before, after, "all", true)).toBe(2);
+  });
+
+  test("ignores raw order moves inside a stack the rendering already hides", () => {
+    const before = listResponse([stackBase, stackChild]);
+    const bumped = { ...stackBase, updatedAt: "2026-06-15T12:00:00Z" };
+    const after = listResponse([bumped, stackChild]);
+    expect(prListChangeCount(before, after, "all", true)).toBe(0);
+    expect(prListChangeCount(before, after, "all", false)).toBe(2);
+  });
+});
+
+describe("per-repository layout scopes", () => {
+  const webParent = makePR({
+    repo: "acme/web",
+    number: 20,
+    title: "Web parent",
+    author: "viewer",
+    viewerLogin: "viewer",
+    branch: "feat/shared",
+    baseBranch: "main",
+    defaultBranch: "main",
+    updatedAt: "2026-06-15T10:00:00Z",
+  });
+  const apiParent = makePR({
+    repo: "acme/api",
+    number: 21,
+    title: "API parent",
+    headRepo: "acme/web",
+    author: "viewer",
+    viewerLogin: "viewer",
+    branch: "feat/shared",
+    baseBranch: "main",
+    defaultBranch: "main",
+    updatedAt: "2026-06-15T10:00:00Z",
+  });
+  const webChild = makePR({
+    repo: "acme/web",
+    number: 22,
+    title: "Web child",
+    author: "viewer",
+    viewerLogin: "viewer",
+    branch: "feat/child",
+    baseBranch: "feat/shared",
+    defaultBranch: "main",
+    updatedAt: "2026-06-15T11:00:00Z",
+  });
+  // Combined, the child has two parents, so it is not stacked; narrowed to
+  // acme/web only one parent remains and the stack appears.
+  const incomplete = listResponse([webParent, apiParent, webChild], {
+    incompleteRepos: [{ repo: "acme/web", status: "failed" }],
+  });
+  const complete = listResponse([webParent, apiParent, webChild]);
+
+  test("a scoped stack change holds even when the combined order is unchanged", () => {
+    expect(prListChangeCount(incomplete, complete, "all", true)).toBe(0);
+    expect(prListLayoutChangeCount(incomplete, complete, "all", true)).toBe(1);
+
+    const client = clientWith();
+    const result = receivePRList(
+      client,
+      "all",
+      complete,
+      "background",
+      beginPRListRead(),
+    );
+    expect(result).toBe("held");
+    expect(client.getQueryData(pendingListQueryKey("all"))).toEqual(complete);
+  });
+
+  test("an applied background answer replaces the stale accepted fields", () => {
+    const api = makePR({
+      repo: "acme/api",
+      number: 30,
+      title: "API row",
+      author: "viewer",
+      viewerLogin: "viewer",
+      branch: "feat/api",
+      baseBranch: "main",
+      defaultBranch: "main",
+      updatedAt: "2026-06-15T09:00:00Z",
+    });
+    const displayed = listResponse([older, newer, api], {
+      incompleteRepos: [{ repo: "acme/api", status: "failed" }],
+    });
+    const client = clientWith();
+    client.setQueryData(prListQueryKey("all"), {
+      ...displayed,
+      layout: displayed,
+    });
+    const fresh = listResponse([older, newer, api], {
+      viewer: { login: "viewer", name: "Renamed Viewer" },
+    });
+    expect(
+      receivePRList(client, "all", fresh, "background", beginPRListRead()),
+    ).toBe("applied");
+    const data = client.getQueryData<DisplayedPRList>(prListQueryKey("all"));
+    expect(data?.layout).toBeUndefined();
+    expect(data?.incompleteRepos).toBeUndefined();
+    expect(data?.viewer.name).toBe("Renamed Viewer");
+    expect(client.getQueryData(pendingListQueryKey("all"))).toBeNull();
   });
 });
 

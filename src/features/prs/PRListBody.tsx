@@ -15,12 +15,7 @@ import { hasFacetFilters } from "./prFilters";
 import { DeckRow, type StackRow } from "./DeckRow";
 import { prKey, type Deck, type DeckPR } from "./deck";
 import { optionID } from "./deckPresentation";
-import {
-  linearStacks,
-  linkedTargets,
-  listEntries,
-  type ListEntry,
-} from "./linked/prLinks";
+import { deckPaths, type ListEntry } from "./linked/prLinks";
 import { usePRListCursor } from "./usePRListCursor";
 import { usePRListFolds } from "./usePRListFolds";
 
@@ -81,19 +76,11 @@ export function PRListBody({
     () => deck.buckets.flatMap((bucket) => bucket.items.map(({ pr }) => pr)),
     [deck],
   );
-  const links = useMemo(() => {
-    if (!showLinkedTargets) return;
-    const targets = linkedTargets(linkedPRs);
-    const stacks = layoutIncomplete
-      ? undefined
-      : linearStacks(linkedPRs, targets);
-    return { targets, stacks };
-  }, [showLinkedTargets, linkedPRs, layoutIncomplete]);
-  const matching = new Set(ordered.map(prKey));
-  const entries = useMemo(
-    () => listEntries(ordered, links?.stacks ?? []),
-    [ordered, links],
+  const { targets, entries } = useMemo(
+    () => deckPaths(linkedPRs, ordered, layoutIncomplete, showLinkedTargets),
+    [linkedPRs, ordered, layoutIncomplete, showLinkedTargets],
   );
+  const matching = new Set(ordered.map(prKey));
   const isGrid = live;
   const choices = useUIStore((state) => state.stackExpansion);
   const setExpanded = useUIStore((state) => state.setStackExpanded);
@@ -159,13 +146,13 @@ export function PRListBody({
 
   function renderEntry(entry: ListEntry) {
     const { members } = entry;
-    if (!links || members.length === 1) return renderRow(entry, members[0]);
+    if (members.length === 1) return renderRow(entry, members[0]);
     return (
       <PRStack
         key={prKey(members[members.length - 1])}
         members={members}
         liveRows={liveRows}
-        targets={links.targets}
+        targets={targets}
         expanded={open.has(entry)}
         selectedPR={selectedPR}
         toggle={() => toggle(entry)}
@@ -193,8 +180,8 @@ export function PRListBody({
         muted={!matching.has(key)}
         qualify={pr.repo !== entry.baseRepo}
         stack={stack}
-        linkSource={links ? pr : undefined}
-        targets={links?.targets
+        linkSource={showLinkedTargets ? pr : undefined}
+        targets={targets
           .get(key)
           ?.map((target) => liveRows.get(prKey(target)) ?? target)}
         onClick={() => pick(key)}

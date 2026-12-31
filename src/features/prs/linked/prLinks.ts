@@ -128,3 +128,32 @@ export function listEntries(
     entries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   return entries;
 }
+
+export type DeckPaths = {
+  targets: Map<string, DeckPR[]>;
+  stacks: DeckPR[][];
+  entries: ListEntry[];
+};
+
+/**
+ * Linked targets, linear stacks and list entries for an ordered deck. Stacks
+ * and targets come from every ordered row so filtered members stay in their
+ * groups; entries come from the rows matching the current filters. An
+ * incomplete repository load withholds stacks so partial stacks do not render.
+ */
+export function deckPaths(
+  linked: DeckPR[],
+  matches: DeckPR[],
+  incomplete: boolean,
+  showLinks = true,
+): DeckPaths {
+  if (!showLinks)
+    return {
+      targets: new Map(),
+      stacks: [],
+      entries: listEntries(matches, []),
+    };
+  const targets = linkedTargets(linked);
+  const stacks = incomplete ? [] : linearStacks(linked, targets);
+  return { targets, stacks, entries: listEntries(matches, stacks) };
+}

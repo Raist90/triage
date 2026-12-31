@@ -981,6 +981,69 @@ describe("All open deck", () => {
     expect(screen.getByText("Web newer")).toBeDefined();
   });
 
+  test("the combined deck offers Update list when only a repository scope holds a change", async () => {
+    const webParent = makePR({
+      repo: "acme/web",
+      number: 20,
+      title: "Web parent",
+      author: "viewer",
+      viewerLogin: "viewer",
+      branch: "feat/shared",
+      baseBranch: "main",
+      defaultBranch: "main",
+      updatedAt: "2026-06-15T10:00:00Z",
+    });
+    const apiParent = makePR({
+      repo: "acme/api",
+      number: 21,
+      title: "API parent",
+      headRepo: "acme/web",
+      author: "viewer",
+      viewerLogin: "viewer",
+      branch: "feat/shared",
+      baseBranch: "main",
+      defaultBranch: "main",
+      updatedAt: "2026-06-15T10:00:00Z",
+    });
+    const webChild = makePR({
+      repo: "acme/web",
+      number: 22,
+      title: "Web child",
+      author: "viewer",
+      viewerLogin: "viewer",
+      branch: "feat/child",
+      baseBranch: "feat/shared",
+      defaultBranch: "main",
+      updatedAt: "2026-06-15T11:00:00Z",
+    });
+    const viewer = { login: "viewer", name: "Viewer" };
+    const accepted: PRListResponse = {
+      prs: [webParent, apiParent, webChild],
+      viewer,
+      incompleteRepos: [{ repo: "acme/web", status: "failed" }],
+    };
+    useUIStore.getState().openPRScope({ kind: "all" });
+    const client = createTestQueryClient();
+    client.setQueryData(prListQueryKey("all"), {
+      ...accepted,
+      layout: accepted,
+    });
+    client.setQueryData<PRListResponse>(pendingListQueryKey("all"), {
+      prs: [webParent, apiParent, webChild],
+      viewer,
+    });
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+    await screen.findByRole("grid");
+
+    expect(screen.getByRole("status").textContent).toContain("1 PR changed");
+    fireEvent.click(screen.getByRole("button", { name: "Update list" }));
+    expect(client.getQueryData(pendingListQueryKey("all"))).toBeNull();
+    expect(
+      client.getQueryData<PRListResponse>(prListQueryKey("all"))
+        ?.incompleteRepos,
+    ).toBeUndefined();
+  });
+
   test("Update list accepts an available snapshot immediately, even before leaving the tab", () => {
     const client = createTestQueryClient();
     client.setQueryData(prListQueryKey("all"), listResponse());
