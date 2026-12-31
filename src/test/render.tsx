@@ -27,9 +27,10 @@ export function activateTestQuery<T>(
   queryKey: QueryKey,
   data: T,
 ): () => void {
+  client.setQueryData(queryKey, data);
   const observer = new QueryObserver(client, {
     queryKey,
-    queryFn: async () => data,
+    queryFn: () => Promise.resolve(data),
     enabled: true,
     staleTime: Infinity,
   });
