@@ -24,21 +24,35 @@ export function usePRListCursor({
   onOpen,
   onDismiss,
 }: UsePRListCursorOptions) {
-  const [state, setState] = useState<{ key: string | null; index: number }>({
-    key: null,
-    index: 0,
-  });
-  // Resolve the cursor against the current rows. If its row disappeared, clamp
-  // the old index to the last row (so a list that shrank past it lands on the
-  // row nearest the old position), then fall back to the first row.
+  const [state, setState] = useState<{
+    key: string | null;
+    index: number;
+    cleared: boolean;
+  }>({ key: null, index: 0, cleared: false });
+  if (state.key !== null && !keys.includes(state.key)) {
+    // The row under the cursor is gone. Clear the cursor instead of handing
+    // Enter to whichever row now occupies the old index.
+    setState({
+      key: null,
+      index: Math.min(state.index, Math.max(keys.length - 1, 0)),
+      cleared: true,
+    });
+  }
+
+  // Resolve the cursor against the current rows. A cleared cursor stays empty
+  // until the user moves it; a fresh cursor starts at the selected row or first.
   let cursorKey: string | null = state.key;
   if (keys.length === 0) {
     cursorKey = null;
   } else if (cursorKey === null) {
-    const selectedIndex = selectedKey ? keys.indexOf(selectedKey) : -1;
-    cursorKey = selectedIndex >= 0 ? keys[selectedIndex] : keys[0];
+    if (state.cleared) {
+      cursorKey = null;
+    } else {
+      const selectedIndex = selectedKey ? keys.indexOf(selectedKey) : -1;
+      cursorKey = selectedIndex >= 0 ? keys[selectedIndex] : keys[0];
+    }
   } else if (!keys.includes(cursorKey)) {
-    cursorKey = keys[Math.min(state.index, keys.length - 1)] ?? keys[0] ?? null;
+    cursorKey = null;
   }
   const cursorIndex = cursorKey ? keys.indexOf(cursorKey) : -1;
 
@@ -46,7 +60,7 @@ export function usePRListCursor({
     (key: string) => {
       const index = keys.indexOf(key);
       if (index < 0) return;
-      setState({ key, index });
+      setState({ key, index, cleared: false });
     },
     [keys],
   );

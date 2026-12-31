@@ -7,6 +7,7 @@ import {
   publishReviewDraft,
 } from "../../../lib/api";
 import type { InlineComment, ReviewFinding } from "../../../lib/types";
+import { refreshPRLists } from "../prListState";
 
 /**
  * Publishes the review's findings into one pending review on GitHub. Nothing is
@@ -55,6 +56,7 @@ export function PublishDraft({
     void queryClient.invalidateQueries({
       queryKey: ["pr-comments", repo, number],
     });
+    void refreshPRLists(queryClient);
   };
 
   const publish = useMutation({

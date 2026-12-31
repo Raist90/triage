@@ -45,6 +45,25 @@ test("reads at the base gap and backs off while the answer repeats", () => {
   expect(refetch).toHaveBeenCalledTimes(3);
 });
 
+test("a changed revision resets backoff even when the displayed data repeats", () => {
+  jest.useFakeTimers();
+  const refetch = mock(() => {});
+  const { rerender } = renderHook(
+    ({ data, revision }) =>
+      useLiveRefresh(true, data, refetch, undefined, revision),
+    { initialProps: { data: EMPTY, revision: 0 } },
+  );
+
+  advance(LIVE_BASE_MS);
+  expect(refetch).toHaveBeenCalledTimes(1);
+  advance(LIVE_BASE_MS);
+  expect(refetch).toHaveBeenCalledTimes(1);
+
+  rerender({ data: EMPTY, revision: 1 });
+  advance(LIVE_BASE_MS);
+  expect(refetch).toHaveBeenCalledTimes(2);
+});
+
 test("stops while the window is blurred and reads at once on focus", () => {
   jest.useFakeTimers();
   let focused = true;

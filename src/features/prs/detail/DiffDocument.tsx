@@ -1,3 +1,5 @@
+import { useDelayedLoading } from "../../../lib/useDelayedLoading";
+import { Skeleton } from "../../../components/Skeleton";
 import { createPortal } from "react-dom";
 import { DiffFacts } from "../diff/DiffFacts";
 import type { ReactNode } from "react";
@@ -72,23 +74,19 @@ export function DiffDocument({
           toolbar,
         )
       : null;
-  if (delta?.isPending || (!delta?.data?.diff && diffQuery.isPending)) {
+  const pending = !!delta?.isPending || (!incremental && diffQuery.isPending);
+  const loading = useDelayedLoading(
+    pending,
+    !active || !!delta?.isError || (!delta?.isPending && diffQuery.isError),
+    `${pr.headSHA}:${delta ? "comparison" : "full"}`,
+  );
+  if (pending || loading.busy) {
     return (
       <>
         {pendingStrip}
         {notice}
-        <div
-          aria-hidden="true"
-          className="flex min-h-0 flex-col gap-3 overflow-hidden px-(--detail-inset) pt-3.5"
-        >
-          {Array.from({ length: 4 }, (_, index) => (
-            <div
-              key={index}
-              className="flex h-9 shrink-0 items-center rounded-panel border border-line/75 bg-raised px-3"
-            >
-              <div className="h-3 w-1/2 rounded-sm bg-surface" />
-            </div>
-          ))}
+        <div aria-busy className="min-h-0 overflow-hidden">
+          {loading.visible && <DiffSkeleton files={effective.changedFiles} />}
         </div>
       </>
     );
@@ -135,14 +133,14 @@ export function DiffDocument({
         comments={incremental ? { ...comments, comments: [] } : comments}
         headSHA={pr.headSHA}
         canComment={!incremental && pr.state === "open" && pr.headSHA !== ""}
-        viewerLogin={pr.viewerLogin}
+        viewerLogin={pr.state === "open" ? pr.viewerLogin : undefined}
         focusTarget={focusTarget}
         scope={scope}
         notice={notice}
         refreshing={
           !incremental && diffQuery.isFetching ? (
             <RefreshCw
-              className="size-3 shrink-0 animate-spin text-fg-faint"
+              className="size-3 shrink-0 text-fg-faint motion-safe:animate-spin"
               aria-label="Refreshing diff"
             />
           ) : null
@@ -156,5 +154,49 @@ export function DiffDocument({
     </ReviewFindingsContext>
   ) : (
     content
+  );
+}
+
+function DiffSkeleton({ files }: { files: number }) {
+  const lines = [
+    "w-1/2",
+    "ml-5 w-2/3",
+    "ml-5 w-1/3",
+    "ml-10 w-1/2",
+    "ml-5 w-1/4",
+    "w-1/6",
+  ];
+  return (
+    <div
+      aria-hidden
+      className="skeleton flex flex-col gap-3 px-(--detail-inset) pt-3.5"
+    >
+      {Array.from({ length: Math.min(files || 2, 4) }, (_, i) => (
+        <div
+          key={i}
+          className="overflow-hidden rounded-panel border border-line/75"
+        >
+          <div className="flex h-9 items-center gap-2 bg-raised px-3">
+            <Skeleton className="size-3" secondary />
+            <Skeleton className={i % 2 ? "h-3 w-1/3" : "h-3 w-1/2"} />
+            <Skeleton className="ml-auto h-2.5 w-12" secondary />
+          </div>
+          <div className="flex h-6 items-center bg-surface px-3">
+            <Skeleton secondary className="h-2 w-1/3" />
+          </div>
+          <div className="py-1">
+            {lines.slice(0, i % 2 ? 4 : 6).map((width) => (
+              <div key={width} className="flex h-5.25 items-center gap-3 px-3">
+                <Skeleton secondary className="h-2 w-4" />
+                <Skeleton secondary className="h-2 w-4" />
+                <div className="min-w-0 flex-1">
+                  <Skeleton className={`h-2.5 ${width}`} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }

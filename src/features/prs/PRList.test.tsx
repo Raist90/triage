@@ -27,7 +27,11 @@ const getPRs = mock(async (): Promise<PRListResponse> => ({
   viewer: { login: "viewer", name: "Viewer" },
 }));
 
-const getPR = mock(async () => ({ pr: makePR() }));
+const getPR = mock(
+  async ({ repo, number }: Parameters<typeof actualApi.getPR>[0]) => ({
+    pr: makePR({ repo, number }),
+  }),
+);
 const getPRDiff = mock(async () => makeDiffResponse([]));
 
 mock.module("../../lib/api", () => ({
@@ -38,6 +42,9 @@ mock.module("../../lib/api", () => ({
 }));
 
 const { PRList } = await import("./PRList");
+const { pendingListQueryKey, prListQueryKey } = await import("./prListState");
+const { getSettledPR, pinSettledPR, setRefreshingKeys } =
+  await import("./prSettled");
 const { linkedOrder } = await import("./linked/prLinks");
 
 const initialUIState = useUIStore.getState();
@@ -52,9 +59,13 @@ beforeEach(() => {
     selectedPR: null,
     detailOpen: false,
   });
-  getPRs.mockClear();
-  getPR.mockClear();
-  getPRDiff.mockClear();
+  getPRs.mockReset();
+  getPR.mockReset();
+  getPRDiff.mockReset();
+  getPRs.mockImplementation(async () => ({
+    prs: [],
+    viewer: { login: "viewer", name: "Viewer" },
+  }));
   getPR.mockImplementation(async () => ({ pr: makePR() }));
   getPRDiff.mockImplementation(async () => makeDiffResponse([]));
 });
@@ -91,6 +102,144 @@ async function renderList() {
 }
 
 describe("PRList", () => {
+  test("pins a merged PR on top and clears the pin when another PR opens", async () => {
+    getPRs.mockImplementation(async () => listResponse([newest, oldest]));
+    useUIStore.getState().openPRScope({ kind: "all" });
+    const client = createTestQueryClient();
+    client.setQueryData(prListQueryKey("all"), listResponse());
+    const merged = { ...middle, state: "merged" };
+    useUIStore.getState().selectPR(`${merged.repo}#${merged.number}`);
+    pinSettledPR(client, "all", merged);
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+    await screen.findByRole("grid");
+
+    const rows = screen.getAllByRole("gridcell");
+    expect(rows[0].textContent).toContain("Middle change");
+    expect(within(rows[0]).getByRole("img", { name: "Merged" })).toBeDefined();
+    expect(getSettledPR(client)?.pr.number).toBe(middle.number);
+
+    fireEvent.click(screen.getByText("Newest change"));
+    expect(getSettledPR(client)).toBeNull();
+  });
+
+  test("clears the merged pin when another PR opens through a link", async () => {
+    getPRs.mockImplementation(async () => listResponse([newest, oldest]));
+    useUIStore.getState().openPRScope({ kind: "all" });
+    const client = createTestQueryClient();
+    client.setQueryData(prListQueryKey("all"), listResponse());
+    const merged = { ...middle, state: "merged" };
+    useUIStore.getState().selectPR(`${merged.repo}#${merged.number}`);
+    pinSettledPR(client, "all", merged);
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+    await screen.findByRole("grid");
+    expect(getSettledPR(client)?.pr.number).toBe(middle.number);
+
+    act(() =>
+      useUIStore.getState().openLinkedPR(`${newest.repo}#${newest.number}`),
+    );
+    expect(getSettledPR(client)).toBeNull();
+  });
+
+  test("clears the merged pin when the selection is cleared", async () => {
+    getPRs.mockImplementation(async () => listResponse([newest, oldest]));
+    useUIStore.getState().openPRScope({ kind: "all" });
+    const client = createTestQueryClient();
+    client.setQueryData(prListQueryKey("all"), listResponse());
+    const merged = { ...middle, state: "merged" };
+    useUIStore.getState().selectPR(`${merged.repo}#${merged.number}`);
+    pinSettledPR(client, "all", merged);
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+    await screen.findByRole("grid");
+    expect(getSettledPR(client)?.pr.number).toBe(middle.number);
+
+    act(() => useUIStore.getState().selectPR(null));
+    expect(getSettledPR(client)).toBeNull();
+  });
+
+  test("clears a pin written while another PR is selected", async () => {
+    getPRs.mockImplementation(async () => listResponse([newest, oldest]));
+    useUIStore.getState().openPRScope({ kind: "all" });
+    const client = createTestQueryClient();
+    client.setQueryData(prListQueryKey("all"), listResponse());
+    const merged = { ...middle, state: "merged" };
+    useUIStore.getState().selectPR(`${newest.repo}#${newest.number}`);
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+    await screen.findByRole("grid");
+
+    act(() => pinSettledPR(client, "all", merged));
+    await waitFor(() => expect(getSettledPR(client)).toBeNull());
+  });
+
+  test("keeps a refreshing row in the grid as an addressable option", async () => {
+    getPRs.mockImplementation(async () => listResponse());
+    useUIStore.getState().openPRScope({ kind: "all" });
+    const key = `${middle.repo}#${middle.number}`;
+    useUIStore.getState().selectPR(key);
+    const client = createTestQueryClient();
+    client.setQueryData(prListQueryKey("all"), listResponse());
+    setRefreshingKeys(client, new Set([key]));
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+    const grid = await screen.findByRole("grid");
+
+    expect(screen.getAllByRole("gridcell")).toHaveLength(3);
+    const active = grid.getAttribute("aria-activedescendant");
+    const row = active ? document.getElementById(active) : null;
+    expect(row?.getAttribute("role")).toBe("gridcell");
+    expect(row?.getAttribute("aria-busy")).toBe("true");
+  });
+
+  test("keeps the solid ready icon on completed rows and skips them when advancing", async () => {
+    getPRs.mockImplementation(async () =>
+      listResponse([
+        newest,
+        { ...middle, state: "merged" },
+        { ...oldest, state: "closed" },
+      ]),
+    );
+    useUIStore.getState().openPRScope({ kind: "repo", repo: newest.repo });
+    await renderList();
+    for (const [name, color] of [
+      ["Merged", "text-merged"],
+      ["Closed", "text-danger"],
+    ]) {
+      const icon = screen.getByRole("img", { name });
+      expect(icon.classList.contains("lucide-git-pull-request")).toBe(true);
+      expect(icon.classList.contains(color)).toBe(true);
+    }
+    act(() => useUIStore.getState().advancePR?.(oldest.repo + "#3"));
+    expect(useUIStore.getState().selectedPR).toBe(newest.repo + "#2");
+  });
+
+  test("advancing a middle row selects the next open row and falls back to the previous open row", async () => {
+    getPRs.mockImplementation(async () => listResponse());
+    useUIStore.getState().openPRScope({ kind: "all" });
+    await renderList();
+
+    const middleKey = middle.repo + "#" + middle.number;
+    const oldestKey = oldest.repo + "#" + oldest.number;
+    act(() => useUIStore.getState().advancePR?.(middleKey));
+    expect(useUIStore.getState().selectedPR).toBe(oldestKey);
+    act(() => useUIStore.getState().advancePR?.(oldestKey));
+    expect(useUIStore.getState().selectedPR).toBe(middleKey);
+  });
+
+  test("advancing a completed row stays on it when only completed rows remain", async () => {
+    getPRs.mockImplementation(async () =>
+      listResponse([
+        { ...newest, state: "merged" },
+        { ...middle, state: "closed" },
+      ]),
+    );
+    useUIStore.getState().openPRScope({ kind: "all" });
+    await renderList();
+
+    const newestKey = newest.repo + "#" + newest.number;
+    act(() => useUIStore.getState().selectPR(newestKey));
+    act(() => useUIStore.getState().advancePR?.(newestKey));
+    expect(useUIStore.getState().selectedPR).toBe(newestKey);
+    expect(useUIStore.getState().detailOpen).toBe(true);
+  });
+
   test("shows the author on hover and falls back to initials if the avatar fails", async () => {
     const authorAvatarURL = "https://example.com/avatar";
     getPRs.mockImplementation(async () =>
@@ -639,13 +788,31 @@ describe("All open deck", () => {
     expect(useUIStore.getState().selectedPR).toBeNull();
   });
 
+  test("the toolbar loading label appears before the delayed skeleton", () => {
+    jest.useFakeTimers();
+    try {
+      const client = createTestQueryClient();
+      useUIStore.getState().openPRScope({ kind: "all" });
+      getPRs.mockImplementation(() => new Promise<PRListResponse>(() => {}));
+      renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+
+      expect(screen.getByText("Loading…")).toBeDefined();
+      expect(document.querySelector(".skeleton")).toBeNull();
+
+      act(() => jest.advanceTimersByTime(150));
+      expect(document.querySelector(".skeleton")).not.toBeNull();
+      expect(screen.getByText("Loading…")).toBeDefined();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test("keys stay inert while the list is in an error state", async () => {
     const client = new QueryClient({
       defaultOptions: {
         queries: { retry: false, staleTime: 0, gcTime: Infinity },
       },
     });
-    client.setQueryData(["prs", null, "all"], listResponse());
     getPRs.mockImplementation(() => Promise.reject(new Error("boom")));
 
     renderWithQuery(<PRList tabID="all" tabLabel="All open" />, {
@@ -683,6 +850,271 @@ describe("All open deck", () => {
       repo: null,
       refresh: true,
     });
+  });
+
+  test("manual refresh preserves rows and guards stale selections", async () => {
+    getPRs.mockImplementation(async () => listResponse());
+    await renderList();
+
+    let resolve!: (response: PRListResponse) => void;
+    getPRs.mockImplementation(
+      () =>
+        new Promise<PRListResponse>((done) => {
+          resolve = done;
+        }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+
+    const grid = screen.getByRole("grid");
+    expect(grid.getAttribute("aria-busy")).toBe("true");
+    const cells = screen.getAllByRole("gridcell");
+    expect(cells).toHaveLength(3);
+    const selected = useUIStore.getState().selectedPR;
+    fireEvent.click(cells[1]);
+    fireEvent.keyDown(grid, { key: "Enter" });
+    expect(useUIStore.getState().selectedPR).toBe(selected);
+    expect(screen.queryByText("Loading…")).toBeNull();
+
+    act(() =>
+      resolve(
+        listResponse([makePR({ number: 9, title: "Fresh from GitHub" })]),
+      ),
+    );
+    expect(await screen.findByText("Fresh from GitHub")).toBeDefined();
+  });
+
+  test("a failed manual refresh keeps the previous rows and shows the error", async () => {
+    getPRs.mockImplementation(async () => listResponse());
+    await renderList();
+    const before = screen
+      .getAllByRole("gridcell")
+      .map((row) => row.textContent);
+    getPRs.mockImplementation(async () => {
+      throw new Error("offline");
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+
+    expect(await screen.findByRole("alert")).toBeDefined();
+    expect(screen.getByRole("alert").textContent).toContain("offline");
+    expect(
+      screen.getAllByRole("gridcell").map((row) => row.textContent),
+    ).toEqual(before);
+  });
+
+  test("a repository scope ignores pending changes outside it", async () => {
+    const webOlder = makePR({
+      repo: "acme/web",
+      number: 1,
+      title: "Web older",
+      updatedAt: "2026-06-15T10:00:00Z",
+    });
+    const webNewer = makePR({
+      repo: "acme/web",
+      number: 2,
+      title: "Web newer",
+      updatedAt: "2026-06-15T11:00:00Z",
+    });
+    const api = makePR({
+      repo: "acme/api",
+      number: 3,
+      title: "API change",
+      updatedAt: "2026-06-15T09:00:00Z",
+    });
+    const viewer = { login: "viewer", name: "Viewer" };
+    useUIStore.getState().openPRScope({ kind: "repo", repo: "acme/web" });
+    const client = createTestQueryClient();
+    client.setQueryData(["prs", null, "all"], {
+      prs: [webOlder, webNewer, api],
+      viewer,
+    });
+    client.setQueryData<PRListResponse>(pendingListQueryKey("all"), {
+      prs: [webOlder, webNewer, { ...api, updatedAt: "2026-06-15T15:00:00Z" }],
+      viewer,
+    });
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+    await screen.findByRole("grid");
+
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByText("Web newer")).toBeDefined();
+  });
+
+  test("a repository scope counts pending changes inside it", async () => {
+    const webOlder = makePR({
+      repo: "acme/web",
+      number: 1,
+      title: "Web older",
+      updatedAt: "2026-06-15T10:00:00Z",
+    });
+    const webNewer = makePR({
+      repo: "acme/web",
+      number: 2,
+      title: "Web newer",
+      updatedAt: "2026-06-15T11:00:00Z",
+    });
+    const api = makePR({
+      repo: "acme/api",
+      number: 3,
+      title: "API change",
+      updatedAt: "2026-06-15T09:00:00Z",
+    });
+    const viewer = { login: "viewer", name: "Viewer" };
+    useUIStore.getState().openPRScope({ kind: "repo", repo: "acme/web" });
+    const client = createTestQueryClient();
+    client.setQueryData(["prs", null, "all"], {
+      prs: [webOlder, webNewer, api],
+      viewer,
+    });
+    client.setQueryData<PRListResponse>(pendingListQueryKey("all"), {
+      prs: [
+        { ...webOlder, updatedAt: "2026-06-15T12:00:00Z" },
+        webNewer,
+        { ...api, updatedAt: "2026-06-15T15:00:00Z" },
+      ],
+      viewer,
+    });
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+    await screen.findByRole("grid");
+
+    expect(screen.getByRole("status").textContent).toContain("2 PRs changed");
+    expect(screen.getByRole("button", { name: "Update list" })).toBeDefined();
+    expect(screen.getByText("Web newer")).toBeDefined();
+  });
+
+  test("Update list accepts an available snapshot immediately, even before leaving the tab", () => {
+    const client = createTestQueryClient();
+    client.setQueryData(prListQueryKey("all"), listResponse());
+    const snapshot = listResponse([newest]);
+    client.setQueryData(pendingListQueryKey("all"), snapshot);
+    const { unmount } = renderWithQuery(
+      <PRList tabID="all" tabLabel="All open" />,
+      { client },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Update list" }));
+    expect(screen.queryByText("Loading…")).toBeNull();
+    unmount();
+    expect(client.getQueryData(prListQueryKey("all"))).toEqual(snapshot);
+    expect(client.getQueryData(pendingListQueryKey("all"))).toBeNull();
+  });
+
+  test("a poll verifies missing rows before coloring them and keeps them until Update list", async () => {
+    const client = createTestQueryClient();
+    client.setQueryData(prListQueryKey("all"), listResponse());
+    getPRs.mockImplementation(async () => listResponse([oldest]));
+    getPR.mockImplementation(async ({ number }) => {
+      return {
+        pr: number === middle.number ? { ...middle, state: "merged" } : newest,
+      };
+    });
+    const focus = document.hasFocus;
+    document.hasFocus = () => true;
+    jest.useFakeTimers();
+    try {
+      renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+      await act(async () => {
+        jest.advanceTimersByTime(LIVE_BASE_MS);
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(5);
+      });
+      // Flush the independent detail verification after the list notification.
+      await act(async () => {
+        jest.advanceTimersByTime(5);
+      });
+      expect(screen.getByRole("img", { name: "Merged" })).toBeDefined();
+      expect(
+        screen.getByRole("img", { name: "Ready for review" }),
+      ).toBeDefined();
+      expect(screen.getAllByRole("gridcell")).toHaveLength(3);
+      fireEvent.click(screen.getByRole("button", { name: "Update list" }));
+      act(() => jest.advanceTimersByTime(200));
+      expect(screen.getAllByRole("gridcell")).toHaveLength(1);
+    } finally {
+      jest.useRealTimers();
+      document.hasFocus = focus;
+    }
+  });
+
+  test("a reordered poll waits for Update list and accepts without refetching", async () => {
+    getPRs.mockImplementation(async () => listResponse());
+    const originalHasFocus = document.hasFocus.bind(document);
+    document.hasFocus = () => true;
+    jest.useFakeTimers();
+    try {
+      const client = createTestQueryClient();
+      client.setQueryData(["prs", null, "all"], listResponse());
+      renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+      expect(screen.getByRole("grid")).toBeDefined();
+
+      const bumped = { ...middle, updatedAt: "2026-06-15T12:00:00Z" };
+      getPRs.mockImplementation(async () =>
+        listResponse([newest, bumped, oldest]),
+      );
+      await act(async () => {
+        jest.advanceTimersByTime(LIVE_BASE_MS);
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      act(() => jest.advanceTimersByTime(1));
+
+      expect(getPRs).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("status").textContent).toContain("2 PRs changed");
+      const rows = screen.getAllByRole("gridcell");
+      expect(rows[0].textContent).toContain("Newest change");
+      expect(rows[1].textContent).toContain("Middle change");
+
+      fireEvent.click(screen.getByRole("button", { name: "Update list" }));
+      expect(screen.queryAllByRole("gridcell")).toHaveLength(3);
+      act(() => jest.advanceTimersByTime(5));
+
+      expect(screen.queryByRole("status")).toBeNull();
+      const reordered = screen.getAllByRole("gridcell");
+      expect(reordered[0].textContent).toContain("Middle change");
+      expect(reordered[1].textContent).toContain("Newest change");
+      expect(getPRs).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+      document.hasFocus = originalHasFocus;
+    }
+  });
+
+  test("a vanished cursor row clears the cursor instead of handing Enter to its neighbor", async () => {
+    getPRs.mockImplementation(async () => listResponse());
+    await renderList();
+    const grid = screen.getByRole("grid");
+    const rows = within(grid).getAllByRole("gridcell");
+    fireEvent.keyDown(grid, { key: "ArrowDown" });
+    expect(grid.getAttribute("aria-activedescendant")).toBe(rows[1].id);
+
+    let resolve!: (response: PRListResponse) => void;
+    getPRs.mockImplementation(
+      () =>
+        new Promise<PRListResponse>((done) => {
+          resolve = done;
+        }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+    expect(grid.getAttribute("aria-activedescendant")).toBe(rows[1].id);
+    act(() => resolve(listResponse([newest, oldest])));
+
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("grid")).getAllByRole("gridcell"),
+      ).toHaveLength(2),
+    );
+    expect(
+      screen.getByRole("grid").getAttribute("aria-activedescendant"),
+    ).toBeNull();
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "Enter" });
+    expect(useUIStore.getState().selectedPR).toBeNull();
   });
 
   test("refresh re-reads the open pull request and its diff", async () => {
@@ -828,6 +1260,28 @@ describe("All open deck", () => {
         jest.advanceTimersByTime(LIVE_BASE_MS * 2);
       });
       expect(getPRs).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+      document.hasFocus = originalHasFocus;
+    }
+  });
+
+  test("an active detail action pauses the list's live refresh", () => {
+    getPRs.mockImplementation(async () => listResponse());
+    const originalHasFocus = document.hasFocus.bind(document);
+    document.hasFocus = () => true;
+    jest.useFakeTimers();
+    try {
+      const client = createTestQueryClient();
+      client.setQueryData(["prs", null, "all"], listResponse());
+      useUIStore.setState({ prActionActive: true });
+      renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+      expect(screen.getByRole("grid")).toBeDefined();
+
+      act(() => {
+        jest.advanceTimersByTime(LIVE_BASE_MS * 2);
+      });
+      expect(getPRs).toHaveBeenCalledTimes(0);
     } finally {
       jest.useRealTimers();
       document.hasFocus = originalHasFocus;

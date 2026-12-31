@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { describeError, submitReview } from "../../../lib/api";
 import type { PR, ReviewEvent } from "../../../lib/types";
+import { refreshPRLists } from "../prListState";
 
 export type ReviewController = {
   pending: boolean;
@@ -18,8 +19,10 @@ export type ReviewController = {
   submit: (event: ReviewEvent, body?: string) => void;
 };
 
-/** Review state is server truth: nothing is written to a store, the PR query
- * and every list tab are invalidated after a submission. */
+/** Review state is server truth: nothing is written to a store. After a
+ * submission the PR and comment queries are invalidated and active list tabs
+ * are re-read through refreshPRLists, whose reordered answers wait in a pending
+ * snapshot until the user accepts them. */
 export function useReview(repo: string, number: number): ReviewController {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -39,7 +42,7 @@ export function useReview(repo: string, number: number): ReviewController {
       void queryClient.invalidateQueries({
         queryKey: ["pr-comments", repo, number],
       });
-      void queryClient.invalidateQueries({ queryKey: ["prs"] });
+      void refreshPRLists(queryClient);
     },
   });
 

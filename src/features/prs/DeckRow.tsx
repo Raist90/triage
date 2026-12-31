@@ -1,3 +1,6 @@
+import { useDelayedLoading } from "../../lib/useDelayedLoading";
+import { Skeleton } from "../../components/Skeleton";
+import { prStatus } from "./prStatus";
 import { parsePRTitle } from "./parsePRTitle";
 import {
   MessageSquareWarning,
@@ -25,6 +28,7 @@ export function DeckRow({
   pr,
   optionId,
   cursor,
+  refreshing,
   selected,
   targets,
   muted,
@@ -35,6 +39,7 @@ export function DeckRow({
   pr: DeckPR;
   optionId: string;
   cursor: boolean;
+  refreshing?: boolean;
   selected: boolean;
   stack?: StackRow;
   muted: boolean;
@@ -42,7 +47,20 @@ export function DeckRow({
   targets?: DeckPR[];
   onClick: () => void;
 }) {
-  const StatusIcon = pr.isDraft ? GitPullRequestDraft : GitPullRequest;
+  const loading = useDelayedLoading(!!refreshing);
+  const status = prStatus(pr);
+  const StatusIcon = status === "draft" ? GitPullRequestDraft : GitPullRequest;
+  const [label, iconColor] = {
+    merged: ["Merged", "text-merged"],
+    closed: ["Closed", "text-danger"],
+    merging: ["Merging", "text-fg-muted motion-safe:animate-pulse"],
+    closing: ["Closing", "text-fg-muted motion-safe:animate-pulse"],
+    draft: ["Draft", "text-fg-muted"],
+    open: [
+      "Ready for review",
+      muted ? "text-fg-muted" : selected ? "text-accent" : "text-ready",
+    ],
+  }[status];
   const { label: issues } = prIssueLabel(pr);
   const updated = formatAgo(pr.updatedAt);
   const opened = pr.createdAt ? new Date(pr.createdAt) : null;
@@ -52,7 +70,8 @@ export function DeckRow({
         id={optionId}
         role="gridcell"
         aria-selected={selected}
-        onClick={onClick}
+        aria-busy={loading.busy || undefined}
+        onClick={loading.busy ? undefined : onClick}
         onMouseEnter={stack?.onHover}
         className={cx(
           "relative flex cursor-pointer items-start gap-2 py-2.5 pr-2.5 text-left hover:text-fg motion-safe:transition-colors motion-safe:duration-100",
@@ -73,96 +92,120 @@ export function DeckRow({
         )}
       >
         {stack?.lines}
-        <StatusIcon
-          role="img"
-          aria-label={pr.isDraft ? "Draft" : "Ready for review"}
-          className={cx(
-            "mt-0.5 size-3.5 shrink-0",
-            pr.isDraft || muted
-              ? "text-fg-muted"
-              : selected
-                ? "text-accent"
-                : "text-ready",
+        <div className="contents" inert={loading.busy}>
+          {loading.visible ? (
+            <Skeleton className="mt-0.5 size-3.5" />
+          ) : (
+            <StatusIcon
+              role="img"
+              aria-label={label}
+              className={cx("mt-0.5 size-3.5 shrink-0", iconColor)}
+            />
           )}
-        />
-        <span className="min-w-0 flex-1">
-          <span
-            title={pr.title}
-            className={cx(
-              "line-clamp-2 font-display text-prose leading-5 tracking-[-0.01em] text-pretty wrap-anywhere",
-              selected ? "font-semibold" : "font-medium",
-            )}
-          >
-            {parsePRTitle(pr.title).subject}
-          </span>
-          <span className="mt-0.5 flex items-center gap-1.5 text-meta text-fg-muted">
-            {pr.author && (
+          <span className="relative min-w-0 flex-1">
+            {loading.visible && (
               <span
-                role="img"
-                aria-label={`Author @${pr.author}`}
-                title={`@${pr.author}`}
-                className="flex shrink-0"
+                aria-hidden
+                className="skeleton absolute inset-0 flex flex-col"
               >
-                <Avatar name={pr.author} src={pr.authorAvatarURL} size="xs" />
+                <Skeleton className="my-1 h-3 w-5/6" />
+                <span className="flex-1 overflow-hidden">
+                  <Skeleton className="my-1 h-3 w-2/5" />
+                </span>
+                <span className="mt-0.5 flex h-4 items-center gap-1.5">
+                  <Skeleton round className="size-4" />
+                  <Skeleton secondary className="h-2 w-9" />
+                  <Skeleton secondary className="h-2 w-12" />
+                </span>
               </span>
             )}
-            <span
-              className={cx(
-                "font-mono tabular-nums",
-                qualify ? "min-w-0 truncate" : "shrink-0",
-              )}
-              title={qualify ? pr.repo : undefined}
-            >
-              {qualify && pr.repo}#{pr.number}
-            </span>
-            {targets && (
-              <TargetLabel
-                pr={pr}
-                targets={targets}
-                muted={muted}
-                onOpen={stack?.onTarget}
-              />
-            )}
-            {updated && (
-              <>
-                <span aria-hidden="true">·</span>
-                <time
-                  dateTime={pr.updatedAt}
-                  className="truncate font-mono tabular-nums"
-                  aria-label={`Updated ${updated}`}
-                  title={
-                    opened && !Number.isNaN(opened.getTime())
-                      ? `Opened on ${opened.toLocaleDateString("en", { dateStyle: "medium" })}`
-                      : undefined
-                  }
+            <span className={loading.visible ? "invisible block" : "contents"}>
+              <span
+                title={pr.title}
+                className={cx(
+                  "line-clamp-2 font-display text-prose leading-5 tracking-[-0.01em] text-pretty wrap-anywhere",
+                  selected ? "font-semibold" : "font-medium",
+                )}
+              >
+                {parsePRTitle(pr.title).subject}
+              </span>
+              <span className="mt-0.5 flex items-center gap-1.5 text-meta text-fg-muted">
+                {pr.author && (
+                  <span
+                    role="img"
+                    aria-label={`Author @${pr.author}`}
+                    title={`@${pr.author}`}
+                    className="flex shrink-0"
+                  >
+                    <Avatar
+                      name={pr.author}
+                      src={pr.authorAvatarURL}
+                      size="xs"
+                    />
+                  </span>
+                )}
+                <span
+                  className={cx(
+                    "font-mono tabular-nums",
+                    qualify ? "min-w-0 truncate" : "shrink-0",
+                  )}
+                  title={qualify ? pr.repo : undefined}
                 >
-                  {stack ? formatRelative(pr.updatedAt) : updated}
-                </time>
-              </>
-            )}
-            {issues && (
-              <span
-                role="img"
-                aria-label={issues}
-                title={issues}
-                className="flex size-3 shrink-0 items-center justify-center"
-              >
-                <span className="size-1.5 rounded-full bg-danger" />
+                  {qualify && pr.repo}#{pr.number}
+                </span>
+                {targets && (
+                  <TargetLabel
+                    pr={pr}
+                    targets={targets}
+                    muted={muted}
+                    onOpen={stack?.onTarget}
+                  />
+                )}
+                {updated && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <time
+                      dateTime={pr.updatedAt}
+                      className="truncate font-mono tabular-nums"
+                      aria-label={`Updated ${updated}`}
+                      title={
+                        opened && !Number.isNaN(opened.getTime())
+                          ? `Opened on ${opened.toLocaleDateString("en", { dateStyle: "medium" })}`
+                          : undefined
+                      }
+                    >
+                      {stack ? formatRelative(pr.updatedAt) : updated}
+                    </time>
+                  </>
+                )}
+                {issues && (
+                  <span
+                    role="img"
+                    aria-label={issues}
+                    title={issues}
+                    className="flex size-3 shrink-0 items-center justify-center"
+                  >
+                    <span className="size-1.5 rounded-full bg-danger" />
+                  </span>
+                )}
+                {pr.reviewState === "changes_requested" && (
+                  <span
+                    title="Changes requested"
+                    className="shrink-0 text-fg-body"
+                  >
+                    <MessageSquareWarning
+                      role="img"
+                      aria-label="Changes requested"
+                      className="size-3"
+                    />
+                  </span>
+                )}
+                {stack?.disclosure}
               </span>
-            )}
-            {pr.reviewState === "changes_requested" && (
-              <span title="Changes requested" className="shrink-0 text-fg-body">
-                <MessageSquareWarning
-                  role="img"
-                  aria-label="Changes requested"
-                  className="size-3"
-                />
-              </span>
-            )}
-            {stack?.disclosure}
+              {stack?.summary}
+            </span>
           </span>
-          {stack?.summary}
-        </span>
+        </div>
       </div>
     </div>
   );

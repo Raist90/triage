@@ -1,9 +1,16 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { closePR, describeError, mergePR, setPRDraft } from "../../../lib/api";
-
-/** GitHub's search index lags a merge, close or draft change by a moment. */
-const LIST_REFRESH_DELAY_MS = 1500;
+import type { PR, PRDetailResponse } from "../../../lib/types";
+import { useUIStore } from "../../../stores/ui";
+import {
+  applyPRPatch,
+  clearPROverlay,
+  patchPRDetail,
+  settlePROverlay,
+} from "../prOverlays";
+import { refreshAfterMerge } from "../prListState";
+import { pinSettledPR } from "../prSettled";
 
 type PRStateAction = "draft" | "merge" | "close";
 
@@ -12,82 +19,125 @@ export type PRMutationController = {
   /** Action currently in flight, so only that control reads as busy. */
   submitting: PRStateAction | null;
   error: string | null;
+  /** A safety message, such as the head moving while merge was confirmed. */
+  notice: string | null;
   /** Which confirmation bar is open, or null when none is. */
   confirming: "merge" | "close" | null;
-  openMergeConfirm: () => void;
+  /** Head the open merge confirmation pinned, or null. */
+  confirmedSHA: string | null;
+  openMergeConfirm: (sha: string) => void;
   openCloseConfirm: () => void;
   closeConfirm: () => void;
+  /** Close a merge confirmation whose head changed under it. */
+  mergeHeadMoved: () => void;
   toggleDraft: (draft: boolean) => void;
-  merge: (sha: string) => void;
+  merge: () => void;
   close: () => void;
 };
 
 /**
- * Draft, merge and close mutations are server truth. The detail refreshes at
- * once; the list waits for GitHub's search index, then invalidates every list
- * query.
+ * Draft, merge and close mutations update the detail and every list on the
+ * same frame through an overlay. A failed request drops the overlay, which
+ * restores the prior row and detail; a successful one folds the change into
+ * the cached base before clearing it.
  */
 export function usePRMutations(
   repo: string,
   number: number,
 ): PRMutationController {
   const queryClient = useQueryClient();
+  const key = `${repo}#${number}`;
   const [confirming, setConfirming] = useState<"merge" | "close" | null>(null);
-  const listTimer = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (listTimer.current !== null) window.clearTimeout(listTimer.current);
-    };
-  }, []);
+  const [confirmedSHA, setConfirmedSHA] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const setPRActionActive = useUIStore((state) => state.setPRActionActive);
 
   const refreshDetail = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["pr", repo, number] });
   }, [queryClient, repo, number]);
 
-  const closeConfirm = useCallback(() => setConfirming(null), []);
+  const closeConfirm = useCallback(() => {
+    setConfirming(null);
+    setConfirmedSHA(null);
+  }, []);
 
-  const scheduleListRefresh = useCallback(() => {
-    if (listTimer.current !== null) window.clearTimeout(listTimer.current);
-    listTimer.current = window.setTimeout(() => {
-      listTimer.current = null;
-      void queryClient.invalidateQueries({ queryKey: ["prs"] });
-    }, LIST_REFRESH_DELAY_MS);
-  }, [queryClient]);
+  const mergeHeadMoved = useCallback(() => {
+    setConfirming(null);
+    setConfirmedSHA(null);
+    setNotice(
+      "The pull request changed before the merge. Review the new commit.",
+    );
+  }, []);
 
   const draftMutation = useMutation({
-    mutationFn: (draft: boolean) => setPRDraft({ repo, number, draft }),
-    onSuccess: () => {
+    mutationFn: ({ draft }: { draft: boolean; token: number }) =>
+      setPRDraft({ repo, number, draft }),
+    onSuccess: (_result, { token }) => {
+      settlePROverlay(queryClient, key, token);
       refreshDetail();
-      scheduleListRefresh();
     },
-    onError: refreshDetail,
+    onError: (_error, { token }) => {
+      clearPROverlay(queryClient, key, token);
+      refreshDetail();
+    },
   });
 
-  const mergeMutation = useMutation({
-    mutationFn: (sha: string) => mergePR({ repo, number, sha }),
-    onSuccess: () => {
-      setConfirming(null);
-      // The detail refetches to the merged receipt and stays open; the list
-      // drops the PR once GitHub's search index catches up.
+  const pinCompleted = useCallback(
+    (token: number, pr: PR, state: "merged" | "closed") => {
+      const settled = { ...pr, state };
+      patchPRDetail(queryClient, key, { state });
+      clearPROverlay(queryClient, key, token);
+      pinSettledPR(
+        queryClient,
+        useUIStore.getState().activeTabID ?? "",
+        settled,
+      );
       refreshDetail();
-      scheduleListRefresh();
+      if (state === "merged") void refreshAfterMerge(queryClient, settled);
     },
-    // A rejected merge can mean the head moved. Refresh so the next attempt
-    // pins the new SHA instead of repeating the same conflict.
-    onError: refreshDetail,
+    [queryClient, key, refreshDetail],
+  );
+
+  const mergeMutation = useMutation({
+    mutationFn: ({ sha }: { sha: string; token: number; pr: PR | undefined }) =>
+      mergePR({ repo, number, sha }),
+    onSuccess: (_result, { token, pr }) => {
+      setConfirming(null);
+      setConfirmedSHA(null);
+      if (pr) pinCompleted(token, pr, "merged");
+      else {
+        clearPROverlay(queryClient, key, token);
+        refreshDetail();
+      }
+    },
+    // A rejected merge can mean the head moved. Drop the pending state, then refresh
+    // so the next attempt pins the new SHA instead of repeating the conflict.
+    onError: (_error, { token }) => {
+      clearPROverlay(queryClient, key, token);
+      refreshDetail();
+    },
   });
 
   const closeMutation = useMutation({
-    mutationFn: () => closePR({ repo, number }),
-    onSuccess: () => {
-      setConfirming(null);
-      refreshDetail();
-      scheduleListRefresh();
+    mutationFn: ({ token }: { token: number; pr: PR | undefined }) => {
+      // The token rides with the variables so both callbacks settle the same
+      // optimistic overlay that this action installed.
+      void token;
+      return closePR({ repo, number });
     },
-    // A rejected close leaves the confirmation bar open with the reason, so
-    // the user can retry or cancel.
-    onError: refreshDetail,
+    onSuccess: (_result, { token, pr }) => {
+      setConfirming(null);
+      setConfirmedSHA(null);
+      if (pr) pinCompleted(token, pr, "closed");
+      else {
+        clearPROverlay(queryClient, key, token);
+        refreshDetail();
+      }
+    },
+    onError: (_error, { token }) => {
+      clearPROverlay(queryClient, key, token);
+      refreshDetail();
+    },
   });
 
   // Destructured so the callbacks depend on the stable mutation functions,
@@ -96,17 +146,24 @@ export function usePRMutations(
   const { reset: resetMerge, mutate: mutateMerge } = mergeMutation;
   const { reset: resetClose, mutate: mutateClose } = closeMutation;
 
-  const openMergeConfirm = useCallback(() => {
-    resetDraft();
-    resetMerge();
-    resetClose();
-    setConfirming("merge");
-  }, [resetDraft, resetMerge, resetClose]);
+  const openMergeConfirm = useCallback(
+    (sha: string) => {
+      resetDraft();
+      resetMerge();
+      resetClose();
+      setNotice(null);
+      setConfirmedSHA(sha);
+      setConfirming("merge");
+    },
+    [resetDraft, resetMerge, resetClose],
+  );
 
   const openCloseConfirm = useCallback(() => {
     resetDraft();
     resetMerge();
     resetClose();
+    setNotice(null);
+    setConfirmedSHA(null);
     setConfirming("close");
   }, [resetDraft, resetMerge, resetClose]);
 
@@ -115,13 +172,38 @@ export function usePRMutations(
       resetMerge();
       resetClose();
       resetDraft();
-      mutateDraft(draft);
+      setNotice(null);
+      const token = applyPRPatch(queryClient, key, {
+        isDraft: draft,
+        updatedAt: new Date().toISOString(),
+      });
+      mutateDraft({ draft, token });
     },
-    [resetDraft, resetMerge, resetClose, mutateDraft],
+    [queryClient, key, resetDraft, resetMerge, resetClose, mutateDraft],
   );
 
-  const merge = useCallback((sha: string) => mutateMerge(sha), [mutateMerge]);
-  const close = useCallback(() => mutateClose(), [mutateClose]);
+  // Cache settlement above still runs if the user leaves this PR while GitHub
+  // answers, so the pinned row and list refresh do not depend on the detail.
+  const merge = useCallback(() => {
+    if (!confirmedSHA) return;
+    const pr = queryClient.getQueryData<PRDetailResponse>([
+      "pr",
+      repo,
+      number,
+    ])?.pr;
+    const token = applyPRPatch(queryClient, key, { state: "merging" });
+    mutateMerge({ sha: confirmedSHA, token, pr });
+  }, [confirmedSHA, queryClient, repo, number, key, mutateMerge]);
+
+  const close = useCallback(() => {
+    const pr = queryClient.getQueryData<PRDetailResponse>([
+      "pr",
+      repo,
+      number,
+    ])?.pr;
+    const token = applyPRPatch(queryClient, key, { state: "closing" });
+    mutateClose({ token, pr });
+  }, [queryClient, repo, number, key, mutateClose]);
 
   let error: string | null = null;
   if (draftMutation.isError) {
@@ -136,6 +218,13 @@ export function usePRMutations(
     draftMutation.isPending ||
     mergeMutation.isPending ||
     closeMutation.isPending;
+
+  const actionActive = confirming !== null || pending;
+  useEffect(() => {
+    if (!actionActive) return undefined;
+    setPRActionActive(true);
+    return () => setPRActionActive(false);
+  }, [actionActive, setPRActionActive]);
 
   let submitting: PRStateAction | null = null;
   if (draftMutation.isPending) {
@@ -153,10 +242,13 @@ export function usePRMutations(
       pending,
       submitting,
       error,
+      notice,
       confirming,
+      confirmedSHA,
       openMergeConfirm,
       openCloseConfirm,
       closeConfirm,
+      mergeHeadMoved,
       toggleDraft,
       merge,
       close,
@@ -165,46 +257,16 @@ export function usePRMutations(
       pending,
       submitting,
       error,
+      notice,
       confirming,
+      confirmedSHA,
       openMergeConfirm,
       openCloseConfirm,
       closeConfirm,
+      mergeHeadMoved,
       toggleDraft,
       merge,
       close,
     ],
   );
-}
-
-/** Only your own open PR can be drafted, merged or closed from Triage. */
-export function canManagePR(pr: {
-  state: string;
-  author: string;
-  viewerLogin?: string;
-}): boolean {
-  return (
-    pr.state === "open" &&
-    pr.viewerLogin !== undefined &&
-    pr.viewerLogin.toLowerCase() === pr.author.toLowerCase()
-  );
-}
-
-export type MergeBlocker =
-  "disabled" | "draft" | "conflict" | "blocked" | "unknown" | null;
-
-/** Why the merge control is unavailable, or null when GitHub should decide. */
-export function mergeBlocker(pr: {
-  isDraft: boolean;
-  mergeable?: string;
-  mergeStateStatus?: string;
-  squashMergeAllowed?: boolean;
-}): MergeBlocker {
-  if (pr.squashMergeAllowed === false) return "disabled";
-  if (pr.isDraft) return "draft";
-  if (pr.mergeable === "conflicting") return "conflict";
-  if (pr.mergeable !== "mergeable") return "unknown";
-  if (pr.mergeStateStatus === "blocked" || pr.mergeStateStatus === "dirty") {
-    return "blocked";
-  }
-  return null;
 }

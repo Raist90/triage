@@ -23,41 +23,9 @@ export function Overview({
   entries?: ContextEntry[];
   children?: ReactNode;
 }) {
-  const { subject, prefix } = parsePRTitle(title);
-  const opened = createdAt ? formatAgo(createdAt) : "";
   return (
     <div className="overview-content mx-auto flex w-full max-w-180 flex-col gap-6 px-(--detail-inset) pt-7 pb-10 wrap-anywhere max-[541px]:gap-4 max-[541px]:pt-4.5">
-      <header>
-        <h1
-          title={title}
-          className="font-display text-pr-title font-[650] tracking-[-0.03em] text-balance"
-        >
-          {subject}
-        </h1>
-        {(author || prefix) && (
-          <p className="mt-2 text-ui text-fg-muted">
-            <span className="font-medium text-fg-body">{author}</span>
-            {author && opened && (
-              <>
-                {" "}
-                opened{" "}
-                <time
-                  dateTime={createdAt}
-                  className="font-mono text-meta tabular-nums"
-                >
-                  {opened}
-                </time>
-              </>
-            )}
-            {prefix && (
-              <>
-                {author && " · "}
-                <span className="font-mono text-meta">{prefix}</span>
-              </>
-            )}
-          </p>
-        )}
-      </header>
+      <OverviewHeading title={title} author={author} createdAt={createdAt} />
       <Disclosure
         label="Description"
         reading
@@ -148,4 +116,50 @@ function linkLabel(source: string, raw: string): string {
   } catch {
     return raw;
   }
+}
+
+export function OverviewHeading({
+  title,
+  author,
+  createdAt,
+}: {
+  title: string;
+  author?: string;
+  createdAt?: string;
+}) {
+  const { subject, prefix } = parsePRTitle(title);
+  const opened = createdAt ? formatAgo(createdAt) : "";
+  return (
+    <header>
+      <h1
+        title={title}
+        className="font-display text-pr-title font-[650] tracking-[-0.03em] text-balance"
+      >
+        {subject}
+      </h1>
+      {(author || prefix) && (
+        <p className="mt-2 text-ui text-fg-muted">
+          <span className="font-medium text-fg-body">{author}</span>
+          {author && opened && (
+            <>
+              {" "}
+              opened{" "}
+              <time
+                dateTime={createdAt}
+                className="font-mono text-meta tabular-nums"
+              >
+                {opened}
+              </time>
+            </>
+          )}
+          {prefix && (
+            <>
+              {author && " · "}
+              <span className="font-mono text-meta">{prefix}</span>
+            </>
+          )}
+        </p>
+      )}
+    </header>
+  );
 }

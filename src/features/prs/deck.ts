@@ -4,7 +4,7 @@ import type {
   PRListResponse,
   PRTabID,
 } from "../../lib/types";
-import { mergeBlocker } from "./detail/usePRMutations";
+import { mergeBlocker } from "./detail/prActions";
 
 export type DeckPR = PR & { ownerSummary?: OwnerSummary };
 

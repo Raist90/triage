@@ -8,6 +8,7 @@ import {
   type SubmitCommentOptions,
 } from "../../../lib/api";
 import type { InlineComment } from "../../../lib/types";
+import { refreshPRLists } from "../prListState";
 
 type NewComment = Omit<SubmitCommentOptions, "repo" | "number">;
 
@@ -42,7 +43,7 @@ export function useDiffComments(
       queryKey: ["pr-comments", repo, number],
     });
     void queryClient.invalidateQueries({ queryKey: ["pr", repo, number] });
-    void queryClient.invalidateQueries({ queryKey: ["prs"] });
+    void refreshPRLists(queryClient);
   }
 
   const mutation = useMutation({

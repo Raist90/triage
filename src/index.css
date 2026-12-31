@@ -44,6 +44,7 @@
 
   /* One chrome accent; danger is semantic only (failures, deletions). */
   --color-accent: #4ade80;
+  --color-merged: #a371f7;
   --color-danger: #f87171;
 
   /* Diff tints: low enough that code stays readable. */
@@ -441,4 +442,17 @@
     stroke-dasharray: 24;
     animation: draw-check 150ms ease-out;
   }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton {
+    animation: skeleton-in 120ms ease-out, skeleton-pulse 1.8s ease-in-out 120ms infinite;
+  }
+}
+@keyframes skeleton-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes skeleton-pulse {
+  50% { opacity: 0.72; }
 }
