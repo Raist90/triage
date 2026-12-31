@@ -131,7 +131,6 @@ export function listEntries(
 
 export type DeckPaths = {
   targets: Map<string, DeckPR[]>;
-  stacks: DeckPR[][];
   entries: ListEntry[];
 };
 
@@ -150,10 +149,9 @@ export function deckPaths(
   if (!showLinks)
     return {
       targets: new Map(),
-      stacks: [],
       entries: listEntries(matches, []),
     };
   const targets = linkedTargets(linked);
   const stacks = incomplete ? [] : linearStacks(linked, targets);
-  return { targets, stacks, entries: listEntries(matches, stacks) };
+  return { targets, entries: listEntries(matches, stacks) };
 }

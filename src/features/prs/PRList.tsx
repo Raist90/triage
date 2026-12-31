@@ -232,13 +232,13 @@ export function PRList({
   );
   const pendingChanges = useMemo(() => {
     if (!pending || !layout) return 0;
-    const view = prListChangeCount(
-      scopePRList(layout, scopedRepo),
-      scopePRList(pending, scopedRepo),
-      tabID,
-      linkedPRs,
-    );
-    if (view || scopedRepo) return view;
+    if (scopedRepo)
+      return prListChangeCount(
+        scopePRList(layout, scopedRepo),
+        scopePRList(pending, scopedRepo),
+        tabID,
+        linkedPRs,
+      );
     // The combined deck can hold a snapshot because a narrowed repository
     // scope changed, such as when a cross-repository stack appears; keep the
     // Update list action visible there too.
