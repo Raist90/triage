@@ -443,3 +443,16 @@
     animation: draw-check 150ms ease-out;
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton {
+    animation: skeleton-in 120ms ease-out, skeleton-pulse 1.8s ease-in-out 120ms infinite;
+  }
+}
+@keyframes skeleton-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes skeleton-pulse {
+  50% { opacity: 0.72; }
+}

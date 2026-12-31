@@ -1,3 +1,4 @@
+import { useDelayedLoading } from "../../lib/useDelayedLoading";
 import {
   keepPreviousData,
   useQuery,
@@ -26,6 +27,12 @@ import { optionID } from "./deckPresentation";
 import { linkedOrder } from "./linked/prLinks";
 import { applyOverlays, updatePRLists, usePROverlays } from "./prOverlays";
 import {
+  clearSettledPR,
+  getSettledPR,
+  useRefreshingKeys,
+  useSettledPR,
+} from "./prSettled";
+import {
   acceptPendingPRList,
   beginPRListRead,
   pendingListQueryKey,
@@ -41,9 +48,6 @@ const allLabels: Record<PRTabID, string> = {
   review: "All review requests",
   all: "All open PRs",
 };
-
-/** Lets the skeleton paint before accepting a pending snapshot. */
-const SWAP_DELAY_MS = 120;
 
 type RefreshFailure = {
   message: string;
@@ -70,6 +74,10 @@ export function PRList({
   const queryClient = useQueryClient();
   const queryKey = prListQueryKey(tabID);
   const overlays = usePROverlays();
+  const settled = useSettledPR(tabID);
+  const refreshingKeys = useRefreshingKeys();
+  const pinnedPR = settled?.pr ?? null;
+  const pinnedKey = pinnedPR ? prKey(pinnedPR) : null;
 
   const query = useQuery({
     queryKey,
@@ -96,13 +104,15 @@ export function PRList({
   const prActionActive = useUIStore((state) => state.prActionActive);
 
   const prs = useMemo(() => {
-    const loaded = appliedData?.prs ?? [];
+    const loaded = (appliedData?.prs ?? []).filter(
+      (pr) => prKey(pr) !== pinnedKey,
+    );
     return scopedRepo
       ? loaded.filter(
           (pr) => pr.repo.toLowerCase() === scopedRepo.toLowerCase(),
         )
       : loaded;
-  }, [appliedData?.prs, scopedRepo]);
+  }, [appliedData?.prs, scopedRepo, pinnedKey]);
   const incompleteRepos = useMemo(
     () =>
       query.isPlaceholderData
@@ -196,6 +206,14 @@ export function PRList({
     () => withOwnerSummaries(visible, appliedData?.ownerSummaries),
     [visible, appliedData?.ownerSummaries],
   );
+  const pinnedDeckPR = useMemo(
+    () =>
+      pinnedPR
+        ? (withOwnerSummaries([pinnedPR], appliedData?.ownerSummaries)[0] ??
+          null)
+        : null,
+    [pinnedPR, appliedData?.ownerSummaries],
+  );
   const deck = useMemo(
     () => buildDeck(visibleDeckPRs, tabID, viewer),
     [visibleDeckPRs, tabID, viewer],
@@ -232,16 +250,16 @@ export function PRList({
   }, [pending, query.data, tabID, scopedRepo, overlays]);
 
   const [refreshing, setRefreshing] = useState(false);
-  const [swapping, setSwapping] = useState(false);
   const [refreshFailure, setRefreshFailure] = useState<RefreshFailure | null>(
     null,
   );
 
-  // Placeholder rows from the previous query key are not fresh for this tab.
-  // A manual refresh or accepting a pending snapshot shows the skeleton while
-  // rows are not safe to click.
-  const isLoading =
-    query.isPending || query.isPlaceholderData || refreshing || swapping;
+  const loading = useDelayedLoading(
+    query.isPending || query.isPlaceholderData,
+    query.isError,
+    tabID,
+  );
+  const isLoading = loading.busy;
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [previousScope, setPreviousScope] = useState(scope);
@@ -252,22 +270,20 @@ export function PRList({
     setRefreshFailure(null);
   }
   const listRef = useRef<HTMLDivElement | null>(null);
-  const swapTimer = useRef<number | null>(null);
-  useEffect(
-    () => () => {
-      if (swapTimer.current !== null) {
-        window.clearTimeout(swapTimer.current);
-        swapTimer.current = null;
-      }
-      setSwapping(false);
-    },
-    [tabID],
-  );
-
   const selectedPR = useUIStore((state) => state.selectedPR);
   const detailOpen = useUIStore((state) => state.detailOpen);
   const selectPR = useUIStore((state) => state.selectPR);
   const setDetailIntent = useUIStore((state) => state.setDetailIntent);
+
+  useEffect(() => {
+    const current = getSettledPR(queryClient);
+    if (!current) return;
+    if (current.tabID !== "" && current.tabID !== tabID) {
+      clearSettledPR(queryClient);
+      return;
+    }
+    if (prKey(current.pr) !== selectedPR) clearSettledPR(queryClient);
+  }, [queryClient, tabID, selectedPR, pinnedKey]);
 
   const isFiltered = hasFacetFilters(filters) || filters.query.trim() !== "";
 
@@ -344,26 +360,18 @@ export function PRList({
   }
 
   function acceptPending() {
-    if (!pending || swapping) return;
+    if (!pending) return;
     const scrollTop = listRef.current?.scrollTop ?? 0;
     const selected = selectedPR;
-    setSwapping(true);
-    if (swapTimer.current !== null) window.clearTimeout(swapTimer.current);
-    swapTimer.current = window.setTimeout(() => {
-      swapTimer.current = null;
-      acceptPendingPRList(queryClient, tabID);
-      setSwapping(false);
-      requestAnimationFrame(() => {
-        const node = listRef.current;
-        if (!node) return;
-        const row = selected
-          ? document.getElementById(optionID(selected))
-          : null;
-        if (row) row.scrollIntoView({ block: "nearest" });
-        else node.scrollTop = scrollTop;
-        node.focus({ preventScroll: true });
-      });
-    }, SWAP_DELAY_MS);
+    const list = listRef.current;
+    if (!acceptPendingPRList(queryClient, tabID)) return;
+    requestAnimationFrame(() => {
+      if (!list || list !== listRef.current) return;
+      const row = selected ? document.getElementById(optionID(selected)) : null;
+      if (row) row.scrollIntoView({ block: "nearest" });
+      else list.scrollTop = scrollTop;
+      list.focus({ preventScroll: true });
+    });
   }
 
   return (
@@ -374,9 +382,10 @@ export function PRList({
         onBack={() => openPRScope({ kind: "repos" })}
         incompleteRepos={incompleteRepos}
         isLoading={isLoading}
+        showSkeleton={loading.visible}
         isFiltered={!root && isFiltered}
-        shown={visible.length}
-        total={prs.length}
+        shown={visible.length + (pinnedPR ? 1 : 0)}
+        total={prs.length + (pinnedPR ? 1 : 0)}
         prs={prs}
         filters={filters}
         searchOpen={searchOpen}
@@ -409,6 +418,7 @@ export function PRList({
             repos={repos}
             prs={prs}
             loading={isLoading}
+            showSkeleton={loading.visible}
             partial={incompleteRepos.length > 0}
           />
         )
@@ -429,7 +439,7 @@ export function PRList({
             </p>
           ) : null}
 
-          {!isLoading && pending && pendingChanges > 0 ? (
+          {!isLoading && !refreshing && pending && pendingChanges > 0 ? (
             <div
               role="status"
               className="flex items-center justify-between gap-3 border-b border-line px-3 py-2 text-meta text-fg-muted"
@@ -453,10 +463,14 @@ export function PRList({
             deck={deck}
             linkedPRs={orderedPRs}
             incompleteRepos={incompleteRepos}
-            prsCount={prs.length}
-            visibleCount={visible.length}
+            prsCount={prs.length + (pinnedPR ? 1 : 0)}
+            visibleCount={visible.length + (pinnedPR ? 1 : 0)}
+            pinnedPR={pinnedDeckPR}
+            refreshingKeys={refreshingKeys}
+            refreshing={refreshing}
             filters={filters}
             isLoading={isLoading}
+            showSkeleton={loading.visible}
             tabLabel={label}
             repo={scopedRepo}
             selectedPR={selectedPR}

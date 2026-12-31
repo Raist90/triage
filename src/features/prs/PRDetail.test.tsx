@@ -33,8 +33,9 @@ import {
   makeLine,
   makePR,
 } from "../../test/fixtures";
-import { renderWithQuery } from "../../test/render";
+import { createTestQueryClient, renderWithQuery } from "../../test/render";
 import { getPROverlays } from "./prOverlays";
+import { getSettledPR } from "./prSettled";
 
 const pr = makePR({
   title: "Add checkout flow",
@@ -404,6 +405,30 @@ describe("Owner review checkpoint", () => {
 });
 
 describe("PRDetail document", () => {
+  test("shows only the selected queue heading while navigating between pending PRs", () => {
+    const client = createTestQueryClient();
+    useUIStore.setState({ activeTabID: "all" });
+    client.setQueryData(["prs", null, "all"], {
+      prs: [pr, { ...pr, number: 43, title: "Second change" }],
+    });
+    getPR.mockImplementation(() => new Promise<PRDetailResponse>(() => {}));
+    const { rerender } = renderWithQuery(
+      <PRDetail repo="acme/web" number={42} />,
+      { client },
+    );
+    expect(
+      screen.getByRole("heading", { name: "Add checkout flow" }),
+    ).toBeDefined();
+    expect(screen.queryByText("Checkout body copy.")).toBeNull();
+    rerender(<PRDetail repo="acme/web" number={43} />);
+    expect(screen.queryByText("Add checkout flow")).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "Second change" }),
+    ).toBeDefined();
+    rerender(<PRDetail repo="acme/api" number={43} />);
+    expect(screen.queryByText("Second change")).toBeNull();
+  });
+
   test("separates the prefix and prioritizes conflicts over passing checks", async () => {
     const title = "feat(mcp)!: expose review finding dismissal";
     getPR.mockImplementation(async () => ({
@@ -1060,9 +1085,10 @@ describe("PRDetail Manage", () => {
     await waitFor(() => expect(getPROverlays(client)[key]).toBeUndefined());
     expect(
       client.getQueryData<PRListResponse>(["prs", null, "all"])?.prs,
-    ).toHaveLength(1);
+    ).toHaveLength(0);
     expect(await screen.findByText("Merged")).toBeDefined();
-    expect(advancePR).toHaveBeenCalledWith(key);
+    expect(advancePR).not.toHaveBeenCalled();
+    expect(getSettledPR(client)?.pr.state).toBe("merged");
   });
 
   test("does not advance after selection changes before a merge resolves", async () => {
@@ -1189,8 +1215,9 @@ describe("PRDetail Manage", () => {
     await waitFor(() => expect(getPROverlays(client)[key]).toBeUndefined());
     expect(
       client.getQueryData<PRListResponse>(["prs", null, "all"])?.prs,
-    ).toHaveLength(1);
+    ).toHaveLength(0);
     expect(screen.getByText("Closed")).toBeDefined();
+    expect(getSettledPR(client)?.pr.state).toBe("closed");
   });
 
   test("a failed merge restores the open detail and the list row", async () => {

@@ -1,8 +1,9 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 import * as actualApi from "../../lib/api";
 import type { PR, PRListResponse } from "../../lib/types";
 import { makePR } from "../../test/fixtures";
+import { activateTestQuery } from "../../test/render";
 import { prKey } from "./deck";
 
 const getPRs = mock(async (): Promise<PRListResponse> => listResponse());
@@ -21,8 +22,10 @@ const {
   prListChangeCount,
   prListQueryKey,
   receivePRList,
+  refreshAfterMerge,
   refreshPRLists,
 } = await import("./prListState");
+const { getRefreshingKeys } = await import("./prSettled");
 
 const older = makePR({
   number: 1,
@@ -56,20 +59,8 @@ function clientWithActiveList(response = listResponse()): {
   stop: () => void;
 } {
   const client = clientWith(response);
-  const observer = new QueryObserver(client, {
-    queryKey: prListQueryKey("all"),
-    queryFn: async () => response,
-    enabled: true,
-    staleTime: Infinity,
-  });
-  const unsubscribe = observer.subscribe(() => {});
-  return {
-    client,
-    stop: () => {
-      unsubscribe();
-      observer.destroy();
-    },
-  };
+  const stop = activateTestQuery(client, prListQueryKey("all"), response);
+  return { client, stop };
 }
 
 beforeEach(() => {
@@ -126,6 +117,32 @@ describe("PR list snapshots", () => {
     expect(
       client.getQueryData<PRListResponse>(pendingListQueryKey("all")),
     ).toBeNull();
+  });
+
+  test("an entering or leaving row does not count every shifted index", () => {
+    const client = clientWith();
+    const extra = makePR({
+      number: 3,
+      title: "Extra",
+      author: "viewer",
+      viewerLogin: "viewer",
+      updatedAt: "2026-06-15T12:00:00Z",
+    });
+    expect(
+      prListChangeCount(
+        listResponse(),
+        listResponse([older, newer, extra]),
+        "all",
+      ),
+    ).toBe(1);
+    expect(
+      prListChangeCount(
+        listResponse([older, newer, extra]),
+        listResponse(),
+        "all",
+      ),
+    ).toBe(1);
+    client.clear();
   });
 
   test("a replace answer changes order immediately and drops pending", () => {
@@ -226,6 +243,84 @@ describe("PR list snapshots", () => {
     expect(
       client.getQueryData<PRListResponse>(pendingListQueryKey("all")),
     ).toBeNull();
+  });
+});
+
+describe("refreshAfterMerge", () => {
+  test("skeletons only the stack component and patches its rows directly", async () => {
+    const parent = makePR({
+      number: 10,
+      title: "Parent",
+      branch: "feat/base",
+      baseBranch: "main",
+      defaultBranch: "main",
+      updatedAt: "2026-06-15T11:00:00Z",
+    });
+    const child = makePR({
+      number: 11,
+      title: "Child",
+      branch: "feat/child",
+      baseBranch: "feat/base",
+      defaultBranch: "main",
+      updatedAt: "2026-06-15T10:30:00Z",
+    });
+    const unrelated = makePR({
+      number: 12,
+      title: "Unrelated",
+      branch: "fix/other",
+      baseBranch: "main",
+      defaultBranch: "main",
+      updatedAt: "2026-06-15T09:00:00Z",
+    });
+    const { client, stop } = clientWithActiveList(
+      listResponse([parent, unrelated]),
+    );
+    const freshParent: PR = { ...parent, mergeable: "conflicting" };
+    const freshUnrelated = {
+      ...unrelated,
+      updatedAt: "2026-06-15T13:00:00Z",
+    };
+    const pending = Promise.withResolvers<PRListResponse>();
+    getPRs.mockImplementationOnce(() => pending.promise);
+    try {
+      const refresh = refreshAfterMerge(client, { ...child, state: "merged" });
+      await Promise.resolve();
+      expect([...getRefreshingKeys(client)]).toEqual([prKey(parent)]);
+      pending.resolve(listResponse([freshUnrelated, freshParent]));
+      await refresh;
+      expect(getRefreshingKeys(client).size).toBe(0);
+      expect(
+        client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs,
+      ).toEqual([freshParent, unrelated]);
+      expect(
+        client.getQueryData<PRListResponse>(pendingListQueryKey("all"))?.prs,
+      ).toEqual([freshUnrelated, freshParent]);
+    } finally {
+      stop();
+    }
+  });
+
+  test("a default-branch merge replaces every active list", async () => {
+    const merged = makePR({
+      number: 13,
+      baseBranch: "main",
+      defaultBranch: "main",
+      state: "merged",
+    });
+    const reordered = listResponse([newer, older]);
+    const { client, stop } = clientWithActiveList();
+    getPRs.mockImplementationOnce(async () => reordered);
+    try {
+      await refreshAfterMerge(client, merged);
+      expect(
+        client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs,
+      ).toEqual([newer, older]);
+      expect(
+        client.getQueryData<PRListResponse>(pendingListQueryKey("all")),
+      ).toBeNull();
+    } finally {
+      stop();
+    }
   });
 });
 

@@ -1,3 +1,4 @@
+import { Skeleton } from "../../components/Skeleton";
 import { ChevronRight } from "lucide-react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useLayoutEffect, useEffect, useMemo, type RefObject } from "react";
@@ -36,8 +37,12 @@ export function PRListBody({
   incompleteRepos,
   prsCount,
   visibleCount,
+  pinnedPR,
+  refreshingKeys,
+  refreshing,
   filters,
   isLoading,
+  showSkeleton,
   tabLabel,
   repo,
   selectedPR,
@@ -56,8 +61,12 @@ export function PRListBody({
   incompleteRepos: PRListResponse["incompleteRepos"];
   prsCount: number;
   visibleCount: number;
+  pinnedPR: DeckPR | null;
+  refreshing?: boolean;
+  refreshingKeys: Set<string>;
   filters: PRFilters;
   isLoading: boolean;
+  showSkeleton?: boolean;
   tabLabel: string;
   repo: string | null;
   selectedPR: string | null;
@@ -108,11 +117,16 @@ export function PRListBody({
     selectedPR,
     choices,
   });
-  const keys = [...byKey.keys()];
+  const pinnedKey = pinnedPR ? prKey(pinnedPR) : null;
+  if (pinnedPR && pinnedKey) {
+    byKey.set(pinnedKey, pinnedPR);
+    matching.add(pinnedKey);
+  }
+  const keys = pinnedKey ? [pinnedKey, ...byKey.keys()] : [...byKey.keys()];
 
   function pick(key: string) {
     const pr = byKey.get(key);
-    if (!pr) return;
+    if (!pr || refreshing || refreshingKeys.has(key)) return;
     moveTo(key);
     onPick(pr);
   }
@@ -197,6 +211,7 @@ export function PRListBody({
     const key = prKey(pr);
     return (
       <DeckRow
+        refreshing={refreshingKeys.has(key)}
         key={key}
         pr={pr}
         optionId={optionID(key)}
@@ -214,6 +229,7 @@ export function PRListBody({
   return (
     <div
       ref={listRef}
+      aria-busy={isLoading || refreshing}
       role={isGrid ? "grid" : "group"}
       aria-label={`${tabLabel} pull requests`}
       aria-activedescendant={
@@ -221,6 +237,7 @@ export function PRListBody({
       }
       tabIndex={0}
       onKeyDown={(event) => {
+        if (refreshing && event.key !== "Escape") return;
         const entry = cursorKey && stackByRow.get(cursorKey);
         if (
           event.currentTarget === event.target &&
@@ -239,7 +256,9 @@ export function PRListBody({
       )}
     >
       {isLoading && !query.isError ? (
-        <PRListSkeleton />
+        showSkeleton ? (
+          <PRListSkeleton grouped={grouped} />
+        ) : null
       ) : query.isError ? (
         <ErrorState
           title="Can’t load pull requests"
@@ -268,7 +287,21 @@ export function PRListBody({
           }
         />
       ) : (
-        <div className="flex flex-col gap-1 py-2" role="presentation">
+        <div
+          className="flex flex-col gap-1 py-2"
+          role="presentation"
+          inert={refreshing}
+        >
+          {pinnedPR && pinnedKey
+            ? renderRow(
+                {
+                  baseRepo: pinnedPR.repo,
+                  members: [pinnedPR],
+                  updatedAt: pinnedPR.updatedAt,
+                },
+                pinnedPR,
+              )
+            : null}
           {grouped
             ? [...groups].map(([repo, items]) => (
                 <section
@@ -311,15 +344,33 @@ export function PRListBody({
   );
 }
 
-function PRListSkeleton() {
+function PRListSkeleton({ grouped }: { grouped: boolean }) {
+  const widths = ["w-11/12", "w-3/4", "w-5/6", "w-full", "w-2/3"];
   return (
-    <div aria-hidden="true" className="flex flex-col gap-1 py-2">
-      {Array.from({ length: 8 }, (_, index) => (
-        <div key={index} className="mx-2 flex h-14.5 items-start gap-2 p-2.5">
-          <div className="mt-0.5 size-3.5 rounded-sm bg-line" />
-          <div className="flex flex-1 flex-col gap-2 pt-1">
-            <div className="h-3 w-2/3 rounded-sm bg-line" />
-            <div className="h-2 w-1/2 rounded-sm bg-line" />
+    <div
+      aria-hidden
+      className="skeleton flex h-full flex-col gap-1 overflow-hidden py-2"
+    >
+      {Array.from({ length: 32 }, (_, index) => (
+        <div key={index} className="shrink-0">
+          {grouped && index % 5 === 0 && (
+            <div className="flex h-10 items-center px-4">
+              <Skeleton className="h-2.5 w-28" secondary />
+            </div>
+          )}
+          <div className="mx-2 flex items-start gap-2 p-2.5">
+            <Skeleton className="mt-0.5 size-3.5" />
+            <div className="flex flex-1 flex-col">
+              <Skeleton
+                className={cx("my-1 h-3", widths[index % widths.length])}
+              />
+              {index % 3 === 0 && <Skeleton className="my-1 h-3 w-2/5" />}
+              <div className="mt-0.5 flex h-4 items-center gap-1.5">
+                <Skeleton round className="size-4" />
+                <Skeleton secondary className="h-2 w-9" />
+                <Skeleton secondary className="h-2 w-12" />
+              </div>
+            </div>
           </div>
         </div>
       ))}

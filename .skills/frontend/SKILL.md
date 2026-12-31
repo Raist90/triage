@@ -101,6 +101,12 @@ stay side by side; reviewing is the only flow that matters.
   The toolbar shows the active scope, count badge, Back and three icon
   controls. Prioritize the repo name over its owner in narrow queues. Search
   switches to a field with a single Close button. Closing search clears the query.
+- **Loading.** Use `useDelayedLoading` for pending reads. Keep the shell and
+  known metadata visible. After 150ms, show a layout-matched preview using
+  `Skeleton` and the shared `skeleton` animation for at least 300ms. Respect
+  reduced motion. Show errors immediately. Keep cached content and optimistic
+  updates visible. Manual refresh keeps the deck visible with stale actions
+  disabled. Update list applies an available snapshot immediately.
 - **States:** one `StateView` renders every empty, error and placeholder pane:
   icon, 16px title (20px on the empty detail view), 13px description, optional mono footnote, action and key
   hints. Panes never hand-roll their own empty markup.
@@ -148,8 +154,13 @@ stay side by side; reviewing is the only flow that matters.
   Show progress and completion in the shared header and disable writes.
   Preserve deck position and stack membership until the user accepts a refresh.
   Completed rows use the solid ready icon, purple for merged and red for closed.
-  Only a successful local merge or close advances to the next visible open PR,
-  falling back to the previous open row or staying on the completed PR.
+  A successful local merge or close pins the completed PR on top of the list and
+  leaves the user to choose what opens next; the pin clears once another PR opens
+  or the tab changes. A merge into the default branch replaces every active list
+  from GitHub; a merge into a stacked branch skeletons only the stack component,
+  patches those rows directly, and leaves the rest of the answer to the pending
+  check. User-triggered refreshes never show the Update list banner, and the
+  changed count ignores index shifts from rows entering or leaving.
   The content-sized Review bar docks at 1100px (23vw clamped to 286–350px)
   and otherwise opens as a right overlay up to 340px. Keep reviewBarOpen
   across tabs. Scroll the whole aside. Keep draft controls sticky when height permits. Review and Conversation fold separately.

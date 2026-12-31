@@ -55,6 +55,30 @@ const convertToDraftMutation = `mutation ConvertToDraft($id: ID!) {
 }
 `
 
+// prBaseQuery reads the base branch and default branch a merge guard needs.
+const prBaseQuery = `query PRBase($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    defaultBranchRef { name }
+    pullRequest(number: $number) { baseRefName }
+  }
+}
+`
+
+// mergedHeadBranchQuery finds a closed pull request with the given head branch.
+// Closed unmerged pull requests are ignored by the mergedAt check.
+const mergedHeadBranchQuery = `query MergedHeadBranch($owner: String!, $name: String!, $branch: String!) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(headRefName: $branch, states: [MERGED, CLOSED], first: 20) {
+      nodes {
+        number
+        mergedAt
+        headRepositoryOwner { login }
+      }
+    }
+  }
+}
+`
+
 // detailQuery fetches everything the detail header needs. Diffs come from REST.
 const detailQuery = `query PRDetail($owner: String!, $name: String!, $number: Int!) {
   viewer { login }
