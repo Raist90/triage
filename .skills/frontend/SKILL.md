@@ -154,13 +154,11 @@ stay side by side; reviewing is the only flow that matters.
   Show progress and completion in the shared header and disable writes.
   Preserve deck position and stack membership until the user accepts a refresh.
   Completed rows use the solid ready icon, purple for merged and red for closed.
-  A successful local merge or close pins the completed PR on top of the list and
-  leaves the user to choose what opens next; the pin clears once another PR opens
-  or the tab changes. A merge into the default branch replaces every active list
-  from GitHub; a merge into a stacked branch skeletons only the stack component,
-  patches those rows directly, and leaves the rest of the answer to the pending
-  check. User-triggered refreshes never show the Update list banner, and the
-  changed count ignores index shifts from rows entering or leaving.
+  A successful local merge or close leaves the completed PR selected and
+  stages a fresh list in the background. Update row details in the accepted
+  deck as responses arrive, holding changes to order, buckets and stacks
+  until Update list or a manual refresh. The changed count ignores index
+  shifts from rows entering or leaving.
   The content-sized Review bar docks at 1100px (23vw clamped to 286–350px)
   and otherwise opens as a right overlay up to 340px. Keep reviewBarOpen
   across tabs. Scroll the whole aside. Keep draft controls sticky when height permits. Review and Conversation fold separately.

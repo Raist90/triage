@@ -1,6 +1,8 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import type { PR, PRDetailResponse, PRListResponse } from "../../lib/types";
 
+import type { DisplayedPRList } from "./prListState";
+
 type PRPatch = Partial<PR>;
 
 export type PROverlay = { patch: PRPatch; token: number };
@@ -105,7 +107,7 @@ export function updatePRLists(
 ) {
   const completed = patch.state === "merged" || patch.state === "closed";
   for (const prefix of ["prs", "prs-pending"] as const) {
-    queryClient.setQueriesData<PRListResponse>(
+    queryClient.setQueriesData<DisplayedPRList>(
       { queryKey: [prefix] },
       (response) => {
         if (!response) return response;
@@ -119,7 +121,9 @@ export function updatePRLists(
           if (completed && prs[index].state === patch.state) return response;
           prs[index] = { ...prs[index], ...patch };
         }
-        return { ...response, prs };
+        return prefix === "prs"
+          ? { ...response, prs, layout: response.layout ?? response }
+          : { ...response, prs };
       },
     );
   }
@@ -133,18 +137,6 @@ function patchDetailResponse(
   if (!response) return response;
   if (overlayKey(response.pr.repo, response.pr.number) !== key) return response;
   return { ...response, pr: { ...response.pr, ...patch } };
-}
-
-/** Patch the cached detail for a completed PR without touching open lists. */
-export function patchPRDetail(
-  queryClient: QueryClient,
-  key: string,
-  patch: PRPatch,
-): void {
-  queryClient.setQueriesData<PRDetailResponse>(
-    { queryKey: ["pr"] },
-    (response) => patchDetailResponse(response, key, patch),
-  );
 }
 
 /**

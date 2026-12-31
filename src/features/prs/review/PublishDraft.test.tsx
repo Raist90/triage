@@ -242,7 +242,10 @@ test("publishing routes active lists through refreshPRLists", async () => {
         reordered,
       ),
     );
-    expect(client.getQueryData(prListQueryKey("all"))).toEqual(displayed);
+    expect(client.getQueryData(prListQueryKey("all"))).toMatchObject({
+      layout: displayed,
+      prs: [reordered.prs[1], newer],
+    });
   } finally {
     unsubscribe();
     observer.destroy();
