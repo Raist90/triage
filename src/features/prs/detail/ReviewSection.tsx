@@ -1,3 +1,5 @@
+import { useDelayedLoading } from "../../../lib/useDelayedLoading";
+import { ParagraphSkeleton } from "../../../components/Skeleton";
 import { FindingIndex } from "./FindingIndex";
 import { Disclosure } from "./Disclosure";
 import { Button, MicroLabel } from "../../../components/ui";
@@ -44,6 +46,7 @@ export function ReviewSection({
   const history = (
     stale && artifact ? [artifact, ...previousReviews] : previousReviews
   ).filter((entry) => entry.sha !== pr.headSHA && entry.review);
+  const placeholder = useDelayedLoading(loading, !!error);
   const provenance = artifactProvenance(artifact);
   const githubState = current
     ? githubStateLabel(pr.reviewState, current.verdict.safeToMerge)
@@ -67,7 +70,12 @@ export function ReviewSection({
         </>
       }
     >
-      {stale && artifact ? (
+      {placeholder.busy ? (
+        <div aria-busy className="min-h-5 px-2">
+          <span className="sr-only">Loading review…</span>
+          {placeholder.visible && <ParagraphSkeleton />}
+        </div>
+      ) : stale && artifact ? (
         <p className="px-2 text-meta text-fg-faint">
           This review is from an older commit.
         </p>
@@ -108,8 +116,6 @@ export function ReviewSection({
             </p>
           ) : null}
         </>
-      ) : loading ? (
-        <p className="px-2 text-ui leading-5 text-fg-faint">Loading review…</p>
       ) : error ? (
         <div role="alert" className="flex flex-col gap-1 px-2">
           <p className="text-ui leading-5 text-fg-faint">
