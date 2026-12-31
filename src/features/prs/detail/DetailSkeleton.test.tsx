@@ -24,7 +24,6 @@ describe("DetailSkeleton", () => {
       prs: [pr],
       viewer: { login: "viewer", name: "Viewer" },
     };
-    client.setQueryData(prListQueryKey("all"), response);
     const stop = activateTestQuery(client, prListQueryKey("all"), response);
     try {
       renderWithQuery(
