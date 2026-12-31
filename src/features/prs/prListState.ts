@@ -178,7 +178,7 @@ function activeListTabs(queryClient: QueryClient): PRTabID[] {
   return queryClient
     .getQueryCache()
     .findAll({
-      queryKey: ["prs", null],
+      queryKey: prListQueryPrefix,
       predicate: (query) =>
         query.isActive() &&
         Array.isArray(query.queryKey) &&
