@@ -1,4 +1,9 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  QueryClient,
+  type QueryKey,
+  QueryObserver,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import {
   render,
   type RenderOptions,
@@ -14,6 +19,25 @@ export function createTestQueryClient(): QueryClient {
       mutations: { retry: false },
     },
   });
+}
+
+/** Registers an active query observer so refresh helpers treat the key as mounted. */
+export function activateTestQuery<T>(
+  client: QueryClient,
+  queryKey: QueryKey,
+  data: T,
+): () => void {
+  const observer = new QueryObserver(client, {
+    queryKey,
+    queryFn: async () => data,
+    enabled: true,
+    staleTime: Infinity,
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  return () => {
+    unsubscribe();
+    observer.destroy();
+  };
 }
 
 type RenderWithQueryOptions = Omit<RenderOptions, "wrapper"> & {

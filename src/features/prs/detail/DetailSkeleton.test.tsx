@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { QueryObserver } from "@tanstack/react-query";
 import { screen } from "@testing-library/react";
 import type { PRListResponse } from "../../../lib/types";
 import { useUIStore } from "../../../stores/ui";
 import { makePR } from "../../../test/fixtures";
-import { createTestQueryClient, renderWithQuery } from "../../../test/render";
+import {
+  activateTestQuery,
+  createTestQueryClient,
+  renderWithQuery,
+} from "../../../test/render";
 import { prListQueryKey } from "../prListState";
 import { DetailSkeleton } from "./DetailSkeleton";
 
@@ -22,13 +25,7 @@ describe("DetailSkeleton", () => {
       viewer: { login: "viewer", name: "Viewer" },
     };
     client.setQueryData(prListQueryKey("all"), response);
-    const observer = new QueryObserver(client, {
-      queryKey: prListQueryKey("all"),
-      queryFn: async () => response,
-      enabled: true,
-      staleTime: Infinity,
-    });
-    const unsubscribe = observer.subscribe(() => {});
+    const stop = activateTestQuery(client, prListQueryKey("all"), response);
     try {
       renderWithQuery(
         <DetailSkeleton
@@ -41,8 +38,7 @@ describe("DetailSkeleton", () => {
       );
       expect(screen.getByText(pr.title)).toBeDefined();
     } finally {
-      unsubscribe();
-      observer.destroy();
+      stop();
     }
   });
 });
