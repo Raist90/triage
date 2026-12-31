@@ -22,7 +22,7 @@ export type DisplayedPRList = PRListResponse & {
 };
 
 /** Narrow a list answer to one repository, or keep it whole for `null`. */
-export function scopePRList(
+function scopePRList(
   response: PRListResponse,
   repo: string | null,
 ): PRListResponse {
