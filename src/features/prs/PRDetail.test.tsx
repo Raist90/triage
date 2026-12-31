@@ -35,7 +35,6 @@ import {
 } from "../../test/fixtures";
 import { createTestQueryClient, renderWithQuery } from "../../test/render";
 import { getPROverlays } from "./prOverlays";
-import { getSettledPR } from "./prSettled";
 
 const pr = makePR({
   title: "Add checkout flow",
@@ -1078,17 +1077,13 @@ describe("PRDetail Manage", () => {
       client.getQueryData<PRListResponse>(["prs", null, "all"])?.prs,
     ).toHaveLength(1);
 
-    const advancePR = mock(() => {});
-    useUIStore.setState({ advancePR });
     getPR.mockImplementation(async () => ({ pr: mergedPR, context: [] }));
     act(() => resolve({ ok: true }));
     await waitFor(() => expect(getPROverlays(client)[key]).toBeUndefined());
     expect(
-      client.getQueryData<PRListResponse>(["prs", null, "all"])?.prs,
-    ).toHaveLength(0);
+      client.getQueryData<PRListResponse>(["prs", null, "all"])?.prs[0].state,
+    ).toBe("merged");
     expect(await screen.findByText("Merged")).toBeDefined();
-    expect(advancePR).not.toHaveBeenCalled();
-    expect(getSettledPR(client)?.pr.state).toBe("merged");
   });
 
   test("does not advance after selection changes before a merge resolves", async () => {
@@ -1106,8 +1101,6 @@ describe("PRDetail Manage", () => {
           resolve = done;
         }),
     );
-    const advancePR = mock(() => {});
-    useUIStore.setState({ advancePR });
     const { client } = await renderDetail();
 
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
@@ -1127,7 +1120,7 @@ describe("PRDetail Manage", () => {
     await waitFor(() =>
       expect(getPROverlays(client)["acme/web#42"]).toBeUndefined(),
     );
-    expect(advancePR).not.toHaveBeenCalled();
+    expect(useUIStore.getState().selectedPR).toBe("acme/web#99");
   });
 
   test("does not advance after the detail closes before a close resolves", async () => {
@@ -1145,8 +1138,6 @@ describe("PRDetail Manage", () => {
           resolve = done;
         }),
     );
-    const advancePR = mock(() => {});
-    useUIStore.setState({ advancePR });
     const { client } = await renderDetail();
 
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
@@ -1166,7 +1157,7 @@ describe("PRDetail Manage", () => {
     await waitFor(() =>
       expect(getPROverlays(client)["acme/web#42"]).toBeUndefined(),
     );
-    expect(advancePR).not.toHaveBeenCalled();
+    expect(useUIStore.getState().detailOpen).toBe(false);
   });
 
   test("close retains the list row and shows progress before GitHub answers", async () => {
@@ -1214,10 +1205,9 @@ describe("PRDetail Manage", () => {
     act(() => resolve({ ok: true }));
     await waitFor(() => expect(getPROverlays(client)[key]).toBeUndefined());
     expect(
-      client.getQueryData<PRListResponse>(["prs", null, "all"])?.prs,
-    ).toHaveLength(0);
-    expect(screen.getByText("Closed")).toBeDefined();
-    expect(getSettledPR(client)?.pr.state).toBe("closed");
+      client.getQueryData<PRListResponse>(["prs", null, "all"])?.prs[0].state,
+    ).toBe("closed");
+    expect(await screen.findByText("Closed")).toBeDefined();
   });
 
   test("a failed merge restores the open detail and the list row", async () => {

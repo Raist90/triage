@@ -27,18 +27,13 @@ import { optionID } from "./deckPresentation";
 import { linkedOrder } from "./linked/prLinks";
 import { applyOverlays, updatePRLists, usePROverlays } from "./prOverlays";
 import {
-  clearSettledPR,
-  getSettledPR,
-  useRefreshingKeys,
-  useSettledPR,
-} from "./prSettled";
-import {
   acceptPendingPRList,
   beginPRListRead,
   pendingListQueryKey,
   prListChangeCount,
   prListQueryKey,
   receivePRList,
+  type DisplayedPRList,
 } from "./prListState";
 
 import { readLinkedPRsFlag } from "./linked/linkedPRsFlag";
@@ -74,12 +69,7 @@ export function PRList({
   const queryClient = useQueryClient();
   const queryKey = prListQueryKey(tabID);
   const overlays = usePROverlays();
-  const settled = useSettledPR(tabID);
-  const refreshingKeys = useRefreshingKeys();
-  const pinnedPR = settled?.pr ?? null;
-  const pinnedKey = pinnedPR ? prKey(pinnedPR) : null;
-
-  const query = useQuery({
+  const query = useQuery<DisplayedPRList>({
     queryKey,
     queryFn: () => getPRs({ tab: tabID, repo: null, refresh: false }),
     placeholderData: keepPreviousData,
@@ -103,16 +93,15 @@ export function PRList({
   const detailFullscreen = useUIStore((state) => state.detailFullscreen);
   const prActionActive = useUIStore((state) => state.prActionActive);
 
-  const prs = useMemo(() => {
-    const loaded = (appliedData?.prs ?? []).filter(
-      (pr) => prKey(pr) !== pinnedKey,
-    );
-    return scopedRepo
-      ? loaded.filter(
-          (pr) => pr.repo.toLowerCase() === scopedRepo.toLowerCase(),
-        )
-      : loaded;
-  }, [appliedData?.prs, scopedRepo, pinnedKey]);
+  const inScope = useCallback(
+    (pr: Pick<PR, "repo">) =>
+      !scopedRepo || pr.repo.toLowerCase() === scopedRepo.toLowerCase(),
+    [scopedRepo],
+  );
+  const prs = useMemo(
+    () => (appliedData?.prs ?? []).filter(inScope),
+    [appliedData?.prs, inScope],
+  );
   const incompleteRepos = useMemo(
     () =>
       query.isPlaceholderData
@@ -123,7 +112,6 @@ export function PRList({
           ),
     [query.isPlaceholderData, appliedData?.incompleteRepos, scopedRepo],
   );
-  const viewer = appliedData?.viewer.login ?? "";
 
   const filters = useUIStore((state) => state.prFilters);
   const setFilterQuery = useUIStore((state) => state.setFilterQuery);
@@ -202,52 +190,54 @@ export function PRList({
 
   // The key resets the body's cursor on a scope change.
   const scopeKey = `${tabID}:${scope.kind}:${scopedRepo ?? ""}`;
-  const visibleDeckPRs = useMemo(
-    () => withOwnerSummaries(visible, appliedData?.ownerSummaries),
-    [visible, appliedData?.ownerSummaries],
+  const layout = query.data?.layout ?? query.data;
+  const layoutPRs = useMemo(
+    () => (layout?.prs ?? []).filter(inScope),
+    [layout?.prs, inScope],
   );
-  const pinnedDeckPR = useMemo(
+  const deck = useMemo(() => {
+    const matches = new Set(visible.map(prKey));
+    return buildDeck(
+      withOwnerSummaries(
+        layoutPRs.filter((pr) => matches.has(prKey(pr))),
+        layout?.ownerSummaries,
+      ),
+      tabID,
+      layout?.viewer.login ?? "",
+    );
+  }, [visible, layoutPRs, layout, tabID]);
+  const liveRows = useMemo(
     () =>
-      pinnedPR
-        ? (withOwnerSummaries([pinnedPR], appliedData?.ownerSummaries)[0] ??
-          null)
-        : null,
-    [pinnedPR, appliedData?.ownerSummaries],
-  );
-  const deck = useMemo(
-    () => buildDeck(visibleDeckPRs, tabID, viewer),
-    [visibleDeckPRs, tabID, viewer],
+      new Map(
+        withOwnerSummaries(prs, appliedData?.ownerSummaries).map((pr) => [
+          prKey(pr),
+          pr,
+        ]),
+      ),
+    [prs, appliedData?.ownerSummaries],
   );
   const chips = useMemo(() => filterChips(prs, filters), [prs, filters]);
   const orderedPRs = useMemo(
     () =>
       linkedOrder(
-        prs,
-        appliedData?.ownerSummaries,
+        layoutPRs,
+        layout?.ownerSummaries,
         tabID,
-        viewer,
+        layout?.viewer.login ?? "",
         query.isPlaceholderData,
       ),
-    [query.isPlaceholderData, prs, appliedData?.ownerSummaries, tabID, viewer],
+    [query.isPlaceholderData, layoutPRs, layout, tabID],
   );
   const pendingChanges = useMemo(() => {
-    if (!pending || !query.data) return 0;
-    const scoped = (response: PRListResponse) =>
-      scopedRepo
-        ? {
-            ...response,
-            prs: response.prs.filter(
-              (pr) => pr.repo.toLowerCase() === scopedRepo.toLowerCase(),
-            ),
-          }
-        : response;
-    return prListChangeCount(
-      scoped(query.data),
-      scoped(pending),
-      tabID,
-      overlays,
-    );
-  }, [pending, query.data, tabID, scopedRepo, overlays]);
+    if (!pending || !layout) return 0;
+    const scoped = (response: PRListResponse) => ({
+      ...response,
+      prs: response.prs.filter(inScope),
+      incompleteRepos: response.incompleteRepos?.filter(inScope),
+    });
+    return prListChangeCount(scoped(layout), scoped(pending), tabID, linkedPRs);
+  }, [pending, layout, tabID, inScope, linkedPRs]);
+  const layoutIncomplete = layout?.incompleteRepos?.some(inScope) ?? false;
 
   const [refreshing, setRefreshing] = useState(false);
   const [refreshFailure, setRefreshFailure] = useState<RefreshFailure | null>(
@@ -274,16 +264,6 @@ export function PRList({
   const detailOpen = useUIStore((state) => state.detailOpen);
   const selectPR = useUIStore((state) => state.selectPR);
   const setDetailIntent = useUIStore((state) => state.setDetailIntent);
-
-  useEffect(() => {
-    const current = getSettledPR(queryClient);
-    if (!current) return;
-    if (current.tabID !== "" && current.tabID !== tabID) {
-      clearSettledPR(queryClient);
-      return;
-    }
-    if (prKey(current.pr) !== selectedPR) clearSettledPR(queryClient);
-  }, [queryClient, tabID, selectedPR, pinnedKey]);
 
   const isFiltered = hasFacetFilters(filters) || filters.query.trim() !== "";
 
@@ -384,8 +364,8 @@ export function PRList({
         isLoading={isLoading}
         showSkeleton={loading.visible}
         isFiltered={!root && isFiltered}
-        shown={visible.length + (pinnedPR ? 1 : 0)}
-        total={prs.length + (pinnedPR ? 1 : 0)}
+        shown={visible.length}
+        total={prs.length}
         prs={prs}
         filters={filters}
         searchOpen={searchOpen}
@@ -462,11 +442,10 @@ export function PRList({
             listRef={listRef}
             deck={deck}
             linkedPRs={orderedPRs}
-            incompleteRepos={incompleteRepos}
-            prsCount={prs.length + (pinnedPR ? 1 : 0)}
-            visibleCount={visible.length + (pinnedPR ? 1 : 0)}
-            pinnedPR={pinnedDeckPR}
-            refreshingKeys={refreshingKeys}
+            layoutIncomplete={layoutIncomplete}
+            liveRows={liveRows}
+            prsCount={prs.length}
+            visibleCount={visible.length}
             refreshing={refreshing}
             filters={filters}
             isLoading={isLoading}

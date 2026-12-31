@@ -22,10 +22,8 @@ const {
   prListChangeCount,
   prListQueryKey,
   receivePRList,
-  refreshAfterMerge,
   refreshPRLists,
 } = await import("./prListState");
-const { getRefreshingKeys } = await import("./prSettled");
 
 const older = makePR({
   number: 1,
@@ -106,7 +104,7 @@ describe("PR list snapshots", () => {
     expect(result).toBe("held");
     expect(
       client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs,
-    ).toEqual([older, newer]);
+    ).toEqual([bumped, newer]);
     expect(client.getQueryData(pendingListQueryKey("all"))).toBe(next);
     expect(prListChangeCount(listResponse(), next, "all")).toBe(2);
 
@@ -246,84 +244,6 @@ describe("PR list snapshots", () => {
   });
 });
 
-describe("refreshAfterMerge", () => {
-  test("skeletons only the stack component and patches its rows directly", async () => {
-    const parent = makePR({
-      number: 10,
-      title: "Parent",
-      branch: "feat/base",
-      baseBranch: "main",
-      defaultBranch: "main",
-      updatedAt: "2026-06-15T11:00:00Z",
-    });
-    const child = makePR({
-      number: 11,
-      title: "Child",
-      branch: "feat/child",
-      baseBranch: "feat/base",
-      defaultBranch: "main",
-      updatedAt: "2026-06-15T10:30:00Z",
-    });
-    const unrelated = makePR({
-      number: 12,
-      title: "Unrelated",
-      branch: "fix/other",
-      baseBranch: "main",
-      defaultBranch: "main",
-      updatedAt: "2026-06-15T09:00:00Z",
-    });
-    const { client, stop } = clientWithActiveList(
-      listResponse([parent, unrelated]),
-    );
-    const freshParent: PR = { ...parent, mergeable: "conflicting" };
-    const freshUnrelated = {
-      ...unrelated,
-      updatedAt: "2026-06-15T13:00:00Z",
-    };
-    const pending = Promise.withResolvers<PRListResponse>();
-    getPRs.mockImplementationOnce(() => pending.promise);
-    try {
-      const refresh = refreshAfterMerge(client, { ...child, state: "merged" });
-      await Promise.resolve();
-      expect([...getRefreshingKeys(client)]).toEqual([prKey(parent)]);
-      pending.resolve(listResponse([freshUnrelated, freshParent]));
-      await refresh;
-      expect(getRefreshingKeys(client).size).toBe(0);
-      expect(
-        client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs,
-      ).toEqual([freshParent, unrelated]);
-      expect(
-        client.getQueryData<PRListResponse>(pendingListQueryKey("all"))?.prs,
-      ).toEqual([freshUnrelated, freshParent]);
-    } finally {
-      stop();
-    }
-  });
-
-  test("a default-branch merge replaces every active list", async () => {
-    const merged = makePR({
-      number: 13,
-      baseBranch: "main",
-      defaultBranch: "main",
-      state: "merged",
-    });
-    const reordered = listResponse([newer, older]);
-    const { client, stop } = clientWithActiveList();
-    getPRs.mockImplementationOnce(async () => reordered);
-    try {
-      await refreshAfterMerge(client, merged);
-      expect(
-        client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs,
-      ).toEqual([newer, older]);
-      expect(
-        client.getQueryData<PRListResponse>(pendingListQueryKey("all")),
-      ).toBeNull();
-    } finally {
-      stop();
-    }
-  });
-});
-
 describe("refreshPRLists", () => {
   test("applies a same-order answer and clears any pending snapshot", async () => {
     const { client, stop } = clientWithActiveList();
@@ -356,28 +276,10 @@ describe("refreshPRLists", () => {
       await refreshPRLists(client);
       expect(
         client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs,
-      ).toEqual([older, newer]);
+      ).toEqual([bumped, newer]);
       expect(
         client.getQueryData<PRListResponse>(pendingListQueryKey("all")),
       ).toEqual(next);
-    } finally {
-      stop();
-    }
-  });
-
-  test("replace applies a reordered answer immediately", async () => {
-    const { client, stop } = clientWithActiveList();
-    try {
-      const bumped = { ...older, updatedAt: "2026-06-15T12:00:00Z" };
-      const next = listResponse([newer, bumped]);
-      getPRs.mockImplementationOnce(async () => next);
-      await refreshPRLists(client, { replace: true });
-      expect(
-        client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs,
-      ).toEqual([newer, bumped]);
-      expect(
-        client.getQueryData<PRListResponse>(pendingListQueryKey("all")),
-      ).toBeNull();
     } finally {
       stop();
     }
@@ -451,7 +353,7 @@ describe("PR overlays", () => {
     expect(getPROverlays(client)[key]).toBeUndefined();
     expect(
       client.getQueryData<PRListResponse>(prListQueryKey("all"))?.prs,
-    ).toEqual([{ ...older, state: "merged" }, newer]);
+    ).toEqual([{ ...bumped, state: "merged" }, newer]);
     expect(
       client.getQueryData<PRListResponse>(pendingListQueryKey("all"))?.prs,
     ).toEqual([newer]);

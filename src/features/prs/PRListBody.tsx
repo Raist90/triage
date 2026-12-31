@@ -1,7 +1,7 @@
 import { Skeleton } from "../../components/Skeleton";
 import { ChevronRight } from "lucide-react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { useLayoutEffect, useEffect, useMemo, type RefObject } from "react";
+import { useEffect, useMemo, type RefObject } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
 import { Button } from "../../components/ui";
@@ -34,11 +34,10 @@ export function PRListBody({
   listRef,
   deck,
   linkedPRs,
-  incompleteRepos,
+  layoutIncomplete,
+  liveRows,
   prsCount,
   visibleCount,
-  pinnedPR,
-  refreshingKeys,
   refreshing,
   filters,
   isLoading,
@@ -58,12 +57,11 @@ export function PRListBody({
   listRef: RefObject<HTMLDivElement | null>;
   deck: Deck;
   linkedPRs: DeckPR[];
-  incompleteRepos: PRListResponse["incompleteRepos"];
+  layoutIncomplete: boolean;
+  liveRows: Map<string, DeckPR>;
   prsCount: number;
   visibleCount: number;
-  pinnedPR: DeckPR | null;
   refreshing?: boolean;
-  refreshingKeys: Set<string>;
   filters: PRFilters;
   isLoading: boolean;
   showSkeleton?: boolean;
@@ -86,11 +84,11 @@ export function PRListBody({
   const links = useMemo(() => {
     if (!showLinkedTargets) return;
     const targets = linkedTargets(linkedPRs);
-    const stacks = incompleteRepos?.length
+    const stacks = layoutIncomplete
       ? undefined
       : linearStacks(linkedPRs, targets);
     return { targets, stacks };
-  }, [showLinkedTargets, linkedPRs, incompleteRepos]);
+  }, [showLinkedTargets, linkedPRs, layoutIncomplete]);
   const matching = new Set(ordered.map(prKey));
   const entries = useMemo(
     () => listEntries(ordered, links?.stacks ?? []),
@@ -117,16 +115,11 @@ export function PRListBody({
     selectedPR,
     choices,
   });
-  const pinnedKey = pinnedPR ? prKey(pinnedPR) : null;
-  if (pinnedPR && pinnedKey) {
-    byKey.set(pinnedKey, pinnedPR);
-    matching.add(pinnedKey);
-  }
-  const keys = pinnedKey ? [pinnedKey, ...byKey.keys()] : [...byKey.keys()];
+  const keys = [...byKey.keys()];
 
   function pick(key: string) {
-    const pr = byKey.get(key);
-    if (!pr || refreshing || refreshingKeys.has(key)) return;
+    const pr = byKey.has(key) ? liveRows.get(key) : undefined;
+    if (!pr || refreshing) return;
     moveTo(key);
     onPick(pr);
   }
@@ -137,26 +130,6 @@ export function PRListBody({
     optionID,
     onOpen: pick,
     onDismiss,
-  });
-
-  // The rendered deck owns navigation order, including folds and stacks.
-  useLayoutEffect(() => {
-    function advancePR(key: string) {
-      const index = keys.indexOf(key);
-      if (index < 0 || !live) return;
-      const available = (candidate: string) =>
-        byKey.get(candidate)?.state === "open";
-      const next =
-        keys.slice(index + 1).find(available) ??
-        keys.slice(0, index).reverse().find(available);
-      if (!next) return;
-      pick(next);
-      document
-        .getElementById(optionID(next))
-        ?.scrollIntoView({ block: "nearest" });
-    }
-    useUIStore.setState({ advancePR });
-    return () => useUIStore.setState({ advancePR: null });
   });
 
   // Returning from the detail panel restores keyboard focus to the list, so
@@ -191,6 +164,7 @@ export function PRListBody({
       <PRStack
         key={prKey(members[members.length - 1])}
         members={members}
+        liveRows={liveRows}
         targets={links.targets}
         expanded={open.has(entry)}
         selectedPR={selectedPR}
@@ -211,16 +185,18 @@ export function PRListBody({
     const key = prKey(pr);
     return (
       <DeckRow
-        refreshing={refreshingKeys.has(key)}
         key={key}
-        pr={pr}
+        pr={liveRows.get(key) ?? pr}
         optionId={optionID(key)}
         cursor={cursorKey === key}
         selected={selectedPR === key}
         muted={!matching.has(key)}
         qualify={pr.repo !== entry.baseRepo}
         stack={stack}
-        targets={links ? (links.targets.get(key) ?? []) : undefined}
+        linkSource={links ? pr : undefined}
+        targets={links?.targets
+          .get(key)
+          ?.map((target) => liveRows.get(prKey(target)) ?? target)}
         onClick={() => pick(key)}
       />
     );
@@ -292,16 +268,6 @@ export function PRListBody({
           role="presentation"
           inert={refreshing}
         >
-          {pinnedPR && pinnedKey
-            ? renderRow(
-                {
-                  baseRepo: pinnedPR.repo,
-                  members: [pinnedPR],
-                  updatedAt: pinnedPR.updatedAt,
-                },
-                pinnedPR,
-              )
-            : null}
           {grouped
             ? [...groups].map(([repo, items]) => (
                 <section

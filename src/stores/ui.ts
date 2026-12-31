@@ -64,7 +64,6 @@ type UIState = {
   openPRScope: (scope: PRScope) => void;
   activeTabID: PRTabID | null;
   selectedPR: string | null;
-  advancePR: ((key: string) => void) | null;
   linkedHistory: string[];
   openLinkedPR: (key: string) => void;
   /** Whether the detail panel is open over the list. */
@@ -164,7 +163,6 @@ export const useUIStore = create<UIState>((set) => ({
   linkedHistory: [],
   detailOpen: false,
   detailFullscreen: false,
-  advancePR: null,
   prActionActive: false,
   barBeforeFullscreen: false,
   hiddenFileKinds: [],

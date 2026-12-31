@@ -42,9 +42,9 @@ mock.module("../../lib/api", () => ({
 }));
 
 const { PRList } = await import("./PRList");
-const { pendingListQueryKey, prListQueryKey } = await import("./prListState");
-const { getSettledPR, pinSettledPR, setRefreshingKeys } =
-  await import("./prSettled");
+const { pendingListQueryKey, prListQueryKey, receivePRList } =
+  await import("./prListState");
+const { applyPRPatch, settlePROverlay } = await import("./prOverlays");
 const { linkedOrder } = await import("./linked/prLinks");
 
 const initialUIState = useUIStore.getState();
@@ -102,93 +102,121 @@ async function renderList() {
 }
 
 describe("PRList", () => {
-  test("pins a merged PR on top and clears the pin when another PR opens", async () => {
-    getPRs.mockImplementation(async () => listResponse([newest, oldest]));
+  test("keeps a completed row in place until the next accepted list", async () => {
     useUIStore.getState().openPRScope({ kind: "all" });
     const client = createTestQueryClient();
     client.setQueryData(prListQueryKey("all"), listResponse());
-    const merged = { ...middle, state: "merged" };
-    useUIStore.getState().selectPR(`${merged.repo}#${merged.number}`);
-    pinSettledPR(client, "all", merged);
-    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
-    await screen.findByRole("grid");
-
-    const rows = screen.getAllByRole("gridcell");
-    expect(rows[0].textContent).toContain("Middle change");
-    expect(within(rows[0]).getByRole("img", { name: "Merged" })).toBeDefined();
-    expect(getSettledPR(client)?.pr.number).toBe(middle.number);
-
-    fireEvent.click(screen.getByText("Newest change"));
-    expect(getSettledPR(client)).toBeNull();
-  });
-
-  test("clears the merged pin when another PR opens through a link", async () => {
-    getPRs.mockImplementation(async () => listResponse([newest, oldest]));
-    useUIStore.getState().openPRScope({ kind: "all" });
-    const client = createTestQueryClient();
-    client.setQueryData(prListQueryKey("all"), listResponse());
-    const merged = { ...middle, state: "merged" };
-    useUIStore.getState().selectPR(`${merged.repo}#${merged.number}`);
-    pinSettledPR(client, "all", merged);
-    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
-    await screen.findByRole("grid");
-    expect(getSettledPR(client)?.pr.number).toBe(middle.number);
-
-    act(() =>
-      useUIStore.getState().openLinkedPR(`${newest.repo}#${newest.number}`),
-    );
-    expect(getSettledPR(client)).toBeNull();
-  });
-
-  test("clears the merged pin when the selection is cleared", async () => {
-    getPRs.mockImplementation(async () => listResponse([newest, oldest]));
-    useUIStore.getState().openPRScope({ kind: "all" });
-    const client = createTestQueryClient();
-    client.setQueryData(prListQueryKey("all"), listResponse());
-    const merged = { ...middle, state: "merged" };
-    useUIStore.getState().selectPR(`${merged.repo}#${merged.number}`);
-    pinSettledPR(client, "all", merged);
-    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
-    await screen.findByRole("grid");
-    expect(getSettledPR(client)?.pr.number).toBe(middle.number);
-
-    act(() => useUIStore.getState().selectPR(null));
-    expect(getSettledPR(client)).toBeNull();
-  });
-
-  test("clears a pin written while another PR is selected", async () => {
-    getPRs.mockImplementation(async () => listResponse([newest, oldest]));
-    useUIStore.getState().openPRScope({ kind: "all" });
-    const client = createTestQueryClient();
-    client.setQueryData(prListQueryKey("all"), listResponse());
-    const merged = { ...middle, state: "merged" };
-    useUIStore.getState().selectPR(`${newest.repo}#${newest.number}`);
-    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
-    await screen.findByRole("grid");
-
-    act(() => pinSettledPR(client, "all", merged));
-    await waitFor(() => expect(getSettledPR(client)).toBeNull());
-  });
-
-  test("keeps a refreshing row in the grid as an addressable option", async () => {
-    getPRs.mockImplementation(async () => listResponse());
-    useUIStore.getState().openPRScope({ kind: "all" });
     const key = `${middle.repo}#${middle.number}`;
     useUIStore.getState().selectPR(key);
-    const client = createTestQueryClient();
-    client.setQueryData(prListQueryKey("all"), listResponse());
-    setRefreshingKeys(client, new Set([key]));
     renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
     const grid = await screen.findByRole("grid");
+    const rowIDs = () =>
+      within(grid)
+        .getAllByRole("gridcell")
+        .map((row) => row.id);
+    const before = rowIDs();
 
-    expect(screen.getAllByRole("gridcell")).toHaveLength(3);
-    const active = grid.getAttribute("aria-activedescendant");
-    const row = active ? document.getElementById(active) : null;
-    expect(row?.getAttribute("role")).toBe("gridcell");
-    expect(row?.getAttribute("aria-busy")).toBe("true");
+    act(() => {
+      const token = applyPRPatch(client, key, { state: "merging" });
+      settlePROverlay(client, key, token);
+      receivePRList(
+        client,
+        "all",
+        listResponse([newest, oldest]),
+        "background",
+      );
+    });
+    await screen.findByRole("img", { name: "Merged" });
+    expect(rowIDs()).toEqual(before);
+    expect(useUIStore.getState().selectedPR).toBe(key);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Update list" }));
+    await waitFor(() => expect(rowIDs()).toHaveLength(2));
+    expect(useUIStore.getState().selectedPR).toBe(key);
   });
 
-  test("keeps the solid ready icon on completed rows and skips them when advancing", async () => {
+  test("an optimistic draft change updates the icon without moving the row", async () => {
+    useUIStore.getState().openPRScope({ kind: "all" });
+    const client = createTestQueryClient();
+    client.setQueryData(prListQueryKey("all"), listResponse());
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+    const grid = await screen.findByRole("grid");
+    const rowIDs = () =>
+      within(grid)
+        .getAllByRole("gridcell")
+        .map((row) => row.id);
+    const before = rowIDs();
+    const key = `${newest.repo}#${newest.number}`;
+
+    let token = 0;
+    act(() => {
+      token = applyPRPatch(client, key, { isDraft: true });
+    });
+    const first = document.getElementById(before[0])!;
+    await within(first).findByRole("img", { name: "Draft" });
+    expect(rowIDs()).toEqual(before);
+
+    act(() => {
+      settlePROverlay(client, key, token);
+      receivePRList(
+        client,
+        "all",
+        listResponse([middle, { ...newest, isDraft: true }, oldest]),
+        "background",
+      );
+    });
+    expect(rowIDs()).toEqual(before);
+    fireEvent.click(await screen.findByRole("button", { name: "Update list" }));
+    await waitFor(() => expect(rowIDs()[0]).toBe(before[1]));
+  });
+
+  test("keeps the accepted stack while live metadata updates after retargeting", async () => {
+    const base = {
+      ...newest,
+      branch: "feature/base",
+      baseBranch: "main",
+      defaultBranch: "main",
+    };
+    const child = {
+      ...middle,
+      branch: "feature/child",
+      baseBranch: base.branch,
+      defaultBranch: "main",
+    };
+    useUIStore.getState().openPRScope({ kind: "repo", repo: base.repo });
+    const client = createTestQueryClient();
+    client.setQueryData(prListQueryKey("all"), listResponse([base, child]));
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+    expect(
+      Boolean(screen.queryByRole("button", { name: /Collapse stack of 2/ })),
+    ).toBe(true);
+
+    act(() => {
+      receivePRList(
+        client,
+        "all",
+        listResponse([
+          base,
+          { ...child, title: "Retargeted child", baseBranch: "main" },
+        ]),
+        "background",
+      );
+    });
+    expect(await screen.findByText("Retargeted child")).toBeDefined();
+    expect(
+      screen.getByRole("button", { name: /Collapse stack of 2/ }),
+    ).toBeDefined();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Update list" }));
+    expect(client.getQueryData(pendingListQueryKey("all"))).toBeNull();
+    await waitFor(() => {
+      expect(
+        screen.queryAllByRole("button", { name: /Collapse stack/ }).length,
+      ).toBe(0);
+    });
+  });
+
+  test("keeps the solid ready icon on completed rows", async () => {
     getPRs.mockImplementation(async () =>
       listResponse([
         newest,
@@ -206,38 +234,6 @@ describe("PRList", () => {
       expect(icon.classList.contains("lucide-git-pull-request")).toBe(true);
       expect(icon.classList.contains(color)).toBe(true);
     }
-    act(() => useUIStore.getState().advancePR?.(oldest.repo + "#3"));
-    expect(useUIStore.getState().selectedPR).toBe(newest.repo + "#2");
-  });
-
-  test("advancing a middle row selects the next open row and falls back to the previous open row", async () => {
-    getPRs.mockImplementation(async () => listResponse());
-    useUIStore.getState().openPRScope({ kind: "all" });
-    await renderList();
-
-    const middleKey = middle.repo + "#" + middle.number;
-    const oldestKey = oldest.repo + "#" + oldest.number;
-    act(() => useUIStore.getState().advancePR?.(middleKey));
-    expect(useUIStore.getState().selectedPR).toBe(oldestKey);
-    act(() => useUIStore.getState().advancePR?.(oldestKey));
-    expect(useUIStore.getState().selectedPR).toBe(middleKey);
-  });
-
-  test("advancing a completed row stays on it when only completed rows remain", async () => {
-    getPRs.mockImplementation(async () =>
-      listResponse([
-        { ...newest, state: "merged" },
-        { ...middle, state: "closed" },
-      ]),
-    );
-    useUIStore.getState().openPRScope({ kind: "all" });
-    await renderList();
-
-    const newestKey = newest.repo + "#" + newest.number;
-    act(() => useUIStore.getState().selectPR(newestKey));
-    act(() => useUIStore.getState().advancePR?.(newestKey));
-    expect(useUIStore.getState().selectedPR).toBe(newestKey);
-    expect(useUIStore.getState().detailOpen).toBe(true);
   });
 
   test("shows the author on hover and falls back to initials if the avatar fails", async () => {
@@ -1050,7 +1046,11 @@ describe("All open deck", () => {
       renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
       expect(screen.getByRole("grid")).toBeDefined();
 
-      const bumped = { ...middle, updatedAt: "2026-06-15T12:00:00Z" };
+      const bumped = {
+        ...middle,
+        title: "Middle change updated",
+        updatedAt: "2026-06-15T12:00:00Z",
+      };
       getPRs.mockImplementation(async () =>
         listResponse([newest, bumped, oldest]),
       );
@@ -1067,7 +1067,7 @@ describe("All open deck", () => {
       expect(screen.getByRole("status").textContent).toContain("2 PRs changed");
       const rows = screen.getAllByRole("gridcell");
       expect(rows[0].textContent).toContain("Newest change");
-      expect(rows[1].textContent).toContain("Middle change");
+      expect(rows[1].textContent).toContain("Middle change updated");
 
       fireEvent.click(screen.getByRole("button", { name: "Update list" }));
       expect(screen.queryAllByRole("gridcell")).toHaveLength(3);

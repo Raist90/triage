@@ -6,6 +6,7 @@ import type { StackRow } from "./DeckRow";
 
 export function PRStack({
   members,
+  liveRows,
   targets,
   expanded,
   selectedPR,
@@ -14,6 +15,7 @@ export function PRStack({
   renderRow,
 }: {
   members: DeckPR[];
+  liveRows: Map<string, DeckPR>;
   targets: Map<string, DeckPR[]>;
   expanded: boolean;
   selectedPR: string | null;
@@ -98,7 +100,13 @@ export function PRStack({
               )}
             </button>
           ),
-          summary: !expanded && <StackSummary members={members} />,
+          summary: !expanded && (
+            <StackSummary
+              members={members.map(
+                (member) => liveRows.get(prKey(member)) ?? member,
+              )}
+            />
+          ),
         });
       })}
     </div>
