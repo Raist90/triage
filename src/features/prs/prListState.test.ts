@@ -1,8 +1,9 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 import * as actualApi from "../../lib/api";
 import type { PR, PRListResponse } from "../../lib/types";
 import { makePR } from "../../test/fixtures";
+import { activateTestQuery } from "../../test/render";
 import { prKey } from "./deck";
 
 const getPRs = mock(async (): Promise<PRListResponse> => listResponse());
@@ -58,20 +59,8 @@ function clientWithActiveList(response = listResponse()): {
   stop: () => void;
 } {
   const client = clientWith(response);
-  const observer = new QueryObserver(client, {
-    queryKey: prListQueryKey("all"),
-    queryFn: async () => response,
-    enabled: true,
-    staleTime: Infinity,
-  });
-  const unsubscribe = observer.subscribe(() => {});
-  return {
-    client,
-    stop: () => {
-      unsubscribe();
-      observer.destroy();
-    },
-  };
+  const stop = activateTestQuery(client, prListQueryKey("all"), response);
+  return { client, stop };
 }
 
 beforeEach(() => {

@@ -1,3 +1,4 @@
+import { Skeleton } from "../../components/Skeleton";
 import { BookMarked, ChevronRight, Layers } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { listNavigationIndex } from "./listNavigation";
@@ -11,12 +12,14 @@ export function PRRepoList({
   repos,
   prs,
   loading,
+  showSkeleton,
   partial,
 }: {
   allLabel: string;
   repos: Repo[];
   prs: PR[];
   loading: boolean;
+  showSkeleton?: boolean;
   partial: boolean;
 }) {
   const previous = useUIStore((state) => state.lastDeckScope);
@@ -110,7 +113,13 @@ export function PRRepoList({
                 />
                 <span className="min-w-0 flex-1 truncate">{label}</span>
                 {loading ? (
-                  <span className="h-2 w-4 rounded-sm bg-line" aria-hidden />
+                  <span aria-busy className="w-4">
+                    {showSkeleton && (
+                      <span className="skeleton block">
+                        <Skeleton className="h-2.5 w-4" />
+                      </span>
+                    )}
+                  </span>
                 ) : (
                   <span
                     className={cx(

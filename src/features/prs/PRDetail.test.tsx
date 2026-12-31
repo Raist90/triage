@@ -33,7 +33,7 @@ import {
   makeLine,
   makePR,
 } from "../../test/fixtures";
-import { renderWithQuery } from "../../test/render";
+import { createTestQueryClient, renderWithQuery } from "../../test/render";
 import { getPROverlays } from "./prOverlays";
 import { getSettledPR } from "./prSettled";
 
@@ -405,6 +405,30 @@ describe("Owner review checkpoint", () => {
 });
 
 describe("PRDetail document", () => {
+  test("shows only the selected queue heading while navigating between pending PRs", () => {
+    const client = createTestQueryClient();
+    useUIStore.setState({ activeTabID: "all" });
+    client.setQueryData(["prs", null, "all"], {
+      prs: [pr, { ...pr, number: 43, title: "Second change" }],
+    });
+    getPR.mockImplementation(() => new Promise<PRDetailResponse>(() => {}));
+    const { rerender } = renderWithQuery(
+      <PRDetail repo="acme/web" number={42} />,
+      { client },
+    );
+    expect(
+      screen.getByRole("heading", { name: "Add checkout flow" }),
+    ).toBeDefined();
+    expect(screen.queryByText("Checkout body copy.")).toBeNull();
+    rerender(<PRDetail repo="acme/web" number={43} />);
+    expect(screen.queryByText("Add checkout flow")).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "Second change" }),
+    ).toBeDefined();
+    rerender(<PRDetail repo="acme/api" number={43} />);
+    expect(screen.queryByText("Second change")).toBeNull();
+  });
+
   test("separates the prefix and prioritizes conflicts over passing checks", async () => {
     const title = "feat(mcp)!: expose review finding dismissal";
     getPR.mockImplementation(async () => ({

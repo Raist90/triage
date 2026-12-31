@@ -101,6 +101,12 @@ stay side by side; reviewing is the only flow that matters.
   The toolbar shows the active scope, count badge, Back and three icon
   controls. Prioritize the repo name over its owner in narrow queues. Search
   switches to a field with a single Close button. Closing search clears the query.
+- **Loading.** Use `useDelayedLoading` for pending reads. Keep the shell and
+  known metadata visible. After 150ms, show a layout-matched preview using
+  `Skeleton` and the shared `skeleton` animation for at least 300ms. Respect
+  reduced motion. Show errors immediately. Keep cached content and optimistic
+  updates visible. Manual refresh keeps the deck visible with stale actions
+  disabled. Update list applies an available snapshot immediately.
 - **States:** one `StateView` renders every empty, error and placeholder pane:
   icon, 16px title (20px on the empty detail view), 13px description, optional mono footnote, action and key
   hints. Panes never hand-roll their own empty markup.

@@ -1,5 +1,13 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
-import { fireEvent, screen } from "@testing-library/react";
+import {
+  afterAll,
+  beforeEach,
+  describe,
+  expect,
+  jest,
+  mock,
+  test,
+} from "bun:test";
+import { act, fireEvent, screen } from "@testing-library/react";
 import * as actualApi from "../lib/api";
 import { makeConfig } from "../test/fixtures";
 import { renderWithQuery } from "../test/render";
@@ -208,5 +216,66 @@ describe("SettingsDialog", () => {
       />,
     );
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("config loading delays the skeleton and keeps it visible briefly", () => {
+    jest.useFakeTimers();
+    try {
+      const { rerender } = renderWithQuery(
+        <SettingsDialog
+          open
+          config={undefined}
+          connection="connected"
+          configStatus="loading"
+          onRetryConfig={() => {}}
+          onClose={() => {}}
+        />,
+      );
+      expect(document.querySelector(".skeleton")).toBeNull();
+      act(() => jest.advanceTimersByTime(149));
+      expect(document.querySelector(".skeleton")).toBeNull();
+      act(() => jest.advanceTimersByTime(1));
+      expect(document.querySelector(".skeleton")).not.toBeNull();
+
+      rerender(
+        <SettingsDialog
+          open
+          config={makeConfig()}
+          connection="connected"
+          configStatus="ready"
+          onRetryConfig={() => {}}
+          onClose={() => {}}
+        />,
+      );
+      act(() => jest.advanceTimersByTime(299));
+      expect(document.querySelector(".skeleton")).not.toBeNull();
+      act(() => jest.advanceTimersByTime(1));
+      expect(document.querySelector(".skeleton")).toBeNull();
+      expect(screen.getByText("acme/web")).toBeDefined();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("a config error displays immediately without a skeleton", () => {
+    jest.useFakeTimers();
+    try {
+      renderWithQuery(
+        <SettingsDialog
+          open
+          config={undefined}
+          connection="connected"
+          configStatus="error"
+          onRetryConfig={() => {}}
+          onClose={() => {}}
+        />,
+      );
+      expect(screen.getByText("Config unavailable.")).toBeDefined();
+      expect(document.querySelector(".skeleton")).toBeNull();
+      act(() => jest.advanceTimersByTime(500));
+      expect(document.querySelector(".skeleton")).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
