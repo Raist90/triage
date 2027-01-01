@@ -2,6 +2,14 @@ import { useCallback, useState } from "react";
 import type { PR, PRDetailResponse } from "../../../lib/types";
 import { hasPRChanges } from "../prUpdates";
 
+type LocalPatch = {
+  patch: Partial<PR>;
+  /** Displayed PR before the action, to detect a concurrent remote change. */
+  baseline: PR;
+  /** Client timestamp the optimistic detail carries until GitHub answers. */
+  optimisticUpdatedAt?: string;
+};
+
 type SnapshotState = {
   /** Last detail answer observed, even when it was held back. */
   seen: PRDetailResponse | undefined;
@@ -10,7 +18,7 @@ type SnapshotState = {
   /** Last acceptance token applied, so Refresh releases the held snapshot. */
   accepted: number;
   /** Patch of the last local action, to adopt its confirming detail answer. */
-  localPatch: Partial<PR> | null;
+  localPatch: LocalPatch | null;
   /** Increments whenever the Updated flag must be cleared. */
   clearToken: number;
 };
@@ -22,6 +30,7 @@ type RemoteUpdate = {
 
 type LocalActionSettled = {
   patch: Partial<PR>;
+  optimisticUpdatedAt?: string;
 };
 
 function matchesPatch(pr: PR, patch: Partial<PR>): boolean {
@@ -32,10 +41,15 @@ function matchesPatch(pr: PR, patch: Partial<PR>): boolean {
 
 function shouldAdopt(
   next: PRDetailResponse,
-  patch: Partial<PR> | null,
+  local: LocalPatch | null,
 ): boolean {
   if (next.pr.state === "merged" || next.pr.state === "closed") return true;
-  return patch !== null && matchesPatch(next.pr, patch);
+  if (local === null || !matchesPatch(next.pr, local.patch)) return false;
+  const ignored = [
+    ...(Object.keys(local.patch) as (keyof PR)[]),
+    "updatedAt" as const,
+  ];
+  return !hasPRChanges(local.baseline, next.pr, ignored);
 }
 
 function applyRemoteUpdate(
@@ -59,13 +73,19 @@ function applyRemoteUpdate(
   const previous = state.held ?? state.seen;
   if (!previous) return next;
   if (shouldAdopt(update.latest, state.localPatch)) {
+    // An intermediate answer may be the optimistic detail patch itself; keep
+    // the patch armed until GitHub's own timestamp replaces it.
+    const optimistic =
+      state.localPatch?.optimisticUpdatedAt !== undefined &&
+      update.latest.pr.updatedAt === state.localPatch.optimisticUpdatedAt;
     return {
       ...next,
-      localPatch: null,
+      localPatch: optimistic ? state.localPatch : null,
       held: undefined,
       clearToken: next.clearToken + 1,
     };
   }
+  next = { ...next, localPatch: null };
   if (hasPRChanges(previous.pr, update.latest.pr) && !next.held) {
     next = { ...next, held: previous };
   }
@@ -76,7 +96,16 @@ function applyLocalActionSettled(
   state: SnapshotState,
   event: LocalActionSettled,
 ): SnapshotState {
-  return { ...state, localPatch: event.patch };
+  const baseline = state.held?.pr ?? state.seen?.pr;
+  if (!baseline) return state;
+  return {
+    ...state,
+    localPatch: {
+      patch: event.patch,
+      baseline,
+      optimisticUpdatedAt: event.optimisticUpdatedAt,
+    },
+  };
 }
 
 /**
@@ -99,9 +128,14 @@ export function usePRSnapshot(
     setSnapshot((state) => applyRemoteUpdate(state, { latest, accepted }));
   }
 
-  const settleLocalAction = useCallback((patch: Partial<PR>) => {
-    setSnapshot((state) => applyLocalActionSettled(state, { patch }));
-  }, []);
+  const settleLocalAction = useCallback(
+    (patch: Partial<PR>, optimisticUpdatedAt?: string) => {
+      setSnapshot((state) =>
+        applyLocalActionSettled(state, { patch, optimisticUpdatedAt }),
+      );
+    },
+    [],
+  );
 
   return { snapshot, settleLocalAction };
 }
