@@ -1240,6 +1240,53 @@ describe("PRDetail Manage", () => {
     );
   });
 
+  test("a draft toggle keeps Updated when the confirming refetch also moves the head", async () => {
+    const draftPR = makePR({
+      author: "viewer",
+      viewerLogin: "viewer",
+      isDraft: true,
+      mergeable: "mergeable",
+      mergeStateStatus: "clean",
+    });
+    const racedPR = {
+      ...draftPR,
+      isDraft: false,
+      headSHA: "fedcba9876543",
+      title: "Moved under draft toggle",
+      updatedAt: "2026-06-15T12:30:00Z",
+    };
+    const movedDiff = makeDiffResponse([makeFile({ path: "src/moved.ts" })], {
+      headSHA: racedPR.headSHA,
+    });
+    let current = draftPR;
+    getPR.mockImplementation(async () => ({ pr: current, context: [] }));
+    getPRDiff.mockImplementation(async () =>
+      current === draftPR ? diff : movedDiff,
+    );
+    setPRDraft.mockImplementation(async () => {
+      current = racedPR;
+      return { ok: true };
+    });
+    useUIStore.setState({ detailFullscreen: true });
+    await renderDetail();
+
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Ready for review" }));
+    await waitFor(() =>
+      expect(setPRDraft).toHaveBeenCalledWith({
+        repo: "acme/web",
+        number: 42,
+        draft: false,
+      }),
+    );
+    await waitFor(() =>
+      expect(getPR.mock.calls.length).toBeGreaterThanOrEqual(2),
+    );
+    expect(await screen.findByText("Updated")).toBeDefined();
+    expect(screen.getByText("added line")).toBeDefined();
+    expect(screen.queryByText(/moved\.ts/)).toBeNull();
+  });
+
   test("an open merge confirmation is disabled when a remote update blocks merge", async () => {
     const myPR = makePR({
       author: "viewer",

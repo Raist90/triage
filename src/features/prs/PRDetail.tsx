@@ -405,8 +405,9 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
     !loading.busy && Boolean(pr) && !diff,
   );
 
-  // One value for the bar and the body. Stable as long as the PR and the two
-  // memoized controllers are, so an unrelated pane render wakes no consumer.
+  // One value for the bar and the body. Stable as long as the PR and the
+  // memoized controllers (mutations, review, stackBlocker) are, so an unrelated
+  // pane render wakes no consumer.
   const detail = useMemo(
     () => (pr ? { pr, mutations, review, stackBlocker } : null),
     [pr, mutations, review, stackBlocker],

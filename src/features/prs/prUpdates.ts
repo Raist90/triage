@@ -1,5 +1,12 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-import type { PR, PRDetailResponse, PRListResponse } from "../../lib/types";
+import type {
+  PR,
+  PRDetailResponse,
+  PRListResponse,
+  PRTabID,
+} from "../../lib/types";
+import { prKey } from "./deck";
+import { pendingListQueryKey } from "./prListState";
 
 /** PRs whose polled detail moved past the snapshot the reader opened. */
 type PRUpdates = Record<string, true>;
@@ -80,8 +87,14 @@ const CHANGED_FIELDS = [
   "author",
 ] as const satisfies readonly (keyof PR)[];
 
-export function hasPRChanges(before: PR, after: PR): boolean {
-  return CHANGED_FIELDS.some((field) => before[field] !== after[field]);
+export function hasPRChanges(
+  before: PR,
+  after: PR,
+  ignore: readonly (keyof PR)[] = [],
+): boolean {
+  return CHANGED_FIELDS.some(
+    (field) => !ignore.includes(field) && before[field] !== after[field],
+  );
 }
 
 type PRListWithLayout = PRListResponse & { layout?: PRListResponse };
@@ -97,20 +110,17 @@ function reconcileHeldRow(
   for (const [queryKey, list] of lists) {
     if (!list || !Array.isArray(queryKey)) continue;
     const tabID = queryKey[2];
-    const pending = queryClient.getQueryData<PRListResponse>([
-      "prs-pending",
-      null,
-      tabID,
-    ]);
-    const pendingRow = pending?.prs.find(
-      (pr) => `${pr.repo}#${pr.number}` === key,
+    if (typeof tabID !== "string") continue;
+    const pending = queryClient.getQueryData<PRListResponse>(
+      pendingListQueryKey(tabID as PRTabID),
     );
+    const pendingRow = pending?.prs.find((pr) => prKey(pr) === key);
     const fresh = pendingRow ?? cachedDetail;
     if (!fresh) continue;
     const replaceRow = (response: PRListResponse): PRListResponse => {
       let changed = false;
       const prs = response.prs.map((row) => {
-        if (`${row.repo}#${row.number}` !== key) return row;
+        if (prKey(row) !== key) return row;
         changed = true;
         return { ...row, ...fresh };
       });

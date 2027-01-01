@@ -757,6 +757,38 @@ describe("PR overlays", () => {
     });
   });
 
+  test("a replace answer with a merged child marks its cached open parent updated", () => {
+    const parent = makePR({
+      number: 30,
+      branch: "feat/base",
+      baseBranch: "main",
+      defaultBranch: "main",
+      updatedAt: "2026-06-15T10:00:00Z",
+    });
+    const child = makePR({
+      number: 31,
+      branch: "feat/child",
+      baseBranch: "feat/base",
+      defaultBranch: "main",
+      updatedAt: "2026-06-15T11:00:00Z",
+    });
+    const client = clientWith(listResponse([parent, child]));
+    client.setQueryData(["pr", parent.repo, parent.number], {
+      pr: parent,
+      context: [],
+    });
+    receivePRList(
+      client,
+      "all",
+      listResponse([parent, { ...child, state: "merged" }]),
+      "replace",
+      beginPRListRead(),
+    );
+    expect(client.getQueryData<Record<string, true>>(["pr-updated"])).toEqual({
+      [prKey(parent)]: true,
+    });
+  });
+
   test("leaving a flagged PR reconciles its held row from the fresh pending list", () => {
     const client = clientWith(listResponse([older, newer]));
     const key = prKey(newer);
@@ -786,5 +818,52 @@ describe("PR overlays", () => {
       headSHA: "freshhead",
       updatedAt: "2026-06-15T13:00:00Z",
     });
+  });
+
+  test("leaving a flagged PR reconciles rows inside a held layout", () => {
+    const key = prKey(newer);
+    const freshNewer = {
+      ...newer,
+      title: "Fresh from GitHub",
+      headSHA: "freshhead",
+      updatedAt: "2026-06-15T13:00:00Z",
+    };
+    const layout = {
+      ...listResponse([older, { ...newer, title: "Layout snapshot" }]),
+      viewer: { login: "layout-viewer", name: "Layout Viewer" },
+    };
+    const client = clientWith();
+    client.setQueryData<DisplayedPRList>(prListQueryKey("all"), {
+      ...listResponse([older, newer]),
+      layout,
+    });
+    client.setQueryData<PRListResponse>(pendingListQueryKey("all"), {
+      prs: [older, freshNewer],
+      viewer: { login: "viewer", name: "Viewer" },
+    });
+    markPRUpdated(client, key);
+
+    forgetUpdatedPR(client, key);
+
+    const reconciled = client.getQueryData<DisplayedPRList>(
+      prListQueryKey("all"),
+    );
+    expect(reconciled?.layout).toBeDefined();
+    expect(reconciled?.viewer).toEqual({ login: "viewer", name: "Viewer" });
+    expect(reconciled?.layout?.viewer).toEqual({
+      login: "layout-viewer",
+      name: "Layout Viewer",
+    });
+    const expectedRow = {
+      title: "Fresh from GitHub",
+      headSHA: "freshhead",
+      updatedAt: "2026-06-15T13:00:00Z",
+    };
+    expect(reconciled?.prs.find((pr) => prKey(pr) === key)).toMatchObject(
+      expectedRow,
+    );
+    expect(
+      reconciled?.layout?.prs.find((pr) => prKey(pr) === key),
+    ).toMatchObject(expectedRow);
   });
 });

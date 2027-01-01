@@ -1,4 +1,5 @@
 import { useQueries } from "@tanstack/react-query";
+import { useMemo } from "react";
 import type { PR, PRTabID } from "../../../lib/types";
 import { linkedTargets } from "../linked/prLinks";
 import { applyOverlays, usePROverlays } from "../prOverlays";
@@ -30,69 +31,81 @@ export function useStackMergeBlocker(
       staleTime: Infinity,
     })),
   });
-  if (!pr || pr.state !== "open") return null;
-  if (updated) return { kind: "updated" };
+  function compute(): StackMergeBlocker | null {
+    if (!pr || pr.state !== "open") return null;
+    if (updated) return { kind: "updated" };
 
-  const rowsByKey = new Map<string, PR>();
-  for (const query of listQueries) {
-    const data = applyOverlays(
-      query.data as DisplayedPRList | undefined,
-      overlays,
-    );
-    for (const row of data?.prs ?? []) rowsByKey.set(prKey(row), row);
-  }
-  const key = prKey(pr);
-  // The opened PR may come from linked navigation outside every loaded deck,
-  // so include it to resolve its children and parents.
-  rowsByKey.set(key, pr);
-  const rows = [...rowsByKey.values()];
-  const targets = linkedTargets(rows);
-
-  for (const [childKey, parents] of targets) {
-    if (!parents.some((parent) => prKey(parent) === key)) continue;
-    const child = rowsByKey.get(childKey);
-    if (
-      child &&
-      (child.state === "open" ||
-        child.state === "merging" ||
-        child.state === "closing")
-    ) {
-      return { kind: "child-open", number: child.number, repo: child.repo };
+    const rowsByKey = new Map<string, PR>();
+    for (const query of listQueries) {
+      const data = applyOverlays(
+        query.data as DisplayedPRList | undefined,
+        overlays,
+      );
+      for (const row of data?.prs ?? []) rowsByKey.set(prKey(row), row);
     }
-  }
+    const key = prKey(pr);
+    // The opened PR may come from linked navigation outside every loaded deck,
+    // so include it to resolve its children and parents.
+    rowsByKey.set(key, pr);
+    const rows = [...rowsByKey.values()];
+    const targets = linkedTargets(rows);
 
-  const parents = new Map<
-    string,
-    { number: number; repo: string; state: string }
-  >();
-  for (const parent of targets.get(key) ?? []) {
-    parents.set(prKey(parent), {
-      number: parent.number,
-      repo: parent.repo,
-      state: parent.state,
-    });
-  }
-  // Detail links carry parents even when no loaded list has the parent row.
-  for (const linked of pr.linkedPRs ?? []) {
-    const parentKey = prKey(linked);
-    if (parents.has(parentKey)) continue;
-    const row = rowsByKey.get(parentKey);
-    parents.set(parentKey, {
-      number: linked.number,
-      repo: linked.repo,
-      state: row?.state ?? getPROverlaysState(overlays, parentKey) ?? "open",
-    });
-  }
-  for (const parent of parents.values()) {
-    if (parent.state === "merging" || parent.state === "closing") {
-      return {
-        kind: "parent-merging",
+    for (const [childKey, parents] of targets) {
+      if (!parents.some((parent) => prKey(parent) === key)) continue;
+      const child = rowsByKey.get(childKey);
+      if (
+        child &&
+        (child.state === "open" ||
+          child.state === "merging" ||
+          child.state === "closing")
+      ) {
+        return { kind: "child-open", number: child.number, repo: child.repo };
+      }
+    }
+
+    const parents = new Map<
+      string,
+      { number: number; repo: string; state: string }
+    >();
+    for (const parent of targets.get(key) ?? []) {
+      parents.set(prKey(parent), {
         number: parent.number,
         repo: parent.repo,
-      };
+        state: parent.state,
+      });
     }
+    // Detail links carry parents even when no loaded list has the parent row.
+    for (const linked of pr.linkedPRs ?? []) {
+      const parentKey = prKey(linked);
+      if (parents.has(parentKey)) continue;
+      const row = rowsByKey.get(parentKey);
+      parents.set(parentKey, {
+        number: linked.number,
+        repo: linked.repo,
+        state: row?.state ?? getPROverlaysState(overlays, parentKey) ?? "open",
+      });
+    }
+    for (const parent of parents.values()) {
+      if (parent.state === "merging" || parent.state === "closing") {
+        return {
+          kind: "parent-merging",
+          number: parent.number,
+          repo: parent.repo,
+        };
+      }
+    }
+    return null;
   }
-  return null;
+
+  const raw = compute();
+  const kind = raw?.kind ?? null;
+  const number = raw && raw.kind !== "updated" ? raw.number : 0;
+  const repo = raw && raw.kind !== "updated" ? raw.repo : "";
+  return useMemo<StackMergeBlocker | null>(() => {
+    if (kind === null) return null;
+    if (kind === "updated") return { kind: "updated" };
+    return { kind, number, repo };
+  }, [kind, number, repo]);
 }
 
 function getPROverlaysState(
