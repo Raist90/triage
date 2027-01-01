@@ -987,11 +987,16 @@ describe("PRDetail read-only states and errors", () => {
     ).toBe(false);
   });
 
-  test("leaving a flagged PR drops its cached detail and diff", async () => {
+  test("leaving a flagged PR drops its cached detail and reconciles its list row", async () => {
     const { client, unmount } = await renderDetail();
+    client.setQueryData(["prs", null, "all"], {
+      prs: [pr],
+      viewer: { login: "viewer", name: "Viewer" },
+    });
+    const moved = { ...pr, headSHA: "fedcba9876543" };
     act(() =>
       client.setQueryData(["pr", "acme/web", 42], {
-        pr: { ...pr, headSHA: "fedcba9876543" },
+        pr: moved,
         context: [],
       }),
     );
@@ -1001,6 +1006,9 @@ describe("PRDetail read-only states and errors", () => {
     expect(
       client.getQueryData(["pr-diff", "acme/web", 42, pr.headSHA]),
     ).toBeUndefined();
+    expect(
+      client.getQueryData<PRListResponse>(["prs", null, "all"])?.prs[0].headSHA,
+    ).toBe(moved.headSHA);
   });
 
   test("a failed PR load offers a retry", async () => {
@@ -1179,6 +1187,229 @@ describe("PRDetail Manage", () => {
     expect(getPROverlays(client)["acme/web#42"]).toBeUndefined();
     expect(
       screen.getByRole("menuitem", { name: "Convert to draft" }),
+    ).toBeDefined();
+  });
+
+  test("a successful draft toggle adopts the refreshed detail without Updated", async () => {
+    const draftPR = makePR({
+      author: "viewer",
+      viewerLogin: "viewer",
+      isDraft: true,
+      mergeable: "mergeable",
+      mergeStateStatus: "clean",
+    });
+    const readyPR = {
+      ...draftPR,
+      isDraft: false,
+      updatedAt: "2026-06-15T12:30:00Z",
+    };
+    let current = draftPR;
+    getPR.mockImplementation(async () => ({ pr: current, context: [] }));
+    setPRDraft.mockImplementation(async () => {
+      current = readyPR;
+      return { ok: true };
+    });
+    useUIStore.setState({ detailFullscreen: true });
+    await renderDetail();
+
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Ready for review" }));
+    await waitFor(() =>
+      expect(setPRDraft).toHaveBeenCalledWith({
+        repo: "acme/web",
+        number: 42,
+        draft: false,
+      }),
+    );
+    await waitFor(() =>
+      expect(getPR.mock.calls.length).toBeGreaterThanOrEqual(2),
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.queryByText("Updated")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByRole("menuitem", {
+            name: "Squash merge",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false),
+    );
+  });
+
+  test("an open merge confirmation is disabled when a remote update blocks merge", async () => {
+    const myPR = makePR({
+      author: "viewer",
+      viewerLogin: "viewer",
+      mergeable: "mergeable",
+      mergeStateStatus: "clean",
+    });
+    getPR.mockImplementation(async () => ({ pr: myPR, context: [] }));
+    useUIStore.setState({ detailFullscreen: true });
+    const { client } = await renderDetail();
+
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Squash merge" }));
+    const confirm = screen.getByLabelText("Confirm squash merge");
+    expect(
+      within(confirm)
+        .getByRole("button", { name: "Squash merge" })
+        .hasAttribute("disabled"),
+    ).toBe(false);
+
+    await act(async () => {
+      client.setQueryData(["pr", "acme/web", 42], {
+        pr: { ...myPR, title: "Renamed remotely" },
+        context: [],
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(await screen.findByText("Updated")).toBeDefined();
+    const blocked = screen.getByLabelText("Confirm squash merge");
+    expect(
+      within(blocked)
+        .getByRole("button", { name: "Squash merge" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    expect(
+      within(blocked).getByText(
+        "Merge blocked until this pull request is refreshed.",
+      ),
+    ).toBeDefined();
+    expect(mergePR).not.toHaveBeenCalled();
+  });
+
+  test.each(["merging", "closing"] as const)(
+    "blocks a child merge while its parent is %s",
+    async (state) => {
+      const parent = makePR({
+        number: 42,
+        branch: "feat/base",
+        baseBranch: "main",
+        defaultBranch: "main",
+        author: "viewer",
+        viewerLogin: "viewer",
+        mergeable: "mergeable",
+        mergeStateStatus: "clean",
+      });
+      const child = makePR({
+        number: 43,
+        title: "Child change",
+        branch: "feat/child",
+        baseBranch: "feat/base",
+        defaultBranch: "main",
+        author: "viewer",
+        viewerLogin: "viewer",
+        mergeable: "mergeable",
+        mergeStateStatus: "clean",
+      });
+      getPR.mockImplementation(async () => ({ pr: child, context: [] }));
+      const client = createTestQueryClient();
+      useUIStore.setState({ activeTabID: "all" });
+      client.setQueryData(["prs", null, "all"], {
+        prs: [parent, child],
+        viewer: { login: "viewer", name: "Viewer" },
+      });
+      renderWithQuery(<PRDetail repo="acme/web" number={43} />, { client });
+      await screen.findByText("added line");
+      act(() => {
+        applyPRPatch(client, "acme/web#42", { state });
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+      expect(
+        (
+          screen.getByRole("menuitem", {
+            name: "Squash merge",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(true);
+      expect(
+        screen.getByText("Merge blocked while #42 is merging."),
+      ).toBeDefined();
+    },
+  );
+
+  test("blocks a parent merge from a child listed in another tab", async () => {
+    const parent = makePR({
+      number: 42,
+      branch: "feat/base",
+      baseBranch: "main",
+      defaultBranch: "main",
+      author: "viewer",
+      viewerLogin: "viewer",
+      mergeable: "mergeable",
+      mergeStateStatus: "clean",
+    });
+    const child = makePR({
+      number: 43,
+      title: "Child change",
+      branch: "feat/child",
+      baseBranch: "feat/base",
+      defaultBranch: "main",
+    });
+    getPR.mockImplementation(async () => ({ pr: parent, context: [] }));
+    const client = createTestQueryClient();
+    useUIStore.setState({ activeTabID: "all" });
+    client.setQueryData(["prs", null, "all"], {
+      prs: [],
+      viewer: { login: "viewer", name: "Viewer" },
+    });
+    client.setQueryData(["prs", null, "mine"], {
+      prs: [parent, child],
+      viewer: { login: "viewer", name: "Viewer" },
+    });
+    renderWithQuery(<PRDetail repo="acme/web" number={42} />, { client });
+    await screen.findByText("added line");
+
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(
+      (
+        screen.getByRole("menuitem", {
+          name: "Squash merge",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    expect(
+      screen.getByText("Merge blocked until #43 merges into this branch."),
+    ).toBeDefined();
+  });
+
+  test("blocks a child merge when the parent link comes from the detail", async () => {
+    const child = makePR({
+      number: 43,
+      title: "Child change",
+      branch: "feat/child",
+      baseBranch: "feat/base",
+      defaultBranch: "main",
+      author: "viewer",
+      viewerLogin: "viewer",
+      mergeable: "mergeable",
+      mergeStateStatus: "clean",
+      linkedPRs: [{ repo: "acme/web", number: 42, title: "Parent" }],
+    });
+    getPR.mockImplementation(async () => ({ pr: child, context: [] }));
+    const client = createTestQueryClient();
+    useUIStore.setState({ activeTabID: "all" });
+    applyPRPatch(client, "acme/web#42", { state: "merging" });
+    renderWithQuery(<PRDetail repo="acme/web" number={43} />, { client });
+    await screen.findByText("added line");
+
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(
+      (
+        screen.getByRole("menuitem", {
+          name: "Squash merge",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    expect(
+      screen.getByText("Merge blocked while #42 is merging."),
     ).toBeDefined();
   });
 

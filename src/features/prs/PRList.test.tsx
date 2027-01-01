@@ -171,6 +171,48 @@ describe("PRList", () => {
     expect(within(grid).queryByRole("img", { name: "Updated" })).toBeNull();
   });
 
+  test("merging or closing a flagged row keeps its progress status visible", async () => {
+    useUIStore.getState().openPRScope({ kind: "all" });
+    const client = createTestQueryClient();
+    client.setQueryData(prListQueryKey("all"), listResponse());
+    const key = `${middle.repo}#${middle.number}`;
+    useUIStore.getState().selectPR(key);
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+    const grid = await screen.findByRole("grid");
+
+    act(() => {
+      receivePRList(
+        client,
+        "all",
+        listResponse([
+          { ...middle, title: "Moved remotely", headSHA: "newhead" },
+          newest,
+          oldest,
+        ]),
+        "background",
+      );
+    });
+    expect(
+      await within(grid).findByRole("img", { name: "Updated" }),
+    ).toBeDefined();
+
+    act(() => {
+      applyPRPatch(client, key, { state: "merging" });
+    });
+    expect(
+      await within(grid).findByRole("img", { name: "Merging" }),
+    ).toBeDefined();
+    expect(within(grid).queryByRole("img", { name: "Updated" })).toBeNull();
+
+    act(() => {
+      applyPRPatch(client, key, { state: "closing" });
+    });
+    expect(
+      await within(grid).findByRole("img", { name: "Closing" }),
+    ).toBeDefined();
+    expect(within(grid).queryByRole("img", { name: "Updated" })).toBeNull();
+  });
+
   test("an optimistic draft change updates the icon without moving the row", async () => {
     useUIStore.getState().openPRScope({ kind: "all" });
     const client = createTestQueryClient();

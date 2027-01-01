@@ -21,7 +21,7 @@ function Example({
   const review = useReview(pr.repo, pr.number);
   const mutations = usePRMutations(pr.repo, pr.number);
   return (
-    <PRDetailContext value={{ pr, review, mutations }}>
+    <PRDetailContext value={{ pr, review, mutations, stackBlocker: null }}>
       <button onClick={review.openPanel}>Write</button>
       <ReviewBar
         pr={pr}

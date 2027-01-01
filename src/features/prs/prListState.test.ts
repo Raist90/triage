@@ -14,8 +14,14 @@ mock.module("../../lib/api", () => ({
   getPRs,
 }));
 
-const { applyPRPatch, clearPROverlay, getPROverlays, settlePROverlay } =
-  await import("./prOverlays");
+const {
+  applyPRPatch,
+  clearPROverlay,
+  getPROverlays,
+  settlePROverlay,
+  updatePRLists,
+} = await import("./prOverlays");
+const { forgetUpdatedPR, markPRUpdated } = await import("./prUpdates");
 const {
   acceptPendingPRList,
   beginPRListRead,
@@ -691,5 +697,94 @@ describe("PR overlays", () => {
 
     clearPROverlay(client, key, first);
     expect(getPROverlays(client)[key]?.token).toBe(second);
+  });
+
+  test("a remote merged child marks its cached open parent updated", () => {
+    const parent = makePR({
+      number: 30,
+      branch: "feat/base",
+      baseBranch: "main",
+      defaultBranch: "main",
+      updatedAt: "2026-06-15T10:00:00Z",
+    });
+    const child = makePR({
+      number: 31,
+      branch: "feat/child",
+      baseBranch: "feat/base",
+      defaultBranch: "main",
+      updatedAt: "2026-06-15T11:00:00Z",
+    });
+    const client = clientWith(listResponse([parent, child]));
+    client.setQueryData(["pr", parent.repo, parent.number], {
+      pr: parent,
+      context: [],
+    });
+    updatePRLists(client, prKey(child), { state: "merged" });
+    expect(client.getQueryData<Record<string, true>>(["pr-updated"])).toEqual({
+      [prKey(parent)]: true,
+    });
+  });
+
+  test("a background answer with a merged child marks its cached open parent updated", () => {
+    const parent = makePR({
+      number: 30,
+      branch: "feat/base",
+      baseBranch: "main",
+      defaultBranch: "main",
+      updatedAt: "2026-06-15T10:00:00Z",
+    });
+    const child = makePR({
+      number: 31,
+      branch: "feat/child",
+      baseBranch: "feat/base",
+      defaultBranch: "main",
+      updatedAt: "2026-06-15T11:00:00Z",
+    });
+    const client = clientWith(listResponse([parent, child]));
+    client.setQueryData(["pr", parent.repo, parent.number], {
+      pr: parent,
+      context: [],
+    });
+    receivePRList(
+      client,
+      "all",
+      listResponse([parent, { ...child, state: "merged" }]),
+      "background",
+      beginPRListRead(),
+    );
+    expect(client.getQueryData<Record<string, true>>(["pr-updated"])).toEqual({
+      [prKey(parent)]: true,
+    });
+  });
+
+  test("leaving a flagged PR reconciles its held row from the fresh pending list", () => {
+    const client = clientWith(listResponse([older, newer]));
+    const key = prKey(newer);
+    const freshNewer = {
+      ...newer,
+      title: "Fresh from GitHub",
+      headSHA: "freshhead",
+      updatedAt: "2026-06-15T13:00:00Z",
+    };
+    client.setQueryData<PRListResponse>(pendingListQueryKey("all"), {
+      prs: [older, freshNewer],
+      viewer: { login: "viewer", name: "Viewer" },
+    });
+    markPRUpdated(client, key);
+
+    forgetUpdatedPR(client, key);
+
+    expect(
+      client.getQueryData<Record<string, true>>(["pr-updated"])?.[key],
+    ).toBeUndefined();
+    expect(
+      client
+        .getQueryData<PRListResponse>(prListQueryKey("all"))
+        ?.prs.find((pr) => prKey(pr) === key),
+    ).toMatchObject({
+      title: "Fresh from GitHub",
+      headSHA: "freshhead",
+      updatedAt: "2026-06-15T13:00:00Z",
+    });
   });
 });

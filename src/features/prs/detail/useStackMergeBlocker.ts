@@ -1,6 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import type { PR } from "../../../lib/types";
-import { useUIStore } from "../../../stores/ui";
+import { useQueries } from "@tanstack/react-query";
+import type { PR, PRTabID } from "../../../lib/types";
 import { linkedTargets } from "../linked/prLinks";
 import { applyOverlays, usePROverlays } from "../prOverlays";
 import { prListQueryKey, type DisplayedPRList } from "../prListState";
@@ -11,6 +10,9 @@ export type StackMergeBlocker =
   | { kind: "child-open"; number: number; repo: string }
   | { kind: "parent-merging"; number: number; repo: string };
 
+/** Every loaded list can hold a stack relation, not only the active tab. */
+const LIST_TABS: PRTabID[] = ["mine", "review", "all"];
+
 /**
  * Why a stacked merge must wait: a child has not landed in this branch yet,
  * the PR is holding an older snapshot, or its target PR is still merging.
@@ -20,25 +22,35 @@ export function useStackMergeBlocker(
   updated: boolean,
 ): StackMergeBlocker | null {
   const overlays = usePROverlays();
-  const tabID = useUIStore((state) => state.activeTabID) ?? "all";
-  const listQuery = useQuery<DisplayedPRList | undefined>({
-    queryKey: prListQueryKey(tabID),
-    queryFn: () => Promise.resolve(undefined),
-    enabled: false,
-    staleTime: Infinity,
+  const listQueries = useQueries({
+    queries: LIST_TABS.map((tabID) => ({
+      queryKey: prListQueryKey(tabID),
+      queryFn: () => Promise.resolve(undefined),
+      enabled: false,
+      staleTime: Infinity,
+    })),
   });
   if (!pr || pr.state !== "open") return null;
   if (updated) return { kind: "updated" };
 
-  const data = applyOverlays(listQuery.data, overlays);
-  const rows = data?.prs ?? [];
-  if (rows.length === 0) return null;
-  const targets = linkedTargets(rows);
+  const rowsByKey = new Map<string, PR>();
+  for (const query of listQueries) {
+    const data = applyOverlays(
+      query.data as DisplayedPRList | undefined,
+      overlays,
+    );
+    for (const row of data?.prs ?? []) rowsByKey.set(prKey(row), row);
+  }
   const key = prKey(pr);
+  // The opened PR may come from linked navigation outside every loaded deck,
+  // so include it to resolve its children and parents.
+  rowsByKey.set(key, pr);
+  const rows = [...rowsByKey.values()];
+  const targets = linkedTargets(rows);
 
   for (const [childKey, parents] of targets) {
     if (!parents.some((parent) => prKey(parent) === key)) continue;
-    const child = rows.find((row) => prKey(row) === childKey);
+    const child = rowsByKey.get(childKey);
     if (
       child &&
       (child.state === "open" ||
@@ -49,15 +61,58 @@ export function useStackMergeBlocker(
     }
   }
 
+  const parents = new Map<
+    string,
+    { number: number; repo: string; state: string }
+  >();
   for (const parent of targets.get(key) ?? []) {
-    const row = rows.find((item) => prKey(item) === prKey(parent)) ?? parent;
-    if (row.state === "merging" || row.state === "closing") {
+    parents.set(prKey(parent), {
+      number: parent.number,
+      repo: parent.repo,
+      state: parent.state,
+    });
+  }
+  // Detail links carry parents even when no loaded list has the parent row.
+  for (const linked of pr.linkedPRs ?? []) {
+    const parentKey = prKey(linked);
+    if (parents.has(parentKey)) continue;
+    const row = rowsByKey.get(parentKey);
+    parents.set(parentKey, {
+      number: linked.number,
+      repo: linked.repo,
+      state: row?.state ?? getPROverlaysState(overlays, parentKey) ?? "open",
+    });
+  }
+  for (const parent of parents.values()) {
+    if (parent.state === "merging" || parent.state === "closing") {
       return {
         kind: "parent-merging",
-        number: row.number,
-        repo: row.repo,
+        number: parent.number,
+        repo: parent.repo,
       };
     }
   }
   return null;
+}
+
+function getPROverlaysState(
+  overlays: ReturnType<typeof usePROverlays>,
+  key: string,
+): string | undefined {
+  const state = overlays[key]?.patch.state;
+  return typeof state === "string" ? state : undefined;
+}
+
+export function stackBlockerMessage(
+  blocker: StackMergeBlocker | null | undefined,
+): string | null {
+  if (!blocker) return null;
+  if (blocker.kind === "updated") {
+    return "Merge blocked until this pull request is refreshed.";
+  }
+  const label = `#${blocker.number}`;
+  if (blocker.kind === "child-open") {
+    return `Merge blocked until ${label} merges into this branch.`;
+  }
+  return `Merge blocked while ${label} is merging.`;
 }

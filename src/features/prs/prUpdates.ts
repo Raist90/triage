@@ -1,5 +1,5 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-import type { PR } from "../../lib/types";
+import type { PR, PRDetailResponse, PRListResponse } from "../../lib/types";
 
 /** PRs whose polled detail moved past the snapshot the reader opened. */
 type PRUpdates = Record<string, true>;
@@ -84,9 +84,51 @@ export function hasPRChanges(before: PR, after: PR): boolean {
   return CHANGED_FIELDS.some((field) => before[field] !== after[field]);
 }
 
+type PRListWithLayout = PRListResponse & { layout?: PRListResponse };
+
+function reconcileHeldRow(
+  queryClient: QueryClient,
+  key: string,
+  cachedDetail: PR | undefined,
+): void {
+  const lists = queryClient.getQueriesData<PRListWithLayout>({
+    queryKey: ["prs"],
+  });
+  for (const [queryKey, list] of lists) {
+    if (!list || !Array.isArray(queryKey)) continue;
+    const tabID = queryKey[2];
+    const pending = queryClient.getQueryData<PRListResponse>([
+      "prs-pending",
+      null,
+      tabID,
+    ]);
+    const pendingRow = pending?.prs.find(
+      (pr) => `${pr.repo}#${pr.number}` === key,
+    );
+    const fresh = pendingRow ?? cachedDetail;
+    if (!fresh) continue;
+    const replaceRow = (response: PRListResponse): PRListResponse => {
+      let changed = false;
+      const prs = response.prs.map((row) => {
+        if (`${row.repo}#${row.number}` !== key) return row;
+        changed = true;
+        return { ...row, ...fresh };
+      });
+      return changed ? { ...response, prs } : response;
+    };
+    const next = replaceRow(list);
+    const layout = list.layout ? replaceRow(list.layout) : undefined;
+    if (next === list && (!layout || layout === list.layout)) continue;
+    queryClient.setQueryData<PRListWithLayout>(
+      queryKey,
+      layout ? { ...next, layout } : next,
+    );
+  }
+}
+
 /**
- * Drop the held snapshot and cache for a PR the user has left, so the next
- * visit reads the current answer.
+ * Drop the held snapshot and cache for a PR the user has left, and put the
+ * fresh row back into the lists so it is not left showing the old snapshot.
  */
 export function forgetUpdatedPR(queryClient: QueryClient, key: string): void {
   if (!getPRUpdates(queryClient)[key]) return;
@@ -96,6 +138,12 @@ export function forgetUpdatedPR(queryClient: QueryClient, key: string): void {
   const repo = key.slice(0, separator);
   const number = Number(key.slice(separator + 1));
   if (!Number.isFinite(number)) return;
+  const cachedDetail = queryClient.getQueryData<PRDetailResponse>([
+    "pr",
+    repo,
+    number,
+  ])?.pr;
+  reconcileHeldRow(queryClient, key, cachedDetail);
   queryClient.removeQueries({ queryKey: ["pr", repo, number] });
   queryClient.removeQueries({ queryKey: ["pr-diff", repo, number] });
 }

@@ -18,7 +18,10 @@ import type { PR } from "../../../lib/types";
 import { type PRMutationController } from "./usePRMutations";
 import { canManagePR, mergeBlocker, type MergeBlocker } from "./prActions";
 import { canApprove, canReview, type ReviewController } from "./useReview";
-import type { StackMergeBlocker } from "./useStackMergeBlocker";
+import {
+  stackBlockerMessage,
+  type StackMergeBlocker,
+} from "./useStackMergeBlocker";
 
 const BLOCKER_NOTE: Record<Exclude<MergeBlocker, null>, string> = {
   disabled: "Squash merge is disabled for this repository.",
@@ -80,7 +83,7 @@ export function ManageMenu({
   if (!pr.url && !actions) return null;
 
   const blocker = mergeBlocker(pr);
-  const stackNote = stackBlockerNote(stackBlocker);
+  const stackNote = stackBlockerMessage(stackBlocker);
   const mergeNote =
     stackNote ?? (blocker ? BLOCKER_NOTE[blocker] : "Squash merge");
   const close = () => setOpen(false);
@@ -253,16 +256,4 @@ function MenuItem({
       {children}
     </button>
   );
-}
-
-function stackBlockerNote(blocker: StackMergeBlocker | null | undefined) {
-  if (!blocker) return null;
-  if (blocker.kind === "updated") {
-    return "Merge blocked until this pull request is refreshed.";
-  }
-  const label = `#${blocker.number}`;
-  if (blocker.kind === "child-open") {
-    return `Merge blocked until ${label} merges into this branch.`;
-  }
-  return `Merge blocked while ${label} is merging.`;
 }
