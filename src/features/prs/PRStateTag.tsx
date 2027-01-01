@@ -10,6 +10,7 @@ const TAGS: Record<
   merged: { label: "Merged", color: "bg-merged/10 text-merged" },
   closed: { label: "Closed", color: "bg-danger/10 text-danger" },
   draft: { label: "Draft", color: "bg-raised text-fg-faint" },
+  updated: { label: "Updated", color: "bg-accent/10 text-fg" },
 };
 
 export function PRStateTag({ status }: { status: PRStatus }) {

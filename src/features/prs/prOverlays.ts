@@ -2,6 +2,8 @@ import { useQuery, type QueryClient } from "@tanstack/react-query";
 import type { PR, PRDetailResponse, PRListResponse } from "../../lib/types";
 
 import type { DisplayedPRList } from "./prListState";
+import { linkedTargets } from "./linked/prLinks";
+import { markPRUpdated } from "./prUpdates";
 
 type PRPatch = Partial<PR>;
 
@@ -163,4 +165,29 @@ export function settlePROverlay(
     (response) => patchDetailResponse(response, key, patch),
   );
   clearPROverlay(queryClient, key, token);
+  if (patch.state === "merged") markStackParentsUpdated(queryClient, key);
+}
+
+/**
+ * A merged child changes the branch its parent targets, so the parent's open
+ * snapshot is stale until the reader refreshes it.
+ */
+function markStackParentsUpdated(queryClient: QueryClient, childKey: string) {
+  const lists = queryClient.getQueriesData<DisplayedPRList>({
+    queryKey: ["prs"],
+  });
+  for (const [, list] of lists) {
+    if (!list) continue;
+    const targets = linkedTargets(list.prs);
+    for (const parent of targets.get(childKey) ?? []) {
+      if (parent.state !== "open") continue;
+      const parentKey = overlayKey(parent.repo, parent.number);
+      const cached = queryClient.getQueryData([
+        "pr",
+        parent.repo,
+        parent.number,
+      ]);
+      if (cached) markPRUpdated(queryClient, parentKey);
+    }
+  }
 }

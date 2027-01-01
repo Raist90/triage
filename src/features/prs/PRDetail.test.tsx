@@ -38,7 +38,7 @@ import {
   createTestQueryClient,
   renderWithQuery,
 } from "../../test/render";
-import { getPROverlays } from "./prOverlays";
+import { applyPRPatch, getPROverlays, settlePROverlay } from "./prOverlays";
 
 const pr = makePR({
   title: "Add checkout flow",
@@ -866,6 +866,143 @@ describe("PRDetail read-only states and errors", () => {
     expect(useUIStore.getState().selectedPR).toBe("acme/web#42");
   });
 
+  test("a remote head move flags Updated, keeps the open diff and refreshes on demand", async () => {
+    const newHead = "fedcba9876543";
+    const newPR = { ...pr, headSHA: newHead, title: "Moved head" };
+    const newDiff = makeDiffResponse([makeFile({ path: "src/moved.ts" })], {
+      headSHA: newHead,
+    });
+    const { client } = await renderDetail();
+    fireEvent.click(screen.getByRole("tab", { name: "Diff" }));
+    expect(screen.getByText("added line")).toBeDefined();
+
+    act(() =>
+      client.setQueryData(["pr", "acme/web", 42], {
+        pr: newPR,
+        context: [],
+      }),
+    );
+    expect(await screen.findByText("Updated")).toBeDefined();
+    expect(screen.getByText("added line")).toBeDefined();
+    expect(screen.queryByText(/moved\.ts/)).toBeNull();
+
+    getPR.mockImplementation(async () => ({ pr: newPR, context: [] }));
+    getPRDiff.mockImplementation(async () => newDiff);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText(/moved\.ts/)).toBeDefined();
+    expect(screen.queryByText("Updated")).toBeNull();
+  });
+
+  test("adopts a remote merge read-only without an Updated flag", async () => {
+    const mergedPR = {
+      ...pr,
+      state: "merged",
+      mergedAt: "2026-06-15T12:00:00Z",
+      mergedBy: "viewer",
+      mergeCommitSHA: "9f3c2abffee12",
+    };
+    const { client } = await renderDetail();
+    act(() =>
+      client.setQueryData(["pr", "acme/web", 42], {
+        pr: mergedPR,
+        context: [],
+      }),
+    );
+    expect(await screen.findByText("Merged")).toBeDefined();
+    expect(screen.queryByText("Updated")).toBeNull();
+  });
+
+  test("blocks a stacked merge until its child merges and the parent refreshes", async () => {
+    const parent = makePR({
+      number: 42,
+      author: "viewer",
+      viewerLogin: "viewer",
+      branch: "feat/base",
+      baseBranch: "main",
+      defaultBranch: "main",
+      mergeable: "mergeable",
+      mergeStateStatus: "clean",
+    });
+    const child = makePR({
+      number: 43,
+      author: "viewer",
+      viewerLogin: "viewer",
+      branch: "feat/child",
+      baseBranch: "feat/base",
+      defaultBranch: "main",
+    });
+    getPR.mockImplementation(async () => ({ pr: parent, context: [] }));
+    const client = createTestQueryClient();
+    client.setQueryData(["prs", null, "all"], {
+      prs: [parent, child],
+      viewer: { login: "viewer", name: "Viewer" },
+    });
+    renderWithQuery(<PRDetail repo="acme/web" number={42} />, { client });
+    await screen.findByText("added line");
+
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(
+      (
+        screen.getByRole("menuitem", {
+          name: "Squash merge",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    expect(
+      screen.getByText("Merge blocked until #43 merges into this branch."),
+    ).toBeDefined();
+
+    const childKey = "acme/web#43";
+    act(() => {
+      const token = applyPRPatch(client, childKey, { state: "merging" });
+      settlePROverlay(client, childKey, token);
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByText("Merge blocked until this pull request is refreshed."),
+      ).toBeDefined(),
+    );
+    expect(await screen.findByText("Updated")).toBeDefined();
+
+    const updatedParent = { ...parent, headSHA: "newparenthead" };
+    getPR.mockImplementation(async () => ({
+      pr: updatedParent,
+      context: [],
+    }));
+    getPRDiff.mockImplementation(async () => ({
+      ...diff,
+      headSHA: updatedParent.headSHA,
+    }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.queryByText("Updated")).toBeNull();
+    expect(
+      (
+        screen.getByRole("menuitem", {
+          name: "Squash merge",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false);
+  });
+
+  test("leaving a flagged PR drops its cached detail and diff", async () => {
+    const { client, unmount } = await renderDetail();
+    act(() =>
+      client.setQueryData(["pr", "acme/web", 42], {
+        pr: { ...pr, headSHA: "fedcba9876543" },
+        context: [],
+      }),
+    );
+    expect(await screen.findByText("Updated")).toBeDefined();
+    unmount();
+    expect(client.getQueryData(["pr", "acme/web", 42])).toBeUndefined();
+    expect(
+      client.getQueryData(["pr-diff", "acme/web", 42, pr.headSHA]),
+    ).toBeUndefined();
+  });
+
   test("a failed PR load offers a retry", async () => {
     getPR.mockImplementation(async () => {
       throw new Error("GitHub is unavailable");
@@ -899,7 +1036,8 @@ describe("PRDetail read-only states and errors", () => {
     const { client } = renderWithQuery(
       <PRDetail repo="acme/web" number={42} />,
     );
-    expect(await screen.findByText(/moved\.ts/)).toBeDefined();
+    expect(await screen.findByText("Updated")).toBeDefined();
+    expect(screen.queryByText(/moved\.ts/)).toBeNull();
 
     await waitFor(() =>
       expect(
@@ -910,6 +1048,10 @@ describe("PRDetail read-only states and errors", () => {
       client.getQueryData(["pr-diff", "acme/web", 42, pr.headSHA]),
     ).toBeUndefined();
     expect(detailCalls).toBeGreaterThanOrEqual(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText(/moved\.ts/)).toBeDefined();
+    expect(screen.queryByText("Updated")).toBeNull();
   });
 });
 

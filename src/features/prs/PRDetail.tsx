@@ -12,8 +12,17 @@ import { ErrorState } from "../../components/ErrorState";
 import { describeError, getPR } from "../../lib/api";
 import { cx } from "../../lib/cx";
 import { useLiveRefresh } from "../../lib/liveRefresh";
-import { diffQueryKey, loadDiffForHead } from "../../lib/prRefresh";
-import type { InlineComment, ReviewFinding } from "../../lib/types";
+import {
+  diffQueryKey,
+  loadDiffForHead,
+  refreshOpenPR,
+} from "../../lib/prRefresh";
+import type {
+  InlineComment,
+  PR,
+  PRDetailResponse,
+  ReviewFinding,
+} from "../../lib/types";
 import { useScrollEdges } from "../../lib/useScrollEdges";
 import { reviewDock, useUIStore } from "../../stores/ui";
 import { Overview } from "./detail/Overview";
@@ -32,7 +41,17 @@ import { ReviewBar } from "./detail/ReviewBar";
 import { isArtifactStale } from "./detail/artifact";
 import { useArtifact } from "./detail/useArtifact";
 import { usePRMutations } from "./detail/usePRMutations";
+import { useStackMergeBlocker } from "./detail/useStackMergeBlocker";
 import { updatePRLists, applyOverlayToPR, usePROverlays } from "./prOverlays";
+import {
+  clearPRUpdated,
+  forgetUpdatedPR,
+  hasPRChanges,
+  markPRAccepted,
+  markPRUpdated,
+  usePRAccepted,
+  usePRUpdates,
+} from "./prUpdates";
 import { useReview } from "./detail/useReview";
 import type { DiffTarget } from "./diff/diffSelection";
 import { ReviewFindingsContext } from "./diff/ReviewFindingsContext";
@@ -120,19 +139,66 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
   // while the overlay is still pending on GitHub.
   const overlays = usePROverlays();
   const overlay = overlays[prKey];
-  const basePr = detailQuery.data?.pr;
+  const qc = useQueryClient();
+  const updates = usePRUpdates();
+  const updated = Boolean(updates[prKey]);
+  const accepted = usePRAccepted(prKey);
+  const latest = detailQuery.data;
+  const [seen, setSeen] = useState(latest);
+  const [held, setHeld] = useState<PRDetailResponse | undefined>(undefined);
+  const [lastAccepted, setLastAccepted] = useState(accepted);
+  const [localPatch, setLocalPatch] = useState<Partial<PR> | null>(null);
+  const [clearToken, setClearToken] = useState(0);
+
+  const acceptedChanged = accepted !== lastAccepted;
+  if (acceptedChanged) {
+    setLastAccepted(accepted);
+    setHeld(undefined);
+    setLocalPatch(null);
+    setClearToken((value) => value + 1);
+  }
+  if (latest !== seen) {
+    setSeen(latest);
+    if (latest && !acceptedChanged) {
+      const previous = held ?? seen;
+      if (!previous) {
+        // The first answer opens the PR.
+      } else if (shouldAdopt(latest, localPatch)) {
+        setLocalPatch(null);
+        setHeld(undefined);
+        setClearToken((value) => value + 1);
+      } else if (hasPRChanges(previous.pr, latest.pr)) {
+        if (!held) setHeld(previous);
+      }
+    }
+  }
+  useEffect(() => {
+    if (held && latest && hasPRChanges(held.pr, latest.pr)) {
+      markPRUpdated(qc, prKey);
+    }
+  }, [held, latest, qc, prKey]);
+  useEffect(() => {
+    if (clearToken > 0) clearPRUpdated(qc, prKey);
+  }, [clearToken, qc, prKey]);
+  // Leaving the PR drops a held snapshot so the next visit re-reads it.
+  useEffect(
+    () => () => {
+      forgetUpdatedPR(qc, prKey);
+    },
+    [qc, prKey],
+  );
+
+  const showing = held ?? latest;
+  const basePr = showing?.pr;
   const pr = basePr ? applyOverlayToPR(basePr, overlay) : undefined;
   const isOpen = pr?.state === "open";
 
   // Merging advances the base branch and drops the owner checkpoint. Keep
   // the comparison already on screen for this head until the reader leaves.
-  const [lastOpen, setLastOpen] = useState<typeof detailQuery.data>(undefined);
-  if (basePr?.state === "open" && lastOpen !== detailQuery.data)
-    setLastOpen(detailQuery.data);
+  const [lastOpen, setLastOpen] = useState<typeof latest>(undefined);
+  if (basePr?.state === "open" && lastOpen !== showing) setLastOpen(showing);
   const comparison =
-    !isOpen && lastOpen?.pr.headSHA === pr?.headSHA
-      ? lastOpen
-      : detailQuery.data;
+    !isOpen && lastOpen?.pr.headSHA === pr?.headSHA ? lastOpen : showing;
   const { baseSHA, baseBranch } = comparison?.pr ?? {};
   const headSHA = pr?.headSHA ?? "";
   const queryClient = useQueryClient();
@@ -176,7 +242,12 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
     Boolean(pr),
   );
   const review = useReview(repo, number);
-  const mutations = usePRMutations(repo, number);
+  const stackBlocker = useStackMergeBlocker(pr, updated);
+  const mutations = usePRMutations(repo, number, {
+    onSettled: (patch) => {
+      setLocalPatch(patch);
+    },
+  });
 
   // Detail polling can confirm completion even while the deck is frozen.
   const state = basePr?.state;
@@ -202,10 +273,22 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
 
   const confirmedSHA = mutations.confirmedSHA;
   const mergeHeadMoved = mutations.mergeHeadMoved;
+  const latestPr = latest?.pr;
   useEffect(() => {
-    if (mutations.confirming !== "merge" || !confirmedSHA || !pr) return;
-    if (pr.headSHA !== confirmedSHA) mergeHeadMoved();
-  }, [mutations.confirming, confirmedSHA, pr, mergeHeadMoved]);
+    if (mutations.confirming !== "merge" || !confirmedSHA || !latestPr) return;
+    if (latestPr.headSHA !== confirmedSHA) mergeHeadMoved();
+  }, [mutations.confirming, confirmedSHA, latestPr, mergeHeadMoved]);
+
+  const refreshHeld = useCallback(async () => {
+    await refreshOpenPR(queryClient, repo, number);
+    const fresh = queryClient.getQueryData<PRDetailResponse>([
+      "pr",
+      repo,
+      number,
+    ]);
+    if (fresh) updatePRLists(queryClient, prKey, fresh.pr);
+    markPRAccepted(queryClient, prKey);
+  }, [queryClient, repo, number, prKey]);
 
   // A published finding is rendered by its GitHub comment, so the index jump
   // targets that comment instead of a finding thread that no longer exists.
@@ -394,6 +477,8 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
         pr={loading.busy ? undefined : pr}
         fullscreen={fullscreen}
         barOpen={barOpen}
+        updated={updated && pr?.state === "open"}
+        onRefresh={() => void refreshHeld()}
         onToggleBar={toggleBar}
         showBarToggle={!loading.busy && Boolean(pr)}
         onClose={closeDetail}
@@ -404,6 +489,7 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
               pr={detail.pr}
               review={detail.review}
               mutations={detail.mutations}
+              stackBlocker={stackBlocker}
             />
           ) : null
         }
@@ -507,4 +593,18 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
       )}
     </div>
   );
+}
+
+function matchesPatch(pr: PR, patch: Partial<PR>): boolean {
+  return (Object.keys(patch) as (keyof PR)[]).every(
+    (field) => pr[field] === patch[field],
+  );
+}
+
+function shouldAdopt(
+  next: PRDetailResponse,
+  patch: Partial<PR> | null,
+): boolean {
+  if (next.pr.state === "merged" || next.pr.state === "closed") return true;
+  return patch !== null && matchesPatch(next.pr, patch);
 }

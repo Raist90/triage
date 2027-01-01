@@ -2,7 +2,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { closePR, describeError, mergePR, setPRDraft } from "../../../lib/api";
 import { useUIStore } from "../../../stores/ui";
-import { applyPRPatch, clearPROverlay, settlePROverlay } from "../prOverlays";
+import {
+  applyPRPatch,
+  clearPROverlay,
+  getPROverlays,
+  settlePROverlay,
+} from "../prOverlays";
+import type { PR } from "../../../lib/types";
 import { refreshPRLists } from "../prListState";
 
 type PRStateAction = "draft" | "merge" | "close";
@@ -37,6 +43,10 @@ export type PRMutationController = {
 export function usePRMutations(
   repo: string,
   number: number,
+  options: {
+    /** Final patch of an action that succeeded, before its overlay settles. */
+    onSettled?: (patch: Partial<PR>) => void;
+  } = {},
 ): PRMutationController {
   const queryClient = useQueryClient();
   const key = `${repo}#${number}`;
@@ -44,6 +54,7 @@ export function usePRMutations(
   const [confirmedSHA, setConfirmedSHA] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const setPRActionActive = useUIStore((state) => state.setPRActionActive);
+  const onSettled = options.onSettled;
 
   const refreshDetail = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["pr", repo, number] });
@@ -66,6 +77,7 @@ export function usePRMutations(
     mutationFn: ({ draft }: { draft: boolean; token: number }) =>
       setPRDraft({ repo, number, draft }),
     onSuccess: (_result, { token }) => {
+      onSettled?.(getPROverlays(queryClient)[key]?.patch ?? {});
       settlePROverlay(queryClient, key, token);
       refreshDetail();
       void refreshPRLists(queryClient);
@@ -76,9 +88,10 @@ export function usePRMutations(
     },
   });
 
-  const complete = (token: number) => {
+  const complete = (token: number, patch: Partial<PR>) => {
     setConfirming(null);
     setConfirmedSHA(null);
+    onSettled?.(patch);
     settlePROverlay(queryClient, key, token);
     refreshDetail();
     void refreshPRLists(queryClient);
@@ -87,7 +100,7 @@ export function usePRMutations(
   const mergeMutation = useMutation({
     mutationFn: ({ sha }: { sha: string; token: number }) =>
       mergePR({ repo, number, sha }),
-    onSuccess: (_result, { token }) => complete(token),
+    onSuccess: (_result, { token }) => complete(token, { state: "merged" }),
     // A rejected merge can mean the head moved. Drop the pending state, then refresh
     // so the next attempt pins the new SHA instead of repeating the conflict.
     onError: (_error, { token }) => {
@@ -101,7 +114,7 @@ export function usePRMutations(
       void token;
       return closePR({ repo, number });
     },
-    onSuccess: (_result, { token }) => complete(token),
+    onSuccess: (_result, { token }) => complete(token, { state: "closed" }),
     onError: (_error, { token }) => {
       clearPROverlay(queryClient, key, token);
       refreshDetail();

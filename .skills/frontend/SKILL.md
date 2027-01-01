@@ -105,8 +105,9 @@ stay side by side; reviewing is the only flow that matters.
   known metadata visible. After 150ms, show a layout-matched preview using
   `Skeleton` and the shared `skeleton` animation for at least 300ms. Respect
   reduced motion. Show errors immediately. Keep cached content and optimistic
-  updates visible. Manual refresh keeps the deck visible with stale actions
-  disabled. Update list applies an available snapshot immediately.
+  updates visible. Background updates and post-action refreshes never show
+  skeletons or loading indicators. Manual refresh (`Update list` or the toolbar
+  refresh) refetches from GitHub and replaces the deck with the skeleton.
 - **States:** one `StateView` renders every empty, error and placeholder pane:
   icon, 16px title (20px on the empty detail view), 13px description, optional mono footnote, action and key
   hints. Panes never hand-roll their own empty markup.
@@ -155,11 +156,17 @@ stay side by side; reviewing is the only flow that matters.
   Preserve deck position and stack membership until the user accepts a refresh.
   Completed rows use the solid ready icon, purple for merged and red for closed.
   A successful local merge or close leaves the completed PR selected and
-  stages a fresh list in the background as a staged list. Update row details
-  in the accepted deck as responses arrive, holding changes to order, buckets
-  and stacks in the staged list until Update list or a manual refresh. The
-  changed count ignores index shifts from rows entering or leaving and ignores
-  stack-internal reorders the rendered stacks already hide.
+  stages a fresh list in the background as a staged list. Completed rows stay
+  pinned in place until the user refreshes. Update row details in the accepted
+  deck as responses arrive, holding changes to order, buckets and stacks in
+  the staged list until Update list or a manual refresh. The changed count
+  ignores index shifts from rows entering or leaving and ignores
+  stack-internal reorders the rendered stacks already hide. A remote update to
+  the selected PR keeps its opened snapshot and diff, marks it `Updated` in the
+  detail header and selected row, and Refresh adopts the new head. A remote
+  merged or closed state replaces the view read-only immediately. A stacked
+  merge waits for open children and for the parent to refresh after a child
+  lands, and blocks a child while its parent is merging.
   The content-sized Review bar docks at 1100px (23vw clamped to 286–350px)
   and otherwise opens as a right overlay up to 340px. Keep reviewBarOpen
   across tabs. Scroll the whole aside. Keep draft controls sticky when height permits. Review and Conversation fold separately.

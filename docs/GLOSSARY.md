@@ -20,7 +20,9 @@ skill.
   is looking at: background answers update its row details in place and never
   reorder it. A **staged list** is a fresh answer whose order, buckets or
   stacks differ from the accepted deck; Update list or a manual refresh makes
-  it the accepted deck.
+  it the accepted deck. Both refetch from GitHub and show the loading skeleton.
+  A remote update to the selected PR marks it **Updated**: its opened snapshot
+  and diff stay on screen until Refresh adopts the newer head.
 - **PR detail**: a PR has a header, Overview and Diff tabs, and a
   Review bar with finding cards for up to three findings, a file-grouped index
   for larger reviews, and Conversation. Merged and closed PRs keep this

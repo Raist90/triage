@@ -32,6 +32,7 @@ export function DeckRow({
   muted,
   qualify,
   stack,
+  updated: prUpdated = false,
   onClick,
 }: {
   pr: DeckPR;
@@ -39,13 +40,18 @@ export function DeckRow({
   cursor: boolean;
   selected: boolean;
   stack?: StackRow;
+  updated?: boolean;
   muted: boolean;
   qualify: boolean;
   targets?: DeckPR[];
   linkSource?: DeckPR;
   onClick: () => void;
 }) {
-  const status = prStatus(pr);
+  const baseStatus = prStatus(pr);
+  const status =
+    prUpdated && baseStatus !== "merged" && baseStatus !== "closed"
+      ? "updated"
+      : baseStatus;
   const StatusIcon = status === "draft" ? GitPullRequestDraft : GitPullRequest;
   const [label, iconColor] = {
     merged: ["Merged", "text-merged"],
@@ -53,6 +59,7 @@ export function DeckRow({
     merging: ["Merging", "text-fg-muted motion-safe:animate-pulse"],
     closing: ["Closing", "text-fg-muted motion-safe:animate-pulse"],
     draft: ["Draft", "text-fg-muted"],
+    updated: ["Updated", "text-accent"],
     open: [
       "Ready for review",
       muted ? "text-fg-muted" : selected ? "text-accent" : "text-ready",

@@ -26,8 +26,8 @@ import { buildDeck, prKey, withOwnerSummaries } from "./deck";
 import { optionID } from "./deckPresentation";
 import { linkedOrder } from "./linked/prLinks";
 import { applyOverlays, updatePRLists, usePROverlays } from "./prOverlays";
+import { clearPRUpdated, forgetUpdatedPR, markPRAccepted } from "./prUpdates";
 import {
-  acceptPendingPRList,
   beginPRListRead,
   pendingListQueryKey,
   prListPendingChangeCount,
@@ -249,7 +249,7 @@ export function PRList({
   );
 
   const loading = useDelayedLoading(
-    query.isPending || query.isPlaceholderData,
+    query.isPending || query.isPlaceholderData || refreshing,
     query.isError,
     tabID,
   );
@@ -285,6 +285,8 @@ export function PRList({
 
   const pickPR = useCallback(
     (pr: PR) => {
+      if (selectedPR && selectedPR !== prKey(pr))
+        forgetUpdatedPR(queryClient, selectedPR);
       selectPR(prKey(pr));
       // A row click opens Overview even when the same PR is selected.
       setDetailIntent({ prKey: prKey(pr), token: Date.now() });
@@ -292,7 +294,7 @@ export function PRList({
       // commit is re-read instead of being shown as current.
       void syncPRHead(queryClient, pr).catch(() => {});
     },
-    [queryClient, selectPR, setDetailIntent],
+    [queryClient, selectedPR, selectPR, setDetailIntent],
   );
 
   function clearAllFilters() {
@@ -331,6 +333,9 @@ export function PRList({
       if (open && detailOpen) {
         // The list bypassed its cache; the open detail and diff must too.
         await refreshOpenPR(queryClient, open.repo, open.number);
+        markPRAccepted(queryClient, selectedPR ?? "");
+      } else if (selectedPR) {
+        clearPRUpdated(queryClient, selectedPR);
       }
     } catch (error) {
       if (useUIStore.getState().prScope !== scope) return;
@@ -343,12 +348,12 @@ export function PRList({
     }
   }
 
-  function acceptPending() {
+  async function acceptPending() {
     if (!pending) return;
     const scrollTop = listRef.current?.scrollTop ?? 0;
     const selected = selectedPR;
     const list = listRef.current;
-    if (!acceptPendingPRList(queryClient, tabID)) return;
+    await refresh();
     requestAnimationFrame(() => {
       if (!list || list !== listRef.current) return;
       const row = selected ? document.getElementById(optionID(selected)) : null;

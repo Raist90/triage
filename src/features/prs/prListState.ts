@@ -4,6 +4,8 @@ import type { PRListResponse, PRTabID } from "../../lib/types";
 import { buildDeck, prKey, withOwnerSummaries } from "./deck";
 import { deckPaths } from "./linked/prLinks";
 import { readLinkedPRsFlag } from "./linked/linkedPRsFlag";
+import { hasPRChanges, markPRUpdated } from "./prUpdates";
+import { useUIStore } from "../../stores/ui";
 
 export const prListQueryPrefix = ["prs", null] as const;
 
@@ -239,13 +241,39 @@ export function receivePRList(
       ...response,
       prs: response.prs.filter((pr) => !completed.has(prKey(pr))),
     };
+  const selected = useUIStore.getState().selectedPR;
+  const displayedSelected = selected
+    ? displayed.prs.find((pr) => prKey(pr) === selected)
+    : undefined;
+  const freshSelected = selected
+    ? response.prs.find((pr) => prKey(pr) === selected)
+    : undefined;
+  const heldSelected =
+    selected &&
+    displayedSelected &&
+    freshSelected &&
+    displayedSelected.state === "open" &&
+    freshSelected.state === "open" &&
+    hasPRChanges(displayedSelected, freshSelected)
+      ? displayedSelected
+      : undefined;
+  if (heldSelected) markPRUpdated(queryClient, prKey(heldSelected));
+
   const layout = displayed.layout ?? displayed;
   const changed =
     prListLayoutChangeCount(layout, response, tabID, readLinkedPRsFlag()) > 0;
   if (!changed) {
-    // The deck can take the fresh answer whole, so fields outside the order
-    // such as incompleteRepos, ownerSummaries and viewer stay current.
-    queryClient.setQueryData(prListQueryKey(tabID), response);
+    // The selected row keeps the snapshot its detail shows; every other row
+    // and top-level field takes the fresh answer.
+    const next = heldSelected
+      ? {
+          ...response,
+          prs: response.prs.map((pr) =>
+            prKey(pr) === prKey(heldSelected) ? heldSelected : pr,
+          ),
+        }
+      : response;
+    queryClient.setQueryData(prListQueryKey(tabID), next);
     queryClient.setQueryData(pendingListQueryKey(tabID), null);
     return "applied";
   }
@@ -253,7 +281,11 @@ export function receivePRList(
   queryClient.setQueryData<DisplayedPRList>(prListQueryKey(tabID), {
     ...response,
     layout,
-    prs: displayed.prs.map((pr) => fresh.get(prKey(pr)) ?? pr),
+    prs: displayed.prs.map((pr) =>
+      heldSelected && prKey(pr) === prKey(heldSelected)
+        ? heldSelected
+        : (fresh.get(prKey(pr)) ?? pr),
+    ),
   });
   queryClient.setQueryData(pendingListQueryKey(tabID), response);
   return "held";

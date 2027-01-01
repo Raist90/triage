@@ -18,6 +18,7 @@ import { optionID } from "./deckPresentation";
 import { deckPaths, type ListEntry } from "./linked/prLinks";
 import { usePRListCursor } from "./usePRListCursor";
 import { usePRListFolds } from "./usePRListFolds";
+import { usePRUpdates } from "./prUpdates";
 
 /**
  * The deck viewport. It stays mounted across loading, error and empty answers,
@@ -80,6 +81,7 @@ export function PRListBody({
     () => deckPaths(linkedPRs, ordered, layoutIncomplete, showLinkedTargets),
     [linkedPRs, ordered, layoutIncomplete, showLinkedTargets],
   );
+  const updates = usePRUpdates();
   const matching = new Set(ordered.map(prKey));
   const isGrid = live;
   const choices = useUIStore((state) => state.stackExpansion);
@@ -177,6 +179,7 @@ export function PRListBody({
         optionId={optionID(key)}
         cursor={cursorKey === key}
         selected={selectedPR === key}
+        updated={Boolean(updates[key])}
         muted={!matching.has(key)}
         qualify={pr.repo !== entry.baseRepo}
         stack={stack}
