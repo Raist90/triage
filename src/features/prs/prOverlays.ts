@@ -108,6 +108,7 @@ export function updatePRLists(
   patch: PRPatch,
 ) {
   const completed = patch.state === "merged" || patch.state === "closed";
+  let childMerged = false;
   for (const prefix of ["prs", "prs-pending"] as const) {
     queryClient.setQueriesData<DisplayedPRList>(
       { queryKey: [prefix] },
@@ -120,6 +121,14 @@ export function updatePRLists(
         const prs = response.prs.slice();
         if (completed && prefix === "prs-pending") prs.splice(index, 1);
         else {
+          if (
+            completed &&
+            prefix === "prs" &&
+            patch.state === "merged" &&
+            prs[index].state !== "merged"
+          ) {
+            childMerged = true;
+          }
           if (completed && prs[index].state === patch.state) return response;
           prs[index] = { ...prs[index], ...patch };
         }
@@ -129,6 +138,7 @@ export function updatePRLists(
       },
     );
   }
+  if (childMerged) markStackParentsUpdated(queryClient, key);
 }
 
 function patchDetailResponse(
@@ -165,14 +175,16 @@ export function settlePROverlay(
     (response) => patchDetailResponse(response, key, patch),
   );
   clearPROverlay(queryClient, key, token);
-  if (patch.state === "merged") markStackParentsUpdated(queryClient, key);
 }
 
 /**
  * A merged child changes the branch its parent targets, so the parent's open
  * snapshot is stale until the reader refreshes it.
  */
-function markStackParentsUpdated(queryClient: QueryClient, childKey: string) {
+export function markStackParentsUpdated(
+  queryClient: QueryClient,
+  childKey: string,
+) {
   const lists = queryClient.getQueriesData<DisplayedPRList>({
     queryKey: ["prs"],
   });

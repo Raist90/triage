@@ -2,10 +2,11 @@ import { CircleAlert, GitMerge, GitPullRequestClosed } from "lucide-react";
 import { Button } from "../../../components/ui";
 import { cx } from "../../../lib/cx";
 import { usePRDetail } from "./PRDetailContext";
+import { stackBlockerMessage } from "./useStackMergeBlocker";
 
 /** Confirmation bar or a failed action, rendered below the detail bar. */
 export function PRStatePanel() {
-  const { pr, mutations } = usePRDetail();
+  const { pr, mutations, stackBlocker } = usePRDetail();
   const { confirming, error, notice, pending, submitting } = mutations;
   if (!confirming && !error && !notice) return null;
 
@@ -31,16 +32,23 @@ export function PRStatePanel() {
                 {merge ? "?" : " without merging?"}
               </p>
               {merge ? (
-                <p className="text-meta text-fg-muted">
-                  Merge{" "}
-                  <span className="font-mono text-fg-body tabular-nums">
-                    {pr.headSHA.slice(0, 7)}
-                  </span>{" "}
-                  into{" "}
-                  <span className="font-mono text-fg-body tabular-nums">
-                    {pr.baseBranch}
-                  </span>
-                </p>
+                <>
+                  <p className="text-meta text-fg-muted">
+                    Merge{" "}
+                    <span className="font-mono text-fg-body tabular-nums">
+                      {pr.headSHA.slice(0, 7)}
+                    </span>{" "}
+                    into{" "}
+                    <span className="font-mono text-fg-body tabular-nums">
+                      {pr.baseBranch}
+                    </span>
+                  </p>
+                  {stackBlocker ? (
+                    <p className="mt-1 text-meta text-fg-muted">
+                      {stackBlockerMessage(stackBlocker)}
+                    </p>
+                  ) : null}
+                </>
               ) : (
                 <p className="text-meta text-fg-muted">
                   The branch is kept. You can reopen it on GitHub.
@@ -60,7 +68,7 @@ export function PRStatePanel() {
               <Button
                 variant="primary"
                 onClick={mutations.merge}
-                disabled={pending}
+                disabled={pending || stackBlocker !== null}
               >
                 {submitting === "merge" ? "Merging…" : "Squash merge"}
               </Button>

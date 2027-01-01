@@ -1,10 +1,11 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { getPRs } from "../../lib/api";
-import type { PRListResponse, PRTabID } from "../../lib/types";
+import type { PR, PRListResponse, PRTabID } from "../../lib/types";
 import { buildDeck, prKey, withOwnerSummaries } from "./deck";
 import { deckPaths } from "./linked/prLinks";
 import { readLinkedPRsFlag } from "./linked/linkedPRsFlag";
 import { hasPRChanges, markPRUpdated } from "./prUpdates";
+import { markStackParentsUpdated } from "./prOverlays";
 import { useUIStore } from "../../stores/ui";
 
 export const prListQueryPrefix = ["prs", null] as const;
@@ -185,6 +186,25 @@ export function beginPRListRead(): number {
   return readCounter;
 }
 
+/** A child that landed remotely makes its open parents stale, even when no
+ * local overlay settled. */
+function markMergedChildTransitions(
+  queryClient: QueryClient,
+  before: PR[],
+  after: PR[],
+): void {
+  if (before.length === 0) return;
+  const previousStates = new Map(before.map((pr) => [prKey(pr), pr.state]));
+  for (const pr of after) {
+    if (pr.state !== "merged") continue;
+    const key = prKey(pr);
+    const previous = previousStates.get(key);
+    if (previous !== undefined && previous !== "merged") {
+      markStackParentsUpdated(queryClient, key);
+    }
+  }
+}
+
 export type PRListReceiveMode = "replace" | "background";
 export type PRListReceiveResult = "applied" | "held" | "stale";
 
@@ -225,6 +245,9 @@ export function receivePRList(
     prListQueryKey(tabID),
   );
   if (mode === "replace" || !displayed) {
+    if (displayed) {
+      markMergedChildTransitions(queryClient, displayed.prs, response.prs);
+    }
     queryClient.setQueryData(prListQueryKey(tabID), response);
     queryClient.setQueryData(pendingListQueryKey(tabID), null);
     return "applied";
@@ -241,6 +264,7 @@ export function receivePRList(
       ...response,
       prs: response.prs.filter((pr) => !completed.has(prKey(pr))),
     };
+  markMergedChildTransitions(queryClient, displayed.prs, response.prs);
   const selected = useUIStore.getState().selectedPR;
   const displayedSelected = selected
     ? displayed.prs.find((pr) => prKey(pr) === selected)

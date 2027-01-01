@@ -2,12 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { closePR, describeError, mergePR, setPRDraft } from "../../../lib/api";
 import { useUIStore } from "../../../stores/ui";
-import {
-  applyPRPatch,
-  clearPROverlay,
-  getPROverlays,
-  settlePROverlay,
-} from "../prOverlays";
+import { applyPRPatch, clearPROverlay, settlePROverlay } from "../prOverlays";
 import type { PR } from "../../../lib/types";
 import { refreshPRLists } from "../prListState";
 
@@ -76,8 +71,10 @@ export function usePRMutations(
   const draftMutation = useMutation({
     mutationFn: ({ draft }: { draft: boolean; token: number }) =>
       setPRDraft({ repo, number, draft }),
-    onSuccess: (_result, { token }) => {
-      onSettled?.(getPROverlays(queryClient)[key]?.patch ?? {});
+    onSuccess: (_result, { draft, token }) => {
+      // Only the action's authoritative field: the optimistic updatedAt is
+      // client-generated and GitHub returns its own timestamp on refetch.
+      onSettled?.({ isDraft: draft });
       settlePROverlay(queryClient, key, token);
       refreshDetail();
       void refreshPRLists(queryClient);

@@ -19,7 +19,6 @@ import {
 } from "../../lib/prRefresh";
 import type {
   InlineComment,
-  PR,
   PRDetailResponse,
   ReviewFinding,
 } from "../../lib/types";
@@ -41,6 +40,7 @@ import { ReviewBar } from "./detail/ReviewBar";
 import { isArtifactStale } from "./detail/artifact";
 import { useArtifact } from "./detail/useArtifact";
 import { usePRMutations } from "./detail/usePRMutations";
+import { usePRSnapshot } from "./detail/usePRSnapshot";
 import { useStackMergeBlocker } from "./detail/useStackMergeBlocker";
 import { updatePRLists, applyOverlayToPR, usePROverlays } from "./prOverlays";
 import {
@@ -144,34 +144,8 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
   const updated = Boolean(updates[prKey]);
   const accepted = usePRAccepted(prKey);
   const latest = detailQuery.data;
-  const [seen, setSeen] = useState(latest);
-  const [held, setHeld] = useState<PRDetailResponse | undefined>(undefined);
-  const [lastAccepted, setLastAccepted] = useState(accepted);
-  const [localPatch, setLocalPatch] = useState<Partial<PR> | null>(null);
-  const [clearToken, setClearToken] = useState(0);
-
-  const acceptedChanged = accepted !== lastAccepted;
-  if (acceptedChanged) {
-    setLastAccepted(accepted);
-    setHeld(undefined);
-    setLocalPatch(null);
-    setClearToken((value) => value + 1);
-  }
-  if (latest !== seen) {
-    setSeen(latest);
-    if (latest && !acceptedChanged) {
-      const previous = held ?? seen;
-      if (!previous) {
-        // The first answer opens the PR.
-      } else if (shouldAdopt(latest, localPatch)) {
-        setLocalPatch(null);
-        setHeld(undefined);
-        setClearToken((value) => value + 1);
-      } else if (hasPRChanges(previous.pr, latest.pr)) {
-        if (!held) setHeld(previous);
-      }
-    }
-  }
+  const { snapshot, settleLocalAction } = usePRSnapshot(latest, accepted);
+  const { held, clearToken } = snapshot;
   useEffect(() => {
     if (held && latest && hasPRChanges(held.pr, latest.pr)) {
       markPRUpdated(qc, prKey);
@@ -244,9 +218,7 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
   const review = useReview(repo, number);
   const stackBlocker = useStackMergeBlocker(pr, updated);
   const mutations = usePRMutations(repo, number, {
-    onSettled: (patch) => {
-      setLocalPatch(patch);
-    },
+    onSettled: settleLocalAction,
   });
 
   // Detail polling can confirm completion even while the deck is frozen.
@@ -436,8 +408,8 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
   // One value for the bar and the body. Stable as long as the PR and the two
   // memoized controllers are, so an unrelated pane render wakes no consumer.
   const detail = useMemo(
-    () => (pr ? { pr, mutations, review } : null),
-    [pr, mutations, review],
+    () => (pr ? { pr, mutations, review, stackBlocker } : null),
+    [pr, mutations, review, stackBlocker],
   );
 
   // Findings re-render every hunk that reads the context, so keep the value
@@ -593,18 +565,4 @@ function PRDetailBody({ repo, number }: PRDetailProps) {
       )}
     </div>
   );
-}
-
-function matchesPatch(pr: PR, patch: Partial<PR>): boolean {
-  return (Object.keys(patch) as (keyof PR)[]).every(
-    (field) => pr[field] === patch[field],
-  );
-}
-
-function shouldAdopt(
-  next: PRDetailResponse,
-  patch: Partial<PR> | null,
-): boolean {
-  if (next.pr.state === "merged" || next.pr.state === "closed") return true;
-  return patch !== null && matchesPatch(next.pr, patch);
 }

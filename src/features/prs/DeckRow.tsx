@@ -49,7 +49,11 @@ export function DeckRow({
 }) {
   const baseStatus = prStatus(pr);
   const status =
-    prUpdated && baseStatus !== "merged" && baseStatus !== "closed"
+    prUpdated &&
+    baseStatus !== "merged" &&
+    baseStatus !== "closed" &&
+    baseStatus !== "merging" &&
+    baseStatus !== "closing"
       ? "updated"
       : baseStatus;
   const StatusIcon = status === "draft" ? GitPullRequestDraft : GitPullRequest;

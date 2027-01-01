@@ -2,6 +2,7 @@ import { createContext, useContext } from "react";
 import type { PR } from "../../../lib/types";
 import type { PRMutationController } from "./usePRMutations";
 import type { ReviewController } from "./useReview";
+import type { StackMergeBlocker } from "./useStackMergeBlocker";
 
 /**
  * The loaded pull request and the controllers the detail pane shares. Mounted
@@ -16,6 +17,7 @@ export type PRDetailValue = {
   pr: PR;
   mutations: PRMutationController;
   review: ReviewController;
+  stackBlocker: StackMergeBlocker | null;
 };
 
 export const PRDetailContext = createContext<PRDetailValue | null>(null);
