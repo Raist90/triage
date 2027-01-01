@@ -18,6 +18,7 @@ import type { PR } from "../../../lib/types";
 import { type PRMutationController } from "./usePRMutations";
 import { canManagePR, mergeBlocker, type MergeBlocker } from "./prActions";
 import { canApprove, canReview, type ReviewController } from "./useReview";
+import type { StackMergeBlocker } from "./useStackMergeBlocker";
 
 const BLOCKER_NOTE: Record<Exclude<MergeBlocker, null>, string> = {
   disabled: "Squash merge is disabled for this repository.",
@@ -35,10 +36,12 @@ export function ManageMenu({
   pr,
   review,
   mutations,
+  stackBlocker,
 }: {
   pr: PR;
   review: ReviewController;
   mutations: PRMutationController;
+  stackBlocker?: StackMergeBlocker | null;
 }) {
   const [open, setOpen] = useState(false);
   const setReviewBarOpen = useUIStore((state) => state.setReviewBarOpen);
@@ -77,6 +80,9 @@ export function ManageMenu({
   if (!pr.url && !actions) return null;
 
   const blocker = mergeBlocker(pr);
+  const stackNote = stackBlockerNote(stackBlocker);
+  const mergeNote =
+    stackNote ?? (blocker ? BLOCKER_NOTE[blocker] : "Squash merge");
   const close = () => setOpen(false);
 
   return (
@@ -188,8 +194,10 @@ export function ManageMenu({
               </MenuItem>
               <MenuItem
                 icon={<GitMerge className="size-3.5" />}
-                disabled={mutations.pending || blocker !== null}
-                title={blocker ? BLOCKER_NOTE[blocker] : "Squash merge"}
+                disabled={
+                  mutations.pending || blocker !== null || stackNote !== null
+                }
+                title={mergeNote}
                 onClick={() => {
                   mutations.openMergeConfirm(pr.headSHA);
                   close();
@@ -197,9 +205,9 @@ export function ManageMenu({
               >
                 Squash merge
               </MenuItem>
-              {blocker ? (
+              {blocker || stackNote ? (
                 <p className="mt-1 border-t border-line px-2 py-1 text-micro text-fg-faint">
-                  {BLOCKER_NOTE[blocker]}
+                  {mergeNote}
                 </p>
               ) : null}
             </>
@@ -245,4 +253,16 @@ function MenuItem({
       {children}
     </button>
   );
+}
+
+function stackBlockerNote(blocker: StackMergeBlocker | null | undefined) {
+  if (!blocker) return null;
+  if (blocker.kind === "updated") {
+    return "Merge blocked until this pull request is refreshed.";
+  }
+  const label = `#${blocker.number}`;
+  if (blocker.kind === "child-open") {
+    return `Merge blocked until ${label} merges into this branch.`;
+  }
+  return `Merge blocked while ${label} is merging.`;
 }

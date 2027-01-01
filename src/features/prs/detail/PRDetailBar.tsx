@@ -15,6 +15,7 @@ import {
   Maximize2,
   Minimize2,
   PanelRight,
+  RefreshCw,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button, IconButton } from "../../../components/ui";
@@ -33,6 +34,8 @@ export function PRDetailBar({
   onToggleBar,
   showBarToggle,
   pr,
+  updated,
+  onRefresh,
   manage,
 }: {
   repo: string;
@@ -46,6 +49,9 @@ export function PRDetailBar({
   /** Loaded PRs mount a review bar to toggle. */
   showBarToggle: boolean;
   pr?: PR;
+  /** A remote update is waiting for an explicit refresh. */
+  updated?: boolean;
+  onRefresh?: () => void;
   /** Overflow menu; present once the PR and its controllers are loaded. */
   manage?: ReactNode;
 }) {
@@ -68,7 +74,23 @@ export function PRDetailBar({
         </span>
         <span className="shrink-0 text-fg-body">#{number}</span>
       </span>
-      {pr && pr.state !== "open" && <PRStateTag status={prStatus(pr)} />}
+      {pr && (pr.state !== "open" || updated) && (
+        <PRStateTag
+          status={
+            pr.state !== "open" ? prStatus(pr) : updated ? "updated" : "open"
+          }
+        />
+      )}
+      {pr && pr.state === "open" && updated && onRefresh ? (
+        <Button
+          variant="outline"
+          onClick={onRefresh}
+          className="h-6! gap-1! px-1.5! text-meta font-medium"
+        >
+          <RefreshCw className="size-3.5" aria-hidden />
+          Refresh
+        </Button>
+      ) : null}
       {pr?.branch && (
         <span className="hidden min-w-0 items-center gap-1.5 font-mono text-meta text-fg-muted cockpit:flex">
           <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-line-strong" />

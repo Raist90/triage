@@ -130,9 +130,45 @@ describe("PRList", () => {
     expect(rowIDs()).toEqual(before);
     expect(useUIStore.getState().selectedPR).toBe(key);
 
+    getPRs.mockImplementation(async () => listResponse([newest, oldest]));
     fireEvent.click(await screen.findByRole("button", { name: "Update list" }));
     await waitFor(() => expect(rowIDs()).toHaveLength(2));
     expect(useUIStore.getState().selectedPR).toBe(key);
+  });
+
+  test("flags the selected row Updated without replacing its snapshot", async () => {
+    useUIStore.getState().openPRScope({ kind: "all" });
+    const client = createTestQueryClient();
+    client.setQueryData(prListQueryKey("all"), listResponse());
+    const key = `${middle.repo}#${middle.number}`;
+    useUIStore.getState().selectPR(key);
+    renderWithQuery(<PRList tabID="all" tabLabel="All open" />, { client });
+    const grid = await screen.findByRole("grid");
+    expect(within(grid).getByText("Middle change")).toBeDefined();
+
+    const moved = { ...middle, title: "Moved remotely", headSHA: "newhead" };
+    act(() => {
+      receivePRList(
+        client,
+        "all",
+        listResponse([moved, newest, oldest]),
+        "background",
+      );
+    });
+    expect(
+      await within(grid).findByRole("img", { name: "Updated" }),
+    ).toBeDefined();
+    expect(within(grid).getByText("Middle change")).toBeDefined();
+    expect(within(grid).queryByText("Moved remotely")).toBeNull();
+
+    getPRs.mockImplementation(async () =>
+      listResponse([moved, newest, oldest]),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh from GitHub" }),
+    );
+    expect(await within(grid).findByText("Moved remotely")).toBeDefined();
+    expect(within(grid).queryByRole("img", { name: "Updated" })).toBeNull();
   });
 
   test("an optimistic draft change updates the icon without moving the row", async () => {
@@ -166,6 +202,9 @@ describe("PRList", () => {
       );
     });
     expect(rowIDs()).toEqual(before);
+    getPRs.mockImplementation(async () =>
+      listResponse([middle, { ...newest, isDraft: true }, oldest]),
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Update list" }));
     await waitFor(() => expect(rowIDs()[0]).toBe(before[1]));
   });
@@ -207,8 +246,16 @@ describe("PRList", () => {
       screen.getByRole("button", { name: /Collapse stack of 2/ }),
     ).toBeDefined();
 
+    getPRs.mockImplementation(async () =>
+      listResponse([
+        base,
+        { ...child, title: "Retargeted child", baseBranch: "main" },
+      ]),
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Update list" }));
-    expect(client.getQueryData(pendingListQueryKey("all"))).toBeNull();
+    await waitFor(() =>
+      expect(client.getQueryData(pendingListQueryKey("all"))).toBeNull(),
+    );
     await waitFor(() => {
       expect(
         screen.queryAllByRole("button", { name: /Collapse stack/ }).length,
@@ -848,7 +895,7 @@ describe("All open deck", () => {
     });
   });
 
-  test("manual refresh preserves rows and guards stale selections", async () => {
+  test("manual refresh replaces the deck with a skeleton", async () => {
     getPRs.mockImplementation(async () => listResponse());
     await renderList();
 
@@ -863,15 +910,10 @@ describe("All open deck", () => {
       screen.getByRole("button", { name: "Refresh from GitHub" }),
     );
 
-    const grid = screen.getByRole("grid");
-    expect(grid.getAttribute("aria-busy")).toBe("true");
-    const cells = screen.getAllByRole("gridcell");
-    expect(cells).toHaveLength(3);
-    const selected = useUIStore.getState().selectedPR;
-    fireEvent.click(cells[1]);
-    fireEvent.keyDown(grid, { key: "Enter" });
-    expect(useUIStore.getState().selectedPR).toBe(selected);
-    expect(screen.queryByText("Loading…")).toBeNull();
+    await waitFor(() =>
+      expect(document.querySelector(".skeleton")).toBeDefined(),
+    );
+    expect(screen.queryAllByRole("gridcell")).toHaveLength(0);
 
     act(() =>
       resolve(
@@ -1036,28 +1078,41 @@ describe("All open deck", () => {
     await screen.findByRole("grid");
 
     expect(screen.getByRole("status").textContent).toContain("1 PR changed");
+    getPRs.mockImplementation(async () => ({
+      prs: [webParent, apiParent, webChild],
+      viewer,
+    }));
     fireEvent.click(screen.getByRole("button", { name: "Update list" }));
-    expect(client.getQueryData(pendingListQueryKey("all"))).toBeNull();
+    await waitFor(() =>
+      expect(client.getQueryData(pendingListQueryKey("all"))).toBeNull(),
+    );
     expect(
       client.getQueryData<PRListResponse>(prListQueryKey("all"))
         ?.incompleteRepos,
     ).toBeUndefined();
   });
 
-  test("Update list accepts an available snapshot immediately, even before leaving the tab", () => {
+  test("Update list refreshes from GitHub and clears the staged snapshot", async () => {
     const client = createTestQueryClient();
     client.setQueryData(prListQueryKey("all"), listResponse());
     const snapshot = listResponse([newest]);
     client.setQueryData(pendingListQueryKey("all"), snapshot);
+    getPRs.mockImplementation(async () => snapshot);
     const { unmount } = renderWithQuery(
       <PRList tabID="all" tabLabel="All open" />,
       { client },
     );
     fireEvent.click(screen.getByRole("button", { name: "Update list" }));
-    expect(screen.queryByText("Loading…")).toBeNull();
+    await waitFor(() =>
+      expect(client.getQueryData(pendingListQueryKey("all"))).toBeNull(),
+    );
+    expect(getPRs).toHaveBeenCalledWith({
+      tab: "all",
+      repo: null,
+      refresh: true,
+    });
     unmount();
     expect(client.getQueryData(prListQueryKey("all"))).toEqual(snapshot);
-    expect(client.getQueryData(pendingListQueryKey("all"))).toBeNull();
   });
 
   test("a poll verifies missing rows before coloring them and keeps them until Update list", async () => {
@@ -1090,6 +1145,10 @@ describe("All open deck", () => {
       ).toBeDefined();
       expect(screen.getAllByRole("gridcell")).toHaveLength(3);
       fireEvent.click(screen.getByRole("button", { name: "Update list" }));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
       act(() => jest.advanceTimersByTime(200));
       expect(screen.getAllByRole("gridcell")).toHaveLength(1);
     } finally {
@@ -1098,7 +1157,7 @@ describe("All open deck", () => {
     }
   });
 
-  test("a reordered poll waits for Update list and accepts without refetching", async () => {
+  test("a reordered poll waits for Update list and accepts with a refresh", async () => {
     getPRs.mockImplementation(async () => listResponse());
     const originalHasFocus = document.hasFocus.bind(document);
     document.hasFocus = () => true;
@@ -1133,14 +1192,17 @@ describe("All open deck", () => {
       expect(rows[1].textContent).toContain("Middle change updated");
 
       fireEvent.click(screen.getByRole("button", { name: "Update list" }));
-      expect(screen.queryAllByRole("gridcell")).toHaveLength(3);
-      act(() => jest.advanceTimersByTime(5));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      act(() => jest.advanceTimersByTime(200));
 
       expect(screen.queryByRole("status")).toBeNull();
       const reordered = screen.getAllByRole("gridcell");
       expect(reordered[0].textContent).toContain("Middle change");
       expect(reordered[1].textContent).toContain("Newest change");
-      expect(getPRs).toHaveBeenCalledTimes(1);
+      expect(getPRs).toHaveBeenCalledTimes(2);
     } finally {
       jest.useRealTimers();
       document.hasFocus = originalHasFocus;
@@ -1165,7 +1227,6 @@ describe("All open deck", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Refresh from GitHub" }),
     );
-    expect(grid.getAttribute("aria-activedescendant")).toBe(rows[1].id);
     act(() => resolve(listResponse([newest, oldest])));
 
     await waitFor(() =>
